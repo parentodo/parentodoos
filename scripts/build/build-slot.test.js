@@ -1507,3 +1507,88 @@ test("run exits 2 without running its command when the lease cannot be written",
   assert.equal(result.stdout, "", "the command ran with no lease on disk");
   assert.match(result.stderr, /could not write the lease for slot 1/);
 });
+
+// Lead request (ledger 2026-11-27): the M4 reached load average 86 under 5 concurrent xcodebuild. The slot count caps
+// live leases machine-wide, a run past it waits for a slot, and an environment value alone never raises it above 2.
+function holdSlots(fixture, slots) {
+  slots.forEach((slot, i) => writeSlot(fixture, slot, { owner: process.pid, offset: 10 * (i + 1),
+    simulator: `cccccccc-0000-0000-0000-00000000000${i}`, repo: fixture.repo, derived_data: derivedPath(fixture, slot), acquired_at: 1 }));
+}
+
+// Stops at the message or at the waiter's exit, so a run that never waits fails at once instead of at until's limit.
+async function untilWaiting(waiter, pattern) {
+  let done = false;
+  waiter.exited.then(() => { done = true; });
+  await until(() => pattern.test(waiter.stderr) || done, `the run to wait: ${waiter.stderr}`);
+  assert.match(waiter.stderr, pattern);
+}
+
+test("run waits for a build slot while every slot is leased, names the holders, and runs once one frees", async (t) => {
+  const fixture = makeFixture(t);
+  holdSlots(fixture, [1, 2]);
+  const waiter = startWaiter(fixture, ["run", "--", "printenv", "BUILD_SLOT"], { FAKE_SIMCTL_JSON: fixture.simctl, BUILD_SLOT_WAIT_POLL_SECONDS: "1" });
+  await untilWaiting(waiter, /waiting for a build slot/);
+  assert.match(waiter.stderr, new RegExp(`all 2 build slots are leased \\(slot 1 \\(pid ${process.pid}, .*slot 2 \\(pid ${process.pid}`));
+  assert.doesNotMatch(waiter.stderr, /capped/);
+  assert.equal(waiter.stdout, "", "the waiting run started its command");
+  fs.rmSync(path.join(fixture.stateDir, "slot-2"), { recursive: true, force: true });
+  const [code] = await waiter.exited;
+  assert.equal(code, 0, waiter.stderr);
+  assert.equal(waiter.stdout, "2\n");
+});
+
+test("a run waiting for a build slot gives up at BUILD_SLOT_WAIT_SECONDS naming the holders; --no-wait and acquire refuse at once", (t) => {
+  const fixture = makeFixture(t);
+  holdSlots(fixture, [1, 2]);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl, BUILD_SLOT_WAIT_POLL_SECONDS: "1" };
+  const timed = run(fixture, ["run", "--", "echo", "RAN"], { ...env, BUILD_SLOT_WAIT_SECONDS: "3" });
+  assert.equal(timed.status, 2, timed.stderr);
+  assert.match(timed.stderr, /waiting for a build slot/);
+  assert.match(timed.stderr, new RegExp(`build-slot: gave up after \\d+s waiting for a build slot, all 2 are leased \\(slot 1 \\(pid ${process.pid}, .*slot 2 \\(pid ${process.pid}.*Fix: `));
+  assert.equal(timed.stdout, "");
+  for (const args of [["run", "--no-wait", "--", "echo", "RAN"], ["acquire"]]) {
+    const refused = run(fixture, args, env);
+    assert.equal(refused.status, 2, refused.stderr);
+    assert.match(refused.stderr, /no free build slot, all 2 are leased/);
+    assert.doesNotMatch(refused.stderr, /waiting for a build slot/);
+    assert.equal(refused.stdout, "");
+  }
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
+});
+
+test("live leases in slots 3 to 5 fill the default count: the count caps live leases, not slot numbers", (t) => {
+  const fixture = makeFixture(t);
+  holdSlots(fixture, [3, 4, 5]);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl, BUILD_SLOT_WAIT_POLL_SECONDS: "1" };
+  const acquired = run(fixture, ["acquire"], env);
+  assert.equal(acquired.status, 2, acquired.stdout + acquired.stderr);
+  assert.match(acquired.stderr, /no free build slot, all 2 are leased/);
+  const waited = run(fixture, ["run", "--", "echo", "RAN"], { ...env, BUILD_SLOT_WAIT_SECONDS: "3" });
+  assert.equal(waited.status, 2, waited.stdout + waited.stderr);
+  assert.match(waited.stderr, /waiting for a build slot/);
+  assert.equal(waited.stdout, "", "a run past the cap ran its command");
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false, "a lease past the cap was written");
+});
+
+test("PARENTODO_BUILD_SLOTS=5 alone does not raise the cap above 2; the --slots flag does, on acquire and run", (t) => {
+  const fixture = makeFixture(t);
+  holdSlots(fixture, [1, 2]);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_BUILD_SLOTS: "5", BUILD_SLOT_WAIT_POLL_SECONDS: "1" };
+  const capNote = /PARENTODO_BUILD_SLOTS=5 is capped at 2 .*--slots/;
+  const acquired = run(fixture, ["acquire"], env);
+  assert.equal(acquired.status, 2, acquired.stdout + acquired.stderr);
+  assert.match(acquired.stderr, capNote);
+  assert.match(acquired.stderr, /no free build slot, all 2 are leased/);
+  const waited = run(fixture, ["run", "--", "echo", "RAN"], { ...env, BUILD_SLOT_WAIT_SECONDS: "3" });
+  assert.equal(waited.status, 2, waited.stdout + waited.stderr);
+  assert.match(waited.stderr, capNote);
+  assert.match(waited.stderr, /waiting for a build slot/);
+  assert.equal(waited.stdout, "");
+  const flagged = run(fixture, ["acquire", "--slots", "3"], env);
+  assert.equal(flagged.status, 0, flagged.stderr);
+  assert.equal(parseAssignments(flagged.stdout).BUILD_SLOT, "3");
+  assert.doesNotMatch(flagged.stderr, /capped/);
+  const ran = run(fixture, ["run", "--slots", "4", "--", "printenv", "BUILD_SLOT"], env);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.equal(ran.stdout, "4\n");
+});
