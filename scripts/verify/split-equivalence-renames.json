@@ -334,5 +334,12 @@
     "to": "js: axiom-routing-gate.sh still refuses with a caller's BASH_ENV, SHELLOPTS or exported function",
     "reason": "Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case tested nothing (a bash that is not interactive reads no ENV), so it is gone; the case that each caller env opens bash-guard.sh without -p keeps the rest honest.",
     "commit": "c240d80ff35b87e57f8397e23ef078f71c83d099"
+  },
+  {
+    "file": "scripts/verify/agent-command-policy.test.js",
+    "from": "js: the .claude hook names the missing file and the git checkout fix when any of the three policy files is gone",
+    "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
+    "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
+    "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
   }
 ]

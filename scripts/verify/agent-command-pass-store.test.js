@@ -82,3 +82,9 @@ test("leaves ordinary globs, reads of the store, other archives and git env on g
     assert.equal(idOf(command), "allowed", command);
   }
 });
+
+test("a node -e without a store name still reaches the redirect scan: a store write by redirect is refused, a plain require stays allowed", () => {
+  assert.equal(idOf("node -e 'x' > .git/parentodo-gate-rows"), "CHECK-PASS-FORGED");
+  assert.equal(idOf("node -e 1 >> .git/parentodo-checked-trees"), "CHECK-PASS-FORGED");
+  assert.equal(idOf("node -e 'require(\"./x\")'"), "allowed");
+});

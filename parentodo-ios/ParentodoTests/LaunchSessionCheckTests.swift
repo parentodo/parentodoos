@@ -99,6 +99,18 @@ struct LaunchSessionCheckTests {
         #expect(!sut.viewModel.isAuthenticated)
     }
 
+    @Test("r5 F3: a launch whose old data cannot be erased does not resume, and signs out keeping the data")
+    func failedRetainedEraseAtLaunchDoesNotResume() async {
+        let sut = SUT(validationError: URLError(.notConnectedToInternet))
+        sut.session.prepareError = RetainedDataEraseFailed()
+
+        let resumed = await sut.viewModel.checkExistingSession()
+
+        #expect(resumed == nil)
+        #expect(sut.session.reasons == [.sessionInvalid])
+        #expect(!sut.viewModel.isAuthenticated)
+    }
+
     @Test("a definitive end of the session at launch signs out")
     func endedSessionSignsOut() async {
         let sut = SUT(validationError: SessionEnded())
