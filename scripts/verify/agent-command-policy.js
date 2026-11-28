@@ -57,6 +57,28 @@ const GIT_DIR_ENV = setsName("GIT_(DIR|COMMON_DIR)");
 // Turns on keyword mode in every bash it reaches, as -k does.
 const SHELLOPTS_ENV = setsName("SHELLOPTS");
 const EXPORTERS = new Set(["export", "declare", "typeset", "readonly", "local", "integer", "float"]);
+// Builtins that set the variable a word names, with no NAME=value word, which allexport (set -a) then exports. Each maps
+// its arguments to the words that may name it: every word for the readers (zsh and bash disagree on which flags take a
+// value), the names before "in" for the loops, the text after a v flag and the next word for print and printf.
+const loopNames = (args) => args.slice(0, args.includes("in") ? args.indexOf("in") : args.length);
+const vFlagNames = (args) => args.flatMap((word, i) => (/^-[A-Za-z]*v/.test(word) ? [word.slice(word.indexOf("v") + 1), args[i + 1] || ""] : []));
+const arithmeticNames = (text) => text.match(/(?<![\w$])[A-Za-z_]\w*/g) || [];
+const NAME_SETTERS = new Map([
+  ...["read", "vared", "getln", "sysread", "getopts", "strftime", "zformat", "zstyle", "pcre_match"].map((name) => [name, (args) => args]),
+  ...["for", "foreach", "select"].map((name) => [name, loopNames]),
+  ["print", vFlagNames],
+  ["printf", vFlagNames],
+  ["let", (args) => args.flatMap(arithmeticNames)],
+]);
+// zsh read takes NAME?prompt.
+const namedBy = (program, args) => (NAME_SETTERS.get(program)?.(args) || []).map((word) => word.replace(/\?.*$/s, ""));
+// ${NAME=v}, ${NAME:=v} and zsh ${NAME::=v} (zsh flags may come first), and every name in (( )), $(( )) and $[ ], set
+// NAME wherever they stand: in a here-string, a redirect target, [[ ]] or case too.
+function lineSetNames(text) {
+  const defaults = [...text.matchAll(/\$\{(?:\([^)]*\)|[=~^])*([A-Za-z_]\w*)(?:\[[^\]]*\])?:{0,2}=/g)].map((m) => m[1]);
+  const arithmetic = [...text.matchAll(/\(\(([\s\S]*?)\)\)|\$\[([^\]]*)\]/g)].flatMap((m) => arithmeticNames(m[1] ?? m[2]));
+  return [...defaults, ...arithmetic];
+}
 const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
 const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAGER_VALUE_FLAGS]);
 
@@ -70,6 +92,22 @@ function outputRuns(tokens, subs, program, args, inner) {
   const commandWord = inner.length || !program ? null : tokens[tokens.length - args.length - 1];
   if (commandWord !== null && subs.has(commandWord)) bodies.push(...subs.get(commandWord));
   return bodies;
+}
+
+// setWords: the names a command sets, each as NAME, NAME=value or NAME[subscript]=value.
+function setRefusal(setWords, keyword = false) {
+  const configEnv = setWords.find((word) => GIT_CONFIG_ENV.test(word));
+  if (configEnv) {
+    return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
+  }
+  if (keyword || setWords.some((word) => SHELLOPTS_ENV.test(word))) {
+    return refusal(
+      "SHELL-KEYWORD-ARGS",
+      "keyword mode (bash -k, set -k, -o keyword, SHELLOPTS) moves every NAME=value word after the program into its environment, and the guard does not read words there as environment",
+      "Fix: put the assignments in front of the command (NAME=value cmd) or use env NAME=value cmd, without keyword mode.",
+    );
+  }
+  return setWords.some((word) => REPLAY_CACHE_ENV.test(word)) ? forgedPass() : null;
 }
 
 function evaluatorFor(commitRefusal) {
@@ -87,19 +125,9 @@ function evaluatorFor(commitRefusal) {
   function evaluateTokens(tokens, pipedInto, depth, subs = new Map(), redirects = []) {
     const assigns = [];
     const { program, args, inner, keyword } = unwrap(tokens, assigns);
-    const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : [])];
-    const configEnv = setWords.find((word) => GIT_CONFIG_ENV.test(word));
-    if (configEnv) {
-      return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
-    }
-    if (keyword || setWords.some((word) => SHELLOPTS_ENV.test(word))) {
-      return refusal(
-        "SHELL-KEYWORD-ARGS",
-        "keyword mode (bash -k, set -k, -o keyword, SHELLOPTS) moves every NAME=value word after the program into its environment, and the guard does not read words there as environment",
-        "Fix: put the assignments in front of the command (NAME=value cmd) or use env NAME=value cmd, without keyword mode.",
-      );
-    }
-    if (setWords.some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
+    const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : []), ...namedBy(program, args)];
+    const setVerdict = setRefusal(setWords, keyword);
+    if (setVerdict) return setVerdict;
     if (assigns.some((word) => GIT_DIR_ENV.test(word)) && runsBuildRunner(program, args)) return forgedPass();
     for (const script of inner) {
       const verdict = judge(script, depth + 1);
@@ -169,7 +197,7 @@ function evaluatorFor(commitRefusal) {
       const verdict = evaluateTokens(tokens, pipedInto, depth, subs, redirects);
       if (verdict) return verdict;
     }
-    return (depth === 0 && unreadRefusal(command)) || { allowed: true };
+    return setRefusal(lineSetNames(command)) || (depth === 0 && unreadRefusal(command)) || { allowed: true };
   }
 
   function evaluate(command) {
