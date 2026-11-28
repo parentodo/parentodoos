@@ -45,7 +45,7 @@ usage: build-slot.sh <command> [options]  (--help)
       DerivedData. A simulator another live lane leases, or a full slot count, is waited
       for ($BUILD_SLOT_WAIT_SECONDS, default 18000 s, polled every
       $BUILD_SLOT_WAIT_POLL_SECONDS, default 15 s), printing who holds it; --no-wait
-      refuses at once (exit 2). Waiters take a simulator
+      refuses at once (exit 2), and so does --ui for a full slot count. Waiters take a simulator
       in arrival order. A run's lease lives while its build-slot process or its command lives;
       a dead one is reclaimed.
       --ui first waits for a machine UI-run slot (ui-test-max-concurrent) holding
@@ -201,8 +201,9 @@ acquire_cleanup() {
   release_lock
 }
 
-# The M4 reached load average 86 under five concurrent xcodebuild runs (2026-11-27), and the imac buildslot wrapper sets
-# PARENTODO_BUILD_SLOTS to its simulator count. So an environment value is capped at 2; only an explicit --slots exceeds it.
+# The M4 reached load average 86 under five concurrent xcodebuild runs (2026-11-27), and the installed ~/.local/bin/buildslot
+# sets PARENTODO_BUILD_SLOTS to its simulator count (scripts/build/buildslot.sh, its source, no longer does). So an
+# environment value is capped at 2; only an explicit --slots exceeds it.
 resolve_max_slots() {
   local raw="${1:-${PARENTODO_BUILD_SLOTS:-2}}"
   case "$raw" in
@@ -388,7 +389,7 @@ write_slot() {
 }
 
 cmd_acquire() {
-  local simulator="" slots_arg="" json=false wait=false max n offset sim derived claimed busy began holder who ahead
+  local simulator="" slots_arg="" json=false wait=false slot_wait=true fix max n offset sim derived claimed busy began holder who ahead
   while [ $# -gt 0 ]; do
     case "$1" in
       --simulator)
@@ -407,6 +408,10 @@ cmd_acquire() {
         ;;
       --wait)
         wait=true
+        shift
+        ;;
+      --no-slot-wait)
+        slot_wait=false
         shift
         ;;
       *)
@@ -459,8 +464,10 @@ cmd_acquire() {
     else
       n="$(lowest_free_slot "$max")" && break
       who="$(slot_holders)"
-      if [ "$wait" = false ]; then
-        echo "build-slot: no free build slot, all $max are leased ($who). Fix: run the same command again when one ends (build-slot.sh run without --no-wait waits for one)" >&2; exit 2
+      if [ "$wait" = false ] || [ "$slot_wait" = false ]; then
+        fix="build-slot.sh run without --no-wait waits for one"
+        [ "$slot_wait" = true ] || fix="run --ui never waits for one, since it would hold the UI-run ticket a slot holder's own UI step needs"
+        echo "build-slot: no free build slot, all $max are leased ($who). Fix: run the same command again when one ends ($fix)" >&2; exit 2
       fi
       if [ $((SECONDS - began)) -ge "$WAIT_SECONDS" ]; then
         echo "build-slot: gave up after $((SECONDS - began))s waiting for a build slot, all $max are leased ($who). Fix: run the same command again when one of them ends; if one has held its slot for longer than a full build takes, report that pid to the owner; or raise BUILD_SLOT_WAIT_SECONDS" >&2
@@ -738,7 +745,7 @@ cmd_hold() {
 }
 
 cmd_run() {
-  local lease keep=false wait=--wait slots="" sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
+  local lease keep=false wait=--wait slot_wait="" slots="" sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
   while :; do
     case "${1:-}" in
       --keep-derived-data) keep=true; shift ;;
@@ -757,9 +764,10 @@ cmd_run() {
     source "$SCRIPT_DIR/lib/ui-test-lock.sh"
     ui_run_enter "build-slot run --ui" || exit $?
     export BUILD_SLOT_DEVICE_TYPE="iPhone-12"
+    slot_wait=--no-slot-wait
   fi
   LEASE_BY_RUN=true
-  lease="$(trap acquire_cleanup EXIT; cmd_acquire $wait ${slots:+--slots} ${slots:+"$slots"} ${sim:+--simulator} ${sim:+"$sim"})" || exit $?
+  lease="$(trap acquire_cleanup EXIT; cmd_acquire $wait $slot_wait ${slots:+--slots} ${slots:+"$slots"} ${sim:+--simulator} ${sim:+"$sim"})" || exit $?
   eval "$lease"
   export BUILD_SLOT PARENTODO_EMULATOR_PORT_OFFSET
   export PARENTODO_SIMULATOR_ID="${sim:-$PARENTODO_SIMULATOR_ID}" XCODEBUILD_DERIVED_DATA_PATH="${derived:-$XCODEBUILD_DERIVED_DATA_PATH}"

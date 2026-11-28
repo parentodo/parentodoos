@@ -28,7 +28,7 @@ while :; do
     PARENTODO_SIMULATOR_ID="$s" \
       "$root/scripts/build/build-slot.sh" run $nowait ${slots:+--slots} ${slots:+"$slots"} --keep-derived-data -- "$@" 2>&1 | tee "$log"
     rc=${PIPESTATUS[0]}
-    if [ "$rc" = 2 ] && [ "$(wc -l < "$log")" -le 3 ] && { [ ! -s "$log" ] || grep -q -E '^build-slot: (simulator .* is already|.*already leased|all .*slots|no free build slot)' "$log"; }; then
+    if [ "$rc" = 2 ] && [ "$(wc -l < "$log")" -le 3 ] && grep -q -E '^build-slot: (simulator .* is already|.*already leased|all .*slots|no free build slot)' "$log"; then
       continue
     fi
     exit "$rc"
