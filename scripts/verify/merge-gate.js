@@ -13,7 +13,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { classify, afterFor, GATES, RANK } = require("./diff-risk");
+const { classify, afterFor, RANK } = require("./diff-risk");
 const { changedPaths } = require("./lib/changed-paths");
 
 const INTEGRATION = "dev/build";
@@ -49,12 +49,12 @@ const ON_INTEGRATION_EDIT =
   "run 'git merge dev/build' in the lane, resolve the conflict there, run the gate in the lane, then merge the lane again.";
 
 function verdict(cwd, label, files, tree, also = "") {
-  const { tier, reasons } = classify(files);
+  const { tier, reasons, gate } = classify(files);
   if (tier === "docs" || stamped(cwd, tier, tree)) return null;
   const where = (reasons[0] || files[0] || "MERGE_HEAD").split(":")[0];
   const what = tier === "full" ? "changes " + (reasons[0] ? reasons[0].split(": ")[1] : "logic") + " (" + where + ")" : "changes only design files";
   return "MERGE-GATE: " + label + " " + what + ", and no " + tier + " gate passed on this exact tree " + tree.slice(0, 12) + " at " + where + ":1. " +
-    "Fix: in the lane worktree, after 'git merge dev/build', run scripts/verify/run-merge-gate.sh (" + GATES[tier].length + " steps: " + GATES[tier].join("; ") + "), then merge or push again. " +
+    "Fix: in the lane worktree, after 'git merge dev/build', run scripts/verify/run-merge-gate.sh (" + gate.length + " steps: " + gate.join("; ") + "), then merge or push again. " +
     "If the gate ran on another Mac, run it there with --push and here run: git fetch origin 'refs/gates/*:refs/gates/*'." + also;
 }
 
@@ -189,11 +189,11 @@ if (require.main === module) {
     process.exit(violations.length ? 1 : 0);
   } else if (mode === "--plan") {
     const base = arg || INTEGRATION;
-    const { tier, reasons } = classify(paths(cwd, base, "HEAD"));
+    const { tier, reasons, gate } = classify(paths(cwd, base, "HEAD"));
     console.log("TIER=" + tier);
     for (const reason of reasons.slice(0, 5)) console.log("REASON=" + reason);
-    const after = afterFor(tier);
-    for (const step of GATES[tier]) {
+    const after = afterFor(gate);
+    for (const step of gate) {
       console.log("STEP=" + step);
       if (step in after) console.log("AFTER=" + after[step]);
     }

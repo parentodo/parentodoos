@@ -5,7 +5,7 @@ const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { runRows, parsePlan } = require("./gate-runner");
-const { GATES, afterFor } = require("./diff-risk");
+const { GATES, afterFor, classify } = require("./diff-risk");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -203,12 +203,12 @@ test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true,
   });
   Object.assign(process.env, { BASH_ENV: path.join(dir, "bash-env.sh"), HOME: dir });
   delete process.env.MERGE_GATE;
-  const tiers = Object.entries(GATES).filter(([, rows]) => rows.length);
+  const tiers = [...Object.entries(GATES), ["full with calendar paths", classify(["functions/src/lifecycle-dates.js"]).gate]].filter(([, rows]) => rows.length);
   assert.ok(tiers.length > 0, "diff-risk.js GATES has no row");
   for (const [tier, rows] of tiers) {
     fs.writeFileSync(rowList, rows.join("\n") + "\n");
     fs.rmSync(seen, { force: true });
-    const result = await runRows({ rows, after: afterFor(tier), cwd: dir, logDir: tmp(t), ...quiet() });
+    const result = await runRows({ rows, after: afterFor(rows), cwd: dir, logDir: tmp(t), ...quiet() });
     assert.equal(result.ok, true, tier + ": " + result.rows.map((r) => r.state + " " + r.cmd).join("; "));
     const lines = fs.readFileSync(seen, "utf8").trim().split("\n").map((line) => line.split("\t"));
     assert.deepEqual(lines.map(([, cmd]) => cmd).sort(), [...rows].sort(), tier + ": a row was not seen");

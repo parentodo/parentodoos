@@ -30,6 +30,16 @@ const FULL_LOCAL_BUILD_ROW = "~/.local/bin/buildslot scripts/local-build.sh --ga
 // rules (300) and lifecycle (420) suites; functions-emulator-gate.test.js checks every fixed port (firebase-tools
 // picks a free Firestore websocket port). Two runs at 450 on one Mac take turns on its emulator lease.
 const FUNCTIONS_EMULATOR_ROW = "scripts/verify/run-functions-emulator-suite.sh --port-offset 450";
+const CALENDAR_TIER_B_ROW = "cd functions && node test/calendar-oracle/tier-b.js";
+// The functions/src files tier-b.js loads (through oracle.js), and the oracle's own code, fixtures and ledger.
+const CALENDAR_PATHS = [
+  /^functions\/src\/lifecycle-(dates|shift|selection|operations|retention)\.js$/,
+  /^functions\/test\/calendar-oracle\//,
+  /^functions\/test\/calendar-oracle-known\.json$/,
+  /^parentodo-ios\/ParentodoTests\/Fixtures\/CalendarOracle\//,
+  /^scripts\/tools\/calendar-oracle\//,
+];
+const calendarRelevant = (file) => CALENDAR_PATHS.some((pattern) => pattern.test(file));
 
 const GATES = {
   docs: [],
@@ -48,15 +58,23 @@ const GATES = {
   ],
 };
 
+// [row, selects(file)]: a row classify() adds to its tier's gate when a changed file selects it.
+const SELECTED = {
+  full: [[CALENDAR_TIER_B_ROW, calendarRelevant]],
+};
+const TIER_ROWS = Object.fromEntries(Object.entries(GATES).map(([tier, rows]) => [tier, [...rows, ...(SELECTED[tier] || []).map(([row]) => row)]]));
+
 // A row that starts only once another row of its tier has passed (gate-runner.js); every other row starts at once.
 // The emulator suite's fixed waits fail beside the unit pass's CPU load (full gates on 48d5cf18 and eb40f848).
 const AFTER = {
   [FUNCTIONS_EMULATOR_ROW]: FULL_LOCAL_BUILD_ROW,
+  // Tier B takes every CPU for about 11 minutes.
+  [CALENDAR_TIER_B_ROW]: FUNCTIONS_EMULATOR_ROW,
 };
 
-// The AFTER entries for one tier. A misspelt entry would drop its order without a word, so an entry whose row is in
-// no tier, or whose awaited row is missing from a tier its row is in, throws.
-function afterFor(tier, gates = GATES, after = AFTER) {
+// The AFTER entries for the rows of one gate (classify().gate). A misspelt entry would drop its order without a word, so
+// an entry whose row is in no tier, or whose awaited row is missing from a tier its row is in, throws.
+function afterFor(gate, gates = TIER_ROWS, after = AFTER) {
   for (const [row, awaited] of Object.entries(after)) {
     if (!Object.values(gates).some((rows) => rows.includes(row))) {
       throw new Error("diff-risk.js AFTER: '" + row + "' is not a GATES row. Fix: name the row exactly as GATES lists it.");
@@ -67,7 +85,7 @@ function afterFor(tier, gates = GATES, after = AFTER) {
       }
     }
   }
-  return Object.fromEntries(Object.entries(after).filter(([row]) => gates[tier].includes(row)));
+  return Object.fromEntries(Object.entries(after).filter(([row]) => gate.includes(row)));
 }
 
 function tierOf(file) {
@@ -86,14 +104,15 @@ function classify(paths) {
     if (result.tier === "full") reasons.push(file + ": " + result.why);
     if (RANK[result.tier] > RANK[tier]) tier = result.tier;
   }
-  return { tier, reasons, gate: GATES[tier] };
+  const selected = (SELECTED[tier] || []).filter(([, selects]) => paths.some(selects)).map(([row]) => row);
+  return { tier, reasons, gate: [...GATES[tier], ...selected] };
 }
 
 function changedPaths(range, cwd) {
   return lister.changedPaths({ root: cwd, from: range });
 }
 
-module.exports = { classify, tierOf, changedPaths, afterFor, GATES, RANK };
+module.exports = { classify, tierOf, changedPaths, afterFor, calendarRelevant, GATES, CALENDAR_TIER_B_ROW, RANK };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
