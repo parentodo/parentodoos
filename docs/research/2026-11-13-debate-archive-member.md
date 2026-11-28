@@ -158,7 +158,7 @@ FIELD updated_at: server=timestamp client=timestamp
 
 ## 캐스케이드
 
-Todo 아카이브 캐스케이드는 `onDocumentUpdated` 트리거의 상태 전이 조건으로만 발동한다 (`functions/src/index-notifications.js:91`: `before.archived_at == null && after.archived_at != null`). 클라이언트 write도 같은 전이를 만들므로 트리거 조건은 참이다. 실제 핸들러를 클라이언트 write가 만든 before/after 문서로 실행해 Todo가 아카이브되는지 확인한다.
+Todo 아카이브 캐스케이드는 `onDocumentUpdated` 트리거의 상태 전이 조건으로만 발동한다 (`functions/src/index-notifications.js:105`: `before.archived_at == null && after.archived_at != null`). 클라이언트 write도 같은 전이를 만들므로 트리거 조건은 참이다. 실제 핸들러를 클라이언트 write가 만든 before/after 문서로 실행해 Todo가 아카이브되는지 확인한다.
 
 ```text
 BEFORE archived_at: null
@@ -172,7 +172,7 @@ CASCADE PASS: true
 
 클라이언트 write가 만든 실제 before/after 문서로 트리거 핸들러(`onMemberUpdatedEmulator.run`)를 실행했다. 두 pending Todo가 모두 `archived` 가 되고 `member_archive_provenance.member_id` 가 대상 멤버를 가리킨다. 트리거 조건은 문서 상태만 보므로 클라이언트 write로 우회할 수 없다. 규칙은 `archived_at` 을 timestamp로 강제하고 사전 상태가 null일 것을 요구하므로, 전이를 만들지 않는 아카이브는 불가능하다.
 
-한계: Functions 에뮬레이터의 실제 이벤트 디스패치 대신 트리거 핸들러를 직접 호출했다. 디스패치 조건 자체는 `functions/src/index-notifications.js:91` 한 줄이고, 이 호출에 쓴 before/after는 에뮬레이터가 만든 실제 문서다.
+한계: Functions 에뮬레이터의 실제 이벤트 디스패치 대신 트리거 핸들러를 직접 호출했다. 디스패치 조건 자체는 `functions/src/index-notifications.js:105` 한 줄이고, 이 호출에 쓴 before/after는 에뮬레이터가 만든 실제 문서다.
 
 ## 판정
 

@@ -71,7 +71,7 @@ family와 member에 새 join 분기를 열면, 그 분기는 invite를 전혀 �
 - 이미 아카이브됐으면 쓰기 없이 성공을 돌려준다 (`functions/src/members.js:34-42`).
 - `revision`을 1 올리고 (`functions/src/members.js:43`), 다섯 필드를 쓴다 (`functions/src/members.js:44-50`).
 
-Todo 아카이브 캐스케이드는 이 callable에 없다. `functions/src/index-notifications.js:98-105`의 `onDocumentUpdated` 트리거가 `archived_at`이 null에서 timestamp로 바뀌는 것을 보고 `cascadeMemberArchive`를 호출한다 (`functions/src/member-triggers.js:22-24`). 따라서 member 문서 쓰기만 앱으로 옮겨도 캐스케이드는 그대로 동작한다.
+Todo 아카이브 캐스케이드는 이 callable에 없다. `functions/src/index-notifications.js:112-119`의 `onDocumentUpdated` 트리거가 `archived_at`이 null에서 timestamp로 바뀌는 것을 보고 `cascadeMemberArchive`를 호출한다 (`functions/src/member-triggers.js:22-24`). 따라서 member 문서 쓰기만 앱으로 옮겨도 캐스케이드는 그대로 동작한다.
 
 이 쓰기는 문서 하나, 필드 다섯 개다. Rules의 `isActiveParent` 게이트와 `hasOnly` 목록으로 충분히 표현된다. 바이너리를 읽는 사람이 얻는 로직은 revision 증가뿐이고, 그 규칙은 Rules에 그대로 적힌다.
 

@@ -8,6 +8,7 @@ const {
   purgeExpiredTerminalOperations,
   purgeExpiredAnchorRecalculations,
   purgeExpiredDeletedFamilies,
+  purgeExpiredInvites,
   acceptJoinFamily,
   createFamilyInvite,
   lookupFamilyInvite,
@@ -67,6 +68,19 @@ const purgeExpiredDeletedFamiliesCallable = onSchedule("every 24 hours", async (
     }
   }
   logger.info("Expired deleted family purge complete", { results });
+  return results;
+});
+const purgeExpiredInvitesCallable = onSchedule("every 24 hours", async () => {
+  const results = [];
+  for (const databaseId of CALLABLE_DATABASES) {
+    try {
+      results.push({ databaseId, ...await purgeExpiredInvites(databaseId) });
+    } catch (error) {
+      logger.error("Expired invite purge failed", { databaseId, errorCode: error?.code || error?.message || "unknown" });
+      results.push({ databaseId, ok: false });
+    }
+  }
+  logger.info("Expired invite purge complete", { results });
   return results;
 });
 const resumePendingAnchorRecalculationsCallable = onSchedule("every 5 minutes", async () => {
@@ -141,6 +155,7 @@ module.exports = {
   purgeExpiredArchivedTodos: purgeExpiredArchivedTodosCallable,
   purgeExpiredTerminalOperations: purgeExpiredTerminalOperationsCallable,
   purgeExpiredDeletedFamilies: purgeExpiredDeletedFamiliesCallable,
+  purgeExpiredInvites: purgeExpiredInvitesCallable,
   resumePendingAnchorRecalculations: resumePendingAnchorRecalculationsCallable,
   purgeExpiredAnchorRecalculations: purgeExpiredAnchorRecalculationsCallable,
   sweepAccountDeletions: sweepAccountDeletionsSchedule,

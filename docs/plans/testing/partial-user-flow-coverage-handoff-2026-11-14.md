@@ -287,7 +287,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 - `functions/test/dmv2-emulator.integration.test.js`:
   서버 적용·재실행·제거 항목·재도입·청크 finalization의 기존 테스트가 있다.
   다음 세션은 이 파일의 관련 테스트를 재사용하고 앱 연결만 별도로 보강한다.
-- `functions/src/index-notifications.js:136`:
+- `functions/src/index-notifications.js:150`:
   `guideUpdatedHandler`는 critical이고 버전이 증가할 때만 적용 함수를 호출한다.
   dev/prod 등록은 있지만, 같은 파일의 에뮬레이터 전용 등록에는 Member 트리거만 있다.
   적용 함수를 직접 호출한 테스트는 이 이벤트 경로를 증명하지 않는다.

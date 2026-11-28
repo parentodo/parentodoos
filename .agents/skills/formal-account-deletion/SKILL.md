@@ -124,6 +124,7 @@ The model's `DailyRecheck` requires the family to be gone. `recheckPurgedFamilie
 - **Step 1's discovery is live in the model**, a snapshot in the code. No family can start to name the uid after step 0, because the fence stops the join and the Rules stop a family create.
 - **Not modelled:** the re-auth gate, `apple_revocation`, `revokeRefreshTokens`, the copy of the cases to the record, the attempt counter and the stuck log, the 30-day audit purge of the record and the fences, the operation identity of the archive cascade (epoch, `failedPermanent` successors and their cap), `restoreMember`, the family bootstrap by the second device (only the join brings in a new family), step 4, the Member id of the creator (Q3: the model's Members have no id that equals a uid).
 - **`user_ids` is `active` plus `archived`.** One Member per parent and family.
+- **`purgeExpiredInvites` is not modelled** (L69, `purgeExpiredInvitesInDb` in `functions/src/maintenance.js`). The daily job only deletes: an expired invite with its `inviteShortCodes` entry, or a code whose invite is gone. In the model it could only shrink `refs[f]` (the `"invite"` kind) or clear `residue[f]`. No action's guard reads `refs` or `residue`, and every invariant forbids their presence (`CompletedLeavesNoUid`, `NoOrphanAfterCompletion`, `DailyRecheckLeavesNothing`, `ResidueHasCleaner`), so such an action reaches no state that violates one and disables no step. The code tolerates the deletes racing each other, because a Firestore batch delete of a missing document succeeds. Step 3 `deleteInvites` (`functions/src/account-deletion-steps.js:124-138`) queries the invites and blind-deletes them in a batch. `deleteInviteShortCodes` (`functions/src/family-purge.js:39-53`) reads the codes with `getAll`, keeps the ones that still exist and point at the family, and deletes those. `purgeFamily` (`:91`, `deleteDocumentsChunked` `:55-66`) and `recheckPurgedFamilies` (`recursiveDelete`, `:113-124`) do the same. In the other order, the purge reads a code, finds its invite gone (step 3 or a family purge got there first) and deletes the code alone.
 - **The Rules are not in coverage.txt.** The model assumes the fence rules of `parentodo-ios/firestore.rules`; `scripts/verify/rules-test-account-deletion.js` tests them.
 
 ## Replay
@@ -134,6 +135,10 @@ The model's `DailyRecheck` requires the family to be gone. `recheckPurgedFamilie
 - **resume**: killed after step 1, resumed by the sweeper.
 - **stray**: the S0 window. The code has no seam between the guard read and the cascade's first write, so the late write is `createLifecycleOperation` called directly (the first write of `cascadeMemberArchive` after its guard).
 - **step 5 order**: the finding, fixed. A failed `final_pass_after` write, a repeat call one minute later that purges again and waits, a late cascade write during the wait, and a final pass that removes it.
+
+## TLC results (opti, f9b80d6e, 2026-11-28)
+
+Run for L69 (`purgeExpiredInvites`, see "Limits"). The model is unchanged. Jobs `ad-invite-check` and `ad-invite-mutations` (opti-job, Java 21, 4 workers). `check.sh` exit 0: single PASS (67442 distinct, depth 35, 13 s), race PASS (1205687, 59, 84 s), twodb PASS (1192517, 53, 71 s), liveness PASS (18360, 33, 11 s); reach-race XFAIL NeverRaceEnd (158071, 35), reach-resume XFAIL NeverResumeEnd (8255, 18), reach-stray XFAIL NeverStrayWriteDuringWait (3550, 20). `mutations.sh` exit 0: 15 of 15 mutants caught by their named check.
 
 ## TLC results (opti, 60bbf465)
 
