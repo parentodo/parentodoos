@@ -5,21 +5,31 @@ const path = require("node:path");
 
 const TABLE = path.join(__dirname, "clean-env.allow");
 const SCOPES = new Set(["all", "row", "hook", "dropped", "machine", "path"]);
+const FENCE_SCOPES = new Set(["row", "hook"]);
 
 const entries = fs.readFileSync(TABLE, "utf8").split("\n").flatMap((line, i) => {
   if (!line.trim() || line.startsWith("#")) return [];
-  const [name, scope, ...reason] = line.trim().split(/\s+/);
-  if (!SCOPES.has(scope) || !reason.length) throw new Error(TABLE + ":" + (i + 1) + ": a line is <name> <all|row|hook|dropped|machine|path> <reason>, got: " + line);
-  return [{ name, scope, reason: reason.join(" ") }];
+  const [name, scope, ...words] = line.trim().split(/\s+/);
+  const fence = scope.startsWith("fence:") ? scope.slice("fence:".length).split(",") : null;
+  const reason = fence ? words.slice(1) : words;
+  if (!(fence ? fence.every((s) => FENCE_SCOPES.has(s)) : SCOPES.has(scope)) || !reason.length) {
+    throw new Error(TABLE + ":" + (i + 1) + ": a line is <name> <all|row|hook|dropped|machine|path> <reason> or <name> fence:<row|hook>,... <value> <reason>, got: " + line);
+  }
+  return [fence ? { name, scope: "fence", fence, value: words[0], reason: reason.join(" ") } : { name, scope, reason: reason.join(" ") }];
 });
 
 const MACHINE = { PATH: entries.filter((e) => e.scope === "path").map((e) => e.name).join(":"), HOME: os.userInfo().homedir };
 const machineNames = entries.filter((e) => e.scope === "machine").map((e) => e.name).sort().join(" ");
 if (machineNames !== "HOME PATH") throw new Error(TABLE + ": the machine lines are HOME and PATH, got: " + machineNames);
 
-const matches = (entry, name) => (entry.name.endsWith("*") ? name.startsWith(entry.name.slice(0, -1)) : name === entry.name);
+const matches = (entry, name) => {
+  if (entry.name.endsWith("*")) return name.startsWith(entry.name.slice(0, -1));
+  if (entry.name.startsWith("*")) return name.endsWith(entry.name.slice(1));
+  return name === entry.name;
+};
 const allowed = (name, scope) => !entries.some((e) => e.scope === "dropped" && matches(e, name))
   && entries.some((e) => (e.scope === "all" || e.scope === scope) && matches(e, name));
-const cleanEnv = (env, scope) => ({ ...Object.fromEntries(Object.entries(env).filter(([name]) => allowed(name, scope))), ...MACHINE });
+const fences = (scope) => Object.fromEntries(entries.filter((e) => e.scope === "fence" && e.fence.includes(scope)).map((e) => [e.name, e.value]));
+const cleanEnv = (env, scope) => ({ ...Object.fromEntries(Object.entries(env).filter(([name]) => allowed(name, scope))), ...MACHINE, ...fences(scope) });
 
 module.exports = { entries, matches, allowed, cleanEnv };

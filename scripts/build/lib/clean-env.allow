@@ -1,6 +1,9 @@
 # <name> <scope> <reason>. scope: all, row (a merge gate row), hook (a git hook), dropped (read there, dropped on purpose),
 # machine (set from this Mac, never from the caller), path (a folder of that PATH, in order).
-# A name that ends in * matches by prefix, and a dropped line wins over every other line that matches.
+# A fence line is <name> fence:<scope>,... <value> <reason>: in those scopes the name has that value, whatever the
+# caller sets.
+# A name that ends in * matches by prefix and one that starts with * by suffix. A dropped line wins over every other
+# line that matches, except a fence line.
 # Read by clean-env.js (gate-runner.js) and clean-env.sh (the git hooks).
 PATH                                     machine the path lines below: a fake dirname or node first on a caller's PATH ran in the hooks and rows
 HOME                                     machine this user's passwd entry (id -P, os.userInfo): a caller's HOME picked the ~/.local/bin/buildslot of a build row
@@ -49,6 +52,17 @@ GIT_EXTERNAL_DIFF                        dropped runs a command for each git dif
 GIT_TEMPLATE_DIR                         dropped copies the files of another folder, hooks among them, into each repo git init or git clone makes
 GIT_SSH*                                 dropped runs a command for a git transport; no hook fetches
 GIT_ASKPASS                              dropped the same as GIT_SSH*
+CLOUDSDK_CONFIG                          fence:row,hook /var/empty gcloud and Python google-auth take their login from there, not ~/.config/gcloud; /var/empty is empty and only root writes it
+GOOGLE_APPLICATION_CREDENTIALS           fence:row,hook /var/empty/no-credentials.json while it is set, Node google-auth-library (firebase-admin) never reads ~/.config/gcloud, and it throws on the missing file
+FIREBASE_TOKEN                           dropped a firebase-tools login token: a firebase command with it reaches prod
+GOOGLE_*                                 dropped Google Cloud credentials and settings for a Google library
+CLOUDSDK_*                               dropped the same as GOOGLE_*, for gcloud (an access token file among them)
+GCLOUD_*                                 dropped the same as GOOGLE_*
+AWS_*                                    dropped AWS credentials; no row or hook calls AWS
+GH_TOKEN                                 dropped a GitHub token; no row or hook calls GitHub
+GITHUB_TOKEN                             dropped the same as GH_TOKEN
+*_API_KEY                                dropped a key of some service; no row or hook needs one
+*_TOKEN                                  dropped the same as *_API_KEY; git sets no *_TOKEN name for a hook, so GIT_* loses none
 PARENTODO_CLEAN_ENV_RESTARTED            dropped clean-env.sh sets it on its one restart and unsets it; an env still not clean with it set is refused
 PARENTODO_REVIEW_RECEIPTS_DIR            hook   the receipt folder of another clone, named in the pre-push refusal; a receipt there still needs its lane report
 AI_AGENT                                 dropped only review-receipt.sh record reads it, to refuse an agent recording a person; no row or hook records a receipt
