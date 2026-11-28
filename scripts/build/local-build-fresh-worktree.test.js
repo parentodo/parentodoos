@@ -12,7 +12,6 @@ const { makeFixture, runLocalBuild, stubReplaySlot, slotCalls } = require("./loc
 // A caller inside a git hook exports GIT_DIR, GIT_INDEX_FILE and the like; the scratch repo's git calls and the
 // local-build.sh child (sealedEnv copies process.env) must not inherit them.
 for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
-// Nor read the developer's global or system git config: a global core.hooksPath ran its hooks in the scratch repos.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 

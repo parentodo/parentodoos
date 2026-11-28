@@ -72,6 +72,17 @@ xcodegen_signature() {
 provision_google_service_plist() {
   local plist="$IOS_DIR/Parentodo/Resources/GoogleService-Info.plist"
   local source="$IOS_DIR/GoogleService-Info-dev.plist"
+  local checkout folder
+  checkout="$(cd "$IOS_DIR" && pwd -P)"
+  folder="$(cd "$IOS_DIR/Parentodo/Resources" 2>/dev/null && pwd -P)" || folder=""
+  case "$folder" in
+    "$checkout"/*) ;;
+    *)
+      log "ERROR: $IOS_DIR/Parentodo/Resources is missing or resolves outside $IOS_DIR, so the plist cannot be provisioned in it" >&2
+      log "Fix: git checkout -- parentodo-ios/Parentodo (it puts the tracked folders back in place of a symlink), then run the same command again." >&2
+      exit 1
+      ;;
+  esac
   if [ -L "$plist" ] || { [ -e "$plist" ] && [ ! -f "$plist" ]; }; then
     log "ERROR: $plist is a symlink or not a regular file, so it cannot be provisioned" >&2
     log "Fix: rm -rf -- $plist (it is gitignored), then run the same command again." >&2
