@@ -31,7 +31,7 @@ const NAME_SETTERS = {
 };
 const PRINTS_WITH_P = new Set(["export", "declare", "typeset", "readonly", "local"]);
 const ALLOWED_NO_CACHE = /PARENTODO_GATE_NO_CACHE=1(?![A-Za-z0-9_])/g;
-const LOCK_INTERNAL_FILE = /(^|\/)(flock-unit\.sh|gate-hold-holder\.pl)$/;
+const LOCK_INTERNAL_FILE = /(^|\/)(flock-unit\.sh|gate-hold-holder\.pl|gate-hold-check\.sh)$/;
 const LOCK_INTERNAL_WORD = /^(_lock_member|GATE_HOLD_MEMBER_LOCK)=/;
 const LOCK_FUNCTION = /^_?lock_[a-z_]+$/;
 // The holder of a gate session (scripts/build/lib/gate-hold-holder.pl) as pkill and killall see it when the guard
@@ -42,6 +42,7 @@ const PKILL_VALUE_FLAGS = new Set(["-F", "-G", "-P", "-U", "-c", "-g", "-t", "-u
 const KILLALL_VALUE_FLAGS = new Set(["-c", "-t", "-u"]);
 // Any letter case: refs/heads/Dev/Build is the same loose file as refs/heads/dev/build on these volumes.
 const LEAD_BRANCH = /^((refs\/)?heads\/)?(dev\/build|main)$/i;
+const LEAD_REF_FILE = /(^|\/)refs\/heads\/(dev\/build|main)$/i;
 
 // An absolute path word as a pattern over whole paths, the way zsh and bash expand it: * and ? stay inside one path
 // part, **/ spans parts, {a,b} lists. ^, # and ~ are operators of zsh's extended_glob, which this does not model: after
@@ -133,12 +134,14 @@ function checkLockInternals(program, args, assigns) {
   if (!byHand) return null;
   return refusal(
     "DEV-LOCK-TAMPER",
-    "this runs the inside of the dev/build lock by hand (scripts/build/lib/flock-unit.sh, its lock_ functions, or the session holder), which takes a lock or a session membership that no push, gate or landing stands behind",
-    "Fix: push with scripts/build/push-std.sh, run a gate with scripts/verify/run-merge-gate.sh, and hold a landing with scripts/build/gate-hold.sh start <label>; scripts/build/gate-hold.sh status and scripts/build/gate-running.sh show the lock. To read the files use cat or grep.",
+    "this runs the inside of the dev/build lock by hand (scripts/build/lib/flock-unit.sh, its lock_ functions, the session holder, or the check that gives a heavy job its pass), which takes a lock, a session membership or a pass that no push, gate, landing or build stands behind",
+    "Fix: push with scripts/build/push-std.sh, run a gate with scripts/verify/run-merge-gate.sh, and hold a landing with scripts/build/gate-hold.sh start <label>; scripts/build/gate-hold.sh status and scripts/build/gate-running.sh show the lock. A build or a check run asks for its own pass when it starts. To read the files use cat or grep.",
   );
 }
 
 const leadBranch = (word) => (LEAD_BRANCH.test(word || "") ? word : undefined);
+const fullLeadRef = (word) => (/^refs\//i.test(word || "") ? leadBranch(word) : undefined);
+const positionals = (rest) => rest.filter((arg, i) => !arg.startsWith("-") && rest[i - 1] !== "-m");
 const forceCreated = (flags) => ({ rest }) => rest.map((arg, i) => (flags.includes(arg) ? leadBranch(rest[i + 1]) : undefined)).find(Boolean);
 const fetchedInto = ({ words }) => words.slice(1).filter((spec) => spec.includes(":")).map((spec) => spec.slice(spec.lastIndexOf(":") + 1)).find(leadBranch);
 // The lead branch that is checked out where the reset runs, unless the reset names no commit, HEAD, or a commit behind HEAD.
@@ -151,7 +154,9 @@ function resetForward({ rest, dir, git }) {
 }
 // Per git subcommand: the local dev/build or main that the command moves, or undefined.
 const MOVES_LEAD_BRANCH = {
-  "update-ref": ({ rest }) => leadBranch(rest.filter((arg, i) => !arg.startsWith("-") && rest[i - 1] !== "-m").slice(0, 1).find((word) => /^refs\//i.test(word))),
+  "update-ref": ({ rest }) => fullLeadRef(positionals(rest)[0]),
+  // With a second name it points the first at that branch. With one name it reads, and -d ends on a branch that is no link.
+  "symbolic-ref": ({ rest }) => (positionals(rest).length > 1 ? fullLeadRef(positionals(rest)[0]) : undefined),
   branch: ({ words, has }) => {
     if (has("dD", "--delete") || has("mM", "--move")) return words.find(leadBranch);
     if (has("cC", "--copy")) return leadBranch(words[words.length - 1]);
@@ -179,7 +184,14 @@ function checkLeadBranch(args, world, assigns) {
     dir: path.resolve(world.dir || ".", folder === -1 ? "." : args[folder + 1]),
     git: (dir, query) => world.git(dir, [...(gitDir ? ["--git-dir", gitDir] : []), ...query]),
   });
-  if (!moved) return null;
+  return moved ? leadBranchMove(moved) : null;
+}
+
+function checkLeadRefFile(program, args) {
+  return writesFile(program.split("/").pop(), args, (word) => LEAD_REF_FILE.test(word)) ? leadBranchMove("dev/build or main") : null;
+}
+
+function leadBranchMove(moved) {
   return refusal(
     "LEAD-BRANCH-MOVE",
     "this moves the local branch " + moved.replace(/^(refs\/)?heads\//i, "") + " by hand, and the lead's push sends the commit that branch names: what lands would no longer be the commit a gate passed",
@@ -238,4 +250,4 @@ function checkHolderKill(program, args, session, pgrep = []) {
     "Fix: end the session from its worktree with scripts/build/gate-hold.sh done <label> (or abandon <label>); scripts/build/gate-hold.sh status shows the session and its worktree. To stop another process, name it by its own pid, or by a pattern that does not match 'perl' or the holder's command line.",
   );
 }
-module.exports = { DEV_LOCK_PATH, checkDevLock, checkLockSetting, checkLockInternals, checkLeadBranch, checkHolderKill };
+module.exports = { DEV_LOCK_PATH, checkDevLock, checkLockSetting, checkLockInternals, checkLeadBranch, checkLeadRefFile, checkHolderKill };

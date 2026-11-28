@@ -93,7 +93,7 @@ test("the lock stays held while git push runs after the caller of push-std.sh wa
 });
 
 // 2026-11-27: the hand-made /tmp/lead-push-lock was given back by a timeout while its git push still ran (22 minutes of
-// overlap). Here the remote is the slow part: its pre-receive hook waits, so git push has passed pre-push and still runs.
+// overlap).
 test("the lock stays held for the whole of a slow git push: a second push waits, and one that gives up pushes nothing", async (t) => {
   const { repo, lane, ok } = armed(t);
   const up = fifo(path.dirname(repo), "up");

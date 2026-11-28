@@ -87,14 +87,21 @@ const env = {
   GIT_COMMITTER_EMAIL: "hook@example.test",
 };
 
+const run = (cwd, program, argv) => spawnSync(program, argv, { cwd, encoding: "utf8", env });
+function pushWithCloneConfig(cwd, setting, pushArgs) {
+  const [key, ...value] = setting.split("=");
+  const before = run(cwd, "git", ["config", "--local", "--get", key]);
+  run(cwd, "git", ["config", "--local", key, value.join("=")]);
+  const pushed = run(cwd, "bash", [PUSH_STD, ...pushArgs]);
+  run(cwd, "git", before.status === 0 ? ["config", "--local", key, before.stdout.trim()] : ["config", "--local", "--unset", key]);
+  return pushed;
+}
 // git, except that a push goes through push-std.sh, as every real push does: pre-push refuses a push that does not
-// hold the dev/build lock. A "-c key=value" in front of push becomes GIT_CONFIG_* for that run.
+// hold the dev/build lock.
 function runGit(cwd, args) {
-  const at = args.indexOf("push");
-  const config = at === 2 && args[0] === "-c" ? args[1].split("=") : null;
-  if (at !== 0 && !config) return spawnSync("git", args, { cwd, encoding: "utf8", env });
-  const configEnv = config ? { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: config[0], GIT_CONFIG_VALUE_0: config.slice(1).join("=") } : {};
-  return spawnSync("bash", [PUSH_STD, ...args.slice(at + 1)], { cwd, encoding: "utf8", env: { ...env, ...configEnv } });
+  if (args[0] === "push") return run(cwd, "bash", [PUSH_STD, ...args.slice(1)]);
+  if (args[0] === "-c" && args[2] === "push") return pushWithCloneConfig(cwd, args[1], args.slice(3));
+  return run(cwd, "git", args);
 }
 // The pre-push hook run by hand with the given stdin, under the dev/build lock as git push runs it from push-std.sh.
 // url: the push URL git hands the hook; a folder of this Mac, because the lock of these tests is not the real one.

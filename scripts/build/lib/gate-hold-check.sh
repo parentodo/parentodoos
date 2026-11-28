@@ -2,7 +2,7 @@
 # May a heavy job start on this Mac now? Every command that starts one asks first (ENTRY_POINTS in
 # gate-hold-check.test.js names them).
 #   scripts/build/lib/gate-hold-check.sh               exit 0: start. Exit 3 and one GATE-HOLD line on stderr: do not start.
-#   scripts/build/lib/gate-hold-check.sh --pass <pid>  the same, and on exit 0 it prints the pass of the job <pid>
+#   scripts/build/lib/gate-hold-check.sh --pass $$     the same, and on exit 0 it prints the pass of the entry point that asks
 # It refuses while a merge gate (kind gate) or a gate session (kind gate-session, scripts/build/gate-hold.sh) holds the
 # dev/build lock (flock-unit.sh): a build or a model check beside a gate takes the CPU and the memory that the rows of
 # the gate need, and they then fail on load. A push holds the same lock (kind push) and refuses nothing.
@@ -12,6 +12,7 @@
 # before it runs the checks.
 # A job that runs is never stopped, and it goes on starting its own steps: an entry point exports the pass it got as
 # PARENTODO_DEV_LOCK_HOLD_PASSED, and a step below it starts on that pass.
+# Only an entry point gets a pass, and only for itself: the process that starts this check, running one of those scripts.
 set -euo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/flock-unit.sh"
@@ -24,21 +25,20 @@ runs_under() {
   done
   return 1
 }
+is_entry_point() { [[ "$(ps -o args= -p "$1" 2>/dev/null)" =~ (^|[ /])(build-slot|local-build|xcodebuild-test|run-checks)\.sh( |$) ]]; }
 pass_file() { printf '%s.hold.%s\n' "$(_lock_member='' lock_path)" "$1"; }
 # ps prints the start time in the zone and the language of its caller, and a step of the job may run under others.
 started() { LC_ALL=C TZ=UTC ps -o lstart= -p "$1" 2>/dev/null || true; }
 
-# pass_holds <pass>: this script gave the pass "<pid>:<nonce>" to the job <pid>, that process still runs, and this one runs under it.
 # A merge gate row (MERGE_GATE=true) counts no pass; its rows start by their ancestor, the gate.
 pass_holds() {
   [ "${MERGE_GATE:-}" != true ] || return 1
   [[ "$1" =~ ^([0-9]+):([0-9a-f]+)$ ]] || return 1
   local of="${BASH_REMATCH[1]}" nonce="${BASH_REMATCH[2]}"
-  [ "$(cat "$(pass_file "$of")" 2>/dev/null)" = "$nonce $(started "$of")" ] && runs_under "$of"
+  [ "$(cat "$(pass_file "$of")" 2>/dev/null)" = "$nonce $(started "$of")" ] && is_entry_point "$of" && runs_under "$of"
 }
-# mint_pass <pid>: records and prints a pass for the job <pid>, when this check runs under it.
 mint_pass() {
-  [[ "$1" =~ ^[0-9]+$ ]] && runs_under "$1" || return 0
+  [ "$1" = "$PPID" ] && is_entry_point "$1" || return 0
   local old nonce
   for old in "$(pass_file "")"*; do
     kill -0 "${old##*.}" 2>/dev/null || rm -f "$old"

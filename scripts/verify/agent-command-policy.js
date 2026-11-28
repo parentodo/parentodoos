@@ -12,7 +12,7 @@ const {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
   runsBuildRunner,
 } = require("./agent-command-rules");
-const { DEV_LOCK_PATH, checkDevLock, checkLockSetting, checkLockInternals, checkLeadBranch, checkHolderKill } = require("./agent-command-lock-rules");
+const { DEV_LOCK_PATH, checkDevLock, checkLockSetting, checkLockInternals, checkLeadBranch, checkLeadRefFile, checkHolderKill } = require("./agent-command-lock-rules");
 
 const NODE_VALUE_FLAGS = new Set([
   "-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--input-type", "--title",
@@ -73,7 +73,7 @@ function evaluatorFor(commitRefusal) {
     const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : [])];
     if (setWords.some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
     if (assigns.some((word) => GIT_DIR_ENV.test(word)) && runsBuildRunner(program, args)) return forgedPass();
-    const lock = checkLockSetting(tokens.slice(0, tokens.length - args.length), program, args, world) || checkLockInternals(program, args, assigns) || checkDevLock(program, args, assigns);
+    const lock = checkLockSetting(tokens.slice(0, tokens.length - args.length), program, args, world) || checkLockInternals(program, args, assigns) || checkDevLock(program, args, assigns) || checkLeadRefFile(program, args);
     if (lock) return lock;
     const stop = checkHolderKill(program, args, world.session, pgrepIn(args, subs));
     if (stop) return stop;

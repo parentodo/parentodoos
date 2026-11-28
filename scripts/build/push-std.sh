@@ -15,6 +15,17 @@ set -euo pipefail
 
 # Only --lead-dev-build sets it: a value left in the environment is no override.
 unset PARENTODO_DEV_LOCK_LEAD_PUSH
+refuse_git_config_from_env() {
+  local name
+  for name in $(compgen -e); do
+    case "$name" in
+      GIT_CONFIG_COUNT|GIT_CONFIG_PARAMETERS|GIT_CONFIG_KEY_*|GIT_CONFIG_VALUE_*)
+        echo "push-std: $name is set in the environment, and git reads its config from it, core.hooksPath too, so this push could skip the git hooks, at scripts/build/push-std.sh:$LINENO. Fix: unset $name, then push again." >&2
+        exit 2 ;;
+    esac
+  done
+}
+refuse_git_config_from_env
 while :; do
   case "${1:-}" in
     --session) export PARENTODO_DEV_LOCK_SESSION="${2:?push-std: --session needs the label of the gate session}"; shift 2 ;;
