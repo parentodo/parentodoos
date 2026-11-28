@@ -37,12 +37,22 @@ extension NewEditViewModel {
         )
     }
 
-    /// Picker days: the month scope from today on (SR-032). The save still accepts a stored past
-    /// date through `monthScope`, so an overdue Todo keeps its title edits.
+    /// Picker days: the month scope from today on (SR-032). The edit of a day Todo also offers its
+    /// stored day, so the picker shows the day the save keeps; another past day is refused on save.
     var datePickerRange: ClosedRange<Date>? {
         guard let scope = monthScope else { return nil }
-        let first = max(scope.lowerBound, calendar.startOfDay(for: pastCheckDay))
+        var first = max(scope.lowerBound, calendar.startOfDay(for: pastCheckDay))
+        if let storedDay = editingStoredDay, scope.contains(storedDay) {
+            first = min(first, storedDay)
+        }
         return first <= scope.upperBound ? first...scope.upperBound : nil
+    }
+
+    private var editingStoredDay: Date? {
+        guard let todo = editingTodo, todo.precision == .day else { return nil }
+        let parts = todo.windowStart.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
 
     /// Picker seed: today when the chip is the current month, otherwise day 1 of that month.
