@@ -149,11 +149,14 @@ test("what pre-commit runs finds no Google credentials, neither in ~/.config/gcl
   const { repo, ok } = repoWithRemote(t);
   const decoys = path.join(repo, "..", "decoys");
   fs.mkdirSync(decoys);
-  for (const decoy of ["decoy.json", "application_default_credentials.json", "credentials.db"]) fs.writeFileSync(path.join(decoys, decoy), "{}\n");
+  for (const decoy of ["decoy.json", "application_default_credentials.json", "credentials.db", "configstore/firebase-tools.json"]) {
+    fs.mkdirSync(path.dirname(path.join(decoys, decoy)), { recursive: true });
+    fs.writeFileSync(path.join(decoys, decoy), "{}\n");
+  }
   fs.mkdirSync(path.join(repo, "docs"));
   fs.writeFileSync(path.join(repo, "docs", "a.md"), "a\n");
   ok("add", "docs/a.md");
-  const r = spawnSync(path.join(tree.hooks, "pre-commit"), [], { cwd: repo, encoding: "utf8", env: { ...env, GOOGLE_APPLICATION_CREDENTIALS: path.join(decoys, "decoy.json"), CLOUDSDK_CONFIG: decoys } });
+  const r = spawnSync(path.join(tree.hooks, "pre-commit"), [], { cwd: repo, encoding: "utf8", env: { ...env, GOOGLE_APPLICATION_CREDENTIALS: path.join(decoys, "decoy.json"), CLOUDSDK_CONFIG: decoys, XDG_CONFIG_HOME: decoys } });
   assert.equal(r.status, 0, output(r));
   assertFenced(found, "pre-commit's run-checks.sh");
 });

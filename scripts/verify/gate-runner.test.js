@@ -8,6 +8,7 @@ const { runRows, parsePlan } = require("./gate-runner");
 const { GATES, afterFor } = require("./diff-risk");
 const { makeFixture, localBuildEnv, xcresultPasses } = require("../build/local-build.fixture");
 const { PROBE, assertFenced } = require("../build/cloud-credentials.fixture");
+const { cleanEnv } = require("../build/lib/clean-env");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -283,8 +284,11 @@ const UNLISTED = { PARENTODO_NEW_THING: "1", FOO_OPTS: "--anything" };
 // GOOGLE_APPLICATION_CREDENTIALS and CLOUDSDK_CONFIG of its own a child finds ~/.config/gcloud.
 test("a row finds no Google credentials, neither in ~/.config/gcloud nor where the caller points", async (t) => {
   const dir = tmp(t);
-  for (const decoy of ["decoy.json", "application_default_credentials.json", "credentials.db"]) fs.writeFileSync(path.join(dir, decoy), "{}\n");
-  callerEnv(t, { ...process.env, GOOGLE_APPLICATION_CREDENTIALS: path.join(dir, "decoy.json"), CLOUDSDK_CONFIG: dir });
+  for (const decoy of ["decoy.json", "application_default_credentials.json", "credentials.db", "configstore/firebase-tools.json"]) {
+    fs.mkdirSync(path.dirname(path.join(dir, decoy)), { recursive: true });
+    fs.writeFileSync(path.join(dir, decoy), "{}\n");
+  }
+  callerEnv(t, { ...process.env, GOOGLE_APPLICATION_CREDENTIALS: path.join(dir, "decoy.json"), CLOUDSDK_CONFIG: dir, XDG_CONFIG_HOME: dir });
   const out = quiet();
   const result = await runRows({ rows: ["node " + JSON.stringify(PROBE) + " found.json"], cwd: dir, logDir: tmp(t), ...out });
   assert.deepEqual(result.rows.map((r) => r.state), ["passed"], out.lines.join("\n"));
@@ -308,7 +312,8 @@ test("a row starts without the caller's shell startup, shell option, node, git a
   const result = await runRows({ rows, cwd: dir, logDir: tmp(t), ...out });
   assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed", "passed", "passed", "passed", "passed"], out.lines.join("\n"));
   const seen = Object.fromEntries(fs.readFileSync(path.join(dir, "env.bin"), "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
-  for (const name of Object.keys(switches).filter((k) => k !== "MERGE_GATE")) assert.equal(seen[name], undefined, name + " reached the row");
+  const fenced = cleanEnv({}, "row");
+  for (const name of Object.keys(switches).filter((k) => k !== "MERGE_GATE")) assert.equal(seen[name], fenced[name], name + " reached the row");
   assert.equal(seen.MERGE_GATE, "true");
   for (const name of ["PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CPU_ARCH"]) assert.equal(seen[name], process.env[name], name + " did not reach the row");
   assert.equal(seen.HOME, os.userInfo().homedir, "the caller's HOME reached the row");

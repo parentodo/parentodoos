@@ -91,7 +91,7 @@ test("cleanEnv drops the git config of the caller for a hook and a locale name t
 test("cleanEnv drops every cloud credential name of the caller and sets the credential fence", () => {
   const credentials = {
     GOOGLE_APPLICATION_CREDENTIALS: "/x/adc.json", CLOUDSDK_CONFIG: "/x/gcloud", CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: "/x/token", GOOGLE_CLOUD_PROJECT: "parentodo-4e4c6",
-    GCLOUD_PROJECT: "parentodo-4e4c6", FIREBASE_TOKEN: "1//x", AWS_ACCESS_KEY_ID: "AKIA", AWS_SECRET_ACCESS_KEY: "s", GH_TOKEN: "ghp", GITHUB_TOKEN: "ghp",
+    GCLOUD_PROJECT: "parentodo-4e4c6", FIREBASE_TOKEN: "1//x", AWS_ACCESS_KEY_ID: "AKIA", AWS_SECRET_ACCESS_KEY: "s", GH_TOKEN: "ghp", GITHUB_TOKEN: "ghp", XDG_CONFIG_HOME: "/x/config",
     GIT_PUSH_TOKEN: "ghp", APP_STORE_CONNECT_API_KEY: "k", OPENAI_API_KEY: "k", google_application_credentials: "/x/adc.json",
   };
   for (const scope of ["row", "hook"]) {
@@ -101,6 +101,7 @@ test("cleanEnv drops every cloud credential name of the caller and sets the cred
     assert.equal(got.CLOUDSDK_CONFIG, "/var/empty", scope);
     assert.deepEqual(Object.keys(got).filter((name) => name in credentials && got[name] === credentials[name]), [], scope + " keeps a caller credential");
     assert.equal(fs.existsSync(got.GOOGLE_APPLICATION_CREDENTIALS), false, scope + ": the fence names a file");
+    assert.equal(got.XDG_CONFIG_HOME, path.join(os.userInfo().homedir, ".config", "parentodo-no-cloud"), scope + ": firebase-tools takes its login from ~/.config/configstore");
   }
 });
 
