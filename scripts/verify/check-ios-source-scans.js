@@ -27,12 +27,12 @@ const RAW_SIGN_OUT_FILES = new Set([
   "ParentodoApp.swift",
 ]);
 // Session.swift also calls it, on itself, when the SDK signs the user out (".signOut(reason:" does not match that call).
-// LoginViewModel calls it 3 times: prepareSession (.sessionInvalid when the signed-in session cannot be prepared),
-// refuseDeletedAccount (an already-requested deletion) and checkExistingSession (the session ended: account gone or invalid).
+// SignInService calls it 3 times: prepareSession (.sessionInvalid when the signed-in session cannot be prepared),
+// refuseDeletedAccount (an already-requested deletion) and validatedSession (the launch found the session ended: account gone or invalid).
 const SESSION_SIGN_OUT_CALLERS = {
-  "AccountDeletionViewModel.swift": 1,
-  "LoginViewModel.swift": 3,
+  "AccountDeletionService.swift": 1,
   "SettingViewModel.swift": 1,
+  "SignInService.swift": 3,
 };
 
 // Alerts are notifications, not destinations, so they are left out.

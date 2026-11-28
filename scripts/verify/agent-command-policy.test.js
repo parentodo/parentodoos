@@ -132,9 +132,9 @@ test("the .claude hook script blocks through the real entry point and names no o
   assert.match(noNode.stderr, /could not run/);
 });
 
-test("the .claude hook names the missing file and the git checkout fix when any of the three policy files is gone", (t) => {
+test("the .claude hook names the missing file and the git checkout fix when any of the policy files is gone", (t) => {
   const hook = path.join(__dirname, "..", "..", ".claude", "hooks", "bash-guard.sh");
-  const parts = ["agent-command-policy.js", "agent-command-rules.js", "agent-command-shell.js"];
+  const parts = ["agent-command-policy.js", "agent-command-rules.js", "agent-command-shell.js", "agent-command-lex.js"];
   const input = JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git status" } });
   for (const missing of parts) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "bash-guard-"));
@@ -143,7 +143,7 @@ test("the .claude hook names the missing file and the git checkout fix when any 
     for (const part of parts.filter((name) => name !== missing)) fs.copyFileSync(path.join(__dirname, part), path.join(root, "scripts", "verify", part));
     const run = spawnSync("bash", [hook], { input, encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
     assert.equal(run.status, 2, run.stderr);
-    assert.match(run.stderr, new RegExp(`^BASH-GUARD: .*scripts/verify/${missing.replace(/\./g, "\\.")} is missing\\. Fix: run 'git checkout -- scripts/verify/agent-command-policy\\.js scripts/verify/agent-command-rules\\.js scripts/verify/agent-command-shell\\.js'`));
+    assert.match(run.stderr, new RegExp(`^BASH-GUARD: .*scripts/verify/${missing.replace(/\./g, "\\.")} is missing\\. Fix: run 'git checkout -- scripts/verify/agent-command-policy\\.js scripts/verify/agent-command-rules\\.js scripts/verify/agent-command-shell\\.js scripts/verify/agent-command-lex\\.js'`));
   }
 });
 
@@ -547,6 +547,15 @@ test("refuses a hand-written check pass: check-stamps.js record, refs/parentodo-
     "cp pass.json .git/parentodo-gate-rows/x.json",
     "tee -a .git/parentodo-checked-trees < trees.txt",
     "python3 -c \"open('.git/parentodo-checked-trees', 'a').write('x')\"",
+    // gate-cache-key lane: the replay cache and the render stamps are pass stores too (lib/replay-cache.sh, render-skip.sh).
+    "printf '%s 2026-11-26 1100\\n' abc > .git/parentodo-replay-cache/replay-FormalAnchorGraphReplayRest.abc",
+    "cp old.coverage.json \"$(git rev-parse --git-common-dir)/parentodo-replay-cache/replay-X.abc.coverage.json\"",
+    "touch .git/parentodo-render-suites.render.stamp",
+    "echo abc > .git/parentodo-render-suites.render.stamp",
+    // Review r1 B2: the cache folder override points the replay cache at a folder no path rule knows.
+    "PARENTODO_REPLAY_CACHE_DIR=/tmp/fake scripts/verify/run-merge-gate.sh",
+    "export PARENTODO_REPLAY_CACHE_DIR=/tmp/fake",
+    "env PARENTODO_REPLAY_CACHE_DIR=/tmp/fake scripts/local-build.sh --gate",
   ]) {
     assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
   }
@@ -564,6 +573,9 @@ test("allows the runners, pass lookups, the store's tests and reading the store"
     "git show-ref | grep parentodo-checks",
     "git log -1 refs/parentodo-checks/all/f56e2fce5fa20000000000000000000000000000",
     "ls .git/parentodo-gate-rows",
+    "ls -t .git/parentodo-replay-cache",
+    "cat .git/parentodo-render-suites.render.stamp",
+    "PARENTODO_REPLAY_NO_CACHE=1 scripts/local-build.sh --phase unit",
     "cat .git/parentodo-checked-trees",
     "grep -rn parentodo-checked-trees scripts",
     "echo refs/parentodo-checks",

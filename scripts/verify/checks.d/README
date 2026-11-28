@@ -81,8 +81,8 @@ A check runs once per tree
   time. PARENTODO_GATE_NO_CACHE=1 runs every check and records nothing.
 - Each record also prunes the store: a ref whose last pass is older than 14 days, and every ref past the newest
   1000, goes. A pruned pass only means the check runs again.
-- The merge gate uses the same passes: local-build's functions phase is check 50 and verify-arch.sh runs checks 10,
-  11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]", and gate-runner.js records each gate row there too.
+- The merge gate records the same passes and reads none (MERGE_GATE=true): local-build's functions phase is check 50
+  and verify-arch.sh runs checks 10, 11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]".
 
 Contract for one check
 - Path: scripts/verify/checks.d/<NN>-<name>.sh, two digits, lowercase name, executable bit committed (git add --chmod=+x).
@@ -125,7 +125,8 @@ Contract for one check
 
 Slow checks (the rest take under a second; measured on the M4)
 - 11-architecture.sh: the first run for a version of parentodo-ios/ArchitectureRules builds the checker, about 5
-  minutes on the M4 and 7 on an Intel Mac. Every worktree then shares that build; later runs take under a second.
+  minutes on the M4 and 7 on an Intel Mac. Every worktree then shares that build; later runs take under a second. The
+  merge gate (MERGE_GATE=true) builds the checker every time and runs that build, not the cached one.
 - 50-functions-tests.sh: the first run for a functions/package-lock.json installs the dependencies (npm ci
   --ignore-scripts, needs the network, about a minute).
   --staged (a commit, and a lane push over its range) runs only the unit test files that the change can affect and
@@ -181,5 +182,5 @@ Number ranges in use
 - 70-79 agent guard (skills, Claude settings, raw xcodebuild, merge gate): scripts/verify/checks.d/70-skill-references.sh,
   scripts/verify/checks.d/71-skill-links.sh, scripts/verify/checks.d/72-claude-settings.sh,
   scripts/verify/checks.d/73-raw-xcodebuild.sh, scripts/verify/checks.d/74-merge-gate.sh,
-  scripts/verify/checks.d/75-simulator-guard.sh
+  scripts/verify/checks.d/75-simulator-guard.sh, scripts/verify/checks.d/76-gate-no-skip.sh
 - 80-89 commit message: scripts/verify/checks.d/80-commit-subject.sh

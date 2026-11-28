@@ -12,7 +12,7 @@ const SOURCES = "parentodo-ios/Parentodo/Sources";
 const UI_TESTS = "parentodo-ios/ParentodoUITests";
 const TOOL = "scripts/verify/check-ios-source-scans.js";
 
-// A tree that breaks no rule. The LoginViewModel lines are the three callers of 8756773e. Each file the analytics
+// A tree that breaks no rule. The SignInService lines are the three callers of f9b80d6e. Each file the analytics
 // allowlist excuses gets a presentation, so no exception is stale.
 const CLEAN = {
   ...Object.fromEntries(Object.keys(UNTRACKED_PRESENTATIONS).map((file) => [`${SOURCES}/${file}`, "        .sheet(isPresented: $shown) { Detail() }\n"])),
@@ -32,12 +32,12 @@ const CLEAN = {
   [`${SOURCES}/App/DeviceDataEraser.swift`]: "                try authRepository.signOut()\n",
   [`${SOURCES}/App/FirestoreFactory.swift`]: "        let firestore = Firestore.firestore(database: database)\n",
   [`${SOURCES}/Repositories/AuthRepository.swift`]: "            try Auth.auth().signOut()\n            GIDSignIn.sharedInstance.signOut()\n",
-  [`${SOURCES}/ViewModels/LoginViewModel.swift`]: [
+  [`${SOURCES}/Store/Auth/SignInService.swift`]: [
     "            try? await session.signOut(reason: .sessionInvalid)",
     "            try await session.signOut(reason: .accountDeleted(AccountDeletionNotice(state: .alreadyRequested)))",
     "            try? await session.signOut(reason: ended.accountGone ? .accountGone : .sessionInvalid)",
   ].join("\n"),
-  [`${SOURCES}/ViewModels/AccountDeletionViewModel.swift`]: "            try await session.signOut(reason: .accountDeleted(notice))\n",
+  [`${SOURCES}/Store/Account/AccountDeletionService.swift`]: "            try await session.signOut(reason: .accountDeleted(notice))\n",
   [`${SOURCES}/ViewModels/SettingViewModel.swift`]: "            try await session.signOut(reason: .userRequested)\n",
   [`${SOURCES}/Views/Home/HomeView.swift`]: [
     "        .sheet(isPresented: $adding) {",
@@ -76,17 +76,17 @@ test("RAW_SIGN_OUT: a raw Auth sign-out outside the three allowed files fails; o
 });
 
 test("SESSION_SIGN_OUT_CALLERS: a caller added without the list fails, as 030eae87 added the third LoginViewModel call", (t) => {
-  const login = CLEAN[`${SOURCES}/ViewModels/LoginViewModel.swift`];
-  const added = makeTree(t, { [`${SOURCES}/ViewModels/LoginViewModel.swift`]: `${login}\n            try? await session.signOut(reason: .sessionInvalid)` });
+  const login = CLEAN[`${SOURCES}/Store/Auth/SignInService.swift`];
+  const added = makeTree(t, { [`${SOURCES}/Store/Auth/SignInService.swift`]: `${login}\n            try? await session.signOut(reason: .sessionInvalid)` });
   assert.deepEqual(scan(added).map(({ rule, what }) => `${rule} ${what}`),
-    [`SESSION_SIGN_OUT_CALLERS LoginViewModel.swift calls Session.signOut(reason:) 4 time(s), but the caller list in ${TOOL} says 3`]);
+    [`SESSION_SIGN_OUT_CALLERS SignInService.swift calls Session.signOut(reason:) 4 time(s), but the caller list in ${TOOL} says 3`]);
   const newFile = makeTree(t, { [`${SOURCES}/ViewModels/FamilyViewModel.swift`]: "\n  try await session.signOut(reason: .userRequested)\n" });
   assert.deepEqual(found(newFile), [`SESSION_SIGN_OUT_CALLERS ${SOURCES}/ViewModels/FamilyViewModel.swift:2`]);
 });
 
 test("SESSION_SIGN_OUT_CALLERS: a pinned call site that is removed fails, and a pinned file that is gone names the list", (t) => {
-  const removed = makeTree(t, { [`${SOURCES}/ViewModels/LoginViewModel.swift`]: "            try? await session.signOut(reason: .sessionInvalid)\n            // try await session.signOut(reason: .accountDeleted(n))\n" });
-  assert.deepEqual(found(removed), [`SESSION_SIGN_OUT_CALLERS ${SOURCES}/ViewModels/LoginViewModel.swift:1`]);
+  const removed = makeTree(t, { [`${SOURCES}/Store/Auth/SignInService.swift`]: "            try? await session.signOut(reason: .sessionInvalid)\n            // try await session.signOut(reason: .accountDeleted(n))\n" });
+  assert.deepEqual(found(removed), [`SESSION_SIGN_OUT_CALLERS ${SOURCES}/Store/Auth/SignInService.swift:1`]);
   const gone = makeTree(t, { [`${SOURCES}/ViewModels/SettingViewModel.swift`]: null });
   assert.deepEqual(found(gone), [`SESSION_SIGN_OUT_CALLERS ${TOOL}:${lineOfTool('"SettingViewModel.swift":')}`]);
 });
@@ -227,11 +227,11 @@ test("a scanned folder that is missing is a finding of each rule that scans it",
 // it enumerated last, so a split call site was red or green by enumeration order; a sum hides it the other way.
 test("SESSION_SIGN_OUT_CALLERS: two callers that share a file name fail, whatever their counts", (t) => {
   const root = makeTree(t, {
-    [`${SOURCES}/ViewModels/LoginViewModel.swift`]: "try? await session.signOut(reason: .sessionInvalid)\ntry? await session.signOut(reason: .sessionInvalid)\n",
-    [`${SOURCES}/Views/Login/LoginViewModel.swift`]: "try? await session.signOut(reason: .userRequested)\n",
+    [`${SOURCES}/Store/Auth/SignInService.swift`]: "try? await session.signOut(reason: .sessionInvalid)\ntry? await session.signOut(reason: .sessionInvalid)\n",
+    [`${SOURCES}/Views/Login/SignInService.swift`]: "try? await session.signOut(reason: .userRequested)\n",
   });
   assert.deepEqual(scan(root).map(({ rule, file, line, what }) => `${rule} ${file}:${line} ${what}`), [
-    `SESSION_SIGN_OUT_CALLERS ${SOURCES}/ViewModels/LoginViewModel.swift:1 2 Sources files named LoginViewModel.swift call Session.signOut(reason:) (${SOURCES}/ViewModels/LoginViewModel.swift, ${SOURCES}/Views/Login/LoginViewModel.swift), but the caller list in ${TOOL} keys on the file name`,
+    `SESSION_SIGN_OUT_CALLERS ${SOURCES}/Store/Auth/SignInService.swift:1 2 Sources files named SignInService.swift call Session.signOut(reason:) (${SOURCES}/Store/Auth/SignInService.swift, ${SOURCES}/Views/Login/SignInService.swift), but the caller list in ${TOOL} keys on the file name`,
   ]);
 });
 

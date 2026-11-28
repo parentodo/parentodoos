@@ -8,7 +8,7 @@ extension SettingView {
             .task { configureViewModelIfNeeded() }
             .navigationDestination(isPresented: $showAccountDeletion) {
                 if let accountDeletionViewModel {
-                    AccountDeletionView(viewModel: accountDeletionViewModel, authRepository: authRepository)
+                    AccountDeletionView(viewModel: accountDeletionViewModel)
                         .analyticsScreen(.pushAccountDeletion)
                 }
             }
@@ -28,9 +28,9 @@ extension SettingView {
     private func configureViewModelIfNeeded() {
         if accountDeletionViewModel == nil {
             accountDeletionViewModel = AccountDeletionViewModel(
-                authRepository: authRepository,
-                userRepository: userRepository,
-                session: session,
+                service: AccountDeletionService(
+                    authRepository: authRepository, userRepository: userRepository, session: session
+                ),
                 appState: appState
             )
         }
