@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // VERIFY_ARCH_PARITY: scripts/verify/verify-arch.sh must check what the Xcode build checks.
-// verify-arch.sh runs SwiftLint, the architecture checker and the iOS source scans as git-hook checks 10, 11 and 15
-// (run-checks.sh --only), so this fails when check 10's SwiftLint flags differ from the "[Lint] SwiftLint" phase in
-// project.yml, when verify-arch.sh no longer runs all three checks, or when check 11 runs the checker without building it first (a stale
+// verify-arch.sh runs SwiftLint, the architecture checker, the symlink check and the iOS source scans as git-hook
+// checks 10, 11, 14 and 15 (run-checks.sh --only), so this fails when check 10's SwiftLint flags differ from the
+// "[Lint] SwiftLint" phase in project.yml, when verify-arch.sh no longer runs all four checks, or when check 11 runs the checker without building it first (a stale
 // binary gave 38 false violations on 2026-11-17).
 // Git hooks run it through scripts/verify/checks.d/30-verify-arch-parity.sh.
 "use strict";
@@ -15,7 +15,7 @@ const IGNORED_FLAGS = new Set(["--no-cache", "--quiet", "--force-exclude", "--"]
 const VERIFY_ARCH = "scripts/verify/verify-arch.sh";
 const SWIFTLINT_CHECK = "scripts/verify/checks.d/10-swiftlint.sh";
 const ARCHITECTURE_CHECK = "scripts/verify/checks.d/11-architecture.sh";
-const ROUTED = ["10-swiftlint", "11-architecture", "15-ios-source-scans"];
+const ROUTED = ["10-swiftlint", "11-architecture", "14-symlinks", "15-ios-source-scans"];
 const PROJECT_YML = "parentodo-ios/project.yml";
 
 function lineOf(text, index) {

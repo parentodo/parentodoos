@@ -27,7 +27,7 @@ Who calls it, and on what content
   dev/build, then --commit, then --range.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
 - Known limits of the targeted lane push (by design). The merge gate does not close them: through run-checks.sh it
-  runs only checks 10, 11 and 15 (verify-arch.sh, design and full tiers) and 50 (local-build's functions phase, full
+  runs only checks 10, 11, 14 and 15 (verify-arch.sh, design and full tiers) and 50 (local-build's functions phase, full
   tier) on the tree that lands, and a push of dev/build runs every check only after the landing: a push-range check sees only the inputs its --staged trigger list or the harness list
   names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
   the CHANGED_PATHS guard reads one line at a time. Symlinks are limited to two shapes (check 14, below) so that no
@@ -48,11 +48,15 @@ The tree under check
   pushed commit is staged, so "node scripts/verify/lib/changed-paths.js --staged" lists every file the push changes.
 - The repo tracks symlinks of two shapes only, <dir>/CLAUDE.md -> AGENTS.md and .claude/skills/<name> ->
   ../../.agents/skills/<name>; 14-symlinks.sh refuses any other (symlinkProblems in scripts/verify/lib/changed-paths.js).
-  A link elsewhere would let a folder-reading check see a change its own path never shows. In case one lands anyway:
-  check 15 refuses a scanned folder that is reached through a link, and reads a .swift link under its folders only
-  when the file it points at is inside those folders too. diff-risk.js --range also gives a changed file the tier of
-  each link that points at it or at a folder holding it, with the link text resolved as the OS does, except that it
-  compares names exactly, where the Mac's file system ignores case and Unicode form.
+  A link elsewhere would let a folder-reading check see a change its own path never shows. The git hooks run check 14,
+  and so does verify-arch.sh in the design and full merge gates. A new link outside docs/** makes a design or full
+  change, so it meets check 14 at the gate. The tier alone does not keep such links out: diff-risk.js --range gives a
+  changed file the tier of each link that points at it or at a folder holding it, with the link text resolved as the
+  OS does, but it compares names exactly, where the Mac's file system ignores case and Unicode form, and it maps
+  nothing for a changed middle link of a chain or a changed folder or gitlink above a link's target. Such a change has
+  the tier of its own path; check 14 at the gate is what refuses the links it needs. Check 15 also refuses a scanned
+  folder that is reached through a link, and reads a .swift link under its folders only when the file it points at is
+  inside those folders too.
 - The tree holds tracked files only. It has no node_modules, no build output and no ignored file. A check that needs
   installed dependencies installs them once into a cache outside the tree, keyed by the lockfile, and links them in
   (see 50-functions-tests.sh).
@@ -78,7 +82,7 @@ A check runs once per tree
 - Each record also prunes the store: a ref whose last pass is older than 14 days, and every ref past the newest
   1000, goes. A pruned pass only means the check runs again.
 - The merge gate uses the same passes: local-build's functions phase is check 50 and verify-arch.sh runs checks 10,
-  11 and 15, both through "run-checks.sh --all --only <id>[,<id>]", and gate-runner.js records each gate row there too.
+  11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]", and gate-runner.js records each gate row there too.
 
 Contract for one check
 - Path: scripts/verify/checks.d/<NN>-<name>.sh, two digits, lowercase name, executable bit committed (git add --chmod=+x).

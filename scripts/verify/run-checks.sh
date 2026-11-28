@@ -14,7 +14,7 @@
 # change and do only the work it can affect. <base> need not be an ancestor of <head>. A check may declare it only when its --staged finds everything its --all finds for
 # such a change (scripts/verify/checks.d/README, "Slow checks"). A range that changes the check harness (isHarness in
 # scripts/verify/lib/changed-paths.js) runs every check --all on the pushed commit instead, as --commit does.
-# Known limits of --range, by design. Through run-checks.sh the merge gate runs only checks 10, 11 and 15 (verify-arch.sh,
+# Known limits of --range, by design. Through run-checks.sh the merge gate runs only checks 10, 11, 14 and 15 (verify-arch.sh,
 # design and full tiers) and 50 (local-build's functions phase, full tier), and a push of dev/build runs every check only
 # after the landing, so these can reach dev/build:
 # a push-range check sees only the inputs its --staged triggers or the harness list name; a tool upgrade is in no key;
