@@ -8,7 +8,9 @@
 // source), so with --range a changed file also counts at the path of each link that points at it or at a folder
 // holding it. Names compare exactly, and a changed middle link of a chain or a changed folder or gitlink above a link's
 // target maps to no link, so it keeps the tier of its own path. Check 14 (14-symlinks.sh), which verify-arch.sh runs in
-// the design and full gates, is what refuses such links. --paths classifies the list alone.
+// the design and full gates, refuses every link but the two allowed shapes. A name spelled in another case than its
+// link target (agents.md behind CLAUDE.md -> AGENTS.md) is a known gap: see the bug-fix ledger entry ios-scan N2.
+// --paths classifies the list alone.
 // CLI:
 //   node scripts/verify/diff-risk.js --range <base>..<head>   print tier, reasons and gate
 //   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list
