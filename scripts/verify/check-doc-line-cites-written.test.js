@@ -243,3 +243,95 @@ test("--all, --staged and --commit: a doc renamed with or after the move of its 
   const push = followed.all();
   assert.equal(push.status, 0, push.stdout + push.stderr);
 });
+
+// A number the push wrote, in a doc the push then renames (git mv) with or after the move of its code: the writer is
+// looked up through the doc's old path, so it is the commit that wrote the number, not the rename (review B, B2, B3).
+test("--all: a cite the push wrote, in a doc renamed with or after its code move, fails", (t) => {
+  const stale = /DOC_LINE_DRIFT: this change moves the text that docs\/b\.md cites as src\/a\.js:10 to line 7 of src\/a\.js, at docs\/b\.md:1\./;
+  const prose = "p1\np2\np3\np4\np5\n";
+  const cases = [
+    { label: "with, paired over the push", base: prose, written: `see src/a.js:10\n${prose}`, order: "with" },
+    { label: "with, base doc rewritten", base: "y\n", written: "see src/a.js:10\n", order: "with" },
+    { label: "after, base doc rewritten", base: "y\n", written: "see src/a.js:10\n", order: "after" },
+  ];
+  for (const { label, base, written, order } of cases) {
+    for (const rename of [true, false]) {
+      const r = repo(t);
+      r.put("docs/a.md", base);
+      r.commit("the doc lands");
+      r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+      r.sh("checkout", "-q", "-b", "lane");
+      r.put("docs/a.md", written);
+      r.commit("the lane writes a right cite");
+      r.put("src/a.js", code(10));
+      if (order === "after") r.commit("the code moves");
+      if (rename) r.sh("mv", "docs/a.md", "docs/b.md");
+      else r.put("notes.txt", "the control commit\n");
+      r.commit(order === "after" ? "the doc is renamed" : "the code moves and the doc is renamed");
+      const push = r.all();
+      assert.equal(push.status, 1, `${label}, rename ${rename}: ${push.stdout}${push.stderr}`);
+      if (rename) assert.match(push.stdout, stale, label);
+    }
+  }
+  const followed = repo(t);
+  followed.sh("checkout", "-q", "-b", "lane");
+  followed.put("docs/a.md", "see src/a.js:10\n");
+  followed.commit("the lane writes a right cite");
+  followed.put("src/a.js", code(10));
+  followed.sh("mv", "docs/a.md", "docs/b.md");
+  followed.put("docs/b.md", "see src/a.js:7\n");
+  followed.commit("the code moves, the doc is renamed and its cite follows");
+  const push = followed.all();
+  assert.equal(push.status, 0, push.stdout + push.stderr);
+});
+
+const runIn = (r, ...args) => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", ...args], { cwd: r.dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+
+// Every mode on one staged change: --staged, then the commit, then --all and --commit HEAD. Each must fail.
+function failsInEveryMode(r, stale, label) {
+  const staged = runIn(r, "--staged");
+  assert.equal(staged.status, 1, `${label} staged: ${staged.stdout}${staged.stderr}`);
+  assert.match(staged.stdout, stale, `${label} staged`);
+  r.commit(label);
+  for (const args of [["--all"], ["--commit", "HEAD"]]) {
+    const out = runIn(r, ...args);
+    assert.equal(out.status, 1, `${label} ${args[0]}: ${out.stdout}${out.stderr}`);
+    assert.match(out.stdout, stale, `${label} ${args[0]}`);
+  }
+}
+
+function landedCite(t) {
+  const r = repo(t);
+  r.put("docs/a.md", "see src/a.js:10\n");
+  r.commit("a right cite lands");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  return r;
+}
+const renamedStale = /DOC_LINE_DRIFT: this change moves the text that docs\/b\.md cites as src\/a\.js:10 to line 7 of src\/a\.js, at docs\/b\.md:1\./;
+
+// diff.renameLimit in the user's config must not switch rename pairing off (git says so only on stderr) (review D).
+test("--staged, --all and --commit: a renamed doc is paired whatever diff.renameLimit says", (t) => {
+  const r = landedCite(t);
+  r.put("notes1.txt", "n1\nn2\nn3\nn4\n");
+  r.commit("notes");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("config", "diff.renameLimit", "1");
+  r.put("src/a.js", code(10));
+  r.sh("mv", "docs/a.md", "docs/b.md");
+  r.put("docs/b.md", "see src/a.js:10\nmore\n");
+  r.sh("mv", "notes1.txt", "notes2.txt");
+  r.put("notes2.txt", "n1\nn2\nn3\nn4\nn5\n");
+  r.sh("add", "-A");
+  failsInEveryMode(r, renamedStale, "renameLimit 1");
+});
+
+// A doc moved away with a new file (a stub) written at its old path: the moved doc is paired as a copy (review C).
+test("--staged, --all and --commit: a doc moved away with a stub left at its old path fails", (t) => {
+  const r = landedCite(t);
+  r.put("src/a.js", code(10));
+  r.sh("mv", "docs/a.md", "docs/b.md");
+  r.put("docs/a.md", "moved to docs/b.md\n");
+  r.sh("add", "-A");
+  failsInEveryMode(r, renamedStale, "stub");
+});
