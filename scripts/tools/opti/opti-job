@@ -9,17 +9,37 @@ SLOTS=${OPTI_SLOTS:-2}
 RUN=${OPTI_JOB_RUN:-$HOME/.local/bin/opti-job-run}
 exec > $J/$name.log 2>&1
 echo "# opti-job $name head=$sha"
+echo "# pid=$$ $(LC_ALL=C TZ=UTC ps -o lstart= -p $$)"
 echo "# cmd: $cmd"
 echo "# queued $(date -u +%FT%TZ) (waits for one of $SLOTS opti job slots, no timeout)"
 mark=$J/.$name.started
 rm -f $mark
+# zsh runs a trap only after a foreground child ends, so every child runs in the background under "wait".
+# On HUP, TERM or INT the trap stops the whole child tree and still ends the log with "exit=<128+signal>".
+descendants() { local p; for p in $(pgrep -P $1); do descendants $p; done; echo $1; }
+alive() { local p; for p in "$@"; do [[ $(ps -o stat= -p $p 2>/dev/null) == [^Z]* ]] && return 0; done; return 1; }
+stop() {
+  local pids=($(for c in $(pgrep -P $$); do descendants $c; done)) i
+  if (( $#pids )); then
+    kill -TERM $pids 2>/dev/null
+    for i in {1..20}; do alive $pids || break; sleep 0.5; done
+    kill -KILL $pids 2>/dev/null
+  fi
+  rm -f $mark
+  echo "# ended $(date -u +%FT%TZ) (signal $1)"
+  echo "exit=$((128 + $1))"
+  exit $((128 + $1))
+}
+trap 'stop 1' HUP; trap 'stop 2' INT; trap 'stop 15' TERM
 while :; do
   for s in $(seq 0 $((SLOTS - 1))); do
-    lockf -k -s -t 0 $J/.lock$s /bin/zsh -c 'touch "$1"; echo "# slot $2"; shift 2; exec "$@"' _ $mark $s $RUN "$name" "$sha" "$cmd"
+    lockf -k -s -t 0 $J/.lock$s /bin/zsh -c 'touch "$1"; echo "# slot $2"; shift 2; exec "$@"' _ $mark $s $RUN "$name" "$sha" "$cmd" &
+    wait $!
     rc=$?
     if [ -e $mark ]; then rm -f $mark; break 2; fi
   done
-  sleep ${OPTI_JOB_SLOT_POLL:-15}
+  sleep ${OPTI_JOB_SLOT_POLL:-15} &
+  wait $!
 done
 echo "# ended $(date -u +%FT%TZ)"
 echo "exit=$rc"

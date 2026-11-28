@@ -5,10 +5,11 @@ J=$HOME/opti-jobs; W=$J/wt-$name
 echo "# started $(date -u +%FT%TZ) load: $(sysctl -n vm.loadavg)"
 avail=$(df -g / | awk 'NR==2{print $4}')
 if (( avail < 8 )); then echo "# REFUSED: only ${avail}G free on /"; exit 97; fi
-cd $HOME/review-clone || exit 98
-git fetch -q origin || exit 96
+cd $HOME/review-clone || { echo "# REFUSED: no ~/review-clone on opti"; exit 98; }
+git fetch -q origin || { echo "# REFUSED: git fetch origin failed in ~/review-clone"; exit 96; }
 git worktree remove -f $W 2>/dev/null; git worktree prune
-git worktree add -f --detach $W $sha >/dev/null || exit 95
+git cat-file -e "$sha^{commit}" 2>/dev/null || { echo "# REFUSED: sha $sha not on the opti clone after fetch"; exit 95; }
+git worktree add -f --detach $W $sha >/dev/null || { echo "# REFUSED: git worktree add $W $sha failed"; exit 95; }
 cd $W
 echo "# worktree $W at $(git rev-parse HEAD)"
 for d in functions .; do
