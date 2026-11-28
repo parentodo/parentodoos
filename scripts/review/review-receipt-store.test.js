@@ -481,12 +481,12 @@ function toolRepo(t) {
   git(repo, "checkout", "-q", "-b", "lane");
   const head = commit(repo, "lane work");
   const own = path.join(repo, "scripts", "review", "review-receipt.sh");
-  const tool = (script, args) => spawnSync("bash", [script, ...args], { cwd: repo, encoding: "utf8", env: gitEnv() });
-  const recordWith = (script) => {
+  const tool = (script, args, cwd = repo) => spawnSync("bash", [script, ...args], { cwd, encoding: "utf8", env: gitEnv() });
+  const recordWith = (script, cwd = repo) => {
     const at = git(repo, "rev-parse", "HEAD");
     stampReport(repo, at);
     return tool(script, ["record", "--range", git(repo, "merge-base", "dev/build", "HEAD") + ".." + at, "--reviewer", REVIEWER, "--author", AUTHOR,
-      "--verdict", "APPROVE", "--report", path.join(repo, "report.md"), "--evidence", laneReport(repo, at)]);
+      "--verdict", "APPROVE", "--report", path.join(repo, "report.md"), "--evidence", laneReport(repo, at)], cwd);
   };
   const moveDevBuildTool = (line) => {
     git(repo, "checkout", "-q", "dev/build");
@@ -518,6 +518,36 @@ test("record and import refuse a lane's copy of the tool once dev/build changed 
   assert.match(tool(own, ["import", bundle]).stderr, /TOOL-STALE: /);
   const current = recordWith(devBuildCopy());
   assert.equal(current.status, 0, current.stderr);
+});
+
+test("record and import refuse a lane's stale copy of the tool also when run from a subdirectory", (t) => {
+  const { repo, own, tool, recordWith, moveDevBuildTool } = toolRepo(t);
+  const sub = path.join(repo, "nested", "cwd");
+  fs.mkdirSync(sub, { recursive: true });
+  assert.equal(recordWith(own, sub).status, 0, "dev/build has not changed the tool, so the lane's copy is dev/build's");
+  moveDevBuildTool("newer rule");
+  git(repo, "checkout", "-q", "lane");
+  const stale = recordWith(own, sub);
+  assert.notEqual(stale.status, 0, "an older copy of the tool must not record from a subdirectory");
+  assert.match(stale.stderr, /TOOL-STALE: /);
+  const bundle = path.join(tmpDir(t, "parentodo-bundle-"), "none.tar");
+  fs.writeFileSync(bundle, tarOf([]));
+  assert.match(tool(own, ["import", bundle], sub).stderr, /TOOL-STALE: /);
+});
+
+test("a lane that changes the tool records with its own copy from a subdirectory while it holds every dev/build change to it", (t) => {
+  const { repo, own, recordWith, moveDevBuildTool } = toolRepo(t);
+  const sub = path.join(repo, "nested", "cwd");
+  fs.mkdirSync(sub, { recursive: true });
+  moveDevBuildTool("dev/build rule");
+  git(repo, "checkout", "-q", "-b", "tool-lane");
+  fs.appendFileSync(path.join(repo, "scripts", "review", "lib", "report-store.sh"), "# lane rule\n");
+  git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-am", "lane changes the tool");
+  const own2 = recordWith(own, sub);
+  assert.equal(own2.status, 0, own2.stderr);
+  moveDevBuildTool("later dev/build rule");
+  git(repo, "checkout", "-q", "tool-lane");
+  assert.match(recordWith(own, sub).stderr, /TOOL-STALE: /, "once dev/build moves the tool again, the lane merges it first");
 });
 
 test("a lane that changes the tool records with its own copy while it holds every dev/build change to it", (t) => {

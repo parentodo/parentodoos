@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { REVIEWER, AUTHOR, stampReport, laneReport, git, run, makeRepo, commit, commitFiles, receiptDir, sh, integrationRepo, landCopiesRule, legacyBefore } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, laneReport, git, run, makeRepo, commit, commitFiles, receiptDir, sh, integrationRepo, landCopiesRule, legacyBefore, checkRange, outputOf } = require("./review-receipt.fixture.js");
 
 function copylessReceipt(repo, head) {
   const base = git(repo, "rev-parse", head + "^");
@@ -38,68 +38,86 @@ const cutoffOf = (repo) => {
   return result.stdout.trim();
 };
 
-test("trains that land before the report copies are legacy and trains that land after are not, whatever their branch order", (t) => {
+const subdirOf = (repo) => {
+  const dir = path.join(repo, "nested", "cwd");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+};
+const fromRoot = (repo) => repo;
+
+function landingOrder(t, at) {
   const repo = integrationRepo(t, "dev/build");
   const early = train(repo, "early");
   const late = train(repo, "branched-before-landed-after", { land: false });
   const beforeLanding = git(repo, "rev-parse", "refs/heads/dev/build");
   const { landing } = landCopiesRule(repo);
-  assert.equal(cutoffOf(repo), beforeLanding, "LEGACY_BEFORE is the first-parent dev/build commit just before the landing");
+  assert.equal(cutoffOf(at(repo)), beforeLanding, "LEGACY_BEFORE is the first-parent dev/build commit just before the landing");
   git(repo, "checkout", "-q", "branched-before-landed-after");
-  refused(repo, late, /is not in the history of LEGACY_BEFORE/);
+  refused(at(repo), late, /is not in the history of LEGACY_BEFORE/);
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge the late train", "branched-before-landed-after");
   const after = train(repo, "after");
-  assert.equal(cutoffOf(repo), beforeLanding, "later landings do not move the cutoff");
-  readsPaths(repo, early);
+  assert.equal(cutoffOf(at(repo)), beforeLanding, "later landings do not move the cutoff");
+  readsPaths(at(repo), early);
   const shown = new RegExp("is not in the history of LEGACY_BEFORE " + beforeLanding.slice(0, 12) + " \\(the dev/build commit before " + landing.slice(0, 12));
-  refused(repo, late, shown);
-  refused(repo, after, shown);
-  refused(repo, copylessReceipt(repo, landing), shown);
-});
+  refused(at(repo), late, shown);
+  refused(at(repo), after, shown);
+  refused(at(repo), copylessReceipt(repo, landing), shown);
+  const checked = checkRange(at(repo), landing + ".." + git(repo, "rev-parse", "refs/heads/dev/build"));
+  assert.notEqual(checked.status, 0, "check-review-receipts must not read the paths of a landing after the copies");
+  assert.match(outputOf(checked), /REPORT-COPY: .* has no reportSha256/);
+}
+test("trains that land before the report copies are legacy and trains that land after are not, whatever their branch order", (t) => landingOrder(t, fromRoot));
+test("trains that land before the report copies are legacy and trains that land after are not, whatever their branch order, also when run from a subdirectory", (t) => landingOrder(t, subdirOf));
 
-test("until the report copies land, every dev/build commit is legacy and no lane commit is", (t) => {
+function notLandedYet(t, at) {
   const repo = integrationRepo(t, "dev/build");
   const landed = train(repo, "landed");
   const tip = git(repo, "rev-parse", "refs/heads/dev/build");
   const lane = train(repo, "unlanded", { land: false });
-  assert.equal(cutoffOf(repo), tip);
-  readsPaths(repo, landed);
-  readsPaths(repo, copylessReceipt(repo, tip));
-  refused(repo, lane, /is not in the history of LEGACY_BEFORE [0-9a-f]{12} \(local dev\/build, where the report copies have not landed yet\)/);
-});
+  assert.equal(cutoffOf(at(repo)), tip);
+  readsPaths(at(repo), landed);
+  readsPaths(at(repo), copylessReceipt(repo, tip));
+  refused(at(repo), lane, /is not in the history of LEGACY_BEFORE [0-9a-f]{12} \(local dev\/build, where the report copies have not landed yet\)/);
+}
+test("until the report copies land, every dev/build commit is legacy and no lane commit is", (t) => notLandedYet(t, fromRoot));
+test("until the report copies land, every dev/build commit is legacy and no lane commit is, also when run from a subdirectory", (t) => notLandedYet(t, subdirOf));
 
-test("a lane that deletes or moves the marker in its own head stays after the cutoff, and so does dev/build after a delete and a second add", (t) => {
+function markerMovedOrReadded(t, at) {
   const repo = integrationRepo(t, "dev/build");
   const { before } = landCopiesRule(repo);
   git(repo, "checkout", "-q", "-b", "lane");
   git(repo, "mv", "scripts/review/lib/report-store.sh", "scripts/review/lib/moved.sh");
   git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "move the marker away");
   const lane = copylessReceipt(repo, git(repo, "rev-parse", "HEAD"));
-  assert.equal(cutoffOf(repo), before, "the cutoff is read from dev/build, not from the head under review");
-  refused(repo, lane, /is not in the history of LEGACY_BEFORE/);
+  assert.equal(cutoffOf(at(repo)), before, "the cutoff is read from dev/build, not from the head under review");
+  refused(at(repo), lane, /is not in the history of LEGACY_BEFORE/);
 
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge the lane that moved the marker", "lane");
-  assert.equal(cutoffOf(repo), before, "a landing that removes the marker does not undo the first one");
-  refused(repo, lane, /is not in the history of LEGACY_BEFORE/);
+  assert.equal(cutoffOf(at(repo)), before, "a landing that removes the marker does not undo the first one");
+  refused(at(repo), lane, /is not in the history of LEGACY_BEFORE/);
   landCopiesRule(repo);
-  assert.equal(cutoffOf(repo), before, "a second add is not the landing that first added the rule");
-  refused(repo, lane, /is not in the history of LEGACY_BEFORE/);
-});
+  assert.equal(cutoffOf(at(repo)), before, "a second add is not the landing that first added the rule");
+  refused(at(repo), lane, /is not in the history of LEGACY_BEFORE/);
+}
+test("a lane that deletes or moves the marker in its own head stays after the cutoff, and so does dev/build after a delete and a second add", (t) => markerMovedOrReadded(t, fromRoot));
+test("a lane that deletes or moves the marker in its own head stays after the cutoff, and so does dev/build after a delete and a second add, also when run from a subdirectory", (t) => markerMovedOrReadded(t, subdirOf));
 
-test("a clone with no local dev/build branch has no legacy receipt, and the refusal says how to get the branch", (t) => {
+function noDevBuildBranch(t, at) {
   const repo = makeRepo(t);
   const head = copylessReceipt(repo, commit(repo, "old landing"));
   git(repo, "update-ref", "refs/remotes/origin/dev/build", head);
   git(repo, "tag", "dev/build", head);
-  refused(repo, head, /cannot be placed before the report copies, because this clone has no local dev\/build branch .*git fetch origin dev\/build:dev\/build/);
-  const cutoff = legacyBefore(repo);
+  refused(at(repo), head, /cannot be placed before the report copies, because this clone has no local dev\/build branch .*git fetch origin dev\/build:dev\/build/);
+  const cutoff = legacyBefore(at(repo));
   assert.notEqual(cutoff.status, 0);
   assert.match(cutoff.stderr, /LEGACY-BEFORE: .*no local dev\/build branch/);
-});
+}
+test("a clone with no local dev/build branch has no legacy receipt, and the refusal says how to get the branch", (t) => noDevBuildBranch(t, fromRoot));
+test("a clone with no local dev/build branch has no legacy receipt, and the refusal says how to get the branch, also when run from a subdirectory", (t) => noDevBuildBranch(t, subdirOf));
 
-test("a fast-forward of dev/build onto a lane that branched before the landing and merged dev/build after it leaves the cutoff where it was", (t) => {
+function fastForwardOntoLane(t, at) {
   const repo = integrationRepo(t, "dev/build");
   const lane = train(repo, "lane", { land: false });
   const { before } = landCopiesRule(repo);
@@ -108,15 +126,37 @@ test("a fast-forward of dev/build onto a lane that branched before the landing a
   git(repo, "checkout", "-q", "dev/build");
   assert.equal(sh(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--ff-only", "lane").status, 0);
   assert.equal(git(repo, "rev-parse", "dev/build^"), lane, "the lane head is now on the first-parent line of dev/build");
-  assert.equal(cutoffOf(repo), before);
-  refused(repo, lane, /is not in the history of LEGACY_BEFORE/);
-});
+  assert.equal(cutoffOf(at(repo)), before);
+  refused(at(repo), lane, /is not in the history of LEGACY_BEFORE/);
+}
+test("a fast-forward of dev/build onto a lane that branched before the landing and merged dev/build after it leaves the cutoff where it was", (t) => fastForwardOntoLane(t, fromRoot));
+test("a fast-forward of dev/build onto a lane that branched before the landing and merged dev/build after it leaves the cutoff where it was, also when run from a subdirectory", (t) => fastForwardOntoLane(t, subdirOf));
 
-test("a walk that cannot be read leaves nothing legacy", (t) => {
+function unreadableWalk(t, at) {
   const repo = integrationRepo(t, "dev/build");
   const old = train(repo, "old");
   const { landing } = landCopiesRule(repo);
   const octopus = git(repo, "commit-tree", landing + "^{tree}", "-p", git(repo, "rev-parse", landing + "^"), "-p", git(repo, "rev-parse", landing + "^2"), "-p", old, "-m", "octopus landing");
   git(repo, "update-ref", "refs/heads/dev/build", octopus);
-  refused(repo, old, /cannot be placed before the report copies, because git cannot read where they landed .*git log --first-parent refs\/heads\/dev\/build -- scripts\/review\/lib\/report-store\.sh/);
+  refused(at(repo), old, /cannot be placed before the report copies, because git cannot read where they landed .*git log --first-parent refs\/heads\/dev\/build -- scripts\/review\/lib\/report-store\.sh/);
+}
+test("a walk that cannot be read leaves nothing legacy", (t) => unreadableWalk(t, fromRoot));
+test("a walk that cannot be read leaves nothing legacy, also when run from a subdirectory", (t) => unreadableWalk(t, subdirOf));
+
+test("a first-parent walk that comes back empty while the dev/build tip holds the marker leaves nothing legacy", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const early = train(repo, "early");
+  const late = train(repo, "late", { land: false });
+  landCopiesRule(repo);
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge the late train", "late");
+  const magicOff = { GIT_LITERAL_PATHSPECS: "1" };
+  const unreadable = /cannot be placed before the report copies, because git cannot read where they landed/;
+  for (const head of [early, late]) {
+    const result = run(subdirOf(repo), ["verify-report", head], magicOff);
+    assert.notEqual(result.status, 0, "an empty walk must not make " + head + " legacy");
+    assert.match(result.stderr, unreadable);
+  }
+  const cutoff = run(subdirOf(repo), ["legacy-before"], magicOff);
+  assert.notEqual(cutoff.status, 0, "an empty walk has no LEGACY_BEFORE, not the dev/build tip: " + cutoff.stdout);
+  assert.match(cutoff.stderr, /LEGACY-BEFORE: /);
 });
