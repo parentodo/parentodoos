@@ -109,7 +109,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     # remote-tracking ref at all. A dev/build of this machine whose tree is recorded here is as good a base.
     if [ "$whose" = new ]; then
       for trusted in refs/heads/dev/build refs/remotes/local/dev-build; do
-        if git merge-base --is-ancestor "$trusted" "$commit" 2>/dev/null && checked_tree "$trusted"; then
+        if git show-ref --verify --quiet "$trusted" && git merge-base --is-ancestor "$trusted" "$commit" 2>/dev/null && checked_tree "$trusted"; then
           compared="$trusted"; whose="$trusted"; break
         fi
       done

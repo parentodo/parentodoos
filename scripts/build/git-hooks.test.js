@@ -528,7 +528,7 @@ test("post-merge records nothing for a landing from an unrecorded tree or when t
     const merged = land();
     assert.equal(runs().length, 1, output(merged));
     assert.deepEqual(recorded(), [ok("rev-parse", `${before}^{tree}`)]);
-    assert.match(output(merged), /run-checks\.sh --commit/);
+    assert.match(output(merged), /because the checks above failed.*git push "\$seed" refs\/heads\/dev\/build/);
   });
 });
 
@@ -541,7 +541,7 @@ test("post-merge records nothing for a landing that changes the check harness an
   const merged = land();
   assert.doesNotMatch(output(merged), /LANDING-RECEIPT/);
   assert.match(output(merged), /scripts\/build\/build-paths\.sh is part of the check harness/);
-  assert.match(output(merged), /run-checks\.sh --commit .*parentodo-checked-trees/);
+  assert.match(output(merged), /git push "\$seed" refs\/heads\/dev\/build:refs\/heads\/seed/);
   assert.deepEqual(runs(), []);
   assert.deepEqual(recorded(), [ok("rev-parse", `${before}^{tree}`)]);
 });

@@ -28,14 +28,16 @@ checked_file="$(git rev-parse --path-format=absolute --git-common-dir)/parentodo
 [ -f "$checked_file" ] && grep -qxF "$(git rev-parse "$before^{tree}")" "$checked_file" || exit 0
 head="$(git rev-parse HEAD)"
 not_recorded() {
-  printf 'post-merge: the tree of dev/build at %s is not recorded as checked, because %s, so the next new lane ref runs every check on the whole tree. Fix: from a clean checkout of dev/build run: git diff --quiet refs/heads/dev/build -- scripts/verify scripts/build/git-hooks && PARENTODO_PUSH_REF=refs/heads/checked-trees/seed PARENTODO_PUSH_BASE= scripts/verify/run-checks.sh --commit refs/heads/dev/build && git rev-parse "refs/heads/dev/build^{tree}" >>"$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-checked-trees"\n' "${head:0:12}" "$1" >&2
+  printf 'post-merge: the tree of dev/build at %s is not recorded as checked, because %s, so the next new lane ref runs every check on the whole tree. Fix: from a clean checkout of dev/build, push it to a scratch repository, so pre-push runs every check on its tree and records it: seed="$(mktemp -d)/seed.git" && git init -q --bare "$seed" && git push "$seed" refs/heads/dev/build:refs/heads/seed\n' "${head:0:12}" "$1" >&2
   exit 1
 }
 git diff --quiet HEAD -- scripts/verify scripts/build/git-hooks 2>/dev/null || not_recorded "scripts/verify or scripts/build/git-hooks in the working copy differ from HEAD"
 harness="$(node "$hooks_dir/../../verify/lib/changed-paths.js" --from "$before" --to "$head" --harness)" || not_recorded "the changed files could not be listed"
 [ -z "$harness" ] || not_recorded "${harness%%$'\n'*} is part of the check harness"
-# A lane ref with no remote commit is what a first lane push hands the checks: the landing checks then take this
-# dev/build as the base (verify/lib/landing-base.js), and MERGE-GATE judges nothing (merge-gate.js pushTarget).
+# A lane ref with no remote commit, as a first lane push hands the checks. The landing checks
+# (verify/lib/landing-base.js) then take this dev/build, which is HEAD, as their base and judge nothing here; a lane push
+# runs them against dev/build whatever its range base, so this record does not change them. MERGE-GATE judges nothing
+# (merge-gate.js pushTarget).
 PARENTODO_PUSH_REF=refs/heads/checked-trees/seed PARENTODO_PUSH_BASE= "$hooks_dir/../../verify/run-checks.sh" --range "$before" "$head" ||
   not_recorded "the checks above failed"
 git rev-parse "$head^{tree}" >>"$checked_file"
