@@ -355,5 +355,12 @@
     "to": "js: no receipt rule names a commit sha outside the named pins, and LEGACY_BEFORE is not one of them",
     "reason": "receipt-reports r6 unit 0 (lead order): with LEGACY_BEFORE computed there is no definition to count; the test keeps the guard against a bare commit sha in a rule, which now also refuses a LEGACY_BEFORE=<sha> line",
     "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/verify/agent-command-policy.test.js",
+    "from": "js: the .claude hook names the missing file and the git checkout fix when any of the three policy files is gone",
+    "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
+    "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
+    "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
   }
 ]

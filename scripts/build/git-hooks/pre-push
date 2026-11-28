@@ -87,13 +87,18 @@ record_tree() {
 # whose tree it is ("tip": the commit the remote ref has now, "new": the remote dev/build), with "-missing", "-disk" or
 # "-unchecked" when <range base> is "-".
 # A commit pushed to several refs is checked once, by the strongest run any of them needs: dev/build (every check plus
-# MERGE-GATE), then every check on the whole tree (main, prod/build, a lane without a trusted base), then a range.
+# MERGE-GATE), then every check on the whole tree (main or prod/build, then a lane without a trusted base), then a
+# range. The run gets the winner's remote ref as PARENTODO_PUSH_REF, and verify/lib/landing-base.js reads it, so main
+# and prod/build win over a lane.
 entries=()
 strength() {
   local target range
   # The remote ref (2nd field), never the local ref (4th): a local dev/build pushed to a lane is a lane push.
   IFS=: read -r _ target _ _ range _ <<<"$1"
-  [ "$target" != refs/heads/dev/build ] || { echo 3; return; }
+  case "$target" in
+    refs/heads/dev/build) echo 4; return ;;
+    refs/heads/main|refs/heads/prod/build) echo 3; return ;;
+  esac
   if [ -z "$range" ] || [ "$range" = - ]; then echo 2; else echo 1; fi
 }
 add_entry() {
