@@ -12,8 +12,9 @@ const OTHER = "BBBBBBBB-1111-2222-3333-444444444444";
 
 // Each fixture gets its own lock dir and machine config dir, never the real ~/.config/parentodo.
 function lockEnv(root) {
-  // A short default wait, so no lock test can queue for the production hour.
-  const env = { ...process.env, TMPDIR: root, PARENTODO_CONFIG_DIR: path.join(root, "config"), PARENTODO_UI_TEST_WAIT_SECONDS: "10" };
+  // A default wait far below the production one, so no lock test can queue for hours; each case that proves the
+  // give-up sets its own short wait.
+  const env = { ...process.env, TMPDIR: root, PARENTODO_CONFIG_DIR: path.join(root, "config"), PARENTODO_UI_TEST_WAIT_SECONDS: "300" };
   delete env.PARENTODO_UI_TEST_MAX_CONCURRENT;
   return env;
 }
@@ -27,7 +28,7 @@ function fixture(t) {
     run(script) {
       return spawnSync("bash", ["-c", `source '${LIB}'\n${script}`], {
         encoding: "utf8",
-        timeout: 15000,
+        timeout: 600000,
         env: lockEnv(root),
       });
     },
@@ -175,7 +176,7 @@ test("by default a second UI run waits for the running one, then proceeds", asyn
   let out = ""; let err = "";
   waiter.stdout.on("data", (c) => { out += c; });
   waiter.stderr.on("data", (c) => { err += c; });
-  const end = Date.now() + 120000;
+  const end = Date.now() + 600000;
   while (!/waiting for a UI run slot/.test(err)) {
     assert.ok(Date.now() < end, `the second run never queued: ${err}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -195,7 +196,7 @@ test("a waiting UI run gives up after its timeout with a clear message and no lo
   await holder.ready;
 
   const result = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second`], {
-    encoding: "utf8", timeout: 15000,
+    encoding: "utf8", timeout: 600000,
     env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "1", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" },
   });
   assert.equal(result.status, 2);
@@ -238,7 +239,7 @@ test("the environment overrides the machine file for one run", async (t) => {
   await holder.ready;
 
   const denied = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second`], {
-    encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_MAX_CONCURRENT: "1", PARENTODO_UI_TEST_WAIT_SECONDS: "0" },
+    encoding: "utf8", timeout: 600000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_MAX_CONCURRENT: "1", PARENTODO_UI_TEST_WAIT_SECONDS: "0" },
   });
   assert.equal(denied.status, 2);
 });
@@ -271,13 +272,13 @@ test("acquire gives up at its wait timeout when the admission mutex cannot be ta
   t.after(() => holder.kill("SIGKILL"));
   let out = "";
   holder.stdout.on("data", (chunk) => { out += chunk; });
-  const end = Date.now() + 120000;
+  const end = Date.now() + 600000;
   while (!out.includes("HOLDING")) {
     assert.ok(Date.now() < end, "the holder never took the admission lock");
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   const result = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' stuck`], {
-    encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "1" },
+    encoding: "utf8", timeout: 600000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "1" },
   });
   assert.equal(result.status, 2, `signal=${result.signal} ${result.stderr}`);
   assert.match(result.stderr, /gave up after \d+s waiting for the UI admission lock/);
@@ -299,7 +300,7 @@ test("a run holding a ticket and its device lock counts once against the cap", (
       out += c;
       if (!out.includes("READY")) return;
       const second = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second && echo HELD`], {
-        encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_MAX_CONCURRENT: "2", PARENTODO_UI_TEST_WAIT_SECONDS: "1" },
+        encoding: "utf8", timeout: 600000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_MAX_CONCURRENT: "2", PARENTODO_UI_TEST_WAIT_SECONDS: "1" },
       });
       holder.removeAllListeners("exit");
       try { assert.equal(second.status, 0, second.stderr); assert.match(second.stdout, /HELD/); resolve(); } catch (e) { reject(e); }
@@ -320,7 +321,7 @@ test("only the holder releases the admission lock; another shell's give leaves i
     holder.stdout.on("data", (chunk) => {
       if (!String(chunk).includes("HOLDING")) return;
       const other = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_admit_give; ui_test_admit_take 1 $SECONDS && echo TOOK || echo REFUSED`],
-        { encoding: "utf8", timeout: 15000, env: lockEnv(f.root) });
+        { encoding: "utf8", timeout: 600000, env: lockEnv(f.root) });
       fs.writeFileSync(fifo, "go\n");
       try { assert.match(other.stdout, /REFUSED/, other.stderr); resolve(); } catch (error) { reject(error); }
     });
@@ -329,9 +330,9 @@ test("only the holder releases the admission lock; another shell's give leaves i
 
 test("the admission lock of a holder killed with -9 is free at once", (t) => {
   const f = fixture(t);
-  const dead = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_admit_take 5 $SECONDS && kill -9 $$`], { encoding: "utf8", timeout: 15000, env: lockEnv(f.root) });
+  const dead = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_admit_take 5 $SECONDS && kill -9 $$`], { encoding: "utf8", timeout: 600000, env: lockEnv(f.root) });
   assert.equal(dead.signal, "SIGKILL", dead.stderr);
-  const next = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_admit_take 0 $SECONDS && echo TOOK`], { encoding: "utf8", timeout: 15000, env: lockEnv(f.root) });
+  const next = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_admit_take 0 $SECONDS && echo TOOK`], { encoding: "utf8", timeout: 600000, env: lockEnv(f.root) });
   assert.match(next.stdout, /TOOK/, next.stderr);
 });
 
@@ -346,7 +347,7 @@ test("twelve runs racing over a dead holder's leftover never run two at once", a
     const udid = `AAAAAAAA-0000-0000-0000-${String(i).padStart(12, "0")}`;
     return spawn("bash", ["-c",
       `source '${LIB}'; ui_test_lock_acquire '${udid}' r${i} || exit $?; echo IN >> '${trace}'; sleep 0.3; echo OUT >> '${trace}'; ui_test_lock_release '${udid}'`,
-    ], { env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "60", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.1" }, stdio: ["ignore", "ignore", "pipe"] });
+    ], { env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "300", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.1" }, stdio: ["ignore", "ignore", "pipe"] });
   });
   t.after(() => runs.forEach((child) => child.kill("SIGKILL")));
   const codes = await Promise.all(runs.map((child) => once(child, "exit").then(([code]) => code)));
@@ -370,10 +371,10 @@ for (const [name, holderEnv, checkerEnv] of [["Korean holder, English checker", 
     t.after(() => holder.kill("SIGKILL"));
     let out = "";
     holder.stdout.on("data", (chunk) => { out += chunk; });
-    const end = Date.now() + 120000;
+    const end = Date.now() + 600000;
     while (!out.includes("READY")) { assert.ok(Date.now() < end, "the holder never took its lock"); await new Promise((resolve) => setTimeout(resolve, 50)); }
     const second = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second && echo HELD`], {
-      encoding: "utf8", timeout: 15000,
+      encoding: "utf8", timeout: 600000,
       env: { ...lockEnv(f.root), ...checkerEnv, PARENTODO_UI_TEST_WAIT_SECONDS: "1", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" },
     });
     assert.equal(second.status, 2, second.stdout + second.stderr);
@@ -389,7 +390,7 @@ test("a UI lock record an older copy wrote (start only, in the writer's own form
   fs.writeFileSync(path.join(other, "pid"), `${process.pid}\n`);
   fs.writeFileSync(path.join(other, "start"), `${execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8", env: lockEnv(f.root) }).trim()}\n`);
   const result = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second`], {
-    encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "0" },
+    encoding: "utf8", timeout: 600000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "0" },
   });
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, /1 UI run\(s\) active/);

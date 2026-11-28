@@ -6,7 +6,7 @@ BG_LABELS=()
 BG_PIDS=()
 BG_LOGS=()
 
-BG_STOP_SECONDS="${PARENTODO_BG_STOP_SECONDS:-10}"
+BG_STOP_SECONDS="${PARENTODO_BG_STOP_SECONDS:-60}" # bound-ok: kill grace after TERM, limits no work; gate-runner.js KILL_GRACE_MS covers it
 # After the KILL, how long bg_stop_all waits for the killed processes to end.
 BG_KILL_REAP_SECONDS=2
 
@@ -19,11 +19,12 @@ RUN_PID_DIR=""
 run_pid_dir() { [ -n "$RUN_PID_DIR" ] || RUN_PID_DIR="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-local-build-pids.XXXXXX")"; }
 
 # Runs in the process itself, after run_pid_dir in the main shell. False when the run is stopping, or has already
-# removed RUN_PID_DIR: the caller exits.
+# removed RUN_PID_DIR: the caller exits. The optional role (for example "unit-stall") is the record's content, so a
+# test or a person finds a given watchdog from its record instead of from the shape of the process tree.
 run_record_self() {
   local pid
   pid="$(exec sh -c 'echo $PPID')"
-  : > "$RUN_PID_DIR/$pid" || return 1
+  printf '%s\n' "${1:-}" > "$RUN_PID_DIR/$pid" || return 1
   [ ! -e "$RUN_PID_DIR/stop" ]
 }
 

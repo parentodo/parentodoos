@@ -12,7 +12,7 @@ struct SettingViewModelCoverageTests {
         let appState = AppState()
         appState.currentUserUID = uid
         let vm = SettingViewModel(
-            authRepository: MockAuthRepository(),
+            session: MockSession(auth: MockAuthRepository()),
             appState: appState
         )
         vm.configureInvite(
@@ -43,7 +43,7 @@ struct SettingViewModelCoverageTests {
         appState.currentUserUID = "test-uid"
         appState.currentFlow = .main
         let vm = SettingViewModel(
-            authRepository: MockAuthRepository(),
+            session: MockSession(auth: MockAuthRepository()),
             appState: appState
         )
         vm.configureInvite(
@@ -76,7 +76,7 @@ struct SettingViewModelCoverageTests {
     @MainActor func configureInvite() async throws {
         let appState = AppState()
         appState.currentUserUID = "test-uid"
-        let vm = SettingViewModel(authRepository: MockAuthRepository(), appState: appState)
+        let vm = SettingViewModel(session: MockSession(auth: MockAuthRepository()), appState: appState)
         let userRepo = MockUserRepository()
         let familyRepo = MockFamilyRepository()
         vm.configureInvite(userRepository: userRepo, familyRepository: familyRepo)

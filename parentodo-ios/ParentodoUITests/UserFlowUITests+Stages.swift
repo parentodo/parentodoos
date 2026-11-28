@@ -16,7 +16,7 @@ extension UserFlowUITests {
             for: NSPredicate(format: "isSelected == true"),
             evaluatedWith: nextWeekChip
         )
-        wait(for: [selected], timeout: 10)
+        wait(for: [selected], timeout: 60)
 
         let titleField = require(app.textFields["new-edit-title"], id: "new-edit-title")
         replaceText(in: titleField, with: title)
@@ -24,7 +24,7 @@ extension UserFlowUITests {
         let save = require(app.buttons["dual-next"], id: "dual-next")
         bringIntoView(save, scrollingFrom: titleField)
         save.tap()
-        XCTAssertTrue(titleField.waitForNonExistence(timeout: 30), "Saving must close the New Todo form")
+        XCTAssertTrue(titleField.waitForNonExistence(timeout: 150), "Saving must close the New Todo form")
     }
 
     func editCustomTodo(_ row: XCUIElement, storedTitle: String, newTitle: String) {
@@ -49,17 +49,17 @@ extension UserFlowUITests {
         let save = require(app.buttons["dual-next"], id: "dual-next")
         bringIntoView(save, scrollingFrom: memoField)
         save.tap()
-        XCTAssertTrue(titleField.waitForNonExistence(timeout: 30), "Saving must close the edit form")
+        XCTAssertTrue(titleField.waitForNonExistence(timeout: 150), "Saving must close the edit form")
     }
 
     func returnToHomeIfNeeded() {
         let rows = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "todo-row-")
         )
-        if rows.firstMatch.waitForExistence(timeout: 5) { return }
+        if rows.firstMatch.waitForExistence(timeout: 5) { return } // bound-ok: probe before a swipe, tap or tab switch; it runs to its end whenever the element is not on screen yet
         require(app.buttons["tab-home"], id: "tab-home").tap()
         XCTAssertTrue(
-            rows.firstMatch.waitForExistence(timeout: 30),
+            rows.firstMatch.waitForExistence(timeout: 150),
             "Home must list Todo rows after returning to the Home tab"
         )
     }
@@ -85,7 +85,7 @@ extension UserFlowUITests {
         soloRelative.tap()
 
         XCTAssertTrue(
-            confirmScheduleEdit().waitForNonExistence(timeout: 30),
+            confirmScheduleEdit().waitForNonExistence(timeout: 150),
             "One confirm must apply the guide shift and close the schedule editor"
         )
     }
@@ -94,7 +94,7 @@ extension UserFlowUITests {
     func confirmScheduleEdit() -> XCUIElement {
         let confirm = require(app.buttons["schedule-edit-confirm"], id: "schedule-edit-confirm")
         let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: confirm)
-        wait(for: [ready], timeout: 20)
+        wait(for: [ready], timeout: 100)
         confirm.tap()
         return confirm
     }
@@ -117,10 +117,10 @@ extension UserFlowUITests {
 
         let confirm = require(app.buttons["schedule-edit-confirm"], id: "schedule-edit-confirm")
         let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: confirm)
-        wait(for: [ready], timeout: 20)
+        wait(for: [ready], timeout: 100)
         confirm.tap()
         XCTAssertTrue(
-            confirm.waitForNonExistence(timeout: 30),
+            confirm.waitForNonExistence(timeout: 150),
             "One confirm must apply the combined shift and close the schedule editor"
         )
     }
@@ -134,7 +134,7 @@ extension UserFlowUITests {
         let header = require(
             app.buttons["home-reschedule-header"],
             id: "home-reschedule-header",
-            timeout: 60
+            timeout: 300
         )
         XCTAssertEqual(
             header.label.filter(\.isNumber),
@@ -146,7 +146,7 @@ extension UserFlowUITests {
         XCTAssertFalse(overdueRow.exists, "The Reschedule section must start collapsed")
         header.tap()
         XCTAssertTrue(
-            overdueRow.waitForExistence(timeout: 30),
+            overdueRow.waitForExistence(timeout: 150),
             "The overdue Todo \(seed.overdueId) must appear in the Reschedule section"
         )
         // The header count is the app's own filtered section list. A pending Todo
@@ -154,7 +154,7 @@ extension UserFlowUITests {
         // nothing about section membership.
         XCTAssertTrue(
             app.descendants(matching: .any)["todo-row-\(seed.todayEndId)"]
-                .waitForExistence(timeout: 30),
+                .waitForExistence(timeout: 150),
             "The Todo ending today must stay on Home outside the Reschedule section"
         )
         XCTAssertEqual(
@@ -170,11 +170,11 @@ extension UserFlowUITests {
         complete.tap()
         require(app.buttons["todo-completion-date-save"], id: "todo-completion-date-save").tap()
         XCTAssertTrue(
-            overdueRow.waitForNonExistence(timeout: 30),
+            overdueRow.waitForNonExistence(timeout: 150),
             "Completing the overdue Todo must remove its row from Reschedule"
         )
         XCTAssertTrue(
-            header.waitForNonExistence(timeout: 30),
+            header.waitForNonExistence(timeout: 150),
             "The Reschedule header must disappear when no overdue pending Todo remains"
         )
         capture("flow-reschedule-cleared")

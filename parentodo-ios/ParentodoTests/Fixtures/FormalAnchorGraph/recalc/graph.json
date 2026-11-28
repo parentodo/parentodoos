@@ -132,7 +132,7 @@
   },
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "counts": {
-    "states": 1018234,
+    "states": 1018227,
     "sources": 220635,
     "edges": 3755989,
     "transitions": 5907195,
@@ -165,7 +165,7 @@
     }
   },
   "sha256": {
-    "states": "974524b1023cf023cab2608e01a0b851917f68e67bc52e74f49b9d5520becaff",
-    "edges": "6178e5050a8689414d5ade4778fe6fa8f1ccabeb2d4f111012e1eb3e991c04fe"
+    "states": "f670042c52d9abdd0df111d6f78b95035a0433b54742074d4ec781df7daecad3",
+    "edges": "c34885e5cfdeb945a16a15f6efc0db75452764beca4066b3276f064e659d4afd"
   }
 }

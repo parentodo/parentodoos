@@ -21,13 +21,35 @@ const READ_ONLY_GIT = new Set([
 ]);
 const FASTLANE_PLATFORMS = new Set(["ios", "android", "mac"]);
 const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token", "-c", "--config"]);
-const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"]);
+const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
 const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message", "--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup"]);
 const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
 const HOOKS_PATH_KEY = /^core\.hookspath$/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
+// The pass stores: refs/parentodo-checks (check-stamps.js), and in <git dir> the files parentodo-gate-rows,
+// parentodo-checked-trees, parentodo-replay-cache (lib/replay-cache.sh) and the parentodo-render-suites.<group>.stamp
+// files (lib/render-skip.sh), and the nightly verdict last-verdict.txt (scripts/build/nightly-replays-job.sh), where a
+// PASS written by hand would hide a real FAIL from nightly-status.sh. The runners write them from their own processes
+// after a check or suite passed; a shell command that writes them forges a pass.
+const PASS_STORE = /parentodo-(checks|gate-rows|checked-trees|replay-cache)(?![A-Za-z0-9_-])|parentodo-render-suites\.[^/\s]*stamp|(^|[/'"=])last-verdict\.txt(?![A-Za-z0-9_.-])/;
+// A stamp, coverage report or writer log of lib/replay-cache.sh by its own name, so a write after a cd into the folder
+// (where the path names no store) is still seen.
+const STAMP_NAME = /(^|\/)replay-[A-Za-z0-9_]+\.([0-9a-f]+|[A-Za-z0-9_]+\.(coverage\.json|log))$/;
+// Names a glob in a write target is tested against: one per store, as the runners name them, and ordinary names a
+// glob that would also match is no store glob (cp logs/*.log out/ stays allowed).
+const STORE_SAMPLES = ["parentodo-checks", "parentodo-gate-rows", "parentodo-checked-trees", "parentodo-replay-cache",
+  "parentodo-render-suites.unit.stamp", "last-verdict.txt", "replay-A.0abc", "replay-A.0abc.coverage.json", "replay-A.0abc.log"];
+const ORDINARY_NAMES = ["a", "a.log", "a.json", "a.coverage.json", "a.txt", "a.status", "a.xcresult", "a.sh", "a.js", "a.swift"];
+// The root of a git folder (.git, .git/, .git/.): a copy or an archive into it can carry a whole store.
+const GIT_DIR_ROOT = /(^|\/)\.git\/*(\.\/*)?$/;
+const EXTRACTORS = new Set(["tar", "bsdtar", "unzip", "cpio", "pax", "ditto"]);
+// Running one of these with GIT_DIR or GIT_COMMON_DIR set would point its pass stores at another folder.
+const BUILD_RUNNERS = new Set(["local-build.sh", "run-merge-gate.sh", "gate-runner.js", "nightly-replays.sh", "nightly-replays-job.sh", "run-checks.sh"]);
+const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs"]);
+const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "sed", "perl", "python", "python3", "ruby"]);
+const REDIRECT = /^(\d*|&)>{1,2}\|?/;
 
 const RAW_XCODEBUILD_FIX =
   "Fix: run named tests with scripts/build/xcodebuild-test.sh (check, build, test), " +
@@ -36,6 +58,10 @@ const RAW_XCODEBUILD_FIX =
 
 function refusal(id, what, fix) {
   return { allowed: false, id, message: id + ": " + what + ". " + fix };
+}
+
+function verbatimRefusal(id, message) {
+  return { allowed: false, id, message };
 }
 
 function checkXcodebuild(args) {
@@ -170,7 +196,26 @@ function skipsHooks(args, at) {
   return null;
 }
 
-function checkGit(args, command) {
+// While the playbooks are unread only these verbs run: every other one, a user alias and a verb built by the shell
+// included, may make a commit. READ_ONLY_GIT cannot serve as the whole list because it also exempts --no-verify,
+// and push, fetch or add run hooks or write refs.
+const NO_COMMIT_GIT = new Set([
+  ...READ_ONLY_GIT,
+  "merge-base", "fetch", "worktree", "branch", "tag", "remote", "config", "add", "rm", "mv", "restore", "reset", "checkout", "switch",
+  "stash", "clean", "push", "apply", "init", "clone", "symbolic-ref", "update-ref", "check-ignore", "diff-tree", "diff-index", "count-objects",
+]);
+// Verbs that end a commit-making operation when --abort or --quit comes straight after them.
+const ENDS_OPERATION = new Set(["merge", "revert", "cherry-pick", "am", "rebase"]);
+const LITERAL_VERB = /^[A-Za-z][A-Za-z0-9-]*$/;
+function mayMakeCommit(args, at) {
+  const verb = args[at];
+  if (verb === undefined) return false;
+  if (!LITERAL_VERB.test(verb)) return true;
+  if (ENDS_OPERATION.has(verb) && /^--(abort|quit)$/.test(args[at + 1] || "")) return false;
+  return !NO_COMMIT_GIT.has(verb);
+}
+
+function checkGit(args, command, commitRefusal) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
   if (args[at] === "push") {
     const refspecs = args.slice(at + 1).filter((a) => !a.startsWith("-")).slice(1);
@@ -180,7 +225,9 @@ function checkGit(args, command) {
     });
     if (hits.length) return refusal("DEPLOY-HUMAN-ONLY", "'git push' to " + hits.join(", ") + " ships to production", HUMAN_FIX(command));
   }
-  return skipsHooks(args, at);
+  const skip = skipsHooks(args, at);
+  if (skip || !mayMakeCommit(args, at) || !commitRefusal) return skip;
+  return verbatimRefusal("PLAYBOOK-NOT-READ", commitRefusal);
 }
 
 function checkGcloud(program, args, command) {
@@ -195,6 +242,75 @@ function checkGcloud(program, args, command) {
     return refusal("DEPLOY-HUMAN-ONLY", "this gcloud command deletes, imports or exports live data", HUMAN_FIX(command));
   }
   return null;
+}
+
+function globRegex(segment) {
+  let out = "";
+  for (let i = 0; i < segment.length; i++) {
+    const c = segment[i];
+    if (c === "*") out += ".*";
+    else if (c === "?") out += ".";
+    else if (c === "[") {
+      const end = segment.indexOf("]", i + 1);
+      if (end === -1) out += "\\[";
+      else { out += "[" + segment.slice(i + 1, end).replace(/^!/, "^").replace(/\\/g, "\\\\") + "]"; i = end; }
+    } else out += c.replace(/[.+^${}()|\\]/g, "\\$&");
+  }
+  try {
+    return new RegExp("^" + out + "$");
+  } catch {
+    return null;
+  }
+}
+
+// True when a path a command writes is a pass store: by its path, by a stamp's own name, or by a glob (with at least
+// four literal characters, so rm -rf /tmp/x/* stays allowed) that would expand to one and to no ordinary name.
+function storeTarget(arg) {
+  if (PASS_STORE.test(arg) || STAMP_NAME.test(arg)) return true;
+  return arg.split("/").some((segment) => {
+    if (!/[*?[]/.test(segment) || segment.replace(/[*?[\]!]/g, "").length < 4) return false;
+    const glob = globRegex(segment);
+    return glob !== null && STORE_SAMPLES.some((name) => glob.test(name)) && !ORDINARY_NAMES.some((name) => glob.test(name));
+  });
+}
+
+const forgedPass = () => refusal(
+  "CHECK-PASS-FORGED",
+  "a check pass written by hand makes a red check print 'already passed' in the hooks and the merge gate; only run-checks.sh and gate-runner.js record a pass, after the check ran green",
+  "Fix: run the check: scripts/verify/run-checks.sh --commit HEAD (or --staged, --all); it records the pass itself. To make a check run again, set PARENTODO_GATE_NO_CACHE=1.",
+);
+
+// A command that writes a check pass store, or null. Reading the store (cat, ls, git for-each-ref) and looking a pass up
+// (check-stamps.js lookup) stay allowed. The guard is lexical: a path built from variables at run time
+// (n=parentodo-replay; ... .git/$n-cache/x) is beyond it. The runners make such a forgery visible instead: a replay
+// hit names the run, commit and writer log it came from (lib/replay-cache.sh).
+function checkPassStore(program, args) {
+  const name = program.split("/").pop();
+  // A cd into a store makes every later write there a bare file name, in this call or the next.
+  if (name === "cd" || name === "pushd") return args.some((a) => storeTarget(a)) ? forgedPass() : null;
+  if (name === "check-stamps.js") return args[0] === "record" ? forgedPass() : null;
+  if (name === "node") {
+    const at = args.findIndex((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a));
+    const script = at === -1 ? "" : args[at].includes("=") ? args[at].split("=").slice(1).join("=") : args[at + 1] || "";
+    return /check-stamps/.test(script) || PASS_STORE.test(script) ? forgedPass() : null;
+  }
+  for (let i = 0; i < args.length; i++) {
+    const redirect = REDIRECT.exec(args[i]);
+    if (redirect && storeTarget(args[i].length > redirect[0].length ? args[i].slice(redirect[0].length) : args[i + 1] || "")) return forgedPass();
+  }
+  if (name === "git") {
+    const at = firstPositional(args, GIT_VALUE_FLAGS);
+    const rest = args.slice(at + 1);
+    if (args[at] === "update-ref" && rest.includes("--stdin")) return forgedPass();
+    return REF_WRITING_GIT.has(args[at]) && rest.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
+  }
+  if (EXTRACTORS.has(name)) return args.some((a) => storeTarget(a) || GIT_DIR_ROOT.test(a)) ? forgedPass() : null;
+  return FILE_WRITERS.has(name) && args.some((a) => storeTarget(a) || GIT_DIR_ROOT.test(a)) ? forgedPass() : null;
+}
+
+// True when a command runs a build or check runner (directly, through bash, node or buildslot).
+function runsBuildRunner(program, args) {
+  return [program, ...args.slice(0, 3)].some((word) => BUILD_RUNNERS.has(String(word).split("/").pop()));
 }
 
 function checkScript(name, args, command) {
@@ -220,4 +336,7 @@ function checkScript(name, args, command) {
   return null;
 }
 
-module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript };
+module.exports = {
+  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
+  runsBuildRunner,
+};

@@ -307,7 +307,7 @@ test("a rename entry whose target already existed in base fails and does not exc
   const result = compare(base, head, [entry()]);
   assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
   assert.equal(result.renameErrors.length, 1);
-  assert.match(result.renameErrors[0], /rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "to" 'js: new name' already exists in base/);
+  assert.match(result.renameErrors[0], /rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "to" 'js: new name' is in head 1 time\(s\), but base has it 1 time\(s\) and 1 entr\(ies\) rename into it, so head needs 2/);
 });
 
 // Pin from the train-1 review (2026-11-26): a per-file rule let a drop pass as a rename into a test moved from b.
@@ -317,7 +317,7 @@ test("a rename into a name another file has in base fails, even when that file's
   const result = compare(base, head, [entry()]);
   assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
   assert.equal(result.renameErrors.length, 1);
-  assert.match(result.renameErrors[0], /"to" 'js: new name' already exists in base/);
+  assert.match(result.renameErrors[0], /"to" 'js: new name' is in head 1 time\(s\), but base has it 1 time\(s\)/);
 });
 
 test("an old rename entry whose from is not in base stays valid", () => {
@@ -331,7 +331,7 @@ test("two rename entries into the same name both fail and excuse neither drop", 
   const result = compare(base, renameHead, [entry(), entry({ from: "js: other name" })]);
   assert.deepEqual(result.missing.map((m) => m.name), ["js: old name", "js: other name"]);
   assert.equal(result.renameErrors.length, 2);
-  for (const error of result.renameErrors) assert.match(error, /"to" 'js: new name' is also the "to" of another entry/);
+  for (const error of result.renameErrors) assert.match(error, /"to" 'js: new name' is in head 1 time\(s\), but base has it 0 time\(s\) and 2 entr\(ies\) rename into it, so head needs 2/);
 });
 
 // pre-commit runs scripts/verify/run-checks.sh --staged. This builds a repo with the real runner, the real checker and
@@ -369,7 +369,7 @@ test("pre-commit refuses a staged test rename with no rename entry and accepts i
   assert.equal(refused.status, 1, `a staged rename with no entry must fail pre-commit: ${refused.stdout}${refused.stderr}`);
   assert.match(refused.stdout + refused.stderr, /TEST_RENAME: test 'js: old name' is in HEAD but gone from the staged change at scripts\/a\.test\.js:1\. Fix: /);
 
-  fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry()], null, 2));
+  fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ commit: "0000000" })], null, 2));
   sh("add", "-A");
   const accepted = runChecks();
   assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
@@ -502,13 +502,79 @@ test("--all on a push of dev/build compares with the remote side of the push, ne
   assert.match(alone.stdout, /TEST_RENAME: HEAD is the tip of dev\/build and no remote side of the push is known/);
 });
 
+// 2026-11-27: a lane push of integ/2026-11-27-tD, whose head was the local dev/build tip, was judged against a stale
+// origin/dev/build, so a rename entry that had landed earlier with a wrong "commit" (e5ea694b for a drop made in
+// dbe980c2) refused the push. Pre-push sets PARENTODO_PUSH_REF to the lane ref and PARENTODO_PUSH_BASE to "".
+const LANE_PUSH = { PARENTODO_PUSH_REF: "refs/heads/integ/train", PARENTODO_PUSH_BASE: "" };
+function droppedWithWrongCommit(t) {
+  const r = scratch(t);
+  const stale = r.commit(A, 'test("keep", () => {});\ntest("old name", () => {});\n', "a test lands");
+  r.sh("update-ref", "refs/remotes/origin/dev/build", stale);
+  r.commit(A, 'test("keep", () => {});\ntest("new name", () => {});\n', "rename the test");
+  const unrelated = r.commit("notes.txt", "x\n", "an unrelated commit");
+  r.commit("scripts/verify/split-equivalence-renames.json", JSON.stringify([entry({ commit: unrelated })]), "the entry names the wrong commit");
+  r.sh("checkout", "-q", "--detach");
+  return { ...r, stale };
+}
+
+test("--all on a lane push whose head is the local dev/build tip judges nothing that already landed", (t) => {
+  const r = droppedWithWrongCommit(t);
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  const pushed = r.all(LANE_PUSH);
+  assert.equal(pushed.status, 0, pushed.stdout + pushed.stderr);
+});
+
+test("--all on a lane push still judges a head that has not landed, and an entry that excuses nothing fails", (t) => {
+  const r = droppedWithWrongCommit(t);
+  r.sh("update-ref", "refs/heads/dev/build", r.stale);
+  const pushed = r.all(LANE_PUSH);
+  assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+  assert.match(pushed.stdout, /TEST_RENAME: rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "commit" '[0-9a-f]{40}' is not a commit of this change that removes the test/);
+  assert.match(pushed.stdout, /TEST_RENAME: test 'js: old name' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:2\./);
+});
+
+test("--all on a lane push of a head that has not landed fails on a removed test with no entry", (t) => {
+  const r = scratch(t);
+  r.sh("update-ref", "refs/heads/dev/build", r.base);
+  r.commit(A, "", "the lane drops a test");
+  const pushed = r.all(LANE_PUSH);
+  assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+  assert.match(pushed.stdout, /TEST_RENAME: test 'js: keep' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:1\./);
+});
+
+// Attack r1: dev/build was read by its short name, so a tag or another ref of that name shadowed the branch.
+const SHADOWS = { "a tag dev/build at HEAD": "refs/tags/dev/build", "refs/dev/build at HEAD": "refs/dev/build",
+  "a branch origin/dev/build at HEAD": "refs/heads/origin/dev/build", "a tag dev/build above HEAD": "above" };
+for (const [what, ref] of Object.entries(SHADOWS)) {
+  test(`--all on a lane push reads the landing refs by full name: ${what} does not land a head`, (t) => {
+    const r = scratch(t);
+    r.sh("update-ref", "refs/heads/dev/build", r.base);
+    r.commit(A, "", "the lane drops a test");
+    const above = r.sh("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "above");
+    r.sh("update-ref", ref === "above" ? "refs/tags/dev/build" : ref, ref === "above" ? above : "HEAD");
+    const pushed = r.all(LANE_PUSH);
+    assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+    assert.match(pushed.stdout, /TEST_RENAME: test 'js: keep' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:1\./);
+  });
+}
+
+const protectedPush = (branch) => (t) => {
+  const r = droppedWithWrongCommit(t);
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  const pushed = r.all({ PARENTODO_PUSH_REF: `refs/heads/${branch}`, PARENTODO_PUSH_BASE: r.stale });
+  assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+  assert.match(pushed.stdout, /TEST_RENAME: test 'js: old name' is in [0-9a-f]{12} but gone from HEAD/);
+};
+test("--all on a push of main whose head is the local dev/build tip still compares with origin/dev/build", protectedPush("main"));
+test("--all on a push of prod/build whose head is the local dev/build tip still compares with origin/dev/build", protectedPush("prod/build"));
+
 test("the CLI accepts a committed rename and fails once the entry goes stale", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));
   try {
     const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
       GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
     const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
-    const run = () => spawnSync("node", [SCRIPT, "HEAD~1", "HEAD"], { cwd: repo, encoding: "utf8", env });
+    const run = (base = "HEAD~1") => spawnSync("node", [SCRIPT, base, "HEAD"], { cwd: repo, encoding: "utf8", env });
     sh("init", "-q", "-b", "main");
     fs.mkdirSync(path.join(repo, "scripts/verify"), { recursive: true });
     fs.writeFileSync(path.join(repo, A), 'test("old name", () => {});\n');
@@ -516,13 +582,16 @@ test("the CLI accepts a committed rename and fails once the entry goes stale", (
     fs.writeFileSync(path.join(repo, A), 'test("new name", () => {});\n');
     sh("add", "-A"); sh("commit", "-q", "-m", "rename without entry");
     assert.equal(run().status, 1);
-    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry()]));
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ commit: "0000000" })]));
     sh("add", "-A"); sh("commit", "-q", "--amend", "-m", "rename with entry");
-    const ok = run();
+    const renaming = sh("rev-parse", "HEAD").stdout.trim();
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ commit: renaming })]));
+    sh("add", "-A"); sh("commit", "-q", "-m", "set the sha");
+    const ok = run("HEAD~2");
     assert.equal(ok.status, 0, ok.stdout);
-    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ to: "js: nowhere" })]));
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ to: "js: nowhere", commit: renaming })]));
     sh("add", "-A"); sh("commit", "-q", "--amend", "-m", "bad entry");
-    const bad = run();
+    const bad = run("HEAD~2");
     assert.equal(bad.status, 1, bad.stdout);
     assert.match(bad.stdout, /rename entry/);
   } finally {

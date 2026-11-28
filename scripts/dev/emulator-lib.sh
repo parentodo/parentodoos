@@ -13,6 +13,8 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-ports.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-rules.sh"
 # shellcheck source=scripts/dev/emulator-probe.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-probe.sh"
+# shellcheck source=emulator-discovery-timeout.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-discovery-timeout.sh"
 # shellcheck source=scripts/dev/emulator-lock.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-lock.sh"
 # shellcheck source=scripts/build/lib/functions-deps.sh
@@ -235,7 +237,7 @@ stop_emulator_pid() {
   emulator_pid_is_owned "$pid" "$expected_repo" || return 1
 
   kill "$pid" 2>/dev/null || true
-  for waited in $(seq 1 10); do
+  for waited in $(seq 1 50); do
     if ! kill -0 "$pid" 2>/dev/null; then
       wait "$pid" 2>/dev/null || true
       return 0
@@ -263,16 +265,6 @@ clean_stale_emulator_ports() {
     _emu_log "ERROR: Refusing to terminate unverified emulator port holders: $occupied"
     return 1
   fi
-}
-
-# firebase-tools 14.27.0 lib/emulator/functionsRuntimeWorker.js:186-191 gives a new function worker
-# FUNCTIONS_DISCOVERY_TIMEOUT seconds (30 when unset) to answer /__/health, and lib/emulator/functionsEmulator.js:1176-1183
-# then drops the request with no response, so the caller hangs to its own timeout. A cold worker on a loaded build Mac
-# needs more than 30 s: every start gets 450 s, the default of scripts/verify/run-functions-emulator-suite.sh; a larger caller value stays.
-_emu_functions_discovery_timeout() {
-  local caller="${FUNCTIONS_DISCOVERY_TIMEOUT:-}"
-  case "$caller" in ''|*[!0-9]*) caller=0 ;; esac
-  if [ "$caller" -gt 450 ]; then printf '%s\n' "$caller"; else printf '450\n'; fi
 }
 
 start_or_reuse_emulators() {
@@ -372,7 +364,7 @@ start_or_reuse_emulators() {
   _emu_ensure_function_deps "$canonical_repo"
 
   _emu_log "Starting Firebase emulators..."
-  (cd "$canonical_repo" && FUNCTIONS_DISCOVERY_TIMEOUT="$(_emu_functions_discovery_timeout)" exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 --config "$EMU_FIREBASE_CONFIG" > "$EMU_LOG_FILE" 2>&1) &
+  (cd "$canonical_repo" && FUNCTIONS_DISCOVERY_TIMEOUT="$(emulator_functions_discovery_timeout)" exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 --config "$EMU_FIREBASE_CONFIG" > "$EMU_LOG_FILE" 2>&1) &
   local emu_pid=$!
   printf '%s\n' "$EMU_PORT_OFFSET" > "$EMU_STATE_DIR/offset"
   echo "$emu_pid" > "$EMU_PID_FILE"

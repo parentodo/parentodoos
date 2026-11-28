@@ -34,11 +34,11 @@
 | 위치 | 하는 일 | F-6에 걸리는가 |
 |------|---------|---------------|
 | `Models/ScheduleShiftReplay.swift:39-75` `window(anchor:rule:offset:)` | 서버 `resolveWindow`의 UTC 복제. 끝은 :67의 `applyingAsSingleTodoOffset(toWindowEnd:shiftedStart:)` | **결함 본체**(서버와 같은 공식) |
-| `Models/DataModelSchedulePolicy.swift:189-198` `applyingAsSingleTodoOffset(toWindowEnd:)` | "(끝+1)+offset-1, 시작 아래로는 시작"(SR-042) | 저장 경로에서는 맞다. replay에서 쓰는 것이 결함이다 |
+| `Models/DataModelSchedulePolicy.swift:180-189` `applyingAsSingleTodoOffset(toWindowEnd:)` | "(끝+1)+offset-1, 시작 아래로는 시작"(SR-042) | 저장 경로에서는 맞다. replay에서 쓰는 것이 결함이다 |
 | `Models/DataModelSchedulePolicy.swift:172-187` `applyingAsSingleTodoOffset(to:)` | 시작 = 연은 Foundation, 월은 `addingMonthsClampingDay`(:209), 일·주는 Foundation (calendar-oracle 7435bedf의 93ec4f6b가 바꿈: 월을 1일에서 옮기고 일을 직접 자른다. 연과 월은 여전히 따로 더한다) | 별도 결함 F-1(CS3, 연과 월을 따로 clamp)은 남는다: 2028-02-29 + {1년, 1개월} = 2029-03-28(규칙은 03-29). F-6과 함께 고치면 ledger 그룹 `anchored-end+f1-clamp`가 한 번에 빠진다 |
-| `Models/DataModelSchedulePolicy.swift:238-255` `applyShiftWindow` → :272-279 `shiftWindowFromAnchor` | 이동 미리보기·낙관적 반영(`ScheduleShiftService.swift:133`, :211) | 걸린다. 서버 값이 리스너로 덮어쓴다 |
-| `Models/ScheduleShiftReplay.swift:80-92` `restoredWindow` | 복원 재계산(Q-07) | 걸린다 |
-| `Repositories/TodoRestoreWindow.swift:26-41` `fields` → `TodoRepositoryClientLifecycle.swift:211` | **복원 트랜잭션이 이 끝을 문서에 직접 쓴다**. Rules `restoredWindowRecompute`(`firestore.rules:475-483`)는 형식과 순서만 본다 | 걸린다. 옛 앱도 계속 쓴다(3절) |
+| `Models/DataModelSchedulePolicy.swift:217-234` `applyShiftWindow` → :272-279 `shiftWindowFromAnchor` | 이동 미리보기·낙관적 반영(`ScheduleShiftService.swift:133`, :211) | 걸린다. 서버 값이 리스너로 덮어쓴다 |
+| `Models/ScheduleShiftReplay.swift:82-94` `restoredWindow` | 복원 재계산(Q-07) | 걸린다 |
+| `Repositories/TodoRestoreWindow.swift:26-41` `fields` → `TodoRepositoryClientLifecycle.swift:220` | **복원 트랜잭션이 이 끝을 문서에 직접 쓴다**. Rules `restoredWindowRecompute`(`firestore.rules:489-497`)는 형식과 순서만 본다 | 걸린다. 옛 앱도 계속 쓴다(3절) |
 | `Models/TodoStatusTransitionServiceTransitionFactory.swift:58`, :135 | 복원의 낙관적 전이 | 걸린다 |
 | `Repositories/TodoRepositoryGuides.swift:230`, `Views/Contents/GuideDetailView.swift:90`, `Models/GuideCreationItems.swift:30` | Guide 생성·미리보기(`ScheduleResolver.resolve`, offset 0) | 안 걸린다 |
 | `Models/ScheduleResolver.swift:60-90` `resolveWindow(todo:anchor:)` | 읽기 시점 투영(같은 옛 공식, :111-122) | 호출자가 없다(`FamilyDataStore+Presentation.swift:168`의 `windowResolution`을 부르는 곳 0건). 화면은 저장된 `window_start`·`window_end`를 쓴다. 고칠 때 지우거나 같은 함수로 맞춘다 |
@@ -76,8 +76,8 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 
 ### 3.1 서버가 먼저 나가야 하는 이유
 
-- Guide Todo의 이동은 늘 서버가 쓴다. 앱이 클라이언트 트랜잭션으로 처리하는 작업은 보관, 삭제, 복원, 상태 전이뿐이다(`TodoRepositoryClientLifecycle.swift:36-66` `clientLifecycleRequest`). Rules가 앱의 window 직접 수정을 허용하는 것은 `custom-` id의 Todo뿐이다(`firestore.rules:717-735` `validTodoDetailsUpdate`).
-- 이동 요청은 offset과 `expected_updated_at_by_todo_id`만 보낸다(`chain-shift.js:45` `chainShiftRequestFields`, 수정 번호 확인 `lifecycle-shift.js:180`). window 값을 보내지 않으므로 서버가 바뀌어도 옛 앱의 요청은 거부되지 않는다.
+- Guide Todo의 이동은 늘 서버가 쓴다. 앱이 클라이언트 트랜잭션으로 처리하는 작업은 보관, 삭제, 복원, 상태 전이뿐이다(`TodoRepositoryClientLifecycle.swift:36-66` `clientLifecycleRequest`). Rules가 앱의 window 직접 수정을 허용하는 것은 `custom-` id의 Todo뿐이다(`firestore.rules:733-751` `validTodoDetailsUpdate`).
+- 이동 요청은 offset과 `expected_updated_at_by_todo_id`만 보낸다(`chain-shift.js:46` `chainShiftRequestFields`, 수정 번호 확인 `lifecycle-shift.js:180`). window 값을 보내지 않으므로 서버가 바뀌어도 옛 앱의 요청은 거부되지 않는다.
 - 옛 앱이 보는 것: 화면은 저장된 window를 쓴다(1.2의 마지막 줄). 이동 시트의 미리보기와 낙관적 반영은 옛 공식(`applyShiftWindow`)이라 잠깐 옛 끝을 보였다가, 서버 쓰기가 리스너로 오면 새 끝으로 바뀐다. 차이는 한 달 duration에서 하루에서 사흘이다(예시 1·6). 데이터는 서버 값이 이긴다.
 - **거부 판정이 뒤집힐 수 있다.** 새 끝은 옛 끝보다 늦기도 하고(예시 1·4·6) 이르기도 하다(예시 2). 옛 앱은 "이동 결과가 오늘보다 앞에서 끝나는가"를 옛 공식으로 판단해 버튼을 켜고 끈다(`ScheduleEditViewModel+Feasibility.swift:30-38` `canApply`, :40-53 `shiftedRows`).
   - 옛 앱이 허용했는데 새 서버가 `past_window`로 거부하면, 앱은 서버 거부를 오류로 보인다. 데이터는 바뀌지 않는다.
@@ -87,8 +87,8 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 
 ### 3.2 옛 앱의 복원은 옛 공식을 쓴다 (Q2)
 
-- 앱의 Todo 복원은 큐 drain의 클라이언트 트랜잭션이다. 끝을 앱이 계산해 쓴다(`TodoRepositoryClientLifecycle.swift:211`, `TodoRestoreWindow.swift:26-41`).
-- Rules는 값을 다시 계산하지 않는다(`firestore.rules:475-483`). 그래서 서버가 바뀐 뒤에도 옛 앱의 복원은 옛 끝을 쓴다. 해당 조건: 보관된 Guide Todo, anchor를 앎, pinned 아님, 저장 offset에 연·월이 있음, duration이 객체.
+- 앱의 Todo 복원은 큐 drain의 클라이언트 트랜잭션이다. 끝을 앱이 계산해 쓴다(`TodoRepositoryClientLifecycle.swift:220`, `TodoRestoreWindow.swift:26-41`).
+- Rules는 값을 다시 계산하지 않는다(`firestore.rules:489-497`). 그래서 서버가 바뀐 뒤에도 옛 앱의 복원은 옛 끝을 쓴다. 해당 조건: 보관된 Guide Todo, anchor를 앎, pinned 아님, 저장 offset에 연·월이 있음, duration이 객체.
 - 선택지(Q2): (a) 받아들인다. 드물고, 그 Todo를 다음에 이동하면 서버가 새 끝으로 다시 계산한다. (b) 최소 버전 게이트([[plans/data-model/2026-11-26-min-version-gate-design]])의 `writeLevel`을 올린다. 그 설계는 drain이 쓰는 Todo 문서의 필수화만 막을 수 있는데, 복원이 바로 drain 쓰기라서 적용된다. (c) 서버 트리거가 복원 뒤 끝을 고친다. 새 쓰기 경로가 생긴다.
 - 추천 (a). 일수 1-3일의 차이이고, 다음 재계산에서 맞춰진다. 게이트가 생긴 뒤의 다음 모양 변경과 묶을 수 있다.
 
@@ -131,9 +131,9 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 ### 4.3 replay
 
 - **`formal-anchor-replay`가 이 규칙을 덮는다. `formal-date-scheduler`는 덮지 않는다.** 날짜 스케줄러 모델에는 규칙 재계산 경로가 없다(SR-023 "TLA 모델: no").
-- `formal-anchor-replay` 모델은 이미 결정대로 계산한다(`AnchorReplay.tla:14`, :86, :128, `.agents/skills/formal-anchor-replay/SKILL.md:58`). 코드와의 차이는 known difference "G36"으로 고정돼 있다.
-  - Node `functions/test/formal-anchor-graph-replay.test.js:24-50`: shift 그래프 172 + 155 + 33,690 간선, shapes 120 + 2,714 + 96, recalc 10,734 + 723 + 723. 규칙 정의는 `formal-anchor-graph.js:117`.
-  - Swift `ParentodoTests/Fixtures/FormalAnchorGraph/swift-known-differences.txt`: 273줄 중 257줄이 G36을 담는다. `FormalAnchorGraphReplayTests.swift:52-60`, :145.
+- `formal-anchor-replay` 모델은 이미 결정대로 계산한다(`AnchorReplay.tla:14-15`, :86, :128, `.agents/skills/formal-anchor-replay/SKILL.md:58`). 코드와의 차이는 known difference "G36"으로 고정돼 있다.
+  - Node `functions/test/formal-anchor-graph-replay.test.js:20-46`: shift 그래프 172 + 155 + 33,690 간선, shapes 120 + 2,714 + 96, recalc 10,734 + 723 + 723 (fix/anchor-replay-daycount 이전, 573bf71c의 값이다). 규칙 정의는 `formal-anchor-graph.js:117`.
+  - Swift `ParentodoTests/Fixtures/FormalAnchorGraph/swift-known-differences.txt`: 273줄 중 257줄이 G36을 담는다. `FormalAnchorGraphReplayTests.swift:43-51`, :145.
 - 수정 뒤에는 G36 고정이 모두 비어야 한다. 규칙과 그 고정을 지우고, 다른 간선이 하나도 바뀌지 않는지 본다. `G36+AR-08`, `G36+LC-PROV` 고정은 AR-08·LC-PROV 고정으로 다시 세운다.
 - `formal-date-scheduler`의 Node·Swift 상태 그래프 replay는 회귀 확인으로만 돌린다. 변화가 없어야 한다.
 - 옛 앱과 새 서버의 거부 뒤집힘(3.1)은 위 "G36 outcome" 고정이 증명한다. 수정 전 고정의 간선이 "옛 앱(Swift 수정 전) 판정 ≠ 새 서버 판정"인 간선이다. 레인 보고서에 그 수를 적는다.
@@ -186,8 +186,8 @@ Order of commits:
    (:60-90, no callers).
 4. Ledgers: remove the Node keys chunks:anchored-end (712) and wire:anchored-end (36), and the iOS keys of
    anchored-end, anchored-end+f1-clamp, goldens G36, wire:anchored-end that now equal the oracle; recount first.
-5. formal-anchor-replay: delete the G36 rule and its pins (Node formal-anchor-graph-replay.test.js:24-50,
-   formal-anchor-graph.js:117; Swift swift-known-differences.txt, FormalAnchorGraphReplayTests.swift:52-60, :145);
+5. formal-anchor-replay: delete the G36 rule and its pins (Node formal-anchor-graph-replay.test.js:20-46,
+   formal-anchor-graph.js:117; Swift swift-known-differences.txt, FormalAnchorGraphReplayTests.swift:43-51, :145);
    re-pin G36+AR-08 and G36+LC-PROV as AR-08 and LC-PROV. formal-date-scheduler replays must not change.
 6. Docs: schedule-shift-rules.md SR-023 "코드 미반영" line becomes the code reference.
 Rollout: deploy functions first (old apps are safe for shifts: they send offsets, not windows); ship the iOS build next.

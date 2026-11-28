@@ -11,11 +11,17 @@ struct RootViewRenderTests {
         let appState = RenderTestHelpers.makeAppState(flow: flow)
         let store = FamilyDataStore(todoRepo: MockTodoRepository())
         let coordinator = RescheduleCoordinator(notificationCenter: MockNotificationCenter())
+        let auth = MockAuthRepository()
+        let session = MockSession(auth: auth)
         let view = RootView(
-            authRepository: MockAuthRepository(),
+            authRepository: auth,
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository(),
-            geoRepository: MockGeoRepository()
+            loginViewModel: LoginViewModel(signIn: SignInService(
+                authRepository: auth, userRepository: MockUserRepository(),
+                geoRepository: MockGeoRepository(), session: session
+            )),
+            session: session
         ).environment(appState).environment(store).environment(coordinator)
             .environment(NotificationResponseInbox())
             .frame(width: 393, height: 852)

@@ -16,12 +16,17 @@ const BANNED_ALLOWS = [
   [/\/Users\/[^/\s)]+\/|\/home\/[^/\s)]+\//, "names one person's home folder, which does not exist on other Macs"],
   [/^Bash(\(\*\))?$/, "pre-approves every shell command"],
 ];
+const PLAYBOOK_GATE = ".claude/hooks/poteto-playbook-gate.sh";
 // [event, matcher, script, arguments]. The SessionStart hook installs the git hooks in every new clone or worktree.
 const REQUIRED_HOOKS = [
   ["PreToolUse", "Bash", ".claude/hooks/bash-guard.sh", ""],
   ["PreToolUse", "Write|Edit|MultiEdit", ".claude/hooks/axiom-routing-gate.sh", ""],
   ["PostToolUse", "Read", ".claude/hooks/axiom-routing-gate.sh", ""],
   ["SessionStart", "startup|resume", "scripts/install-git-hooks.sh", " --ensure || exit 2"],
+  ["PostToolUse", "Skill", PLAYBOOK_GATE, ""],
+  ["PostToolUse", "Read", PLAYBOOK_GATE, ""],
+  ["PreToolUse", "Write|Edit|MultiEdit|NotebookEdit", PLAYBOOK_GATE, ""],
+  ["SessionStart", "compact", PLAYBOOK_GATE, ""],
 ];
 const OFF_SWITCH = [
   /\[\s*"?\$\{?[A-Za-z_][A-Za-z0-9_]*(:-)?\}?"?\s*==?\s*"?(off|0|false|skip|disable[d]?)"?\s*\]\s*&&\s*exit\s+0/,
@@ -98,6 +103,13 @@ function check(root) {
         add(hookRel, i + 1, "the hook has an off switch (" + line.trim().slice(0, 80) + "), so an agent can turn the safety check off", "delete the switch; a hook that cannot apply should explain what to do instead");
       }
     });
+  }
+  const gateFile = path.join(root, PLAYBOOK_GATE);
+  const gateSource = fs.existsSync(gateFile) ? fs.readFileSync(gateFile, "utf8") : "";
+  for (const playbook of new Set(gateSource.match(/\.agents\/playbooks\/[A-Za-z0-9._-]+\.md/g) || [])) {
+    if (!fs.existsSync(path.join(root, playbook))) {
+      add(PLAYBOOK_GATE, lineOf(gateSource, playbook), "the playbook gate demands a read of " + playbook + ", which does not exist, so every agent that loaded poteto-mode is locked out", "restore it with 'git checkout -- " + playbook + "'");
+    }
   }
   return out;
 }

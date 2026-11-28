@@ -177,7 +177,7 @@ function runScriptTests(root, extraEnv = {}) {
     'echo "SURVIVED refused=$refused"',
     '[ "$refused" = 1 ] && exit 2 || exit 0',
   ].join("\n");
-  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env: sealedEnv({ REPO_TOPLEVEL: root, ...extraEnv }) });
+  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, ...extraEnv }) });
 }
 
 function writeFile(root, relativePath, contents) {

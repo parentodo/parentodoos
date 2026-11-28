@@ -26,8 +26,8 @@ const MODULE_INPUTS_WHEN_PRESENT = [
   IOS + "/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
   IOS + "/GoogleService-Info-dev.plist", IOS + "/GoogleService-Info-prod.plist",
 ];
-const KEYS = ["suite", "unit", "tier", "seconds", "timeout", "env", "in", "nightly-env", "nightly-part", "nightly-seconds", "nightly-timeout"];
-const SINGLE_KEYS = ["suite", "unit", "tier", "seconds", "timeout", "nightly-seconds", "nightly-timeout"];
+const KEYS = ["suite", "unit", "merge-gate", "tier", "seconds", "timeout", "env", "in", "nightly-env", "nightly-part", "nightly-seconds", "nightly-timeout"];
+const SINGLE_KEYS = ["suite", "unit", "merge-gate", "tier", "seconds", "timeout", "nightly-seconds", "nightly-timeout"];
 const ENV = /^TEST_RUNNER_[A-Za-z0-9_]+=[A-Za-z0-9_.\/:@%+-]*$/;
 
 // The grammar lib/replay-table.sh reads: "#" starts a comment, a line ending in "\" continues on the next, a row is

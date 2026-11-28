@@ -75,7 +75,9 @@ async function restoreMember(
       await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
       const memberSnap = await transaction.get(memberRef);
       if (!memberSnap.exists) throw new Error("member_not_found");
-      const member = restorable(memberSnap.data() || {});
+      const member = memberSnap.data() || {};
+      if (member.deletion_reason === "accountDeleted") throw new Error("member_account_deleted");
+      restorable(member);
       if (member.deleted_at != null) throw new Error("member_not_archived");
       if ([expectedMemberRevision + 1, expectedMemberRevision + 2].includes(Number(member.revision || 0))
           && member.archived_at == null) {
@@ -135,9 +137,11 @@ async function restoreMember(
     await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
     const memberSnap = await transaction.get(memberRef);
     if (!memberSnap.exists) throw new Error("member_not_found");
-    return restorable(memberSnap.data() || {});
+    return memberSnap.data() || {};
   });
   const archivedRevision = Number(member.revision || 0);
+  if (member.deletion_reason === "accountDeleted") throw new Error("member_account_deleted");
+  restorable(member);
   if (archivedRevision !== expectedMemberRevision && archivedRevision !== expectedMemberRevision + 1) {
     throw new Error("stale_member_revision");
   }

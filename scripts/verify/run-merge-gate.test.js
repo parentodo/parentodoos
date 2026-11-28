@@ -6,7 +6,9 @@ const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "lib/changed-paths.js"];
+for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
+
+const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js"];
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -30,7 +32,7 @@ function lane(t, rows, after = {}, { functions } = {}) {
   git(repo, "config", "user.name", "T");
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
   if (functions !== undefined) {
-    for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]) {
+    for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]) {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
       fs.copyFileSync(path.join(__dirname, "../..", f), path.join(repo, f));
     }
@@ -65,10 +67,20 @@ test("every row passing records the full gate stamp for HEAD's tree and prints t
   assert.deepEqual(fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), "utf8")).sort(), ["one\n", "two\n"]);
   assert.match(r.stdout, /\[gate\] 1 +passed +\d+\.\ds +0 +echo one/);
   assert.match(r.stdout, /\[gate\] 2 +passed +\d+\.\ds +0 +echo two/);
+});
+
+// Review gate-cache-key r4 F3: a pass is a ref its own user can write, so the merge gate runs every row on a tree it
+// passed before. Pre-review attack F3: no lane build reads a row pass, so the gate writes none.
+test("the merge gate runs a row again on a tree it passed before, and records no row pass", (t) => {
+  const l = lane(t, ['echo ran >> "$TMPDIR/ran"']);
+  const first = gate(l);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
   const again = gate(l);
   assert.equal(again.status, 0, again.stdout + again.stderr);
-  assert.match(again.stdout, /cache hit: echo one \(digest [0-9a-f]{12}, passed /);
-  assert.match(again.stdout, /cache hit: echo two \(digest [0-9a-f]{12}, passed /);
+  assert.doesNotMatch(again.stdout, /already passed/);
+  assert.match(again.stdout, /\[gate\] 1 +passed +\d+\.\ds +0 +echo ran/);
+  assert.equal(fs.readFileSync(path.join(l.dir, "ran"), "utf8"), "ran\nran\n");
+  assert.equal(git(l.repo, "for-each-ref", "refs/parentodo-checks/"), "", "the gate recorded a row pass");
 });
 
 // Review r2 of doc-line-cite-checks: a lane that adds a cites-at marker takes its doc out of the drift check, so the
@@ -174,9 +186,11 @@ test("a real functions/node_modules folder installed for another package-lock.js
 });
 
 const npmCalls = (l) => (fs.existsSync(path.join(l.dir, "npm-calls")) ? fs.readFileSync(path.join(l.dir, "npm-calls"), "utf8").trim().split("\n").length : 0);
-function link(l, volume) {
+// signal: a test's t.signal, so a run that waits forever is killed when the test times out, and fails it.
+function link(l, volume, signal) {
   return new Promise((resolve) => {
-    const child = spawn("bash", ["scripts/verify/checks.d/50-functions-tests.sh", "--link"], { cwd: l.repo, env: { ...l.env, PARENTODO_BUILD_VOLUME_ROOT: volume } });
+    const child = spawn("bash", ["scripts/verify/checks.d/50-functions-tests.sh", "--link"], { cwd: l.repo, env: { ...l.env, PARENTODO_BUILD_VOLUME_ROOT: volume }, signal });
+    child.on("error", () => {});
     let stderr = "";
     child.stderr.on("data", (chunk) => { stderr += chunk; });
     child.on("close", (code) => resolve({ code, stderr }));
@@ -211,6 +225,53 @@ test("the install key tells apart two trees whose package.json and package-lock.
   for (const l of [a, b]) { const r = await link(l, volume); assert.equal(r.code, 0, r.stderr); }
   assert.notEqual(fs.readlinkSync(path.join(a.repo, "functions/node_modules")), fs.readlinkSync(path.join(b.repo, "functions/node_modules")));
   assert.equal(npmCalls(a) + npmCalls(b), 2);
+});
+
+// A holder killed with SIGKILL leaves its lock. Two waiters both saw the dead pid and both removed the lock, so one
+// removed the other's fresh lock and both installed (review of 2e8c8d06, 4 of 15 loops).
+// Any lock, reap or grave entry next to the cache.
+const lockFiles = (lock) => fs.readdirSync(path.dirname(lock)).filter((f) => f.includes(".lock"));
+async function deadLockLanes(t) {
+  const lanes = [lane(t, [], {}, { functions: true }), lane(t, [], {}, { functions: true }), lane(t, [], {}, { functions: true })];
+  for (const l of lanes) {
+    const npm = path.join(l.dir, "bin/npm");
+    fs.writeFileSync(npm, fs.readFileSync(npm, "utf8").replace("#!/bin/sh\n", "#!/bin/sh\nsleep 1\n"));
+  }
+  const volume = path.join(lanes[0].dir, "volume");
+  const first = await link(lanes[0], volume);
+  assert.equal(first.code, 0, first.stderr);
+  const cache = path.dirname(fs.readlinkSync(path.join(lanes[0].repo, "functions/node_modules")));
+  for (const l of lanes) fs.rmSync(path.join(l.dir, "npm-calls"), { force: true });
+  return { lanes, volume, cache, lock: cache + ".lock" };
+}
+
+test("waiters that find a dead holder's lock install once between them", async (t) => {
+  const { lanes, volume, cache, lock } = await deadLockLanes(t);
+  const dead = spawnSync("true").pid;
+  for (let loop = 0; loop < 10; loop += 1) {
+    fs.rmSync(cache, { recursive: true, force: true });
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, "owner"), `${dead} Thu Jan  1 00:00:00 1970\n`);
+    const runs = await Promise.all(lanes.map((l) => link(l, volume)));
+    for (const r of runs) assert.equal(r.code, 0, r.stderr);
+    assert.equal(lanes.reduce((sum, l) => sum + npmCalls(l), 0), loop + 1, `loop ${loop}: more than one run installed`);
+    assert.deepEqual(lockFiles(lock), [], "a lock was left behind");
+    for (const l of lanes) assert.ok(fs.existsSync(path.join(l.repo, "functions/node_modules/firebase-admin/package.json")), "a link dangles");
+  }
+});
+
+// A lock whose pid a new process took looks alive to kill -0, and the waiter waited for that process forever.
+test("a lock whose pid now names another process is taken over, not waited for", { timeout: 600000 }, async (t) => {
+  const { lanes, volume, cache, lock } = await deadLockLanes(t);
+  const other = spawn("sleep", ["600"], { stdio: "ignore" });
+  t.after(() => other.kill("SIGKILL"));
+  fs.rmSync(cache, { recursive: true, force: true });
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, "owner"), `${other.pid} Thu Jan  1 00:00:00 1970\n`);
+  const r = await link(lanes[1], volume, t.signal);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(npmCalls(lanes[1]), 1);
+  assert.deepEqual(lockFiles(lock), [], "the lock was left behind");
 });
 
 test("a dirty tree is refused before any row runs", (t) => {
@@ -250,7 +311,7 @@ test("Ctrl-C stops every row's process group and writes no stamp", async (t) => 
   const l = lane(t, ["sleep 300 & echo $! > ../child.pid; wait"]);
   const child = spawn("bash", ["scripts/verify/run-merge-gate.sh"], { cwd: l.repo, env: l.env, stdio: "ignore" });
   const pidFile = path.join(l.dir, "child.pid");
-  for (let i = 0; i < 1200 && !(fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim()); i++) await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 6000 && !(fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim()); i++) await new Promise((r) => setTimeout(r, 50));
   const sleeper = Number(fs.readFileSync(pidFile, "utf8"));
   child.kill("SIGINT");
   const code = await new Promise((r) => child.on("exit", (c) => r(c)));

@@ -573,8 +573,8 @@ Phase 5: 결정 관문 — T3 와 유료화
 - UNVERIFIED: Airbnb·Lyft·DoorDash SDUI 원문(HTTP 403), Power Apps 호스트의 실행 방식과 심사 근거, DivKit 의 SwiftUI 지원.
 
 ### 12.3 지금 코드의 흐름 (code-map 측정, 일부는 종합 시 다시 확인)
-- 흐름은 데이터가 아니라 코드다. 최상위 AppFlow 7개(App/AppState.swift:12-20)를 RootView 가 switch 로 그린다. currentFlow 대입 16곳이 View 8곳, ViewModel 5곳, RootView 3곳에 흩어져 있다.
-- 온보딩 단계 5개(OnboardingStep), 메인 탭 4개 고정(MainTabView.swift:31-60), .sheet 12곳, 대화상자 19개(DSModal 14 + 시스템 alert 5), 일반 딥링크 라우터 없음.
+- 흐름은 데이터가 아니라 코드다. 최상위 AppFlow 7개(App/AppState.swift:16-24)를 RootView 가 switch 로 그린다. currentFlow 대입 16곳이 View 8곳, ViewModel 5곳, RootView 3곳에 흩어져 있다.
+- 온보딩 단계 5개(OnboardingStep), 메인 탭 4개 고정(MainTabView.swift:35-65), .sheet 12곳, 대화상자 19개(DSModal 14 + 시스템 alert 5), 일반 딥링크 라우터 없음.
 - 이미 있는 재료 셋: AnalyticsScreen(화면 25종 목록, 노드 ID 의 출발점), NotificationDestination(알림 경로 3종), TodoMutationOperation(서버로 가는 명령 큐, payload 11종).
 - 바깥 입구: 알림 3종, 초대 링크, 매직 링크, 앱 열기 = 화면을 정하는 입구 6종. 화면 없이 쓰는 입구 3종(Siri 캡처 의도).
 - 규칙이 사는 곳:
@@ -624,7 +624,7 @@ Phase 5: 결정 관문 — T3 와 유료화
 - 계정 삭제가 없다. Sources 와 functions/src 에 deleteAccount·deleteUser·currentUser.delete 가 0건이다. App Review 5.1.1(v) 원문(2026-11-24 확인): "If your app supports account creation, you must also offer account deletion within the app." 출시 심사에서 거부될 수 있다. 비용 3~5일(추정, 화면 + Functions).
 - 삭제 UI 에 닿을 길이 없다. requestSoftDeleteConfirmation(ViewModels/TodoLifecycleViewModel.swift:113), requestPermanentDeleteConfirmation(ViewModels/TodoLifecycleViewModel+PermanentDelete.swift:20)을 부르는 곳이 0건이다. .agents/skills/verify-todo-lifecycle/features/archive-and-delete.md:24, 28 은 todo-delete-button 을 적지만 Sources 에 그 식별자가 없다. 문서와 코드가 어긋난다.
 - Todo 편집 경로에 과거 하한이 없다. TodoUpdateMutationValidator 는 창 순서만 보고, firestore.rules 의 validTodoDetailsUpdate·validCustomTodoScheduleFields(630-651행)에 request.time 비교가 없다. 버그 장부의 Q-01 잔여 항목과 같다.
-- 서버의 일정 이동 하한은 UTC-12 날짜다(lifecycle-shift.js:155-159, chain-shift.js:202). 버그 장부의 Q-03 항목과 같다.
+- 서버의 일정 이동 하한은 UTC-12 날짜다(lifecycle-shift.js:155-159). 이 문장은 2026-11-24 기준이다. Q-03 이후 서버는 요청의 time_zone 날짜를 쓰고(chain-shift.js:148), zone이 없는 요청만 이 하한을 쓴다. 버그 장부의 Q-03 항목과 같다.
 - 확인 없이 지나는 보관 세 길: 선택 모드 일괄 보관(HomeView+Selection.swift:58-62), 구성원 보관(SettingSections.swift:113-118), Guide 제거(SettingSections.swift:203-210). 보관은 되돌릴 수 있지만, 흐름 모드에서 "파괴적 명령 앞 확인"을 강제하려면 무엇이 확인 대상인지 먼저 정해야 한다.
 
 ### 12.9 L4 에 남은 오너 결정

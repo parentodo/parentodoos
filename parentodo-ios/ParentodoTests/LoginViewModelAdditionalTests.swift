@@ -18,7 +18,7 @@ struct LoginViewModelAdditionalTests {
         user.stubbedOnboarded = onboarded
         let geo = MockGeoRepository()
         geo.stubbedResult = geoResult
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: geo)
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, geoRepository: geo, session: MockSession(auth: auth)))
         return (vm, auth, user, geo)
     }
 
@@ -98,15 +98,15 @@ struct LoginViewModelAdditionalTests {
     @MainActor func defaultATTProvider() {
         let (vm, _, _, _) = Self.makeSUT()
         // Default provider calls ATTrackingManager — should return a string
-        let status = vm.attStatusProvider()
+        let status = vm.signIn.attStatusProvider()
         #expect(!status.isEmpty)
     }
 
     @Test("attStatusProvider can be replaced for testing")
     @MainActor func replacedATTProvider() {
         let (vm, _, _, _) = Self.makeSUT()
-        vm.attStatusProvider = { "custom-status" }
-        #expect(vm.attStatusProvider() == "custom-status")
+        vm.signIn.attStatusProvider = { "custom-status" }
+        #expect(vm.signIn.attStatusProvider() == "custom-status")
     }
 
     // MARK: - pendingEmail and resendCooldownActive
@@ -158,7 +158,7 @@ struct LoginViewModelAdditionalTests {
     @Test("onLogin routes to main when ATT denied")
     @MainActor func routeMainWhenDenied() async {
         let (vm, _, _, _) = Self.makeSUT(authResult: Self.testResult, onboarded: true)
-        vm.attStatusProvider = { "denied" }
+        vm.signIn.attStatusProvider = { "denied" }
         await vm.signInWithEmail(email: "a@b.com", password: "pass", isNewAccount: false)
         let appState = AppState()
         await vm.onLogin(appState: appState)
@@ -168,7 +168,7 @@ struct LoginViewModelAdditionalTests {
     @Test("onLogin routes to main when ATT restricted")
     @MainActor func routeMainWhenRestricted() async {
         let (vm, _, _, _) = Self.makeSUT(authResult: Self.testResult, onboarded: true)
-        vm.attStatusProvider = { "restricted" }
+        vm.signIn.attStatusProvider = { "restricted" }
         await vm.signInWithEmail(email: "a@b.com", password: "pass", isNewAccount: false)
         let appState = AppState()
         await vm.onLogin(appState: appState)

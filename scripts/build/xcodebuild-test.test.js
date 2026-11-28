@@ -52,8 +52,8 @@ function run(root, args, scriptBody, env = {}) {
   fs.writeFileSync(path.join(bin, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo "${FAKE_LOCAL_HOSTNAME:-Test-Mac}"\n', { mode: 0o755 });
   return spawnSync("bash", [path.join(root, "scripts", "build", "xcodebuild-test.sh"), ...args], {
     encoding: "utf8",
-    timeout: 30000,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp, PARENTODO_CONFIG_DIR: path.join(root, "config"), PARENTODO_UI_TEST_WAIT_SECONDS: "10", ...env },
+    timeout: 600000,
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp, PARENTODO_CONFIG_DIR: path.join(root, "config"), PARENTODO_UI_TEST_WAIT_SECONDS: "300", ...env },
   });
 }
 

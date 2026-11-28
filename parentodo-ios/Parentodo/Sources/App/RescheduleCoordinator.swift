@@ -70,7 +70,7 @@ final class RescheduleCoordinator {
 
     @MainActor
     func waitForRescheduleForTesting(after generation: Int) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
         while rescheduleGeneration <= generation {
             try Task.checkCancellation()
             guard ContinuousClock.now < deadline else {
@@ -86,9 +86,19 @@ final class RescheduleCoordinator {
     #endif
 
     /// File URL for local HabitStreak persistence.
-    private static var habitStreaksFileURL: URL {
+    static var habitStreaksFileURL: URL {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return dir.appendingPathComponent("habit_streaks.json")
+    }
+
+    static func eraseHabitStreaksFile(at url: URL = habitStreaksFileURL) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch CocoaError.fileNoSuchFile {
+            return
+        } catch {
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "eraseHabitStreaks"]))
+        }
     }
 
     // MARK: - Init

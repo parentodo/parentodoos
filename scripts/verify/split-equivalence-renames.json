@@ -70,6 +70,20 @@
     "commit": "e5ea694b434f349d42d1a6ce21fa20363fcfd880"
   },
   {
+    "file": "scripts/tools/generate-shift-parity-vectors.test.js",
+    "from": "js: every accepted vector keeps every window at or after the server today and refusals name a reason",
+    "to": "js: every accepted vector keeps every window at or after the client today and refusals name a reason",
+    "reason": "The shift parity model now judges the past floor on the client's civil today (SR-006, Q-03), so the test asserts windows against localToday instead of serverToday. The test still proves every accepted vector ends on or after the floor and every refusal names a reason.",
+    "commit": "42f5d395a043c4955234fe5c26f26c1a616f53f6"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleRequestContractTests.swift",
+    "from": "queuedShiftSendsDrainDay",
+    "to": "queuedShiftSendsSendTimeZone",
+    "reason": "Q-03 zone rule (lead decision 2026-11-25): a shift sends the device time zone at each send instead of a civil today. The test still proves the queued payload keeps no send-time value and that a later send of the same queued shift carries the value read at that send, now the zone after a zone change.",
+    "commit": "62c8374c567c5cf65f1f3982b32f096edb0f89c0"
+  },
+  {
     "file": "scripts/verify/hook-checks.test.js",
     "from": "js: 50-functions-tests --staged runs for a staged shift parity vectors file or its generator, not for other files",
     "to": "js: 50-functions-tests --staged runs the tests that read a staged path: a changed or deleted module, a new file in a listed folder, a staged test",
@@ -102,41 +116,202 @@
     "from": "js: an Apple-silicon Mac gets 1800 s for the unit pass",
     "to": "js: an Apple-silicon Mac gets 9000 s for the unit pass",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
-    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
     "file": "scripts/build/lib/unit-timeout.test.js",
     "from": "js: an Intel Mac gets 3600 s for the unit pass",
     "to": "js: an Intel Mac gets 18000 s for the unit pass",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
-    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
     "file": "scripts/build/lib/unit-timeout.test.js",
     "from": "js: without an override the helper reads this machine and answers 1800 or 3600",
     "to": "js: without an override the helper reads this machine and answers 9000 or 18000",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
-    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
     "file": "scripts/build/lib/anchor-timeout.test.js",
     "from": "js: the anchor pass gets 2700 s on Apple silicon and 6000 s on Intel",
     "to": "js: the anchor pass gets 13500 s on Apple silicon and 30000 s on Intel",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
-    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
     "file": "scripts/build/lib/anchor-timeout.test.js",
     "from": "js: the anchor pass limit is its own: the unit pass keeps 1800 s on Apple silicon",
     "to": "js: the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
-    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
     "file": "scripts/verify/preflight/checks-scripts.test.js",
     "from": "js: the whole run gets 1200 s on Intel and 600 s on Apple silicon, and a file that times out alone 240 s and 120 s",
     "to": "js: the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s",
     "reason": "Owner order 2026-11-26 widened the preflight script-test limits 5 times; the title states the limits, so it follows them; the body still proves the per-arch whole-run and per-file limits.",
-    "commit": "cb681d1956ae293cc767edb84fcd384d51e3852a"
+    "commit": "2dc1ec941d57ae7109e8372eafa776d894d89ba9"
+  },
+  {
+    "file": "functions/test/formal-sync-graph-replay.test.js",
+    "from": "js: a shift Send carries the model's day as today, whatever day the replay runs on",
+    "to": "js: a shift Send sends the iOS client's request: the fixture entry plus only the fields the Swift fixture drops",
+    "reason": "Review of e99e8748 (finding 1): the old test pinned a today field the replay injected but the iOS client never sends and the shift callable never reads, so it guarded nothing. The new test drives the same Send (ShiftOnly, after the day change) and fails when the replay adds any field the client does not send; it failed on the old injection. Renamed in the commit that adds this entry, on fix/ios-shift-zone. Not a test in dev/build 64a6c31c (added in this lane at c11c8fd4).",
+    "commit": "e99e8748c9e9c8cd7b5a4bb1f97113adb002bbc2"
+  },
+  {
+    "file": "functions/test/shift-time-zone.test.js",
+    "from": "js: Q-03 zone: every IANA zone the runtime knows gives a date within one day of the server UTC date",
+    "to": "js: Q-03 zone: every IANA zone the runtime knows gives a date between the UTC-12 date and the UTC+14 date",
+    "reason": "Review of 0bc47124 (B1): the UTC date +-1 day bound was wider than the real zone range, so a -23:59 offset id would pass it. The bound is now the dates at UTC-12 and UTC+14, and the title states it; the body still runs every IANA zone the runtime knows at four instants. Renamed in the commit that adds this entry (the B1 fix on fix/server-q03-zone).",
+    "commit": "0bc47124ec3fd782b5a83882bcf9ad5bf74b33af"
+  },
+  {
+    "file": "scripts/verify/run-functions-emulator-suite.test.js",
+    "from": "js: the suite gives a cold function worker 450 s to load unless the caller set a limit",
+    "to": "js: the suite gives a cold function worker at least 450 s to load, and a caller can only raise it",
+    "reason": "Ledger nit (gate-test-allow2 r4): the suite passed a smaller or non-numeric caller value through; it now uses the 450 s floor of emulator-lib.sh (scripts/dev/emulator-discovery-timeout.sh). The test still proves the unset case, and adds 90 and abc (both 450) beside 900 (kept). Renamed in the commit after this one.",
+    "commit": "3f951e054292d1cd652032c4943642e58cf177b3"
+  },
+  {
+    "file": "scripts/verify/check-tight-bounds.test.js",
+    "from": "js: checks.d/63-tight-bounds.sh is the only 63 check, is executable and runs this check on PARENTODO_CHECK_ROOT",
+    "to": "js: checks.d/64-tight-bounds.sh is the only 64 check, is executable and runs this check on PARENTODO_CHECK_ROOT",
+    "reason": "Train 1 (merged in this commit's parent) added checks.d/63-test-renames.sh, so the tight-bounds hook moved to 64; the title names the hook file, so it follows. The test still proves the hook is alone at its number, executable, and runs the check.",
+    "commit": "47c06aa95a640e5650f31e6e1a3be3af69b23ce1"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites.test.js",
+    "from": "js: DOC_LINE_DRIFT: a vanished line passes and is reported on the terminal",
+    "to": "js: DOC_LINE_DRIFT: a vanished line fails with the by-hand message",
+    "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
+    "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites.test.js",
+    "from": "js: DOC_LINE_DRIFT: text that is not unique in the parent is not judged",
+    "to": "js: DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line",
+    "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
+    "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "scripts/build/local-build.test.js",
+    "from": "js: --gate adds an anchor pass after the unit pass; without it there is no anchor pass",
+    "to": "js: --gate runs the merge-gate=only replay row of the anchor shards; without it that row does not run",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: TEST_TIMEOUT overrides the anchor pass limit",
+    "to": "js: TEST_TIMEOUT overrides the anchor row's limit, as for every replay run",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: test-passes.sh gives the anchor pass its limit from this helper, with no literal limit",
+    "to": "js: the anchor limit lives only in its row's timeout column: test-pass.sh and test-passes.sh name no anchor limit",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass gets 13500 s on Apple silicon and 30000 s on Intel",
+    "to": "js: the anchor row keeps the old anchor pass limits: 13500 s on Apple silicon and 30000 s on Intel",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon",
+    "to": "js: the anchor row's limit is its own: the unit pass keeps 9000 s on Apple silicon",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/verify/nightly-status.test.js",
+    "from": "js: a missing latest.txt prints nothing and exits 0",
+    "to": "js: no verdict yet (no files, or only SKIPPED nights) prints NIGHTLY-STALE and exits 0",
+    "reason": "gate-cache-key review r1 B1: RED and STALE now come from the last night that ran (last-verdict.txt), so a missing verdict is STALE, not silent; the test name follows the new behaviour.",
+    "commit": "0554dfdfe6b3e13e05861aa4292fdf172864f065"
+  },
+  {
+    "file": "scripts/verify/nightly-status.test.js",
+    "from": "js: a latest.txt older than 48 hours prints NIGHTLY-STALE once, a fresh one does not",
+    "to": "js: a verdict older than 48 hours prints NIGHTLY-STALE once, even after a fresh SKIPPED night; a fresh one does not",
+    "reason": "gate-cache-key review r1 B1: RED and STALE now come from the last night that ran (last-verdict.txt), so a missing verdict is STALE, not silent; the test name follows the new behaviour.",
+    "commit": "0554dfdfe6b3e13e05861aa4292fdf172864f065"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: a hand-rewritten stamp with a made-up commit is no merge-gate hit: the gate runs the suite",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: a key that never passed is no hit when a forger copies an older pass's stamp, coverage and log onto it",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: the writer log is the cache's own copy: a pass still hits after later builds rewrote the slot's pass log",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/verify/gate-coverage.test.js",
+    "from": "js: dropping --gate from the local-build row reports the anchor pass alone",
+    "to": "js: dropping --gate from the local-build row reports the anchor rest row alone",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest; the check is named for what it finds.",
+    "commit": "8dfea4f6793e22fc96e9f17f61473537e7c77e96"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a row that passed on this tree is not run again; a rerun after a failure runs only what did not pass",
+    "removed": true,
+    "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: the row stamp key covers the tree, the command and the toolchain",
+    "removed": true,
+    "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it. No reader of the gate row key is left.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a cache hit on the awaited row lets the waiting row start at once",
+    "removed": true,
+    "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a tree with uncommitted changes never stamps and never hits",
+    "removed": true,
+    "reason": "d3946549 renamed it to the record-only test (gate-cache-key review r4 F3), and c51e53e5 removed that test (pre-review attack of gate-no-stamp F3: nothing reads the row pass). Against a base that still has this name, the test is removed; the entry for the renamed name covers a base that has it.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a tree with uncommitted changes, or a row that edits a tracked file, records no row pass",
+    "removed": true,
+    "reason": "Pre-review attack of gate-no-stamp F3: no lane build, hook or tool reads a \"gate: <row>\" pass, so gate-runner.js writes none; this test pinned only that write. run-merge-gate.test.js still covers the dirty-tree refusal and the tier stamp a changed tree does not get.",
+    "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
+  },
+  {
+    "file": "scripts/verify/run-merge-gate.test.js",
+    "from": "js: the merge gate runs a row again over its recorded pass on this tree, and records the pass again",
+    "to": "js: the merge gate runs a row again on a tree it passed before, and records no row pass",
+    "reason": "Pre-review attack of gate-no-stamp F3: the \"gate: <row>\" pass had no reader and is no longer written; the test still proves the row runs on the second gate and now proves the pass store stays empty.",
+    "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
   }
 ]

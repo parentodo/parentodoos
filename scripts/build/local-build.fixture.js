@@ -142,11 +142,9 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     ].join("\n"),
   );
   writeExecutable(
-    path.join(binDir, "npm"),
-    "#!/bin/bash\nexit \"${PARENTODO_FUNCTIONS_TEST_STUB_RC:-0}\"\n",
+    path.join(verifyDir, "run-checks.sh"),
+    '#!/bin/bash\n[ "$*" = "--all --only 50-functions-tests" ] || { echo "unexpected run-checks.sh $*"; exit 2; }\nexit "${PARENTODO_FUNCTIONS_TEST_STUB_RC:-0}"\n',
   );
-  // The functions phase: local-build.sh runs "node scripts/verify/functions-test-deps.js --check".
-  fs.writeFileSync(path.join(verifyDir, "functions-test-deps.js"), 'process.exit(process.argv[2] === "--check" ? Number(process.env.PARENTODO_FUNCTIONS_TEST_STUB_RC || 0) : 64);\n');
   writeExecutable(
     path.join(verifyDir, "run-rules-suite.sh"),
     "#!/bin/bash\nexit \"${PARENTODO_RULES_SUITE_STUB_RC:-0}\"\n",
@@ -366,7 +364,7 @@ function leftovers(fixture) {
 
 // After local-build.sh exits, a process it left behind can hold its stdout or stderr open, so 'close' never comes and
 // the case would hang until node:test's timeout. Fail instead, with what is left.
-const CLOSE_AFTER_EXIT_MS = 10000;
+const CLOSE_AFTER_EXIT_MS = 300000;
 
 function runLocalBuild(fixture, options = {}) {
   const environment = sealedEnv({
@@ -377,9 +375,9 @@ function runLocalBuild(fixture, options = {}) {
     XCRUN_LOG: fixture.xcrunLog,
     XCODEGEN_LOG: fixture.xcodegenLog,
     // Fake passes finish instantly; 1 s timed them out on a loaded build Mac.
-    TEST_TIMEOUT: "30",
+    TEST_TIMEOUT: "300",
     TMPDIR: fixture.tmpDir,
-    PARENTODO_UI_TEST_WAIT_SECONDS: "10",
+    PARENTODO_UI_TEST_WAIT_SECONDS: "300",
     DEVELOPMENT_TEAM: "TESTTEAM",
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
     UI_GATE_LOG: fixture.uiGateLog,

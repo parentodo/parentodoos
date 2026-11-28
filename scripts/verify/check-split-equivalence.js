@@ -1,19 +1,29 @@
 #!/usr/bin/env node
 // Usage:
-//   node scripts/verify/check-split-equivalence.js <base-ref> [head-ref]
+//   node scripts/verify/check-split-equivalence.js [--self] <base-ref> [head-ref]   (--self: refuse removed-feature entries)
 //   node scripts/verify/check-split-equivalence.js --list <ref>
 //
 // Fails when a test that exists on the base ref is missing on the head ref, or
 // when the head declares the same suite struct in more than one file.
 // Tests are Swift funcs under parentodo-ios/ParentodoTests and ParentodoUITests,
 // plus JS titles (test/it) in scripts/**/*.test.js and functions/test/**/*.js.
-// Names are keyed globally, so moving a test between files is fine.
+// Names are keyed globally and counted, so moving a test between files is fine, but a name that base has twice (in
+// two files) must still be there twice: dropping one copy is a dropped test.
 // Run it from inside the repo: the repo is the git toplevel of the working directory.
 //
-// A deliberate rename goes through scripts/verify/split-equivalence-renames.json (read from the head ref): a JSON
-// array of {file, from, to, reason, commit}. A dropped name is accepted only when an entry names it exactly (no
-// wildcard) in the file it was dropped from and "to" exists in the head in that same file. An entry whose "from"
-// still exists in the head, or whose "to" is missing there, fails the check.
+// A deliberate change goes through scripts/verify/split-equivalence-renames.json (read from the head ref), a JSON array:
+// - a rename {file, from, to, reason, commit}: "to" must exist in the head in that file, and the head must have "to"
+//   at least as often as the base plus the active renames into it (so a rename cannot hide the loss of another test);
+// - a test of a removed feature {file, from, removed: true, reason, commit}. A self receipt never covers a range that
+//   uses one (--self, from scripts/review/lib/self-eligible.sh).
+// "commit" is a 7-40 digit hex sha. An entry is active only for the change that made it: base has "from" in "file", and
+// "commit" is a commit after base and an ancestor of head whose own change has fewer copies of "from" in "file". A
+// commit cannot hold its own sha, so the changing commit writes "0000000" (active only in --staged, and only when
+// HEAD's list does not hold it yet) and a follow-up commit sets the real sha (required by --all and the CLI). Any other entry is history: it
+// excuses nothing and is not checked. Each active entry excuses one copy, in its own file only: a (file, from) may
+// have at most as many active entries as that file loses copies, an entry whose file keeps every copy is stale, and an
+// identical entry twice fails. The head must have each base name at least (base count - active entries out of it)
+// times. Names are exact (no wildcard). An entry with a problem excuses nothing.
 
 const { spawnSync } = require("node:child_process");
 const { changedPaths } = require("./lib/changed-paths");
@@ -23,6 +33,7 @@ const TEST_ROOT = SWIFT_ROOTS[0];
 const JS_ROOTS = ["scripts", "functions/test"];
 const RENAMES_FILE = "scripts/verify/split-equivalence-renames.json";
 const RENAME_FIELDS = ["file", "from", "to", "reason", "commit"];
+const REMOVED_FIELDS = ["file", "from", "reason", "commit"];
 
 function repoRoot() {
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
@@ -307,49 +318,102 @@ function parseRenames(text) {
   const entries = [];
   const errors = [];
   data.forEach((item, index) => {
-    const bad = RENAME_FIELDS.filter((field) => !item || typeof item[field] !== "string" || item[field].trim() === "");
-    if (bad.length) errors.push(`rename entry #${index + 1} needs a non-empty string for: ${bad.join(", ")}`);
-    else entries.push(item);
+    const removed = Boolean(item) && "removed" in item;
+    if (removed && (item.removed !== true || "to" in item)) {
+      errors.push(`entry #${index + 1} has "removed", which must be true and comes without "to" (a test of a removed feature)`);
+      return;
+    }
+    const bad = (removed ? REMOVED_FIELDS : RENAME_FIELDS).filter((field) => !item || typeof item[field] !== "string" || item[field].trim() === "");
+    if (bad.length) errors.push(`${removed ? "removed-feature" : "rename"} entry #${index + 1} needs a non-empty string for: ${bad.join(", ")}`);
+    else if (!/^[0-9a-f]{7,40}$/.test(item.commit)) {
+      errors.push(`${removed ? "removed-feature" : "rename"} entry #${index + 1} needs "commit" as a 7-40 digit hex sha, not '${item.commit}' (write 0000000 in the changing commit and the real sha in a follow-up commit)`);
+    } else entries.push(item);
   });
   return { entries, errors };
 }
 
-// Each problem is { entry, text, fix }. An entry with a problem excuses nothing.
-// A rename into a name that base already has would hide the loss of "from"; that rule applies only to an entry whose
-// "from" is in base, so the entries of earlier renames stay valid. Two entries into one name would collapse two tests
-// into one; that rule applies to every entry in the file.
-function renameProblems(entries, headNames, baseNames = new Map()) {
+// How often name occurs in names (a Map of name -> files, one per occurrence), in one file or in all.
+function countOf(names, name, file) {
+  const files = names.get(name) || [];
+  return file === undefined ? files.length : files.filter((at) => at === file).length;
+}
+
+// Each problem is { entry, text, fix }. An entry is active (it can excuse a copy) only when base has "from" in its
+// file and its commit belongs to this change: opts.staged accepts only a placeholder entry that HEAD's list does not
+// already hold (opts.headKeys; the staged change has no sha yet); otherwise opts.commitInRange(entry) must accept the commit, and without either (a unit call) every entry with
+// "from" in base is active. An inactive entry is history: it excuses nothing and is not checked. opts.self refuses
+// every active removed-feature entry. An entry with a problem excuses nothing.
+const PLACEHOLDER = "0000000";
+const entryKey = (entry) => JSON.stringify([entry.file, entry.from, entry.removed ? null : entry.to, entry.reason, entry.commit]);
+const isOurs = (entry, opts) => (opts.staged
+  ? entry.commit === PLACEHOLDER && !(opts.headKeys && opts.headKeys.has(entryKey(entry)))
+  : !opts.commitInRange || (entry.commit !== PLACEHOLDER && opts.commitInRange(entry)));
+function renameProblems(entries, headNames, baseNames = new Map(), opts = {}) {
   const problems = [];
-  const intoCount = new Map();
-  for (const entry of entries) intoCount.set(entry.to, (intoCount.get(entry.to) || 0) + 1);
+  const inBase = (entry) => countOf(baseNames, entry.from, entry.file);
+  const liveList = entries.filter((entry) => inBase(entry) > 0 && isOurs(entry, opts));
+  const live = new Set(liveList);
+  const tally = (key) => { const map = new Map(); for (const entry of liveList) map.set(key(entry), (map.get(key(entry)) || 0) + 1); return map; };
+  const into = tally((entry) => (entry.removed ? null : entry.to));
+  const perFile = tally((entry) => `${entry.file}\n${entry.from}`);
+  const same = tally(entryKey);
   for (const entry of entries) {
-    const label = `rename entry '${entry.from}' -> '${entry.to}' (${entry.file})`;
+    const label = entry.removed ? `removed-feature entry '${entry.from}' (${entry.file})` : `rename entry '${entry.from}' -> '${entry.to}' (${entry.file})`;
     const add = (text, fix) => problems.push({ entry, text: `${label}: ${text}`, fix });
-    if (headNames.has(entry.from)) add('"from" still exists in head, remove the stale entry', "delete this entry, the test still has its old name");
-    if (!(headNames.get(entry.to) || []).includes(entry.file)) {
+    const had = inBase(entry);
+    const lost = had - countOf(headNames, entry.from, entry.file);
+    if (!live.has(entry)) {
+      // Say why an entry for a copy this change loses does not excuse it.
+      if (had && lost > 0) {
+        if (entry.commit === PLACEHOLDER && !opts.staged) add(`"commit" is still ${PLACEHOLDER}`, `set "commit" to the sha of the commit that changes the test (git log --oneline <base>..HEAD -- ${entry.file})`);
+        else add(`"commit" '${entry.commit}' is not a commit of this change that removes the test from ${entry.file}, so the entry excuses nothing here`,
+          opts.staged ? `write a new entry for this change with "commit": "${PLACEHOLDER}" and set the sha in a follow-up commit` : `restore the test, or name the commit of this change that removes it`);
+      }
+      continue;
+    }
+    if (same.get(entryKey(entry)) > 1) add("the same entry is in the list more than once", "keep one copy of this entry");
+    const naming = perFile.get(`${entry.file}\n${entry.from}`);
+    if (lost <= 0) add(`"from" still exists in head in ${entry.file}, remove the stale entry`, "delete this entry, the test is still there");
+    else if (naming > lost) {
+      add(`${naming} entries name '${entry.from}' in ${entry.file}, but that file loses only ${lost} of its ${had} cop(ies); an entry excuses one copy in its own file only`,
+        "keep one entry per copy the change removes from that file");
+    }
+    if (entry.removed) {
+      if (opts.self) add("a test of a removed feature needs an independent receipt", "ask an independent reviewer to review this range; a self receipt cannot cover removed tests");
+    } else if (!countOf(headNames, entry.to, entry.file)) {
       add(`"to" '${entry.to}' is missing in ${entry.file} in head`, `set "to" to the name the test has now in ${entry.file}`);
-    }
-    if (baseNames.has(entry.from) && baseNames.has(entry.to)) {
-      add(`"to" '${entry.to}' already exists in base, so the rename would hide the loss of '${entry.from}'`, "rename the test to a name no test has yet, or restore the dropped test");
-    }
-    if (intoCount.get(entry.to) > 1) {
-      add(`"to" '${entry.to}' is also the "to" of another entry, so two tests would collapse into one`, "give each renamed test its own new name");
+    } else {
+      const base = countOf(baseNames, entry.to);
+      const need = base + into.get(entry.to);
+      const have = countOf(headNames, entry.to);
+      if (have < need) {
+        add(`"to" '${entry.to}' is in head ${have} time(s), but base has it ${base} time(s) and ${into.get(entry.to)} entr(ies) rename into it, so head needs ${need}; the rename would hide a lost test`,
+          "rename the test to a name no other test has, or restore the dropped test");
+      }
     }
   }
   return problems;
 }
 
-function compare(baseFiles, headFiles, renames = []) {
+function compare(baseFiles, headFiles, renames = [], opts = {}) {
   const baseNames = testNames(baseFiles);
   const headNames = testNames(headFiles);
-  const problems = renameProblems(renames, headNames, baseNames);
+  const problems = renameProblems(renames, headNames, baseNames, opts);
   const renameErrors = problems.map((problem) => problem.text);
+  // Only an active entry with no problem excuses; renameProblems reports every inactive entry that matters.
   const valid = renames.filter((entry) => !problems.some((problem) => problem.entry === entry));
+  const used = valid.filter((entry) => countOf(baseNames, entry.from, entry.file) > 0
+    && isOurs(entry, opts));
+  const out = new Map();
+  for (const entry of used) out.set(entry.from, (out.get(entry.from) || 0) + 1);
   const missing = [];
   for (const [name, files] of baseNames) {
-    if (headNames.has(name)) continue;
-    if (valid.some((entry) => entry.from === name && files.includes(entry.file))) continue;
-    missing.push({ name, file: files[0] });
+    const need = files.length - (out.get(name) || 0);
+    const have = countOf(headNames, name);
+    if (have >= need) continue;
+    const lost = [...new Set(files)].find((file) => countOf(headNames, name, file) < countOf(baseNames, name, file)
+      && !used.some((entry) => entry.from === name && entry.file === file));
+    missing.push({ name, file: lost || files[0], base: files.length, head: have });
   }
   const duplicates = [];
   for (const [name, files] of suiteStructs(headFiles)) {
@@ -361,8 +425,26 @@ function compare(baseFiles, headFiles, renames = []) {
     duplicates: duplicates.sort((a, b) => a.name.localeCompare(b.name)),
     renameErrors,
     renameProblems: problems,
+    removedUsed: used.filter((entry) => entry.removed),
     baseCount: baseNames.size,
     headCount: headNames.size,
+  };
+}
+
+// opts.commitInRange for base..head: the entry's commit is after base, an ancestor of head, and its own change has
+// fewer copies of "from" in "file" than its parent.
+function removingCommit(base, head) {
+  return (entry) => {
+    const sha = git(["rev-parse", "--verify", "--quiet", `${entry.commit}^{commit}`]);
+    if (!sha) return false;
+    const commit = sha.trim();
+    if (git(["merge-base", "--is-ancestor", commit, head]) === null) return false;
+    if (git(["merge-base", "--is-ancestor", commit, base]) !== null) return false;
+    const copies = (rev) => {
+      const text = git(["show", `${rev}:${entry.file}`]);
+      return text === null ? 0 : countOf(testNames({ [entry.file]: text }), entry.from, entry.file);
+    };
+    return copies(`${commit}^`) > copies(commit);
   };
 }
 
@@ -376,8 +458,9 @@ function lineOf(text, needle) {
 
 // Git-hook check (scripts/verify/checks.d/63-test-renames.sh). --staged: when the index changes a test file or the
 // rename list, the staged tree against HEAD. --all: HEAD against every merge base it has with dev/build and
-// origin/dev/build (lib/landing-base.js: the remote side of a push to dev/build, never HEAD itself; with no base it
-// fails), the range a landing checks; a finding against any base fails. One line per finding in the checks.d form.
+// origin/dev/build (lib/landing-base.js: the remote side of a push to dev/build, HEAD itself only for a lane push of a
+// landed head; with no base it fails), the range a landing checks; a finding against any base fails. One line per
+// finding in the checks.d form.
 function hookMain(mode) {
   let bases;
   let head;
@@ -432,17 +515,22 @@ function compareAt(base, head, headLabel) {
   if (!baseFiles || !headFiles) return { unreadable: !baseFiles ? base : head };
   const renamesText = git(["show", `${head}:${RENAMES_FILE}`]);
   const parsed = parseRenames(renamesText);
-  const result = compare(baseFiles, headFiles, parsed.entries);
+  // A staged tree has no commits yet: there only placeholder entries new in the staged list are active (base is HEAD).
+  const staged = headLabel === "the staged change"
+    && { staged: true, headKeys: new Set(parseRenames(git(["show", `${base}:${RENAMES_FILE}`])).entries.map(entryKey)) };
+  const result = compare(baseFiles, headFiles, parsed.entries, staged || { commitInRange: removingCommit(base, head) });
   const lines = [];
-  for (const error of parsed.errors) lines.push(`${error} at ${RENAMES_FILE}:1. Fix: make the file a JSON array of {file, from, to, reason, commit}`);
+  for (const error of parsed.errors) lines.push(`${error} at ${RENAMES_FILE}:1. Fix: make the file a JSON array of {file, from, to, reason, commit} and {file, from, removed: true, reason, commit}`);
   for (const { entry, text, fix } of result.renameProblems) {
     lines.push(`${text} at ${RENAMES_FILE}:${lineOf(renamesText, JSON.stringify(entry.from))}. Fix: ${fix}`);
   }
   const shown = base === "HEAD" ? "HEAD" : base.slice(0, 12);
-  for (const { name, file } of result.missing) {
+  for (const { name, file, base: had, head: have } of result.missing) {
     const bare = name.startsWith("js: ") ? name.slice(4) : `func ${name}`;
-    lines.push(`test '${name}' is in ${shown} but gone from ${headLabel} at ${file}:${lineOf(baseFiles[file], bare)}. Fix: restore the test, or for a `
-      + `deliberate rename add {"file": "${file}", "from": "${name}", "to": "<new name>", "reason": "<why>", "commit": "<sha>"} to ${RENAMES_FILE} and stage it`);
+    const lost = have === 0 ? `is in ${shown} but gone from ${headLabel}` : `is in ${shown} ${had} times but in ${headLabel} only ${have} time(s)`;
+    lines.push(`test '${name}' ${lost} at ${file}:${lineOf(baseFiles[file], bare)}. Fix: restore the test, or for a `
+      + `deliberate rename add {"file": "${file}", "from": "${name}", "to": "<new name>", "reason": "<why>", "commit": "<sha>"} to ${RENAMES_FILE} and stage it; `
+      + `for a test of a feature this change removes add {"file": "${file}", "from": "${name}", "removed": true, "reason": "<why>", "commit": "0000000"} and set the deleting commit's sha in a follow-up commit (an independent receipt is then required)`);
   }
   for (const { name, files } of result.duplicates) {
     lines.push(`suite struct '${name}' is declared in ${files.length} files (${files.join(", ")}) at ${files[0]}:1. Fix: give each suite struct its own name`);
@@ -455,7 +543,9 @@ function fail(message) {
   return 2;
 }
 
-function main(argv) {
+function main(args) {
+  const self = args.includes("--self");
+  const argv = args.filter((arg) => arg !== "--self");
   if (argv[0] === "--staged" || argv[0] === "--all") return hookMain(argv[0]);
   const listIndex = argv.indexOf("--list");
   if (listIndex !== -1) {
@@ -479,14 +569,15 @@ function main(argv) {
   }
 
   const parsed = parseRenames(git(["show", `${head}:${RENAMES_FILE}`]));
-  const { missing, duplicates, renameErrors, baseCount, headCount } = compare(baseFiles, headFiles, parsed.entries);
+  const { missing, duplicates, renameErrors, baseCount, headCount, removedUsed } = compare(baseFiles, headFiles, parsed.entries, { self, commitInRange: removingCommit(base, head) });
   let failed = false;
   for (const message of [...parsed.errors, ...renameErrors]) {
     console.log(`[split-equivalence] ERROR ${message}`);
     failed = true;
   }
-  for (const { name, file } of missing) {
-    console.log(`[split-equivalence] ERROR test '${name}' exists in ${base} (${file}) but is gone in ${head}`);
+  for (const { name, file, base: had, head: have } of missing) {
+    console.log(have === 0 ? `[split-equivalence] ERROR test '${name}' exists in ${base} (${file}) but is gone in ${head}`
+      : `[split-equivalence] ERROR test '${name}' is in ${base} ${had} times (one in ${file}) but in ${head} only ${have} time(s)`);
     failed = true;
   }
   for (const { name, files } of duplicates) {
@@ -497,7 +588,8 @@ function main(argv) {
     console.log(`[split-equivalence] ${missing.length} dropped test(s), ${duplicates.length} duplicated suite struct(s), ${parsed.errors.length + renameErrors.length} bad rename entr(ies) between ${base} and ${head}`);
     return 1;
   }
-  console.log(`[split-equivalence] ${headCount} test names in ${head} cover every name in ${base} (${baseCount}); no duplicated suite structs`);
+  const removedNote = removedUsed.length ? `; ${removedUsed.length} test(s) of a removed feature excused by entries` : "";
+  console.log(`[split-equivalence] ${headCount} test names in ${head} cover every name in ${base} (${baseCount})${removedNote}; no duplicated suite structs`);
   return 0;
 }
 

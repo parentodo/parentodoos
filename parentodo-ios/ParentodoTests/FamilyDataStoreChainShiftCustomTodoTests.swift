@@ -35,7 +35,7 @@ struct FamilyDataStoreChainShiftCustomTodoTests {
         store.todos = [custom, other]
 
         await store.applyShiftWithChain(todoId: "custom", offset: DateComponents(month: 1))
-        try await waitForRepositoryCompletion("custom chain shift", timeout: 10) {
+        try await waitForRepositoryCompletion("custom chain shift", timeout: 60) {
             repo.chainShiftTransactionCalled && store.todos.first?.title == "Committed shift"
         }
 

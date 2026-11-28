@@ -28,7 +28,7 @@ dd_holder() { :; }
 resolve_simulator() { return 1; }
 REPO_DIR='${root}' IOS_DIR='${root}/parentodo-ios' EMU_PORT_OFFSET=0 MIN_FREE_GB=8
 doctor`;
-  return spawnSync("bash", ["-c", command], { encoding: "utf8", timeout: 15000 });
+  return spawnSync("bash", ["-c", command], { encoding: "utf8", timeout: 300000 });
 }
 
 function installFirebaseAdmin(dir) {

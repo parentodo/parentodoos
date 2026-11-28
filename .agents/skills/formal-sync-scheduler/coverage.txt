@@ -24,7 +24,7 @@
 # occurred_on and its toggle lineage (optimistic step, enqueue, drain) is unchanged, so the model still describes
 # the code; the TodoToggle cite moved to :15-115.
 # 2026-11-25 (review r3 B1): the Q09 cites name two files that were not covered. TodoLifecycleAPIClientRepository.swift
-# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:165), and functions/src/index-todos.js
+# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:171), and functions/src/index-todos.js
 # sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
 # sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
 # 2026-11-25 (lane fix/server-pinned-chain-105, merge of dev/build ccd663a0): c2c2f0a0 makes chainShiftRequestFields
@@ -45,6 +45,28 @@
 # (Math.round of the UTC difference) instead of daysBetweenCivilDates on ISO strings. For in-range civil dates both give
 # the same integer, which is all M-SYNC models; the out-of-range year case it fixes (G42, NaN window_end) is outside the
 # model and pinned by the calendar tests. No state, action or invariant changes (confirmed by t6n, the model owner).
+# 2026-11-25 (lane fix/server-q03-shift-today, Q-03, SR-006): commitChainShift reads an optional client today
+# (acceptedClientCivilToday). A shift request without today, which is every request iOS sends and every entry of
+# Fixtures/FormalSyncGraph/shift-requests.json, keeps the earliestCivilToday floor, so the model still describes the code;
+# formal-sync-graph-replay.test.js passed (5/5) on this change. index-todos.js now sends window_end_before_today as
+# failed-precondition at :84 (the SKILL.md cite moved; the comment at SyncGraph.tla:29 then still said :81; since the ios-shift-zone lane it says :84). The sync line names
+# 6cd0634e, the parent of the commit that changes chain-shift.js and index-todos.js.
+# 2026-11-25 (lane fix/server-q03-zone, Q-03, SR-006): commitChainShift no longer reads a client today. A shift request
+# names the device's IANA time zone (time_zone), and the server takes the civil date of its own clock in that zone when it
+# evaluates the request (client-civil-today.js shiftCivilToday, chain-shift.js:148); a request with no zone keeps the
+# earliestCivilToday floor. formal-sync-graph-replay.test.js now sends time_zone "GMT" with each shift-requests.json entry,
+# the zone of the Swift replay's calendar, where the callable's clock is on the model day. That day is the model's one
+# global today at Send, so the model describes the code with no change to its transitions; the replay passed (5/5) on
+# this change, and fails 3 of 5 with Pacific/Kiritimati in place of GMT. The sync line names 448967ff, the parent of
+# the commit that changes chain-shift.js and index-todos.js.
+# Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
+# the train-2 block (sync 6fb1b65f) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
+# integ fixup commit compared the covered files: each one at the merge equals the file of one side, and none changed later in the train. The sync line keeps the train-2 value, and check-formal-sync --all passes on the train head.
+# 2026-11-26 (lane fix/account-deletion-ios): TodoRepository.swift takes its Firestore instance from
+# UserRepository.firestoreDB (FirestoreFactory) instead of calling the SDK. Read against the model, TLC not rerun:
+# the model has no notion of which SDK instance a repository holds, and no modeled read or write changed.
+# Merge note (2026-11-26, integ/2026-11-26-t4, merge of fix/account-deletion-ios e104fcbb): the lane's note above (its sync
+# 324705e7) and the train-3 notes came from separate branches. Both are kept, and the sync line keeps the train-3 value.
 sync 6fb1b65f937284de625d3283c062c258a5412983
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js

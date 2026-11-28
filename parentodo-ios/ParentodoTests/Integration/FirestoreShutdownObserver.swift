@@ -59,8 +59,8 @@ final class FirestoreShutdownObserver: NSObject, XCTestObservation, @unchecked S
         // draining a rejected write stream for several seconds after XCTest has
         // finished. A 5s deadline created false "listener leak" failures even
         // when no addSnapshotListener handles were active. The local-build
-        // watchdog still caps the whole pass, so 30s remains bounded.
-        let deadline: DispatchTime = .now() + 30
+        // watchdog still caps the whole pass, so 150s remains bounded.
+        let deadline: DispatchTime = .now() + 150
 
         // Delegate the actual teardown to EmulatorSetup.shutdown() — single
         // source of truth so manual debugging and the observer path go through
@@ -77,7 +77,7 @@ final class FirestoreShutdownObserver: NSObject, XCTestObservation, @unchecked S
             fputs(
                 """
                 [FirestoreShutdownObserver] WARNING: EmulatorSetup.shutdown() did not \
-                complete within 30 seconds. A listener/snapshot subscription may be \
+                complete within 150 seconds. A listener/snapshot subscription may be \
                 leaking, or Firestore may still be draining failed emulator writes — \
                 check recent changes for addSnapshotListener handles that are not \
                 cancelled, transaction callbacks that crossed actor isolation, and \

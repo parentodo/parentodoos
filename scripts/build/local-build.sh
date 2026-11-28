@@ -10,7 +10,7 @@
 #   ./scripts/local-build.sh --clean-only   # just clean stale data, no build
 #   ./scripts/local-build.sh --phase ui     # only these steps: rules,functions,unit,integration,ui,app
 #   ./scripts/local-build.sh --no-skip      # run the render suites even when their inputs are unchanged (felt scroll test stays off unless PARENTODO_FELT_SCROLL=1)
-#   ./scripts/local-build.sh --gate         # full merge gate: an anchor pass after the unit pass replays the anchor graph shards the unit pass leaves out (it runs every 16th)
+#   ./scripts/local-build.sh --gate         # full merge gate: also runs the merge-gate=only replay rows (the anchor graph shards the unit pass leaves out; it runs every 16th), when GATE_ANCHOR_REPLAY_PASS below is on
 
 set -euo pipefail
 
@@ -28,7 +28,12 @@ EMULATORS_STARTED=false
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 DEVICE=false
-GATE_ANCHOR_PASS=false
+export MERGE_GATE=false  # preflight-doctor.sh, run-checks.sh and the stamps read it, also in a --gate run by hand
+# The one switch of the merge gate's anchor shards (the merge-gate=only row FormalAnchorGraphReplayRest of
+# build/replay-suites.txt, the only merge-gate row): on or off. Owner order 2026-11-26: off while v1 ships without
+# Guides; every --gate run prints that it is off. The anchor tests, fixtures and model stay, the unit pass keeps its
+# every-16th anchor shards, and the nightly replays run the row either way.
+GATE_ANCHOR_REPLAY_PASS=off
 SKIP_TESTS=false
 MIN_COVERAGE=80  # Merged unit + integration coverage
 CLEAN=false
@@ -66,7 +71,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --gate)
-      GATE_ANCHOR_PASS=true
+      MERGE_GATE=true
       shift
       ;;
     --phase)
@@ -92,8 +97,9 @@ while [[ $# -gt 0 ]]; do
       echo "  --clean-only       Just clean stale data, no build"
       echo "  --skip-preflight   Skip the 14-check preflight-doctor (not recommended)"
       echo "  --phase a,b        Run only these steps: rules,functions,unit,integration,ui,app"
-      echo "  --gate             Full merge gate: an anchor pass replays the anchor graph shards the unit"
-      echo "                     pass leaves out (the unit pass runs every 16th)"
+      echo "  --gate             Full merge gate: also runs the merge-gate=only rows of build/replay-suites.txt"
+      echo "                     (the anchor graph shards the unit pass leaves out; it runs every 16th) when"
+      echo "                     GATE_ANCHOR_REPLAY_PASS in this script is on (off by owner order 2026-11-26)"
       echo "  --no-skip          Run the render suites although their inputs match the last pass"
       echo "                     (same as PARENTODO_RENDER_NO_SKIP=1). The felt scroll test is OFF by"
       echo "                     owner decision (2026-11-22); PARENTODO_FELT_SCROLL=1 turns it on"
@@ -107,6 +113,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+case "$GATE_ANCHOR_REPLAY_PASS" in
+  on) ;;
+  off) [ "$MERGE_GATE" != true ] || echo "$LOG_PREFIX ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh" ;;
+  *) echo "$LOG_PREFIX ERROR: GATE_ANCHOR_REPLAY_PASS=$GATE_ANCHOR_REPLAY_PASS in scripts/build/local-build.sh is not on or off" >&2; exit 1 ;;
+esac
 source "$SCRIPT_DIR/lib/phases.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
 source "$SCRIPT_DIR/lib/background-jobs.sh"
@@ -280,6 +291,12 @@ if [ "$CLEAN" = true ]; then
   log "Cleaning stale DerivedData before build..."
   "$SCRIPT_DIR/clean-derived-data.sh" --force
 fi
+# A slot keeps its DerivedData, and gate-stamp.sh skips the [Lint] SwiftLint and [Arch] Detect Test-Only Symbols build
+# phases on a gate-<name>.stamp there. The merge gate removes the stamps, so the phases run and write them again.
+if [ "$MERGE_GATE" = true ] && [ -d "$DERIVED_DATA_PATH/Build/Intermediates.noindex" ]; then
+  find "$DERIVED_DATA_PATH/Build/Intermediates.noindex" -name 'gate-*.stamp' -type f -delete
+  log "Merge gate: removed the gate-stamp.sh stamps, so the SwiftLint and test-only symbol phases run"
+fi
 BUILD_LOG="${BUILD_LOG:-$DERIVED_DATA_PATH/logs/local-build.log}"
 mkdir -p "$(dirname "$BUILD_LOG")"
 log "Logs: $BUILD_LOG (builds); $(pass_log '<suite>') for rules, functions, unit, replay-<row>, integration, ui"
@@ -296,10 +313,21 @@ fi
 # with the log tail at the first check after one fails, and every exit waits for them.
 # The rules suite proves each rule case directly; the integration lane only meets the
 # rules through the writes the app happens to make. It runs on its own offset ports (300).
-# No release gate runs the functions tests, so a functions regression stays invisible until the deploy itself.
-# --check runs every unit test file once (the npm test set) under the read tracer and also fails when
-# scripts/verify/functions-test-deps.txt, which the git hooks select tests from, misses a path a test reads.
-run_functions_tests() { node "$REPO_DIR/scripts/verify/functions-test-deps.js" --check; }
+# No release gate runs the functions tests, so a functions regression stays invisible until the deploy itself. They are
+# git-hook check 50, whose --all runs every unit test file once (the npm test set) under the read tracer and also fails
+# when scripts/verify/functions-test-deps.txt, which the git hooks select tests from, misses a path a test reads
+# (functions-test-deps.js --check). Outside the merge gate (MERGE_GATE=true reads no pass), a pass of --all on this
+# tree is not run again through run-checks.sh; a --staged or --range pass, which ran only the selected tests, never counts.
+source "$SCRIPT_DIR/lib/functions-deps.sh"
+# An install for another package-lock.json ran these tests on its old deps, while the gate refuses it (review of 2e8c8d06).
+# A cached --all pass of check 50 is keyed by the tree, not by node_modules, so this guard runs first.
+run_functions_tests() {
+  if functions_deps_stale "$REPO_DIR/functions/node_modules" "$REPO_DIR/functions/package-lock.json"; then
+    echo "ERROR: $FUNCTIONS_DEPS_STALE" >&2
+    return 1
+  fi
+  "$SCRIPT_DIR/../verify/run-checks.sh" --all --only 50-functions-tests
+}
 phase_selected rules && bg_start "Firestore rules suite" "$(pass_log rules)" "$SCRIPT_DIR/../verify/run-rules-suite.sh"
 phase_selected functions && bg_start "Cloud Functions tests" "$(pass_log functions)" run_functions_tests
 
@@ -442,7 +470,7 @@ else
     log "ERROR: accessibility audit did not run: $AUDIT_SCRIPT is missing or not executable. Restore it and run: chmod +x parentodo-ios/scripts/accessibility-audit.sh" >&2
     exit 1
   fi
-  AUDIT_ATTEMPTS="${PARENTODO_AUDIT_ATTEMPTS:-20}"
+  AUDIT_ATTEMPTS="${PARENTODO_AUDIT_ATTEMPTS:-100}"
   AUDIT_RETRY_STATUS=0
   run_accessibility_audit() {
     local audit_status=0

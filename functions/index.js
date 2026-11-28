@@ -10,6 +10,7 @@ const todos = require("./src/index-todos");
 const members = require("./src/index-members");
 const invites = require("./src/index-invites");
 const notifications = require("./src/index-notifications");
+const account = require("./src/index-account");
 
 exports.commitChainShift = todos.commitChainShift;
 exports.resolveCustomTodoWindow = todos.resolveCustomTodoWindow;
@@ -23,6 +24,8 @@ exports.restoreMember = members.restoreMember;
 exports.createFamilyInvite = invites.createFamilyInvite;
 exports.lookupFamilyInvite = invites.lookupFamilyInvite;
 exports.acceptJoinFamily = invites.acceptJoinFamily;
+exports.deleteAccount = account.deleteAccount;
+exports.sweepAccountDeletions = notifications.sweepAccountDeletions;
 exports.purgeExpiredArchivedTodos = notifications.purgeExpiredArchivedTodos;
 exports.purgeExpiredTerminalOperations = notifications.purgeExpiredTerminalOperations;
 exports.purgeExpiredDeletedFamilies = notifications.purgeExpiredDeletedFamilies;

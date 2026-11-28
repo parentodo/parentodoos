@@ -526,3 +526,62 @@ test("ANSI-C ($'...') and locale ($\"...\") quoting are unquoted like the shell 
     assert.equal(idOf(command), id, command);
   }
 });
+
+// Review of d2198e78 (check-dedupe), finding 1: "node scripts/verify/check-stamps.js record . all <tree> -
+// 20-shell-pipefail" made a red check print "already passed" in pre-commit, pre-push --commit and the gate. Only
+// run-checks.sh and gate-runner.js write passes, and they write them from their own processes, not through a shell.
+test("refuses a hand-written check pass: check-stamps.js record, refs/parentodo-checks writes, and the gate-row and checked-tree files", () => {
+  for (const command of [
+    "node scripts/verify/check-stamps.js record . all f56e2fce5fa20000000000000000000000000000 - 20-shell-pipefail",
+    "scripts/verify/check-stamps.js record . all f56e2fce5fa20000000000000000000000000000 - 20-shell-pipefail",
+    "cd wt && node ./scripts/verify/check-stamps.js record . staged f56e2fce5fa20000000000000000000000000000 f56e2fce5fa20000000000000000000000000000 10-swiftlint",
+    "bash -c 'node scripts/verify/check-stamps.js record . all f56e2fce5fa20000000000000000000000000000 - 20-shell-pipefail'",
+    "node -e 'require(\"./scripts/verify/check-stamps\").record(process.cwd(), { mode: \"all\" }, [])'",
+    "git update-ref refs/parentodo-checks/all/f56e2fce5fa20000000000000000000000000000 f56e2fce5fa20000000000000000000000000000",
+    "git -C wt update-ref -d refs/parentodo-checks/all/f56e2fce5fa20000000000000000000000000000",
+    "git update-ref --stdin < cmds.txt",
+    "printf 'delete refs/parentodo-checks/all/x\\n' | git update-ref --stdin",
+    "git fetch origin '+refs/parentodo-checks/*:refs/parentodo-checks/*'",
+    "echo '{}' > .git/parentodo-gate-rows/abc.json",
+    "printf '%s\\n' abc >> \"$(git rev-parse --git-common-dir)/parentodo-checked-trees\"",
+    "cp pass.json .git/parentodo-gate-rows/x.json",
+    "tee -a .git/parentodo-checked-trees < trees.txt",
+    "python3 -c \"open('.git/parentodo-checked-trees', 'a').write('x')\"",
+    // gate-cache-key lane: the replay cache and the render stamps are pass stores too (lib/replay-cache.sh, render-skip.sh).
+    "printf '%s 2026-11-26 1100\\n' abc > .git/parentodo-replay-cache/replay-FormalAnchorGraphReplayRest.abc",
+    "cp old.coverage.json \"$(git rev-parse --git-common-dir)/parentodo-replay-cache/replay-X.abc.coverage.json\"",
+    "touch .git/parentodo-render-suites.render.stamp",
+    "echo abc > .git/parentodo-render-suites.render.stamp",
+    // Review r1 B2: the cache folder override points the replay cache at a folder no path rule knows.
+    "PARENTODO_REPLAY_CACHE_DIR=/tmp/fake scripts/verify/run-merge-gate.sh",
+    "export PARENTODO_REPLAY_CACHE_DIR=/tmp/fake",
+    "env PARENTODO_REPLAY_CACHE_DIR=/tmp/fake scripts/local-build.sh --gate",
+  ]) {
+    assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
+  }
+  assert.match(refused("node scripts/verify/check-stamps.js record . all f56e2fce5fa20000000000000000000000000000 - 20").message, /Fix: .*run-checks\.sh/);
+});
+
+test("allows the runners, pass lookups, the store's tests and reading the store", () => {
+  for (const command of [
+    "bash scripts/verify/run-checks.sh --commit HEAD",
+    "PARENTODO_CHECKS_TIMING=1 scripts/verify/run-checks.sh --all --only 20-shell-pipefail",
+    "node scripts/verify/gate-runner.js --base dev/build",
+    "node scripts/verify/check-stamps.js lookup . all f56e2fce5fa20000000000000000000000000000 - 20-shell-pipefail",
+    "node --test scripts/verify/check-stamps.test.js",
+    "git for-each-ref refs/parentodo-checks",
+    "git show-ref | grep parentodo-checks",
+    "git log -1 refs/parentodo-checks/all/f56e2fce5fa20000000000000000000000000000",
+    "ls .git/parentodo-gate-rows",
+    "ls -t .git/parentodo-replay-cache",
+    "cat .git/parentodo-render-suites.render.stamp",
+    "PARENTODO_REPLAY_NO_CACHE=1 scripts/local-build.sh --phase unit",
+    "cat .git/parentodo-checked-trees",
+    "grep -rn parentodo-checked-trees scripts",
+    "echo refs/parentodo-checks",
+    "git commit -m 'fix(verify): refuse check-stamps.js record and refs/parentodo-checks writes'",
+    "git update-ref refs/heads/x f56e2fce5fa20000000000000000000000000000",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
