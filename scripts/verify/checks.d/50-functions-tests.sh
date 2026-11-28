@@ -22,9 +22,8 @@ root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
 mode="${1:---all}"
 case "$mode" in --staged|--all|--warm|--link) ;; *) echo "usage: $0 --staged|--all|--warm|--link" >&2; exit 2 ;; esac
 deps="$root/scripts/verify/functions-test-deps.js"
-# Both before any EXIT trap: /bin/bash 3.2 ends a script whose "source" names a missing file with the status of its
-# EXIT trap, which is 0, so a commit that deleted one of these passed.
-source "$root/scripts/verify/lib/select.sh"
+# Every "source" comes before the first EXIT trap: /bin/bash 3.2 ends a script whose "source" names a missing file
+# with the status of its EXIT trap, which is 0, so a commit that deleted a sourced file passed.
 source "$root/scripts/build/lib/functions-deps.sh"
 # Set by an outer node --test (a script test that commits): with it, the node --test below runs no test and exits 0.
 unset NODE_TEST_CONTEXT
@@ -34,6 +33,7 @@ say() { { printf '%s\n' "$1" >&3; } 2>/dev/null || printf '%s\n' "$1" >&2; }
 plan=all
 selected=()
 if [ "$mode" = "--staged" ]; then
+  source "$root/scripts/verify/lib/select.sh"
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
   # Every staged path, deletions included: a deleted module changes the tests that load it. Through a file, because a
