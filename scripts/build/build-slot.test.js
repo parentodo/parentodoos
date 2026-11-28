@@ -1415,13 +1415,13 @@ test("on the M4, run refuses a command whose -destination names a simulator othe
 
 
 // Double lease, cause A: a lease in a slot above the caller's slot count was invisible, so a caller with a smaller count
-// (a list edit under ~/.local/bin/buildslot, or local-build.sh run directly) leased a simulator slot 3 held.
+// (an explicit --slots 3, or local-build.sh run directly) leased a simulator slot 3 held.
 test("a live lease in a slot above the caller's slot count still holds its simulator and offset", (t) => {
   const fixture = makeFixture(t);
-  const env = { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_BUILD_SLOTS: "3" };
-  const held = parseAssignments(run(fixture, ["acquire"], env).stdout);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl };
+  const held = parseAssignments(run(fixture, ["acquire", "--slots", "3"], env).stdout);
   fs.renameSync(path.join(fixture.stateDir, "slot-1"), path.join(fixture.stateDir, "slot-3"));
-  const two = { ...env, PARENTODO_BUILD_SLOTS: "2" };
+  const two = env;
   const named = run(fixture, ["acquire", "--simulator", held.PARENTODO_SIMULATOR_ID], two);
   assert.equal(named.status, 2, named.stdout + named.stderr);
   assert.match(named.stderr, new RegExp(`simulator ${held.PARENTODO_SIMULATOR_ID} is already leased by slot 3 \\(pid ${process.pid}`));
