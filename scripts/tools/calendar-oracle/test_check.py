@@ -15,6 +15,7 @@ import importlib.util
 import io
 import json
 import os
+import platform
 import shutil
 import sys
 import tempfile
@@ -137,6 +138,46 @@ def _():
         shutil.rmtree(d, ignore_errors=True)
     last = "goldens.json goldens[%d]" % (len(COMMITTED["goldens.json"]["goldens"]) - 1)
     return (clean, edited) == (0, 1) and last in out.getvalue() or (clean, edited, out.getvalue()[-400:], err.getvalue()[-400:])
+
+
+def run_quick(change):
+    """The real --check-quick (no stub) on a copy of the fixture folder that change(dir) edited."""
+    d = tempfile.mkdtemp(prefix="calendar-oracle-quick-")
+    out, err = io.StringIO(), io.StringIO()
+    saved = CLI.OUT_REL
+    try:
+        for name in os.listdir(FIXTURES):
+            shutil.copy(os.path.join(FIXTURES, name), d)
+        change(d)
+        CLI.OUT_REL = d
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = CLI.main(["calendar-oracle.py", "--check-quick"])
+    finally:
+        CLI.OUT_REL = saved
+        shutil.rmtree(d, ignore_errors=True)
+    return code, out.getvalue(), err.getvalue()
+
+
+@case("two hosts with other Python versions and tz release names write byte-identical fixtures")
+def _():
+    rules_list = CLI.ops.bundle_rules(CLI.ROOT)
+    saved = platform.python_version, CLI.tz_release
+    texts = []
+    try:
+        for py, tz in (("3.11.2", "2026b"), ("3.14.7", "2026f-rearguard")):
+            platform.python_version, CLI.tz_release = (lambda v=py: v), (lambda v=tz: v)
+            texts.append({n: CLI.dump(o) for n, o in CLI.quick_files(CLI.header(rules_list)).items()})
+    finally:
+        platform.python_version, CLI.tz_release = saved
+    return texts[0] == texts[1] or sorted(n for n in texts[0] if texts[0][n] != texts[1][n])
+
+
+@case("--check-quick: a chunk file made from an older schedule-shift-rules.md exits 1 naming its header")
+def _():
+    def edit(obj):
+        obj["header"]["schedule_shift_rules_sha256"] = "0" * 64
+    code, out, err = run_quick(lambda d: rewrite(d, "anchored.json", edit))
+    return code == 1 and "anchored.json header" in out or (code, out[-400:], err[-400:])
 
 
 @case("files other tools write (ios-known.json, wire-requests.json, a new one) are not compared: --check exits 0")
