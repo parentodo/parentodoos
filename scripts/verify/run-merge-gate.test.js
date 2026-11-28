@@ -60,8 +60,20 @@ function lane(t, rows, after = {}, { functions } = {}) {
   return { dir, repo, env: sealedEnv({ TMPDIR: dir, PATH: bin + path.delimiter + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: path.join(dir, "volume") }) };
 }
 
-const gate = ({ repo, env }, extra = {}) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--base", "dev/build"], { cwd: repo, env: { ...env, ...extra }, encoding: "utf8" });
+const gate = ({ repo, env }, extra = {}) => spawnSync("scripts/verify/run-merge-gate.sh", ["--base", "dev/build"], { cwd: repo, env: { ...env, ...extra }, encoding: "utf8" });
 const stamp = (repo) => git(repo, "for-each-ref", "--format=%(refname)", "refs/gates/");
+
+// "bash run-merge-gate.sh" imports a caller's exported functions (an exec among them) before
+// clean_env runs. Run as a program, its #!/bin/bash -p imports none.
+test("no repo file starts run-merge-gate.sh through a shell", () => {
+  const root = path.join(__dirname, "..", "..");
+  const shellForm = /(^|[\s;&|(`'"])(\/bin\/)?(ba|z|da|k)?sh(\s+-\S+)*\s+\S*run-merge-gate\.sh/;
+  const spawnForm = /\bspawn(Sync)?\(\s*["'](\/bin\/)?(ba)?sh["']\s*,\s*\[\s*["'][^"']*run-merge-gate\.sh/;
+  const files = git(root, "grep", "-lF", "run-merge-gate.sh").split("\n").filter(Boolean);
+  const callers = files.flatMap((f) => fs.readFileSync(path.join(root, f), "utf8").split("\n")
+    .flatMap((line, i) => ((/\.m?js$/.test(f) ? spawnForm : shellForm).test(line) ? [f + ":" + (i + 1) + ": " + line.trim()] : [])));
+  assert.deepEqual(callers, []);
+});
 
 test("every row passing records the full gate stamp for HEAD's tree and prints the log dir and a timing table", (t) => {
   const l = lane(t, ["echo one", "echo two"]);
@@ -338,7 +350,7 @@ test("PARENTODO_GATE_JOBS=1 runs the rows one after another", (t) => {
 
 test("Ctrl-C stops every row's process group and writes no stamp", async (t) => {
   const l = lane(t, ["sleep 300 & echo $! > ../child.pid; wait"]);
-  const child = spawn("bash", ["scripts/verify/run-merge-gate.sh"], { cwd: l.repo, env: l.env, stdio: "ignore" });
+  const child = spawn("scripts/verify/run-merge-gate.sh", [], { cwd: l.repo, env: l.env, stdio: "ignore" });
   const pidFile = path.join(l.dir, "child.pid");
   for (let i = 0; i < 6000 && !(fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim()); i++) await new Promise((r) => setTimeout(r, 50));
   const sleeper = Number(fs.readFileSync(pidFile, "utf8"));
