@@ -5,7 +5,7 @@
 "use strict";
 
 const { splitCommands, unwrap, firstPositional, unreadCommand } = require("./agent-command-shell");
-const { withDefaults, withWorkBudget, ParseBudget, Unreadable } = require("./agent-command-lex");
+const { withDefaults, withWorkBudget, ParseBudget, Unreadable, closingParen, bracketEnd } = require("./agent-command-lex");
 const {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
   runsBuildRunner,
@@ -73,11 +73,17 @@ const NAME_SETTERS = new Map([
 // zsh read takes NAME?prompt.
 const namedBy = (program, args) => (NAME_SETTERS.get(program)?.(args) || []).map((word) => word.replace(/\?.*$/s, ""));
 // ${NAME=v}, ${NAME:=v} and zsh ${NAME::=v} (zsh flags may come first), and every name in (( )), $(( )) and $[ ], set
-// NAME wherever they stand: in a here-string, a redirect target, [[ ]] or case too.
+// NAME wherever they stand: in a here-string, a redirect target, [[ ]] or case too. Each body ends where the lexer
+// ends it, so an inner ")" does not hide the names after it, and a body without its closer runs to the end of the text.
 function lineSetNames(text) {
-  const defaults = [...text.matchAll(/\$\{(?:\([^)]*\)|[=~^])*([A-Za-z_]\w*)(?:\[[^\]]*\])?:{0,2}=/g)].map((m) => m[1]);
-  const arithmetic = [...text.matchAll(/\(\(([\s\S]*?)\)\)|\$\[([^\]]*)\]/g)].flatMap((m) => arithmeticNames(m[1] ?? m[2]));
-  return [...defaults, ...arithmetic];
+  const names = [...text.matchAll(/\$\{(?:\([^()]*\)|[=~^])*([A-Za-z_]\w*)(?:\[[^\][]*\])?:{0,2}=/g)].map((m) => m[1]);
+  for (let at = 0; at < text.length; at++) {
+    const end = text.startsWith("((", at) ? closingParen(text, at + 1) : text.startsWith("$[", at) ? bracketEnd(text, at + 2) : -1;
+    if (end === -1) continue;
+    names.push(...arithmeticNames(text.slice(at + 2, end)));
+    at = end;
+  }
+  return names;
 }
 const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
 const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAGER_VALUE_FLAGS]);
