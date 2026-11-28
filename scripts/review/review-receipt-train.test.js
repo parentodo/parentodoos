@@ -286,6 +286,51 @@ test("range mode refuses a pull whose origin tip no receipt covers", (t) => {
   }
 });
 
+// Without --range-base the direction comes from local dev/build, so a lane that merged origin's tip is a lane merge.
+test("verify without --range-base gives a lane's merge of origin's tip the lane verdict", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const start = commitFiles(repo, "setup", { "functions/src/c.js": "module.exports = 1;\n" });
+  git(repo, "checkout", "-q", "-b", "lane-x");
+  const reviewed = commitFiles(repo, "lane-x", { "functions/src/x.js": "module.exports = 'x';\n" });
+  assert.equal(record(repo, `${start}..${reviewed}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--ff-only", "lane-x");
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", reviewed);
+  git(repo, "checkout", "-q", "-b", "lane-l", start);
+  const unreviewed = commitFiles(repo, "lane-l", { "functions/src/l.js": "module.exports = require('./x');\n" });
+  const merge = pullMerge(repo, "--no-ff", "-m", "merge dev/build into lane-l", "dev/build");
+  for (const args of [[merge], ["--base", unreviewed, merge]]) {
+    const verified = run(repo, ["verify", ...args]);
+    assert.notEqual(verified.status, 0, `verify ${args.join(" ")}: lane-l's code has no receipt: ${outputOf(verified)}`);
+    assert.ok(outputOf(verified).includes(merge), `verify ${args.join(" ")}: ${outputOf(verified)}`);
+  }
+});
+
+// Origin merged l1 and the local line merged o1, so the pull has two merge bases.
+test("range mode refuses a criss-cross pull with the clean-merge message", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const start = commitFiles(repo, "setup", { "docs/a.md": "a\n" });
+  git(repo, "checkout", "-q", "-b", "origin-tip");
+  const o1 = commitFiles(repo, "o1", { "docs/o1.md": "o1\n" });
+  git(repo, "checkout", "-q", "dev/build");
+  const l1 = commitFiles(repo, "l1", { "docs/l1.md": "l1\n" });
+  git(repo, "checkout", "-q", "origin-tip");
+  pullMerge(repo, "--no-ff", "-m", "origin merges l1", l1);
+  const tip = commitFiles(repo, "bot: weekly", { "docs/bot.md": "bot\n" });
+  assert.equal(recordSelf(repo, `${start}..${tip}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  pullMerge(repo, "--no-ff", "-m", "local merges o1", o1);
+  commitFiles(repo, "l2", { "docs/l2.md": "l2\n" });
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", tip);
+  assert.equal(git(repo, "merge-base", "--all", "HEAD", tip).split("\n").length, 2, "the pull has two merge bases");
+  const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
+  const refusal = new RegExp(`git's clean merge[^\\n]*but ${short(merge)} is not`);
+  for (const [when, checked] of checkPull(repo, tip, merge)) {
+    assert.notEqual(checked.status, 0, `${when}: ${outputOf(checked)}`);
+    assert.match(outputOf(checked), refusal, when);
+  }
+});
+
 test("verify refuses --range-base without --base", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const head = git(repo, "rev-parse", "HEAD");
