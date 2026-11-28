@@ -13,31 +13,43 @@ const SHA_ABSENT = "0123456789abcdef0123456789abcdef01234567";
 
 const FAKE_HC = `#!/bin/bash
 # Test stand-in for hc: runs the remote command here with HOME=$FAKE_OPTI_HOME. FAKE_HC_DOWN_FILE holds how many
-# more calls fail as unreachable; FAKE_HC_RUN=fail|noop makes "hc run" fail or return 0 without starting anything.
+# more calls (only those holding FAKE_HC_DOWN_MATCH, when set) fail as unreachable; FAKE_HC_RUN=fail|noop makes
+# "hc run" fail or return 0 without starting anything; FAKE_HC_CAP keeps only the first N bytes of exec output, as
+# hc does; FAKE_HC_BANNER prints a login banner first. Like hc, "run" refuses a --name a live job holds.
 set -uo pipefail
-if [ -n "\${FAKE_HC_DOWN_FILE:-}" ] && [ -s "$FAKE_HC_DOWN_FILE" ]; then
+if [ -n "\${FAKE_HC_DOWN_FILE:-}" ] && [ -s "$FAKE_HC_DOWN_FILE" ] && [[ "$*" == *"\${FAKE_HC_DOWN_MATCH:-}"* ]]; then
   n=$(cat "$FAKE_HC_DOWN_FILE")
   if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$FAKE_HC_DOWN_FILE"; echo "hc: opti: host unreachable" >&2; exit 255; fi
 fi
 verb=$1; shift
-bg=
-while [ $# -gt 0 ]; do case $1 in --bg) bg=1; shift;; --no-notify) shift;; --on|--name) shift 2;; *) break;; esac; done
+bg= job=
+while [ $# -gt 0 ]; do case $1 in --bg) bg=1; shift;; --no-notify) shift;; --on) shift 2;; --name) job=$2; shift 2;; *) break;; esac; done
 if [ "$verb" = run ]; then
   case \${FAKE_HC_RUN:-} in fail) echo "hc: run refused" >&2; exit 1;; noop) exit 0;; esac
+  held=$(awk -v n="$job" '$1 == n { p = $2 } END { print p }' "$FAKE_OPTI_HOME/hc-names" 2>/dev/null)
+  if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then echo "hc: name $job is taken by a live terminal" >&2; exit 1; fi
 fi
 if [ -n "$bg" ]; then
   HOME=$FAKE_OPTI_HOME "$@" </dev/null >/dev/null 2>&1 &
   echo $! >> "$FAKE_OPTI_HOME/hc-bg.pids"
+  echo "$job $!" >> "$FAKE_OPTI_HOME/hc-names"
   exit 0
+fi
+[ -z "\${FAKE_HC_BANNER:-}" ] || echo "Welcome to opti"
+if [ -n "\${FAKE_HC_CAP:-}" ]; then
+  tmp=$(mktemp); HOME=$FAKE_OPTI_HOME "$@" > "$tmp"; rc=$?
+  head -c "$FAKE_HC_CAP" "$tmp"; rm -f "$tmp"; exit $rc
 fi
 HOME=$FAKE_OPTI_HOME exec "$@"
 `;
 
 const FAKE_JOB_RUN = `#!/bin/zsh -f
-# Test stand-in for opti-job-run. FAKE_JOB=sleep runs a 60 s sleep child and records its pid; fail exits 7.
+# Test stand-in for opti-job-run. FAKE_JOB=sleep runs a 60 s sleep child and records its pid (noisy prints "exit=0"
+# first); fail exits 7.
 echo "# stub job $1"
 case \${FAKE_JOB:-ok} in
   sleep) sleep 60 & echo $! > $HOME/job-sleep.pid; wait;;
+  noisy) echo "exit=0"; sleep 60 & echo $! > $HOME/job-sleep.pid; wait;;
   fail) exit 7;;
   *) exit 0;;
 esac
@@ -132,9 +144,9 @@ const alive = (pid) => {
   }
 };
 
-function startJob(fx, name, fakeJob) {
+function startJob(fx, name, fakeJob, extraEnv = {}) {
   const job = spawn(path.join(fx.optiBin, "opti-job"), [name, fx.sha, "true"], {
-    env: { ...fx.env, HOME: fx.opti, FAKE_JOB: fakeJob },
+    env: { ...fx.env, HOME: fx.opti, FAKE_JOB: fakeJob, ...extraEnv },
     detached: true,
     stdio: "ignore",
   });
@@ -226,6 +238,75 @@ describe("opti-run", opts, () => {
       assert.match(s.stdout, /started opti-job-okjob/);
       const w = await optiRun(fx, ["--wait", "okjob"]);
       assert.equal(w.code, 7, "the stub job exits 7");
+    } finally { cleanup(fx); }
+  });
+
+  it("start of a name whose job still runs refuses and keeps the live job's log", async () => {
+    const fx = fixture();
+    try {
+      const first = await optiRun(fx, ["busy", fx.sha, "--", "true"], { FAKE_JOB: "sleep" });
+      assert.equal(first.code, 0, first.stderr);
+      await until(() => hasSleepPid(fx), 300_000, "the first job started its sleep child");
+      const again = await optiRun(fx, ["busy", fx.sha, "--", "true"], { FAKE_JOB: "sleep" });
+      assert.notEqual(again.code, 0);
+      assert.match(again.stderr, /busy is still running on opti/);
+      assert.ok(fs.existsSync(fx.jobLog("busy")), "the live job's log is still there");
+    } finally { cleanup(fx); }
+  });
+
+  it("start confirms the job through a missed hc call and says so on stderr", async () => {
+    const fx = fixture();
+    try {
+      const down = path.join(fx.root, "hc-down");
+      fs.writeFileSync(down, "2");
+      const r = await optiRun(fx, ["blip", fx.sha, "--", "true"], { FAKE_HC_DOWN_FILE: down, FAKE_HC_DOWN_MATCH: "grep -qx" });
+      assert.equal(r.code, 0, r.stderr);
+      assert.match(r.stdout, /started opti-job-blip/);
+      assert.equal((r.stderr.match(/cannot reach opti while confirming/g) || []).length, 2, "one stderr line per missed check");
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait finds the exit code when hc cuts a long log", async () => {
+    const fx = fixture();
+    try {
+      const body = Array.from({ length: 400 }, (_, i) => `test line ${i} ok`).join("\n");
+      fs.writeFileSync(fx.jobLog("long"), `# opti-job long head=x\n${body}\n# ended 2026-11-27T00:00:00Z\nexit=1\n`);
+      const r = await optiRun(fx, ["--wait", "long"], { FAKE_HC_CAP: "2048" });
+      assert.equal(r.timedOut, false, "--wait returned instead of polling forever");
+      assert.equal(r.code, 1, "the job's exit code");
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait follows a live job (other locale, its output holding exit=0) until it ends", async () => {
+    const fx = fixture();
+    try {
+      const { job, exited } = startJob(fx, "live", "noisy", { LC_ALL: "ko_KR.UTF-8", LANG: "ko_KR.UTF-8" });
+      await until(() => hasSleepPid(fx), 300_000, "the job started its sleep child");
+      const waiting = optiRun(fx, ["--wait", "live"], { LC_ALL: "C" });
+      await until(() => fs.existsSync(path.join(fx.logs, "live.log")), 300_000, "--wait polled once");
+      process.kill(job.pid, "SIGTERM");
+      await exited;
+      const r = await waiting;
+      assert.equal(r.code, 143, `the job's exit code, not its own exit=0 line: ${r.stderr}`);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait on a log with no pid line (an older opti-job) says it cannot tell", async () => {
+    const fx = fixture();
+    try {
+      fs.writeFileSync(fx.jobLog("old"), "# opti-job old head=x\n# cmd: true\n");
+      const r = await run(path.join(TOOLS, "opti-run"), ["--wait", "old"], { env: fx.env, boundMs: 20_000 }); // bound-ok: negative wait, it must still be waiting
+      assert.equal(r.timedOut, true, "still waiting");
+      assert.match(r.stderr, /old.*cannot tell if it still runs/);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait reads its markers past a login banner", async () => {
+    const fx = fixture();
+    try {
+      const r = await optiRun(fx, ["--wait", "nobanner"], { FAKE_HC_BANNER: "1" });
+      assert.equal(r.timedOut, false, "--wait returned instead of polling forever");
+      assert.match(r.stderr, /no job nobanner on opti/);
     } finally { cleanup(fx); }
   });
 
