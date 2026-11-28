@@ -1103,7 +1103,7 @@ service cloud.firestore {
         && validOptionalCivilDate(data, 'birth_civil_date')
         && data.role in ['parent', 'child', 'extended']
         && (!(('archived_at' in data) && data.archived_at != null) || data.archived_by is string)
-        && (!(('deleted_at' in data) && data.deleted_at != null) || data.scheduled_hard_delete_at != null);
+        && (!(('deleted_at' in data) && data.deleted_at != null) || data.scheduled_hard_delete_at != null) && data.get('revision', 0) is int && (data.get('restoring_archived_at', null) == null || data.restoring_archived_at is timestamp);
     }
     function validMemberSafeUpdate() {
       return validMember(request.resource.data)

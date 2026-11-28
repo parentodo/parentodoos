@@ -113,7 +113,7 @@ Todo 아카이브 캐스케이드는 이 callable에 없다. `functions/src/inde
 
 변경 대상은 `parentodo-ios/firestore.rules`의 members 블록과 member 검증 함수다. invites 블록 (`parentodo-ios/firestore.rules:1527-1531`)과 family 블록 (`parentodo-ios/firestore.rules:1444-1451`)은 바뀌지 않는다.
 
-먼저 `validMember`의 `hasOnly` 목록에 `revision`을 넣는다 (`parentodo-ios/firestore.rules:1095-1107`). 서버가 이미 이 필드를 쓰지만 Admin SDK는 규칙을 우회하므로 지금 목록에 없다. 클라이언트 쓰기에는 필요하다.
+`validMember`의 `hasOnly` 목록에는 #127에서 `revision`이 들어갔다 (`parentodo-ios/firestore.rules:1095-1107`). 서버만 이 필드를 쓰고 Admin SDK는 규칙을 우회하지만, 클라이언트가 이 필드를 지닌 Member를 편집하려면 목록에 있어야 한다. `validMember`는 `revision`이 정수일 때만 통과시킨다.
 
 ```diff
  function validMember(data) {
