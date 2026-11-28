@@ -44,16 +44,19 @@ function unreadRefusal(command) {
   );
 }
 
+// NAME=value, NAME+=value, a zsh subscript (NAME[1,-1]=value) and a bare NAME, which an exporter exports with the
+// value that read, typeset -T or a subscript gives it later.
+const setsName = (names) => new RegExp("^(" + names + ")(\\[[^\\]]*\\])?(\\+?=|$)");
 // Environment that overrides git config for one command, core.hooksPath included.
-const GIT_CONFIG_ENV = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)\+?=/;
+const GIT_CONFIG_ENV = setsName("GIT_CONFIG_(COUNT|PARAMETERS|KEY_\\d+|VALUE_\\d+)");
 // Points the replay cache, or the nightly status line, at a folder no path rule of checkPassStore knows, where a
 // hand-written stamp or verdict is a pass.
-const REPLAY_CACHE_ENV = /^PARENTODO_(REPLAY_CACHE_DIR|NIGHTLY_LATEST_DIR)\+?=/;
+const REPLAY_CACHE_ENV = setsName("PARENTODO_(REPLAY_CACHE_DIR|NIGHTLY_LATEST_DIR)");
 // Point git, and with it every pass store under the git folder, at another folder.
-const GIT_DIR_ENV = /^GIT_(DIR|COMMON_DIR)\+?=/;
+const GIT_DIR_ENV = setsName("GIT_(DIR|COMMON_DIR)");
 // Turns on keyword mode in every bash it reaches, as -k does.
-const SHELLOPTS_ENV = /^SHELLOPTS\+?=/;
-const EXPORTERS = new Set(["export", "declare", "typeset", "readonly", "local"]);
+const SHELLOPTS_ENV = setsName("SHELLOPTS");
+const EXPORTERS = new Set(["export", "declare", "typeset", "readonly", "local", "integer", "float"]);
 const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
 const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAGER_VALUE_FLAGS]);
 

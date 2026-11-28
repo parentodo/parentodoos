@@ -409,8 +409,14 @@ function readShellOptions(words, at) {
   while (at < words.length && /^[-+]/.test(words[at]) && words[at] !== "--") {
     const group = /^[-+][A-Za-z]+$/.test(words[at]) ? words[at] : "";
     const letters = SHELL_VALUE_FLAGS.has(words[at]) ? [words[at][1]] : group.match(/[oO]/g) || [];
-    if (group[0] === "-" && (group.includes("k") || letters.some((l, i) => l === "o" && words[at + 1 + i] === "keyword"))) keyword = true;
-    at += 1 + letters.length;
+    const on = group[0] === "-";
+    if (on && group.includes("k")) keyword = true;
+    at++;
+    for (const letter of letters) {
+      if (at >= words.length || /^[-+]/.test(words[at])) break;
+      if (on && letter === "o" && words[at] === "keyword") keyword = true;
+      at++;
+    }
   }
   return { at: words[at] === "--" ? at + 1 : at, keyword };
 }
@@ -483,8 +489,11 @@ function unwrapWords(tokens, assigns, unread, keyword) {
       if (text !== undefined) return script(text);
       if (options.at < rest.length) { rest = rest.slice(options.at); continue; }
     }
-    if (name === "shopt" && rest.some((w) => /^-[a-z]*o/.test(w)) && !rest.some((w) => /^-[a-z]*u/.test(w)) && rest.includes("keyword")) {
-      keyword.push(rest[0]);
+    if (name === "shopt") {
+      let i = 1;
+      while (i < rest.length && rest[i].startsWith("-") && rest[i] !== "--") i++;
+      const flags = rest.slice(1, i).join("");
+      if (flags.includes("o") && !flags.includes("u") && rest.slice(i).includes("keyword")) keyword.push(rest[0]);
     }
     if (name === "eval") return script(rest.slice(1).join(" "));
     // An alias runs its value wherever its name is used later, eval included.
