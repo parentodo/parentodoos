@@ -134,10 +134,13 @@ function camelCaseWriteKeys(rel, source) {
   if (/-plan\.js$/.test(rel)) {
     for (let k = 0; k < tokens.length - 2; k++) {
       if (tokens[k].value !== "fields") continue;
+      const prev = tokens[k - 1]?.value;
       const value = tokens[k + 1].value === ":" ? tokens[k + 2].value : null;
+      const shorthand = ["{", ","].includes(prev) && [",", "}"].includes(tokens[k + 1].value);
+      const assigned = prev === "." && tokens[k + 1].value === "=" || prev === "[" && tokens[k + 1].value === "]" && tokens[k + 2].value === "=";
       if (value === "{") {
         scanObject(k + 2);
-      } else if (value !== null || ["{", ","].includes(tokens[k - 1]?.value) && [",", "}"].includes(tokens[k + 1].value)) {
+      } else if (value !== null || shorthand || assigned) {
         out.push("FUNCTIONS:PLAN_FIELDS_NOT_LITERAL: an intent's fields is not an object literal, so the camelCase write-key check cannot read its keys, at " + rel + ":" + tokens[k].line + ". Fix: write the fields as an object literal inside the intent.");
       }
     }

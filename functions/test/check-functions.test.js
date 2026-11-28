@@ -77,7 +77,10 @@ test("a planner's fields: must be an object literal, or its keys go unchecked", 
   assert.deepEqual(rule("const f = { updatedAt: 1 };\nreturn [{ op: \"update\", fields: f }];\n"), ["FUNCTIONS:PLAN_FIELDS_NOT_LITERAL functions/src/x-plan.js:2"]);
   assert.deepEqual(rule("return [{ op: \"update\", fields: build() }];\n"), ["FUNCTIONS:PLAN_FIELDS_NOT_LITERAL functions/src/x-plan.js:1"]);
   assert.deepEqual(rule("const fields = { updatedAt: 1 };\nreturn [{ op: \"update\", fields }];\n"), ["FUNCTIONS:PLAN_FIELDS_NOT_LITERAL functions/src/x-plan.js:2"]);
-  assert.deepEqual(rule("const fields = {};\nx.fields = 1;\nreturn [{ fields: { a_b: 1 } }];\n"), []);
+  assert.deepEqual(rule("const i = { op: \"update\" };\ni.fields = f;\nreturn [i];\n"), ["FUNCTIONS:PLAN_FIELDS_NOT_LITERAL functions/src/x-plan.js:2"]);
+  assert.deepEqual(rule("const i = { op: \"update\" };\ni.fields = { fooBar: 1 };\nreturn [i];\n"), ["FUNCTIONS:PLAN_FIELDS_NOT_LITERAL functions/src/x-plan.js:2"]);
+  assert.deepEqual(rule("const i = { op: \"update\" };\ni[\"fields\"] = f;\nreturn [i];\n"), ["FUNCTIONS:PLAN_FIELDS_NOT_LITERAL functions/src/x-plan.js:2"]);
+  assert.deepEqual(rule("const fields = {};\nif (x.fields === 1 || x[\"fields\"] == 2) y(x.fields);\nreturn [{ fields: { a_b: 1 } }];\n"), []);
   assert.deepEqual(ids(checks.camelCaseWriteKeys("functions/src/x.js", "return [{ fields: f }];\n")), []);
 });
 
