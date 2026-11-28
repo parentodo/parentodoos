@@ -151,6 +151,8 @@ const ROWS = {
     "set -a; : $(( GIT_CONFIG_COUNT = 1 )); git commit -m x",
     "set -a; : $[ GIT_CONFIG_COUNT = 1 ]; git commit -m x",
     "set -a; for (( GIT_CONFIG_COUNT = 1; GIT_CONFIG_COUNT < 2; GIT_CONFIG_COUNT++ )); do git commit -m x; done",
+    "set -a; (( (1) + (x = (2)), GIT_CONFIG_COUNT = 1 )); git commit -m x",
+    "set -a; : $[ a[1] + (GIT_CONFIG_COUNT = 1) ]; git commit -m x",
   ],
   "CHECK-PASS-FORGED": [
     "PARENTODO_REPLAY_CACHE_DIR+=/x scripts/local-build.sh --gate",
