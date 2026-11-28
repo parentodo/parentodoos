@@ -111,7 +111,11 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
         capturedRestoredMemberId = memberId
         capturedRestoreTodos = restoreTodos
         capturedExpectedMemberRevision = expectedMemberRevision
+        onRestoreMember?()
+        if let restoreMemberError { throw restoreMemberError }
     }
+    var restoreMemberError: Error?
+    var onRestoreMember: (() -> Void)?
 
     func departParent(familyId: String, memberId: String, userId: String) async throws {
         departParentCalled = true
