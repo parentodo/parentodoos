@@ -178,10 +178,13 @@ function under(spec, file) {
 
 // docs paths -> Map(doc -> why) for each doc a test of the tree at {cwd, tree} reads. A source the tree lacks reads
 // nothing; one that cannot be read or parsed marks every doc, so a read failure never yields the docs tier.
-function testReaders(docs, { cwd, tree }) {
+function testReaders(docs, at) {
   const found = new Map();
   const mark = (doc, reader) => found.has(doc) || found.set(doc, "read by a test: " + reader);
   try {
+    // ls-tree and grep take paths from the folder they run in; the sources are repo paths.
+    const cwd = gitOut(at.cwd, ["rev-parse", "--show-toplevel"]).trim();
+    const tree = at.tree;
     const listed = gitOut(cwd, ["ls-tree", "-z", tree, "--", TEST_DEPS, ...SUITE_TABLES]).split("\0").filter(Boolean);
     const text = new Map(listed.map((entry) => [entry.slice(entry.indexOf("\t") + 1), gitOut(cwd, ["cat-file", "blob", entry.split(/\s/)[2]])]));
     (text.get(TEST_DEPS) || "").split("\n").forEach((line, index) => {
