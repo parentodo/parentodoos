@@ -211,6 +211,13 @@ const UNION_BY_ENV = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "merge.default",
 
 test("range mode refuses a pull that local merge config makes drop origin's change", (t) => {
   const infoAttributes = (repo, line) => fs.appendFileSync(path.join(repo, ".git/info/attributes"), `${line}\n`);
+  const templateDir = (repo, file, content) => {
+    const dir = `${repo}-template`;
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), content);
+    return dir;
+  };
   const unionAttributesTree = (repo) => {
     const blob = childProcess.spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, input: "docs/a.md merge=union\n", encoding: "utf8", env: gitEnv() });
     return childProcess.spawnSync("git", ["mktree"], { cwd: repo, input: `100644 blob ${blob.stdout.trim()}\t.gitattributes\n`, encoding: "utf8", env: gitEnv() }).stdout.trim();
@@ -226,7 +233,10 @@ test("range mode refuses a pull that local merge config makes drop origin's chan
     "merge.default=union in .git/config": ["conflict", (repo) => (git(repo, "config", "merge.default", "union"), {})],
     "merge.default=union from git -c": ["conflict", () => UNION_BY_ENV],
     "merge=union from a GIT_ATTR_SOURCE tree": ["conflict", (repo) => ({ GIT_ATTR_SOURCE: unionAttributesTree(repo) })],
+    "merge=union in GIT_TEMPLATE_DIR info/attributes": ["conflict", (repo) => ({ ...UNION_BY_ENV, GIT_TEMPLATE_DIR: templateDir(repo, "info/attributes", "* merge=union\n") })],
+    "merge.default=union in a GIT_TEMPLATE_DIR config": ["conflict", (repo) => ({ ...UNION_BY_ENV, GIT_TEMPLATE_DIR: templateDir(repo, "config", "[merge]\n\tdefault = union\n") })],
   };
+  const problems = [];
   for (const [how, [pair, configure]] of Object.entries(shapes)) {
     const { repo, tip } = pullRepo(t, {
       setup: { "docs/a.md": FIVE_LINES },
@@ -239,11 +249,11 @@ test("range mode refuses a pull that local merge config makes drop origin's chan
     const merge = git(repo, "rev-parse", "HEAD");
     assert.match(git(repo, "diff", "--name-only", tip, merge), /docs\/a\.md/, `${how}: pushing the pull reverts origin's docs/a.md`);
     for (const [when, checked] of checkPull(repo, tip, merge, env)) {
-      assert.notEqual(checked.status, 0, `${how}, ${when}: ${outputOf(checked)}`);
-      assert.match(outputOf(checked), /git's clean merge/, `${how}, ${when}: ${outputOf(checked)}`);
-      assert.ok(outputOf(checked).includes(short(merge)), `${how}, ${when}: ${outputOf(checked)}`);
+      const refusal = new RegExp(`git's clean merge[^\\n]*but ${short(merge)} is not`);
+      if (checked.status === 0 || !refusal.test(outputOf(checked))) problems.push(`${how}, ${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
     }
   }
+  assert.deepEqual(problems, []);
 });
 
 test("range mode accepts a clean pull checked from a linked worktree or with the hook's git env", (t) => {
