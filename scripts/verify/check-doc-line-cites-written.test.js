@@ -874,16 +874,22 @@ test("--all, --staged and --commit: a doc moved with git mv -f over another doc 
 // Two branches bring docs/b.md from different paths (the lane's git mv a b, a side branch's git mv c b): every path
 // the walk reaches is judged, whichever merge parent comes first (r3 finding 3, W1 and W2).
 test("--all: a doc that two merged branches bring from two paths is judged at each", (t) => {
-  for (const { label, merge, cite = 10, red = true } of [
+  // c holds a's prose without the cite, so the merge's b is a modify of the side branch's b, not a rewrite (W3).
+  const near = `${proseLines.join("\n")}\n`;
+  for (const { label, merge, cite = 10, red = true, side = otherDoc() } of [
     { label: "the lane merges the side branch (W1)", merge: "lane" },
     { label: "the side branch merges the lane (W2)", merge: "side" },
+    { label: "W3, the lane merges the side branch", merge: "lane", side: near },
+    { label: "W3, the side branch merges the lane", merge: "side", side: near },
     { label: "control without the side branch", merge: null },
     { label: "good twin W1, the cite follows", merge: "lane", cite: 7, red: false },
     { label: "good twin W2, the cite follows", merge: "side", cite: 7, red: false },
+    { label: "good twin W3, the lane merges", merge: "lane", side: near, cite: 7, red: false },
+    { label: "good twin W3, the side branch merges", merge: "side", side: near, cite: 7, red: false },
   ]) {
     const r = repo(t);
     r.put("docs/a.md", citing(10));
-    r.put("docs/c.md", otherDoc());
+    r.put("docs/c.md", side);
     r.commit("a right cite lands beside an unrelated doc c");
     r.sh("update-ref", "refs/heads/dev/build", "HEAD");
     r.sh("checkout", "-q", "-b", "side");
