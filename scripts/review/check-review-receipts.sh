@@ -3,6 +3,8 @@
 #   scripts/review/check-review-receipts.sh <base>..<head>
 # PARENTODO_REVIEW_RECEIPTS_DIR points at receipts recorded in another checkout.
 set -euo pipefail
+# A replace ref would make the walk below and every verdict judge other commits than the ones that land.
+export GIT_NO_REPLACE_OBJECTS=1
 
 if [ $# -ne 1 ]; then
   echo "usage: check-review-receipts.sh <base>..<head>" >&2
