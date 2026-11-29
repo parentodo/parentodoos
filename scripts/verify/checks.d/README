@@ -135,7 +135,7 @@ Contract for one check
 - Existing violations: fix them, or add a ratchet baseline (a JSON file with a count and a reason per file) that
   fails when a count grows and tells the reader to lower the number when it shrinks. No inline suppressions, with one
   counted exception, the green-ok marker of the next item.
-- No green without a verdict (22-green-paths.sh, scripts/verify/check-green-paths.js). GREEN-PATH: in a check here, an
+- No green without a verdict (23-green-paths.sh, scripts/verify/check-green-paths.js). GREEN-PATH: in a check here, an
   "exit 0", a bare "exit" or an "exit $status" anywhere but the last top-level statement fails. Write a success as a
   fall-through (if [ "$status" -ne 0 ]; then ...; exit 1; fi), and "nothing staged" as select_staged. SWALLOWED-RESULT:
   in the checks, run-checks.sh, run-merge-gate.sh, scripts/build/local-build.sh, lib/select.sh and
@@ -167,7 +167,7 @@ Contract for one check
   guards; that is select_staged's job. A marker on "set +e" silences every later line of that file, not one line: its
   reason must hold the words "every later line" and say how each status after it is still read, or it silences nothing. Known limit: one silenced site fixed and another silenced in one commit leaves
   the count unchanged, so only review of the two marker lines sees the swap.
-  Check 22 is a best-effort lint. It reads the common shell forms named above from the syntax tree and runs nothing,
+  Check 23 is a best-effort lint. It reads the common shell forms named above from the syntax tree and runs nothing,
   so it does not prove that a script keeps every failure, and a pass is no such proof. The forms it does not see:
   - an early return inside a node script that a check execs; "return 0" in a checks.d function; a sourced
     scripts/build/lib file;
@@ -264,7 +264,7 @@ The runner fails when
 Number ranges in use
 - 10-19 iOS source and docs: scripts/verify/checks.d/10-swiftlint.sh, scripts/verify/checks.d/11-architecture.sh,
   scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh
-- 20-29 shell scripts: scripts/verify/checks.d/20-shell-pipefail.sh, scripts/verify/checks.d/22-green-paths.sh
+- 20-29 shell scripts: scripts/verify/checks.d/20-shell-pipefail.sh, scripts/verify/checks.d/23-green-paths.sh
 - 40-49 models, design tokens, words and project settings: scripts/verify/checks.d/40-formal-sync.sh,
   scripts/verify/checks.d/41-tokens.sh, scripts/verify/checks.d/42-glossary.sh, scripts/verify/checks.d/43-formal-model.sh,
   scripts/verify/checks.d/45-project-config.sh, scripts/verify/checks.d/46-swiftlint-ratchet.sh

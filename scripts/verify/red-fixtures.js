@@ -77,7 +77,7 @@ const RED = {
     breaks: [{ write: TOOLS + "red-fixture-long.sh", text: "#!/bin/bash\n" + "true\n".repeat(520) }],
     says: "has 521 lines, over the 500-line budget",
   }),
-  "22-green-paths.sh": local(
+  "23-green-paths.sh": local(
     {
       id: "GREEN-PATH",
       breaks: [{ copy: "green-paths/80-commit-subject-99c7fa85.sh.fixture", to: CHECKS + "80-commit-subject.sh" }],
