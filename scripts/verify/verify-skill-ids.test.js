@@ -17,70 +17,121 @@ function walk(dir, out = []) {
   return out;
 }
 
-const swift = walk(sourcesDir)
-  .filter((f) => f.endsWith(".swift"))
-  .map((f) => ({ rel: path.relative(repo, f), lines: fs.readFileSync(f, "utf8").split("\n") }));
-
-// Each single-line Swift string literal that starts like an identifier, as a regex; an interpolation matches any text.
-function literalPatterns() {
-  const patterns = [];
-  for (const { lines } of swift) {
-    for (const line of lines) {
-      let i = 0;
-      while ((i = line.indexOf('"', i)) !== -1) {
-        let body = "";
-        let j = i + 1;
-        for (; j < line.length && line[j] !== '"'; j++) {
-          if (line[j] === "\\" && line[j + 1] === "(") {
-            let depth = 0;
-            for (j += 1; j < line.length; j++) {
-              if (line[j] === "(") depth++;
-              else if (line[j] === ")" && --depth === 0) break;
-            }
-            body += HOLE;
-          } else if (line[j] === "\\") {
-            body += line[++j] ?? "";
-          } else body += line[j];
-        }
-        if (/^[a-z][a-z0-9_]*-/.test(body)) {
-          const source = body.split(HOLE).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+");
-          patterns.push(new RegExp("^" + source + "$"));
-        }
-        i = j + 1;
-      }
+function stripSwiftComments(source) {
+  let out = "";
+  const modes = [{ kind: "code", depth: 0 }];
+  let i = 0;
+  const at = (text) => source.startsWith(text, i);
+  while (i < source.length) {
+    const mode = modes[modes.length - 1];
+    if (mode.kind === "string") {
+      if (at("\\(")) {
+        modes.push({ kind: "code", depth: 1 });
+        out += "\\(";
+        i += 2;
+      } else if (source[i] === "\\") {
+        out += source.slice(i, i + 2);
+        i += 2;
+      } else if (at(mode.delimiter)) {
+        modes.pop();
+        out += mode.delimiter;
+        i += mode.delimiter.length;
+      } else out += source[i++];
+    } else if (at("//")) {
+      while (i < source.length && source[i] !== "\n") i++;
+    } else if (at("/*")) {
+      let depth = 0;
+      do {
+        if (at("/*")) (depth++, (i += 2));
+        else if (at("*/")) (depth--, (i += 2));
+        else if (source[i++] === "\n") out += "\n";
+      } while (depth > 0 && i < source.length);
+    } else if (source[i] === '"') {
+      const delimiter = at('"""') ? '"""' : '"';
+      modes.push({ kind: "string", delimiter });
+      out += delimiter;
+      i += delimiter.length;
+    } else {
+      if (modes.length > 1 && source[i] === "(") mode.depth++;
+      else if (modes.length > 1 && source[i] === ")" && --mode.depth === 0) modes.pop();
+      out += source[i++];
     }
   }
-  return patterns;
+  return out;
+}
+
+const swift = walk(sourcesDir)
+  .filter((f) => f.endsWith(".swift"))
+  .map((f) => ({ rel: path.relative(repo, f), lines: stripSwiftComments(fs.readFileSync(f, "utf8")).split("\n") }));
+
+function* swiftStringLiterals(line) {
+  let i = 0;
+  while ((i = line.indexOf('"', i)) !== -1) {
+    let body = "";
+    let j = i + 1;
+    for (; j < line.length && line[j] !== '"'; j++) {
+      if (line[j] === "\\" && line[j + 1] === "(") {
+        let depth = 0;
+        for (j += 1; j < line.length; j++) {
+          if (line[j] === "(") depth++;
+          else if (line[j] === ")" && --depth === 0) break;
+        }
+        body += HOLE;
+      } else if (line[j] === "\\") {
+        body += line[++j] ?? "";
+      } else body += line[j];
+    }
+    yield body;
+    i = j + 1;
+  }
+}
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const startsLikeIdentifier = (literal) => /^[a-z][a-z0-9_]*-/.test(literal);
+const interpolationMatchesAnyText = (literal) => new RegExp("^" + literal.split(HOLE).map(escapeRegex).join(".+") + "$");
+
+function identifierLiteralRegexes() {
+  return swift.flatMap(({ lines }) =>
+    lines.flatMap((line) => [...swiftStringLiterals(line)].filter(startsLikeIdentifier).map(interpolationMatchesAnyText))
+  );
 }
 
 const ID = /^[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*(?:-[a-z0-9_]+|-<[^<>]+>)$/;
 
-// A backticked kebab-case token in a verify skill's features/*.md is an accessibility identifier, unless the
-// line names it as a capture ("capture `x`", "attach it as `x`"), says "`x` is not an app identifier", or it is a skill name.
+const skillNames = new Set(fs.readdirSync(skillsDir));
+const isSkillName = (token) => skillNames.has(token);
+const isNamedAsCapture = (textBefore) => /(?:capture|attach(?: it)? as)\s+$/.test(textBefore);
+const isDisclaimedIdentifier = (textAfter) => textAfter.startsWith(" is not an app identifier");
+
+function verifySkillDocs() {
+  return [...skillNames].filter((n) => n.startsWith("verify-")).sort().flatMap((skill) => {
+    const features = path.join(skillsDir, skill, "features");
+    const featureDocs = fs.existsSync(features)
+      ? fs.readdirSync(features).filter((n) => n.endsWith(".md")).sort().map((n) => path.join(features, n))
+      : [];
+    return [path.join(skillsDir, skill, "SKILL.md"), ...featureDocs];
+  });
+}
+
 function featureIds() {
-  const skills = new Set(fs.readdirSync(skillsDir));
   const ids = [];
-  for (const skill of [...skills].filter((n) => n.startsWith("verify-")).sort()) {
-    const dir = path.join(skillsDir, skill, "features");
-    if (!fs.existsSync(dir)) continue;
-    for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(".md")).sort()) {
-      const rel = path.relative(repo, path.join(dir, name));
-      fs.readFileSync(path.join(dir, name), "utf8").split("\n").forEach((line, i) => {
-        for (const m of line.matchAll(/`([^`]+)`/g)) {
-          const token = m[1];
-          if (!ID.test(token) || skills.has(token)) continue;
-          if (/(?:capture|attach(?: it)? as)\s+$/.test(line.slice(0, m.index))) continue;
-          if (line.slice(m.index + m[0].length).startsWith(" is not an app identifier")) continue;
-          ids.push({ token, at: rel + ":" + (i + 1) });
-        }
-      });
-    }
+  for (const doc of verifySkillDocs()) {
+    const rel = path.relative(repo, doc);
+    fs.readFileSync(doc, "utf8").split("\n").forEach((line, i) => {
+      for (const m of line.matchAll(/`([^`]+)`/g)) {
+        const token = m[1];
+        if (!ID.test(token) || isSkillName(token)) continue;
+        if (isNamedAsCapture(line.slice(0, m.index))) continue;
+        if (isDisclaimedIdentifier(line.slice(m.index + m[0].length))) continue;
+        ids.push({ token, at: rel + ":" + (i + 1) });
+      }
+    });
   }
   return ids;
 }
 
 test("every accessibility identifier a verify skill feature names exists in Sources", () => {
-  const patterns = literalPatterns();
+  const patterns = identifierLiteralRegexes();
   const ids = featureIds();
   assert.ok(ids.length > 30, "found only " + ids.length + " identifiers; the token rule no longer reads the feature docs");
   const missing = ids
@@ -101,10 +152,7 @@ test("every request*Confirmation func in Sources has a caller in Sources", () =>
   const uncalled = declared
     .filter(({ name }) =>
       !swift.some(({ lines }) =>
-        lines.some((line) => {
-          const code = line.replace(/\/\/.*$/, "");
-          return !/\bfunc /.test(code) && new RegExp("\\b" + name + "\\s*\\(").test(code);
-        })
+        lines.some((line) => !/\bfunc /.test(line) && new RegExp("\\b" + name + "\\s*\\(").test(line))
       )
     )
     .map(({ name, at }) => name + " at " + at);

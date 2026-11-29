@@ -131,7 +131,6 @@ extension HomeView {
 }
 
 /// The Home dialogs, in the order a system alert showed their title, message and buttons.
-/// `dismiss` is the cancel or acknowledge button; `confirm` is the archive or undo button.
 enum HomeDialog: Equatable {
     case lifecycleError(String)
     case archive

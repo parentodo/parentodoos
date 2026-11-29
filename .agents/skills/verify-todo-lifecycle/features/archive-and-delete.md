@@ -1,6 +1,6 @@
 # Archive and restore a Todo
 
-A parent clears a Todo out of the pending list without completing it. Archive keeps it restorable from the archived list. The app has no Delete action: the expansion panel offers Edit (custom Todos only), Archive and Complete, and nothing in the app deletes a Todo.
+A parent clears a Todo out of the pending list without completing it. Archive keeps it restorable from the archived list for 30 days. Archiving sets `pending_purge_at` to 30 days out (`ARCHIVE_RETENTION_DAYS` in `functions/src/lifecycle-retention.js`), and a server job that runs every 24 hours deletes each archived Todo past that time. The app has no Delete action: the expansion panel offers Edit (custom Todos only), Archive and Complete, and nothing in the app deletes a Todo.
 
 ## Sub-features
 
