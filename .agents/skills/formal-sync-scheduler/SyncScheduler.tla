@@ -596,9 +596,10 @@ StatusEval(i) ==
 CreateEval(i) == IF subj THEN [out |-> "ok", cause |-> None, scope |-> {}]
                  ELSE [out |-> "network", cause |-> "rulesDenied", scope |-> {}]
 
-\* hardDeleteExpiredTodo (todo-lifecycle.js): lifecycleHandler resolves the caller's current Member (resolveAuthContext,
-\* index-shared.js), so a re-joined uid passes; then the Todo must be the archived one the device saw. It never reads
-\* operations/{id}. A not_family_member refusal is unmapped (lifecycleError), so it is internal as the shift's is.
+\* hardDeleteExpiredTodo (todo-lifecycle.js): lifecycleHandler (index-shared.js) resolves the caller's current Member
+\* (resolveAuthContext, todo-lifecycle.js), so a re-joined uid passes; then the Todo must be the archived one the device
+\* saw. It never reads operations/{id}. lifecycleError (index-shared.js) maps a not_family_member refusal to
+\* permission-denied with the reason (LC5), as the shift's; without LC5 it is internal.
 PurgeEval(i) ==
   LET o == ops[i]
       t == o.todo
