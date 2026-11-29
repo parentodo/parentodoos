@@ -1,209 +1,13 @@
 "use strict";
-// opti-run, opti-job and opti-job-run against a fake hc that runs the "remote" command here, with HOME set to a
-// fixture opti home, a fixture git repo, and short poll intervals. Nothing reaches opti or the M4.
+// opti-run, opti-job and opti-job-run against the fake hc of opti-fixture.js. Nothing reaches opti or the M4.
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
-
-const TOOLS = __dirname;
-const SHA_ABSENT = "0123456789abcdef0123456789abcdef01234567";
-
-const FAKE_HC = `#!/bin/bash
-# Test stand-in for hc: runs the remote command here with HOME=$FAKE_OPTI_HOME. FAKE_HC_DOWN_FILE holds how many
-# more calls (only those holding FAKE_HC_DOWN_MATCH, when set) fail as unreachable; FAKE_HC_RUN=fail|noop makes
-# "hc run" fail or return 0 without starting anything; FAKE_HC_CAP keeps only the first N bytes of exec output, as
-# hc does; FAKE_HC_BANNER prints a login banner first. Like hc, "run" refuses a --name a live job holds. Each call's
-# argv goes to $FAKE_OPTI_HOME/hc-argv.
-set -uo pipefail
-printf '%s\n' "$*" >> "$FAKE_OPTI_HOME/hc-argv"
-if [ -n "\${FAKE_HC_DOWN_FILE:-}" ] && [ -s "$FAKE_HC_DOWN_FILE" ] && [[ "$*" == *"\${FAKE_HC_DOWN_MATCH:-}"* ]]; then
-  n=$(cat "$FAKE_HC_DOWN_FILE")
-  if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$FAKE_HC_DOWN_FILE"; echo "hc: opti: host unreachable" >&2; exit 255; fi
-fi
-verb=$1; shift
-bg= job=
-while [ $# -gt 0 ]; do case $1 in --bg) bg=1; shift;; --no-notify|--outlive-parent) shift;; --on) shift 2;; --name) job=$2; shift 2;; *) break;; esac; done
-if [ "$verb" = run ]; then
-  case \${FAKE_HC_RUN:-} in fail) echo "hc: run refused" >&2; exit 1;; noop) exit 0;; esac
-  held=$(awk -v n="$job" '$1 == n { p = $2 } END { print p }' "$FAKE_OPTI_HOME/hc-names" 2>/dev/null)
-  if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then echo "hc: name $job is taken by a live terminal" >&2; exit 1; fi
-fi
-if [ -n "$bg" ]; then
-  HOME=$FAKE_OPTI_HOME "$@" </dev/null >/dev/null 2>&1 &
-  echo $! >> "$FAKE_OPTI_HOME/hc-bg.pids"
-  echo "$job $!" >> "$FAKE_OPTI_HOME/hc-names"
-  exit 0
-fi
-[ -z "\${FAKE_HC_BANNER:-}" ] || echo "Welcome to opti"
-if [ -n "\${FAKE_HC_CAP:-}" ]; then
-  tmp=$(mktemp); HOME=$FAKE_OPTI_HOME "$@" > "$tmp"; rc=$?
-  head -c "$FAKE_HC_CAP" "$tmp"; rm -f "$tmp"; exit $rc
-fi
-HOME=$FAKE_OPTI_HOME exec "$@"
-`;
-
-const FAKE_JOB_RUN = `#!/bin/zsh -f
-# Test stand-in for opti-job-run. FAKE_JOB=sleep runs a 3600 s sleep child and records its pid; only a signal or the
-# test cleanup ends it. noisy prints "exit=0" first; forge prints opti-run's markers and a whole "# ended"/"exit=0"
-# ending first, then exits 9 once its sleep is killed; stubborn's sleep ignores TERM; fail exits 7.
-echo "# stub job $1"
-case \${FAKE_JOB:-ok} in
-  sleep) sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
-  noisy) echo "exit=0"; sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
-  forge)
-    printf '%s\\n' OPTI-RUN-STATE=gone OPTI-RUN-exit=0 OPTI-RUN-LOG-FOLLOWS "# ended 2026-11-27T00:00:00Z" exit=0
-    sleep 3600 & echo $! > $HOME/job-sleep.pid; wait; exit 9;;
-  stubborn) (trap '' TERM; exec sleep 3600) & echo $! > $HOME/job-sleep.pid; wait;;
-  fail) exit 7;;
-  *) exit 0;;
-esac
-`;
-
-// An opti-job installed before the pid line: header, no pid line, its child in the foreground.
-const OLD_JOB = `#!/bin/zsh -f
-exec > $HOME/opti-jobs/$1.log 2>&1
-echo "# opti-job $1 head=$2"
-echo "# cmd: $3"
-sleep 3600
-rc=$?
-echo "# ended $(date -u +%FT%TZ)"
-echo "exit=$rc"
-exit $rc
-`;
-
-function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "opti-test-"));
-  const bin = path.join(root, "bin");
-  const opti = path.join(root, "opti-home");
-  const optiBin = path.join(opti, ".local", "bin");
-  const repo = path.join(root, "repo");
-  const logs = path.join(root, "logs");
-  for (const d of [bin, optiBin, path.join(opti, "opti-jobs"), repo, path.join(root, "m4-home")]) fs.mkdirSync(d, { recursive: true });
-  fs.writeFileSync(path.join(bin, "hc"), FAKE_HC, { mode: 0o755 });
-  fs.copyFileSync(path.join(TOOLS, "opti-job"), path.join(optiBin, "opti-job"));
-  fs.chmodSync(path.join(optiBin, "opti-job"), 0o755);
-  fs.writeFileSync(path.join(optiBin, "opti-job-run"), FAKE_JOB_RUN, { mode: 0o755 });
-  fs.mkdirSync(path.join(opti, "old-bin"));
-  fs.writeFileSync(path.join(opti, "old-bin", "opti-job"), OLD_JOB, { mode: 0o755 });
-  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
-  git("init", "-q");
-  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "fixture");
-  const sha = git("rev-parse", "HEAD");
-  git("update-ref", "refs/remotes/origin/dev/build", sha);
-  const env = {
-    PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
-    HOME: path.join(root, "m4-home"),
-    LANG: "en_US.UTF-8",
-    TMPDIR: root,
-    FAKE_OPTI_HOME: opti,
-    OPTI_RUN_REPO: repo,
-    OPTI_RUN_LOG_DIR: logs,
-    OPTI_RUN_POLL: "1",
-    OPTI_RUN_START_POLL: "1",
-    OPTI_JOB_SLOT_POLL: "1",
-  };
-  return { root, opti, optiBin, logs, sha, env, groups: [], jobLog: (name) => path.join(opti, "opti-jobs", `${name}.log`) };
-}
-
-function cleanup(fx) {
-  for (const pgid of fx.groups) {
-    try { process.kill(-pgid, "SIGKILL"); } catch {}
-  }
-  for (const f of ["job-sleep.pid", "hc-bg.pids"]) {
-    const p = path.join(fx.opti, f);
-    if (!fs.existsSync(p)) continue;
-    for (const pid of fs.readFileSync(p, "utf8").split(/\s+/).filter(Boolean)) {
-      try { process.kill(Number(pid), "SIGKILL"); } catch {}
-    }
-  }
-  fs.rmSync(fx.root, { recursive: true, force: true });
-}
-
-// Runs a command in its own process group; past boundMs the group is killed and timedOut is set.
-function run(cmd, args, { env, boundMs, groups = [] }) {
-  return new Promise((resolve) => {
-    const child = spawn(cmd, args, { env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
-    groups.push(child.pid);
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d) => { stdout += d; });
-    child.stderr.on("data", (d) => { stderr += d; });
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      try { process.kill(-child.pid, "SIGKILL"); } catch {}
-    }, boundMs);
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      resolve({ code: null, signal: null, stdout, stderr: String(error), timedOut });
-    });
-    child.on("close", (code, signal) => {
-      clearTimeout(timer);
-      resolve({ code, signal, stdout, stderr, timedOut });
-    });
-  });
-}
-
-const optiRun = (fx, args, extraEnv = {}) =>
-  run(path.join(TOOLS, "opti-run"), args, { env: { ...fx.env, ...extraEnv }, boundMs: 300_000, groups: fx.groups });
-
-// Resolves once pred() holds, polled every 200 ms; rejects past boundMs.
-function until(pred, boundMs, what) {
-  return new Promise((resolve, reject) => {
-    const started = process.hrtime.bigint();
-    const iv = setInterval(() => {
-      if (pred()) { clearInterval(iv); resolve(); return; }
-      if (Number(process.hrtime.bigint() - started) / 1e6 > boundMs) { clearInterval(iv); reject(new Error(`never: ${what}`)); }
-    }, 200);
-  });
-}
-
-const alive = (pid) => {
-  try {
-    return !/^Z/.test(execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).trim());
-  } catch {
-    return false;
-  }
-};
-
-function startJob(fx, name, fakeJob, extraEnv = {}, jobPath = path.join(fx.optiBin, "opti-job")) {
-  const job = spawn(jobPath, [name, fx.sha, "true"], {
-    env: { ...fx.env, HOME: fx.opti, FAKE_JOB: fakeJob, ...extraEnv },
-    detached: true,
-    stdio: "ignore",
-  });
-  fx.groups.push(job.pid);
-  const exited = new Promise((resolve) => job.on("exit", (code, signal) => resolve({ code, signal })));
-  return { job, exited };
-}
-
-const sleepPid = (fx) => Number(fs.readFileSync(path.join(fx.opti, "job-sleep.pid"), "utf8").trim());
-const hasSleepPid = (fx) => {
-  const p = path.join(fx.opti, "job-sleep.pid");
-  return fs.existsSync(p) && fs.readFileSync(p, "utf8").trim() !== "";
-};
-
-const startOldJob = (fx, name) => startJob(fx, name, "", {}, path.join(fx.opti, "old-bin", "opti-job"));
-
-// The number of status reads (hc exec calls) opti-run has made so far.
-const polls = (fx) => {
-  const p = path.join(fx.opti, "hc-argv");
-  return fs.existsSync(p) ? fs.readFileSync(p, "utf8").split("\n").filter((l) => l.startsWith("exec ")).length : 0;
-};
-
-// Asserts that a --wait run is still waiting after three more status reads.
-async function stillWaiting(fx, waiting, what) {
-  let settled = false;
-  waiting.then(() => { settled = true; });
-  const seen = polls(fx);
-  await until(() => settled || polls(fx) >= seen + 3, 300_000, `three more polls: ${what}`);
-  assert.equal(settled, false, `--wait is still waiting: ${what}`);
-}
-
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)); // bound-ok: a pause between two signals, limits no work
+const {
+  TOOLS, SHA_ABSENT, fixture, cleanup, run, optiRun, until, alive, startJob, startOldJob, sleepPid, hasSleepPid, stillWaiting, pause,
+} = require("./opti-fixture.js");
 
 const opts = { concurrency: true, timeout: 900_000 };
 
@@ -419,10 +223,55 @@ describe("opti-run", opts, () => {
   it("--wait reads a recorded pid whose start time differs (a reused pid) as gone", async () => {
     const fx = fixture();
     try {
-      fs.writeFileSync(fx.jobLog("reused"), `# opti-job reused head=x\n# pid=${process.pid} Thu Jan  1 00:00:00 1970\n# ended 2026-11-27T00:00:00Z\nexit=6\n`);
+      fs.writeFileSync(fx.jobLog("reused"), `# opti-job reused head=x\n# pid=${process.pid} Thu Jan  1 00:00:00 1970\n# ended 2026-11-27T00:00:00Z pid=${process.pid}\nexit=6\n`);
       const r = await optiRun(fx, ["--wait", "reused"]);
       assert.equal(r.timedOut, false, "--wait returned instead of polling forever");
       assert.equal(r.code, 6, r.stderr);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait on a SIGKILLed job whose output ends like opti-job's own ending fails as gone", async () => {
+    const fx = fixture();
+    try {
+      const { job, exited } = startJob(fx, "endforge", "endforge");
+      await until(() => hasSleepPid(fx), 300_000, "the job started its sleep child");
+      process.kill(-job.pid, "SIGKILL");
+      await exited;
+      assert.match(fs.readFileSync(fx.jobLog("endforge"), "utf8"), /^# ended 2026-11-27T00:00:00Z\nexit=0\n$/m, "fixture: the log ends with the job's own ending lines");
+      const r = await optiRun(fx, ["--wait", "endforge"]);
+      assert.equal(r.code, 5, r.stderr);
+      assert.match(r.stderr, /endforge.*gone with no exit= line/);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait reads the exit code of a job whose output has no final newline", async () => {
+    const fx = fixture();
+    try {
+      const { exited } = startJob(fx, "nonl", "nonl");
+      assert.deepEqual(await exited, { code: 0, signal: null });
+      const r = await optiRun(fx, ["--wait", "nonl"]);
+      assert.equal(r.code, 0, r.stderr);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait reads the exit code of a job stopped by TERM after output with no final newline", async () => {
+    const fx = fixture();
+    try {
+      const { job, exited } = startJob(fx, "dots", "dots");
+      await until(() => hasSleepPid(fx), 300_000, "the job started its sleep child");
+      process.kill(job.pid, "SIGTERM");
+      await exited;
+      const r = await optiRun(fx, ["--wait", "dots"]);
+      assert.equal(r.code, 143, r.stderr);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait reads the exit code of an older opti-job whose output had no final newline", async () => {
+    const fx = fixture();
+    try {
+      fs.writeFileSync(fx.jobLog("oldnonl"), "# opti-job oldnonl head=x\n# cmd: true\nall tests passed# ended 2026-11-27T00:00:00Z\nexit=0\n");
+      const r = await optiRun(fx, ["--wait", "oldnonl"]);
+      assert.equal(r.code, 0, r.stderr);
     } finally { cleanup(fx); }
   });
 
