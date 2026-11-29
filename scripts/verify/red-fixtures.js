@@ -14,14 +14,18 @@
 //     args      what the check gets after the breaks (default --staged)
 //     control   what it gets before them (default --all); this run must pass and must not record a skip
 //     given     breaks applied and staged before the control, when only a staged change makes the check judge
-//   delegated({ id, file, name, why })   the red case is the test <name> of the script test <file>; lib/red-proof.js
-//                         proves it by running that test, again with the check ended before it judges, and once
-//                         more to see the check print a line that starts with "<id>:" and holds " at " and "Fix:"
+//   delegated({ id, verdict, cites, file, name, why })   the red case is the test <name> of the script test <file>;
+//                         lib/red-proof.js proves it by running that test, again with the check ended before it
+//                         judges, and once more to see the check print its verdict:
+//     verdict   a RegExp for the finding the red case makes the check print: a line that starts with "<id>:" and
+//               holds " at " and "Fix:". It must not match the check's usage error or a refusal that it could not run
+//     cites     more RegExps, each for a line the check must print beside the verdict (default none)
 const fs = require("node:fs");
 const path = require("node:path");
+const { verdictProblem } = require("./lib/red-proof");
 
 const local = (...reds) => ({ kind: "local", reds: reds.map((red) => ({ args: ["--staged"], control: ["--all"], ...red })) });
-const delegated = ({ id, file, name, why }) => ({ kind: "delegated", id, file, name, why });
+const delegated = ({ id, verdict, cites = [], file, name, why }) => ({ kind: "delegated", id, verdict, cites, file, name, why });
 
 const SOURCES = "parentodo-ios/Parentodo/Sources/";
 const ARCH_BASELINE = "scripts/verify/arch-ratchet-baseline.json";
@@ -134,6 +138,7 @@ const RED = {
   }),
   "43-formal-model.sh": delegated({
     id: "FORMAL_TRACES",
+    verdict: /^FORMAL_TRACES: the committed TLC traces in \S+ differ from what the model exports \(/,
     file: "scripts/verify/check-formal-model.test.js",
     name: "main exits 1 on a refusal and 0 on a skip, and the hook wrapper runs the same script on the tree under check",
     why: "a stale trace needs TLC and java, which that test replaces with a stub",
@@ -150,6 +155,8 @@ const RED = {
   }),
   "50-functions-tests.sh": delegated({
     id: "FUNCTIONS:TESTS_FAILED",
+    verdict: /^FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed \(listed above\) at functions\/test:1\. Fix: /,
+    cites: [/^✖ a test \(/],
     file: "scripts/verify/hook-checks.test.js",
     name: "50-functions-tests names the network when npm ci fails, and a failing test when the tests fail",
     why: "a failing functions test needs installed dependencies, which that test's sandbox stubs",
@@ -236,6 +243,7 @@ const RED = {
   }),
   "74-merge-gate.sh": delegated({
     id: "MERGE-GATE",
+    verdict: /^MERGE-GATE: merge \w+ into dev\/build changes .*, and no (design|full) gate passed on this exact tree [0-9a-f]{12} at /,
     file: "scripts/verify/merge-gate.test.js",
     name: "a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push path, in its detached snapshot",
     why: "the check judges a merge commit pushed to dev/build, which needs a second repo and the push variables",
@@ -268,6 +276,8 @@ function parity(root, table = RED) {
   }
   for (const [key, entry] of Object.entries(table)) {
     if (entry.kind === "delegated" && (typeof entry.id !== "string" || !entry.id.trim())) problems.push({ at: TABLE, problem: `the delegated row of ${key} has no id, so its proof cannot look for the finding the check prints`, fix: `add id to the row of ${key} in ${TABLE}: the finding ID that starts the line the named test makes the check print` });
+    const loose = entry.kind === "delegated" && typeof entry.id === "string" ? verdictProblem(key, entry) : null;
+    if (loose) problems.push({ at: TABLE, problem: `the delegated row of ${key} ${loose}`, fix: `give the row of ${key} in ${TABLE} a verdict that only the finding of its red case matches: a RegExp with the words of that finding after the id` });
     if (!checks.includes(key)) problems.push({ at: TABLE, problem: `the red entry ${key} names no check in scripts/verify/checks.d`, fix: `delete the row ${key} from RED in ${TABLE}, or restore scripts/verify/checks.d/${key}` });
   }
   return problems;

@@ -1,6 +1,8 @@
 "use strict";
 //   proveDelegated(clone, check, entry) -> { ok: true, seconds } | { ok: false, problem, seconds }
-//     entry: { id, file, name }: the test <name> of the script test <file> makes the check print a finding "<id>: ..."
+//     entry: { id, verdict, cites, file, name }: the test <name> of the script test <file> makes the check print its
+//     verdict, a finding "<id>: ..." that matches the pattern verdict, and a line for each pattern of cites
+//   verdictProblem(check, entry) -> null, or what is wrong with the verdict and cites of a delegated row
 // A local red entry needs no second test: proveLocal runs the check itself on the clone, before and after the breaks.
 //   proveLocal(clone, check, red) -> { ok: true } | { ok: false, problem }
 //   scriptTestFiles(root) -> the repo paths of the script tests the gate runs in that tree
@@ -30,7 +32,24 @@ function withLine(script, line, { atEnd = true } = {}) {
 
 // Copies what the check prints to a file and changes nothing else: each stream still reaches the test as before.
 const copyLine = (to) => `exec > >(tee -a '${to}') 2> >(tee -a '${to}' >&2)`;
-const isFinding = (id) => (line) => line.startsWith(id + ":") && line.includes(" at ") && line.includes("Fix:");
+// A check also says in the shape of a finding that it was called wrongly or could not run. Neither is its verdict.
+const REFUSAL = /: unknown mode |^usage: | could not run |nothing was verified/;
+const isVerdict = ({ id, verdict }) => (line) => line.startsWith(id + ":") && line.includes(" at ") && line.includes("Fix:") && !REFUSAL.test(line) && verdict.test(line);
+const notVerdicts = (check, id) => [
+  ["any finding of the check", `${id}: x at f:1. Fix: y.`],
+  ["the usage error of the check", `${id}: unknown mode '--bogus' at scripts/verify/checks.d/${check}:1. Fix: pass --staged or --all.`],
+  ["a refusal that the check could not run", `${id}: tool.sh could not run (ERROR: no working java), so nothing was verified, at tool.sh:1. Fix: install it.`],
+];
+const isPattern = (one) => one instanceof RegExp && !/[gy]/.test(one.flags);
+
+function verdictProblem(check, { id, verdict, cites = [] }) {
+  const lost = "so the proof cannot tell the verdict of the check from a usage error or a refusal that it could not run";
+  if (verdict === undefined || verdict === null) return `has no verdict, a pattern for the finding its check prints in the red case, ${lost}`;
+  if (!isPattern(verdict) || !Array.isArray(cites) || !cites.every(isPattern)) return `has a verdict or a cites entry that is no RegExp, or one with the flag g or y, which matches a line once and not the next time, ${lost}`;
+  const loose = notVerdicts(check, id).find(([, line]) => verdict.test(line));
+  if (loose) return `has the verdict ${verdict}, which also matches ${loose[0]} ("${loose[1]}"), ${lost}`;
+  return null;
+}
 
 const lineOf = (taken, status) => `if ${taken}; then exit ${status}; fi`;
 const where = "before its first command and at its end";
@@ -53,6 +72,8 @@ function problemOf(clone, check, entry) {
   const script = "scripts/verify/checks.d/" + check;
   const test = `the test "${entry.name}" of ${entry.file}`;
   if (typeof entry.id !== "string" || !entry.id.trim()) return `the red entry of ${check} has no id, the finding ID its check prints, so the proof cannot tell a finding from any other line the check prints`;
+  const loose = verdictProblem(check, entry);
+  if (loose) return `the red entry of ${check} ${loose}`;
   if (entry.file === META_TEST) return `the red entry of ${check} names the red-fixture test itself, which proves nothing about the check`;
   if (!scriptTestFiles(clone.dir).includes(entry.file)) return `${entry.file} is not a script test that preflight's check_script_tests runs (script_test_files does not list it), so the gate would never run the red test of ${check}`;
   if (!fs.existsSync(path.join(clone.dir, script))) return `${script} does not exist, so its red test has nothing to run`;
@@ -97,9 +118,11 @@ function problemOf(clone, check, entry) {
     return `${test} did not run to a pass when ${check} copied what it prints to a file (the line "exec > >(tee -a <file>) 2> >(tee -a <file> >&2)" before its first command, which changes nothing the test can see), so the proof cannot see what the check printed for it`;
   }
   const printed = fs.existsSync(copy) ? fs.readFileSync(copy, "utf8").split("\n").filter(Boolean) : [];
-  if (!printed.some(isFinding(entry.id))) {
-    return `${test} passes without ${check} printing a finding: while it ran, the check printed ${printed.length} line(s) and no line that starts with "${entry.id}:" and holds " at " and "Fix:", so the test asserts something else the check does (a usage line, the error of a tool, its exit status) and never its verdict`;
+  if (!printed.some(isVerdict(entry))) {
+    return `${test} passes without ${check} printing a finding: while it ran, the check printed ${printed.length} line(s) and no line that starts with "${entry.id}:" and holds " at " and "Fix:" and matches the verdict of its row (${entry.verdict}; a usage error and a refusal that the check could not run never count), so the test asserts something else the check says or does (a usage line, a refusal, the error of a tool, its exit status) and never its verdict`;
   }
+  const uncited = (entry.cites || []).find((cite) => !printed.some((line) => cite.test(line)));
+  if (uncited) return `${test} makes ${check} print its verdict, but no line that matches ${uncited}, which the row cites, so the verdict is not shown to be the one the row names`;
   return null;
 }
 
@@ -195,4 +218,4 @@ function proveLocal(clone, check, red) {
   return problem ? { ok: false, problem } : { ok: true };
 }
 
-module.exports = { proveDelegated, proveLocal, scriptTestFiles };
+module.exports = { proveDelegated, proveLocal, scriptTestFiles, verdictProblem };

@@ -163,11 +163,11 @@ test("a proof killed after it replaced the check leaves this checkout untouched,
   t.after(() => fs.rmSync(signals, { recursive: true, force: true }));
   const marker = path.join(signals, "replaced");
   const child = spawn(process.execPath, ["-e", `
-    const [dir, entry] = process.argv.slice(1);
+    const [dir, entry, verdict] = process.argv.slice(1);
     const { attachLane } = require(${JSON.stringify(path.join(__dirname, "lane-clone.fixture.js"))});
     const { proveDelegated } = require(${JSON.stringify(path.join(__dirname, "lib/red-proof.js"))});
-    proveDelegated(attachLane(dir), ${JSON.stringify(CASES_CHECK)}, JSON.parse(entry));
-  `, clone.dir, JSON.stringify(caseEntry("blocks: the check refuses the subject, and a replaced check is reported and waited on"))], {
+    proveDelegated(attachLane(dir), ${JSON.stringify(CASES_CHECK)}, { ...JSON.parse(entry), verdict: new RegExp(verdict) });
+  `, clone.dir, JSON.stringify(caseEntry("blocks: the check refuses the subject, and a replaced check is reported and waited on")), CASE_VERDICT.source], {
     detached: true,
     stdio: "ignore",
     env: sealedEnv({ RED_PROOF_REPLACED_MARKER: marker }),
