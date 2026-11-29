@@ -10,6 +10,8 @@
 #     what lands is the commit the lead looked at. It stops a mistake; it proves nothing about who runs it.
 # git runs the hooks folder that the config file of this clone names, whatever git config
 # the environment carries (GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM).
+# --receive-pack and --exec are refused: they name the command that receives the push, so it goes where that command
+# sends it. pre-push refuses them too, for a git push that this script did not start.
 # While a gate or another push holds the lock, it waits and prints the holder. Started by a holder of the lock
 # (run-merge-gate.sh --push), it pushes at once under that lock. git push replaces this script's process, so the lock
 # lasts exactly as long as the push, also when the caller of this script is gone (a tool call that timed out).
@@ -29,6 +31,9 @@ for arg in "$@"; do
   case "$arg" in
     --no-ver|--no-veri|--no-verif|--no-verify)
       echo "push-std: $arg skips the git hooks, which are the only checks between a lane and dev/build, at scripts/build/push-std.sh:$LINENO. Fix: run scripts/verify/run-checks.sh --commit HEAD to see the failing check, apply its Fix line, then push without $arg." >&2
+      exit 2 ;;
+    --rece*|--e|--ex|--exe|--exec|--e=*|--ex=*|--exe=*|--exec=*)
+      echo "push-std: ${arg%%=*} names the command that receives this push, so the push goes where that command sends it and not to the remote that pre-push judges, at scripts/build/push-std.sh:$LINENO. Fix: push without ${arg%%=*}: scripts/build/push-std.sh -u origin HEAD" >&2
       exit 2 ;;
     --m|--mi|--mir|--mirr|--mirro|--mirror)
       echo "push-std: $arg sends every ref of this clone and deletes the others on the remote, dev/build and main too, and only the lead pushes those, at scripts/build/push-std.sh:$LINENO. Fix: name the branch you push: scripts/build/push-std.sh -u origin HEAD" >&2

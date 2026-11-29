@@ -492,7 +492,7 @@ test("pre-push refuses a push whose git process or remote names the command that
   refused("remote.decoy.receivepack in the config of the clone", spawnSync("bash", [PUSH_STD, "decoy", "lane"], { cwd: repo, encoding: "utf8", env: lockEnv }));
   ok("config", "--unset", "remote.decoy.receivepack");
   assert.equal(onRemote(), "", "the lane got to the remote behind the decoy URL");
-  assert.equal(ok("rev-parse", "victim"), ok("rev-parse", "dev/build"), "the push deleted a branch of this clone");
+  assert.equal(ok("rev-parse", "victim"), lane, "the push deleted a branch of this clone");
   assert.equal(spawnSync("git", ["rev-parse", "dev/build"], { cwd: path.join(dir, "landing.git"), encoding: "utf8", env }).stdout.trim(), ok("rev-parse", "dev/build"), "dev/build moved");
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");
   const plain = byHand(["push", "decoy", "lane"]);

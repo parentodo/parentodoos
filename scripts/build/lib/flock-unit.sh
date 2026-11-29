@@ -70,12 +70,18 @@ lock_join_session() {
 
 # lock_take <kind> <label>: waits up to PARENTODO_DEV_LOCK_WAIT_SECONDS (28800: several train gates in a row)
 # for the lock, printing who holds it every PARENTODO_DEV_LOCK_POLL_SECONDS (15). Returns 2 when the wait runs out.
+# It refuses a kind, a label or a folder that holds a line break before it opens the lock: the record has one field a
+# line, and the readers of lead= and kind= trust that the taker wrote each line as one field.
 # A flock is on a file, not on its path. When the path was removed or replaced while this taker waited, the flock it
 # then gets is on a file that the next taker never opens, so it lets go and takes the file the path names now.
 # That covers a taker that already waits. It cannot cover a new taker after the file of a live holder was removed: the
 # new file is free, and nothing in it tells of the old one. So nobody removes the file (the Bash guard refuses it).
 lock_take() {
   local kind="$1" label="$2" lock wait poll rc began
+  case "$kind$label$PWD" in *$'\n'*)
+    echo "dev-build-lock: the kind, the label or the folder of this taker holds a line break, and the holder record has one field a line, so what follows the break would read as a field of its own (lead=, kind=). Fix: run it from a folder and with arguments that hold no line break." >&2
+    return 2 ;;
+  esac
   lock="$(lock_path)"
   wait="${PARENTODO_DEV_LOCK_WAIT_SECONDS:-28800}"
   poll="${PARENTODO_DEV_LOCK_POLL_SECONDS:-15}" # bound-ok: report interval while waiting, limits no work
