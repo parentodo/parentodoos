@@ -360,7 +360,7 @@ function nestedPlistHits(app) {
 // (otool -L), an undefined symbol (nm -u), or a name in the raw bytes, which also catches a dlopen path or a
 // class looked up by string. Apple's strings -a reads only sections, not load commands or the symbol table.
 const MACHO_MAGIC = new Set(["feedface", "cefaedfe", "feedfacf", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"]);
-const LINK = /CoreLocation|AppTrackingTransparency/i;
+const LINK = /CoreLocation|MapKit|AppTrackingTransparency/i;
 const SYMBOL = /CoreLocation|AppTrackingTransparency|CLLocation|CLGeocoder|CLPlacemark|CLBeacon|CLRegion|CLCircularRegion|CLMonitor|CLVisit|CLHeading|CLFloor|CLServiceSession|CLBackgroundActivitySession|ATTrackingManager/;
 const BYTES = /[\x20-\x7e]*(?:CoreLocation|AppTrackingTransparency|CLLocationManager|ATTrackingManager)[\x20-\x7e]*/gi;
 
@@ -538,7 +538,9 @@ function main(args) {
       }
     }
     for (const line of product.skipped) console.log("privacy-code-scan: skipped " + line);
-    for (const line of product.allowed) console.log("privacy-code-scan: allowed " + line + " (the Swift autolink that import AppIntents or Intents adds)");
+    for (const line of product.allowed) {
+      console.log("privacy-code-scan: allowed " + line + " (a weak Swift autolink of the CoreLocation overlay with no CoreLocation call, allowed by lead decision 2026-11-28)");
+    }
     const hits = [...built.hits, ...nestedPlistHits(args[1]), ...product.hits];
     if (hits.length) {
       console.error("privacy-code-scan: the built app takes on tracking or location use:\n  " + hits.join("\n  ") + "\nFix: " + FIX);
