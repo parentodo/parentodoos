@@ -656,16 +656,15 @@ function pushBases(root, parents) {
 }
 
 // The rows the gate of a stamp ran: GATES[tier] of scripts/verify/diff-risk.js at the stamped commit (the gate
-// refuses a dirty tree, so that file is what ran). null when it cannot be read or loaded there.
+// refuses a dirty tree, so that file is what ran). The file runs in its own context with no process (no exit, no
+// environment) and only node:path and ./lib/changed-paths to require; null when it cannot be read or loaded there.
 function gateRowsAt(root, tip, tier) {
   const shown = gitOk(root, ["show", `${tip}:scripts/verify/diff-risk.js`]);
   if (shown.status !== 0) return null;
-  const Module = require("node:module");
-  const file = path.join(root, "scripts/verify/diff-risk.js");
-  const loaded = new Module(file);
-  loaded.filename = file;
-  loaded.paths = Module._nodeModulePaths(path.dirname(file));
-  try { loaded._compile(shown.stdout, file); } catch { return null; }
+  const allowed = { "node:path": path, path, "./lib/changed-paths": require("./lib/changed-paths.js") };
+  const loaded = { exports: {} };
+  const context = { module: loaded, exports: loaded.exports, require: (name) => { if (!(name in allowed)) throw new Error(name); return allowed[name]; } };
+  try { require("node:vm").runInNewContext(shown.stdout, context); } catch { return null; }
   const rows = loaded.exports.GATES && loaded.exports.GATES[tier];
   return Array.isArray(rows) ? rows : null;
 }
@@ -696,10 +695,14 @@ function run(root, mode, rev) {
     // The newest tip on HEAD's first-parent line whose gate ran every check (check 14 too) against its own landing
     // base stands in for the landing base: that gate judged the push up to it. A stamp is a ref any local process can
     // write, the same trust as check 74's; a stamp without the all-checks row is not used.
-    const { stampedSegments } = require("./lib/gate-stamps.js");
-    // With two landing bases (diverged dev/build tips) no tip stands in.
-    const trusted = found.commits.length === 1 ? stampedSegments(root, found.commits[0])
-      .filter(({ tip, tier }) => (gateRowsAt(root, tip, tier) || []).includes(ALL_CHECKS_ROW)).pop() : null;
+    // lib/gate-stamps.js loads diff-risk.js of the working tree (its RANK), which is code of the push, so it is loaded
+    // only when there are stamps at all.
+    const stamps = found.commits.length === 1 && !found.why && gitOk(root, ["for-each-ref", "--count=1", "refs/gates/"]).stdout.trim() !== "";
+    // With no landing base, or two (diverged dev/build tips), no tip stands in; nor does a tip that does not hold the
+    // landing base (a lane commit from before the lane merged dev/build).
+    const trusted = stamps ? require("./lib/gate-stamps.js").stampedSegments(root, found.commits[0])
+      .filter(({ tip, tier }) => tier !== null && gitOk(root, ["merge-base", "--is-ancestor", found.commits[0], tip]).status === 0
+        && (gateRowsAt(root, tip, tier) || []).includes(ALL_CHECKS_ROW)).pop() : null;
     if (trusted) found.commits = [trusted.tip];
     if (found.why) note(`DOC_LINE_DRIFT note: no landing base (${found.why}), so drift is read for HEAD's own commit only; run git fetch origin dev/build to check the whole push.`);
     const pushed = process.env.PARENTODO_PUSH_BASE;
