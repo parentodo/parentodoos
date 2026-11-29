@@ -476,6 +476,8 @@ cmd_range() {
   printf '%s..%s\n' "$merge_base" "$(resolve_commit HEAD)"
 }
 
+# A replace ref would make every read of a command judge another commit than the one that lands.
+export GIT_NO_REPLACE_OBJECTS=1
 command="${1:-}"
 [ $# -gt 0 ] && shift
 case "$command" in
