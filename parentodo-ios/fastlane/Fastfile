@@ -1,5 +1,6 @@
 default_platform(:ios)
 require_relative "family_create_release_checkpoint"
+require_relative "privacy_product_check"
 
 # Force UTF-8 locale (Korean filenames in xcodeproj cause US-ASCII errors otherwise)
 # Use = not ||= because launchd may set LANG to empty string
@@ -87,6 +88,7 @@ platform :ios do
       output_directory: "./build/dev",
       output_name: "Parentodo-dev.ipa"
     )
+    PrivacyProductCheck.check_archive!(lane_context[SharedValues::XCODEBUILD_ARCHIVE])
 
     # Upload dSYM files to Firebase Crashlytics
     upload_dsym = Dir.glob(File.expand_path("~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols")).first
@@ -154,6 +156,7 @@ platform :ios do
       output_directory: "./build/release",
       output_name: "Parentodo.ipa"
     )
+    PrivacyProductCheck.check_archive!(lane_context[SharedValues::XCODEBUILD_ARCHIVE])
 
     # Upload dSYM files to Firebase Crashlytics
     upload_dsym = Dir.glob(File.expand_path("~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols")).first

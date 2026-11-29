@@ -29,6 +29,9 @@
 //     it is a note. A file is skipped only when its sha256 equals a test support file of the installed Xcode (xcode-select
 //     -p with DEVELOPER_DIR unset, or PRIVACY_SCAN_DEVELOPER_DIR outside the merge gate only). With MERGE_GATE=true a
 //     DEVELOPER_DIR that names another Xcode fails.
+//   node scripts/verify/privacy-code-scan.js --shipped APP  the same scan of an archived app before upload
+//     (parentodo-ios/fastlane/privacy_product_check.rb): nothing is skipped, a test bundle in APP fails, and a missing
+//     Info.plist or app binary fails.
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -456,7 +459,9 @@ function developerDirectory() {
   return selectedXcode();
 }
 
-function scanProduct(app) {
+// shipped: an archived app on its way to upload. Nothing in it is skipped, since no test run puts files there, and a
+// test bundle in it is itself a failure.
+function scanProduct(app, { shipped = false } = {}) {
   const executable = path.join(app, path.basename(app, ".app"));
   if (!fs.existsSync(executable)) return { missing: true, executable, machos: 0, skipped: [], allowed: [], hits: [] };
   const hits = [];
@@ -475,7 +480,7 @@ function scanProduct(app) {
     }
     machos += 1;
     const evidence = machOEvidence(file);
-    if (evidence.length) {
+    if (evidence.length && !shipped) {
       xcodeFiles ??= xcodeFilesBySize(developerDirectory());
       const match = xcodeCopy(xcodeFiles, fs.readFileSync(file));
       if (match) {
@@ -485,15 +490,21 @@ function scanProduct(app) {
     }
     for (const line of evidence) (AUTOLINK.some((rule) => rule.test(line)) ? allowed : hits).push("<built>" + file + ": " + line);
   }
+  if (shipped) {
+    const bundles = new Set(listFiles(app).map((rel) => rel.split(path.sep)).filter((parts) => parts.some((part) => part.endsWith(".xctest")))
+      .map((parts) => parts.slice(0, parts.findIndex((part) => part.endsWith(".xctest")) + 1).join(path.sep)));
+    for (const bundle of bundles) hits.push("<built>" + path.join(app, bundle) + ": a test bundle in a shipped app");
+  }
   return { missing: false, executable, machos, skipped, allowed, hits };
 }
 
 const FIX = "remove it: the app ships with no App Tracking Transparency and no location use (owner decision 2026-11-26)";
 
 function main(args) {
-  if (args[0] === "--built") {
-    if (!args[1]) throw new Error("--built needs the path of a built Parentodo.app");
-    const gate = process.env.MERGE_GATE === "true";
+  if (args[0] === "--built" || args[0] === "--shipped") {
+    if (!args[1]) throw new Error(args[0] + " needs the path of a built Parentodo.app");
+    const shipped = args[0] === "--shipped";
+    const gate = shipped || process.env.MERGE_GATE === "true";
     const refusal = gate ? gateXcodeRefusal() : null;
     if (refusal) {
       console.error("privacy-code-scan: FAIL: " + refusal);
@@ -501,7 +512,7 @@ function main(args) {
     }
     const plist = path.join(args[1], "Info.plist");
     const built = scanBuilt(plist);
-    const product = scanProduct(args[1]);
+    const product = scanProduct(args[1], { shipped });
     let failed = false;
     for (const [missing, what, where] of [[built.missing, "built Info.plist", plist], [product.missing, "app binary", product.executable]]) {
       if (missing && gate) {
