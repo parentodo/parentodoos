@@ -35,7 +35,7 @@
 //   the staged change writes (--staged), are checked only against the end of the file. A number removed and written
 //   again later in the push is judged at its first write, so it can stay red when right (the by-hand message).
 // - In --all a stamped tip on HEAD's first-parent line (lib/gate-stamps.js) is the landing base when its gate ran the
-//   row "scripts/verify/run-checks.sh --all" (GATES[tier] in scripts/verify/gate-tiers.json at that commit, read as
+//   row "scripts/verify/run-checks.sh --all" (gates[tier] in scripts/verify/gate-tiers.json at that commit, read as
 //   data; a commit without that file is not used) against the landing base it records (refs/gates/base/<tier>/<tree>),
 //   that base is the landing base or the previous such tip, and the stamp points at that tip (or the tip is a --no-ff
 //   merge of the stamped commit onto that base, with the same tree: a stamp is keyed by tree, but drift depends on
@@ -43,9 +43,8 @@
 //   that tip on, and a cite stale at that tip passes: a link trusts the check 14 that ran at that tip. A stamp with no
 //   recorded base (an old stamp) is not used, and the first link that fails ends the chain, so a lane stamp from before
 //   the lane merged dev/build also hides a later right one (red when right). Inside the merge gate (MERGE_GATE=true) no
-//   stamp is read. A stamp is a ref any local process can write, the same trust as check 74 (MERGE-GATE). When any ref
-//   is under refs/gates/, lib/gate-stamps.js loads the working tree's diff-risk.js in this process, as check 74 loads
-//   it, so code there can end the check.
+//   stamp is read. A stamp is a ref any local process can write, the same trust as check 74 (MERGE-GATE). No code of
+//   any commit or of the working tree runs: the gate rows and the tier ranks are read as data.
 // - In a shallow clone a number the push wrote fails ("this clone is shallow"): its writer may be cut off. With no
 //   landing base at all (a clone too shallow to reach dev/build) --all judges HEAD^ only and notes it on descriptor 3.
 // - A bare-name or suffix cite that the base doc already had, to a file the change moves and edits, resolves to the

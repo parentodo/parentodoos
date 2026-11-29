@@ -5,24 +5,32 @@
 //   stamped(cwd, tier, tree)            a gate of tier or higher passed on tree
 //   stampedSegments(cwd, base, head)    base..head on the first-parent line, cut after each stamped commit
 const { execFileSync } = require("node:child_process");
-const { RANK } = require("../diff-risk");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const git = (cwd, args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).trim();
 
+// The tier ranks: "rank" of scripts/verify/gate-tiers.json, read as data, so no code of the tree runs. Empty when the
+// file is missing or not JSON: then no stamp counts.
+function ranks() {
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, "..", "gate-tiers.json"), "utf8")).rank || {}; } catch { return {}; }
+}
+
 // Tree -> the highest tier stamped on it. for-each-ref lists real refs only, so a branch or tag named refs/gates/...
 // is no stamp.
-function stampTiers(cwd) {
+function stampTiers(cwd, rank = ranks()) {
   const best = new Map();
   for (const name of git(cwd, ["for-each-ref", "--format=%(refname:strip=2)", "refs/gates/"]).split("\n").filter(Boolean)) {
     const [tier, tree] = name.split("/");
-    if (RANK[tier] !== undefined && (!best.has(tree) || RANK[tier] > RANK[best.get(tree)])) best.set(tree, tier);
+    if (Object.hasOwn(rank, tier) && (!best.has(tree) || rank[tier] > rank[best.get(tree)])) best.set(tree, tier);
   }
   return best;
 }
 
 function stamped(cwd, tier, tree) {
-  const best = stampTiers(cwd).get(tree);
-  return best !== undefined && RANK[best] >= RANK[tier];
+  const rank = ranks();
+  const best = stampTiers(cwd, rank).get(tree);
+  return best !== undefined && Object.hasOwn(rank, tier) && rank[best] >= rank[tier];
 }
 
 // Oldest first. Each segment is { base, tip, tree, tier, commits }: base is the commit before its first commit, tip its

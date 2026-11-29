@@ -6,7 +6,7 @@ const { parentsOf } = require("./doc-cites-history.js");
 // The gate row that runs every check of run-checks.sh, check 14 included.
 const ALL_CHECKS_ROW = "scripts/verify/run-checks.sh --all";
 
-// The rows the gate of a stamp ran: GATES[tier] of scripts/verify/gate-tiers.json at the stamped commit (the gate
+// The rows the gate of a stamp ran: gates[tier] of scripts/verify/gate-tiers.json at the stamped commit (the gate
 // refuses a dirty tree, so that file is what ran), read as data: no code of the commit runs. null when the commit has
 // no such file, it is not JSON, or it lists no rows for tier.
 function gateRowsAt(root, tip, tier) {
@@ -14,7 +14,7 @@ function gateRowsAt(root, tip, tier) {
   if (shown.status !== 0) return null;
   let tiers;
   try { tiers = JSON.parse(shown.stdout); } catch { return null; }
-  const rows = tiers && tiers.GATES && Object.hasOwn(tiers.GATES, tier) ? tiers.GATES[tier] : null;
+  const rows = tiers && tiers.gates && Object.hasOwn(tiers.gates, tier) ? tiers.gates[tier] : null;
   return Array.isArray(rows) ? rows : null;
 }
 

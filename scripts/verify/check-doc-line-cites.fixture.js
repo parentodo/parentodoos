@@ -20,7 +20,6 @@ function repo(t) {
   const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
   put("scripts/verify/check-doc-line-cites.js", fs.readFileSync(SCRIPT));
   for (const lib of ["landing-base.js", "changed-paths.js", "gate-stamps.js", "doc-cites-parse.js", "doc-cites-drift.js", "doc-cites-history.js", "doc-cites-stamps.js"]) put(`scripts/verify/lib/${lib}`, fs.readFileSync(path.join(__dirname, "lib", lib)));
-  put("scripts/verify/diff-risk.js", fs.readFileSync(path.join(__dirname, "diff-risk.js")));
   sh("init", "-q", "-b", "main");
   const commit = (message) => { sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
   const all = () => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] });

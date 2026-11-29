@@ -17,7 +17,7 @@ const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTE
 const code = (n) => `${Array.from({ length: n }, (_, i) => `const line${i + 1} = ${i + 1};`).join("\n")}\n`;
 const withHelper = (n) => `// helper 1\n// helper 2\n// helper 3\n${code(n)}`;
 
-// The rows of the full gate, as scripts/verify/diff-risk.js at the stamped commit lists them.
+// The rows of the full gate, as scripts/verify/gate-tiers.json at the stamped commit lists them.
 const ALL_ROWS = ["scripts/verify/verify-arch.sh", "scripts/verify/run-checks.sh --all"];
 const WITHOUT_ALL_CHECKS = ["scripts/verify/verify-arch.sh"];
 
@@ -31,8 +31,7 @@ function repo(t, baseDoc, rows = ALL_ROWS) {
   for (const lib of ["landing-base.js", "changed-paths.js", "gate-stamps.js", "doc-cites-parse.js", "doc-cites-drift.js", "doc-cites-history.js", "doc-cites-stamps.js"]) put(`scripts/verify/lib/${lib}`, fs.readFileSync(path.join(__dirname, "lib", lib)));
   sh("init", "-q", "-b", "dev/build");
   const commit = (message) => { sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
-  put("scripts/verify/diff-risk.js", `module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: ${JSON.stringify({ docs: [], design: [], full: rows })} };\n`);
-  put("scripts/verify/gate-tiers.json", `${JSON.stringify({ RANK: { docs: 0, design: 1, full: 2 }, GATES: { docs: [], design: [], full: rows } })}\n`);
+  put("scripts/verify/gate-tiers.json", `${JSON.stringify({ rank: { docs: 0, design: 1, full: 2, calendar: 3 }, gates: { docs: [], design: [], full: rows, calendar: rows } }, null, 2)}\n`);
   put("src/a.js", withHelper(10));
   put("docs/a.md", baseDoc);
   const base = commit("the remote dev/build");
