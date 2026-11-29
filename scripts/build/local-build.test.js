@@ -771,6 +771,14 @@ test("in the merge gate a build that left no app binary fails, and outside it th
   assert.match(lane.stdout + lane.stderr, /note: no app binary at \S+Parentodo\.app\/Parentodo/);
 });
 
+test("in the merge gate DEVELOPER_DIR is pinned to the Xcode xcode-select names, so a caller's DEVELOPER_DIR is not trusted", async (t) => {
+  const fake = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "local-build-fake-xcode-"));
+  t.after(() => fs.rmSync(fake, { recursive: true, force: true }));
+  const gate = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--gate", "--phase", "app"], environment: { DEVELOPER_DIR: fake } });
+  assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  assert.doesNotMatch(gate.stdout + gate.stderr, /is not the Xcode/);
+});
+
 // The speed of the refusal is proven by what did not run (preflight, every suite, xcodebuild), not by a wall clock: a
 // 2 s bound failed at 2193 ms with load average ~100 although nothing slow ran.
 test("a hidden UI viewer refuses before preflight and every suite, and never runs prepare", async (t) => {

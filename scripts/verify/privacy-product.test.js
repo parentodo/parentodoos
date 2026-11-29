@@ -205,3 +205,20 @@ test("built product: in the merge gate PRIVACY_SCAN_DEVELOPER_DIR is ignored, so
   const lane = checkProduct(t, app, { PRIVACY_SCAN_DEVELOPER_DIR: developerDir });
   assert.match(lane.stdout, /PRIVACY_SCAN_DEVELOPER_DIR=\S+ stands in for Xcode/);
 });
+
+const selectedXcode = () => require("node:child_process").execFileSync("xcode-select", ["-p"], { encoding: "utf8", env: { ...process.env, DEVELOPER_DIR: "" } }).trim();
+
+test("built product: the Xcode whose copies are skipped is the one xcode-select names with DEVELOPER_DIR unset", (t) => {
+  const { developerDir } = xcodeWithCopy(t, "loc-link.dylib");
+  const app = appFixture(t, { "Frameworks/XCTestCore.framework/XCTestCore": "loc-link.dylib" });
+  assertHit(checkProduct(t, app, { PRIVACY_SCAN_DEVELOPER_DIR: "", DEVELOPER_DIR: developerDir }), /Frameworks\/XCTestCore\.framework\/XCTestCore: otool -L: \/System\/Library\/Frameworks\/CoreLocation/);
+});
+
+test("built product: in the merge gate a DEVELOPER_DIR other than xcode-select's Xcode is refused, naming both", (t) => {
+  const other = tempDir(t, "privacy-other-xcode-");
+  const refused = checkProduct(t, appFixture(t), { MERGE_GATE: "true", DEVELOPER_DIR: other });
+  assert.equal(refused.status, 1, refused.out);
+  assert.ok(refused.stderr.includes("DEVELOPER_DIR=" + other) && refused.stderr.includes(selectedXcode()), refused.out);
+  const pinned = checkProduct(t, appFixture(t), { MERGE_GATE: "true", DEVELOPER_DIR: selectedXcode() });
+  assert.equal(pinned.status, 0, pinned.out);
+});
