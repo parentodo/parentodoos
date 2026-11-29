@@ -22,6 +22,18 @@
 //   --built Mach-O check for a link flag such as OTHER_LDFLAGS = -framework CoreLocation.
 // - an Info.plist key built by INFOPLIST_PREFIX_HEADER macros: the --built scan.
 // - UIBackgroundModes set through $(VAR): the --built scan.
+// Not caught by the built-product check (known gaps, round 9):
+// - Swift code that uses only CoreLocation value types such as CLLocationCoordinate2D, with no CoreLocation call. It
+//   leaves the same weak libswiftCoreLocation link and FORCE_LOAD name as import AppIntents or import Intents, and those
+//   exact lines are allowed because the app keeps AppIntents for Siri (lead decision 2026-11-28). The source scan catches
+//   it when the file imports CoreLocation. A module that re-exports CoreLocation other than MapKit (a MapKit link is a
+//   hit) would hide it from both (inferred, not measured). Reading a location needs CLLocationManager, which both catch.
+// - a framework or class name built at runtime, such as a dlopen path or class name joined with strcat, or a Swift string
+//   of 15 bytes or fewer (stored inline, so "CoreLocation" for Bundle(path:) leaves no full name in the bytes). Measured by
+//   the round 8 attack: a strcat-built name and a 12-byte Swift literal passed. A name of 16 bytes or more, such as
+//   CLLocationManager, stays in the bytes and is a hit.
+// - code or a framework shipped compressed or encrypted as a resource and loaded at runtime (a gzip-compressed CoreLocation
+//   dylib passed in the round 8 attack): only Mach-O files are read.
 //   node scripts/verify/privacy-code-scan.js            scans the checkout (preflight check_privacy_code), with the
 //     xcodegen PREFLIGHT_XCODEGEN names, else the one on PATH
 //   node scripts/verify/privacy-code-scan.js --built APP  scans every Info.plist and every Mach-O file in APP
