@@ -6,6 +6,8 @@ const test = require("node:test");
 const os = require("node:os");
 const { checksScriptsPath } = require("./preflight-doctor.fixture");
 
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+
 // Only a test that resolves the real checkout from __dirname can read it; the rest name fixture paths.
 const REAL_CHECKOUT = /__dirname,\s*(['"`])\.\.\/\.\.|__dirname,\s*(['"`])\.\.\2,\s*\2\.\.\2/;
 const REAL_ROOT_BINDING = /\b(?:const|let|var)\s+(\w+)\s*=\s*path\.(?:join|resolve)\(\s*__dirname,\s*(?:(['"`])\.\.\/\.\.\2|(['"`])\.\.\3,\s*\3\.\.\3)\s*\)/g;
@@ -29,9 +31,10 @@ function appTreePathsNamed(source) {
 }
 
 function digestFilesUnder(repo, literal) {
-  const listed = spawnSync("git", ["ls-files", "-co", "--exclude-standard", "-z", "--", literal], {
+  const listed = spawnSync("git", ["--literal-pathspecs", "ls-files", "-co", "--exclude-standard", "-z", "--", literal], {
     cwd: repo,
     encoding: "utf8",
+    env: gitEnv,
   });
   assert.equal(listed.status, 0, listed.stderr);
   return listed.stdout
@@ -43,7 +46,7 @@ function scriptTestsDigestInputs(repo) {
   const listed = spawnSync(
     "bash",
     ["-c", `set -euo pipefail; source "${checksScriptsPath}"; script_tests_digest_inputs "$1"`, "_", repo],
-    { encoding: "utf8" },
+    { encoding: "utf8", env: gitEnv },
   );
   assert.equal(listed.status, 0, listed.stderr);
   return new Set(listed.stdout.split("\n").filter(Boolean));
@@ -56,19 +59,23 @@ test("the digest guard expands a directory to the files the digest reads", (t) =
   fs.mkdirSync(path.join(sources, "Views"), { recursive: true });
   fs.writeFileSync(path.join(repo, ".gitignore"), ".DS_Store\n");
   fs.writeFileSync(path.join(sources, "Tracked.swift"), "let a = 1\n");
+  fs.writeFileSync(path.join(sources, "Deleted.swift"), "let c = 3\n");
   fs.writeFileSync(path.join(sources, "Views", "New.swift"), "let b = 2\n");
+  fs.writeFileSync(path.join(sources, "Views", "Café.swift"), "let d = 4\n");
   fs.writeFileSync(path.join(sources, ".DS_Store"), "finder\n");
   fs.writeFileSync(path.join(sources, "Views", ".DS_Store"), "finder\n");
-  for (const args of [["init", "-q"], ["add", ".gitignore", "parentodo-ios/Parentodo/Sources/Tracked.swift"]]) {
-    const git = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+  for (const args of [["init", "-q"], ["add", ".gitignore", "parentodo-ios/Parentodo/Sources/Tracked.swift", "parentodo-ios/Parentodo/Sources/Deleted.swift"]]) {
+    const git = spawnSync("git", args, { cwd: repo, encoding: "utf8", env: gitEnv });
     assert.equal(git.status, 0, git.stderr);
   }
+  fs.rmSync(path.join(sources, "Deleted.swift"));
 
   const expanded = digestFilesUnder(repo, "parentodo-ios/Parentodo/Sources").sort();
   assert.deepEqual(expanded, [
     "parentodo-ios/Parentodo/Sources/Tracked.swift",
+    "parentodo-ios/Parentodo/Sources/Views/Café.swift",
     "parentodo-ios/Parentodo/Sources/Views/New.swift",
-  ], "an ignored .DS_Store is not a digest input, and an untracked new .swift is");
+  ], "an ignored .DS_Store or a deleted tracked file is not a digest input, and an untracked new .swift is");
   const inputs = [...scriptTestsDigestInputs(repo)].filter((file) => file.startsWith("parentodo-ios/Parentodo/Sources/"));
   assert.deepEqual(expanded, inputs.sort());
 });
@@ -94,7 +101,7 @@ test("every app or test source a script test names is a digest input", () => {
   const inputs = scriptTestsDigestInputs(repo);
   assert.ok(inputs.has("scripts/verify/preflight/checks-scripts.sh"), "the digest misses the scripts tree");
 
-  const testFiles = spawnSync("git", ["ls-files", "*.test.js"], { cwd: repo, encoding: "utf8" })
+  const testFiles = spawnSync("git", ["ls-files", "*.test.js"], { cwd: repo, encoding: "utf8", env: gitEnv })
     .stdout.split("\n")
     .filter((file) => /^(scripts|parentodo-ios\/scripts)\//.test(file));
   assert.ok(testFiles.length > 0);

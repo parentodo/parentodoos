@@ -200,7 +200,8 @@ script_test_file_timeout_seconds() {
 # path.join calls on a root bound from __dirname. All of Sources is in, because verify-skill-ids.test.js
 # and swiftlint-rules.test.js scan every Sources file. check-test-hygiene.test.js
 # and check-test-no-skip.test.js read ParentodoTests through their checker's
-# --all; checks.d 61 and 60 run the same checkers on that tree at commit.
+# --all; checks.d 61 and 60 run the same checkers on staged ParentodoTests
+# files at commit and on the whole tree (--all) at push.
 SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/
   parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
