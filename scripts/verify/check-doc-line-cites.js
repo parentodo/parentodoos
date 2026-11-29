@@ -41,12 +41,12 @@
 //   because the name still resolves.
 // - A renamed or copied doc is read in the base at its old path when git diff -M -C pairs the two (50% similar or
 //   more, whatever diff.renameLimit says; -C also pairs a doc moved away from a path a new stub then takes), and in
-//   --all also when the walk below reaches the doc's old path on the landing side (renamed in one commit, rewritten in
-//   a later one). The writer of a number the push wrote is looked up back through the doc's paths in every commit and
+//   --all also when the walk below reaches the doc's old path on the landing side and the base still holds that same
+//   file there (renamed in one commit, rewritten in a later one). The writer of a number the push wrote is looked up back through the doc's paths in every commit and
 //   every merge parent of the push (any path, also outside docs/), so written, then renamed with or after the code
 //   move, fails. A copy inherits its source's earlier numbers, and a doc added at a path that an older doc left (by a
-//   delete or a rename away) is read as that doc, as a restored doc is, so either can stay red when right (the by-hand
-//   message). Not paired, so a cite in the doc counts as written: a doc renamed and rewritten by more than half in one
+//   delete or a rename away) is read as that doc, as a restored doc is, so either can stay red when right, with the
+//   by-hand message or with a Fix that would make the right number wrong (check the cite before applying it). Not paired, so a cite in the doc counts as written: a doc renamed and rewritten by more than half in one
 //   commit, two docs that swap paths (both paths stay), a copy of a doc that the same commit does not edit (a
 //   docs/archive/** doc copied to a live doc; git finds those only with --find-copies-harder), and a doc deleted in one
 //   commit and added at another path in a later one.
@@ -455,7 +455,7 @@ function writerOf(root, landing) {
   const trees = new Map();
   const keysAt = new Map();
   // { history, landed } of a doc: history, the commits of the push that wrote it, oldest first, each with the path the
-  // doc had there; landed, the paths it has in the parents outside the push (the landing side). The walk goes from HEAD
+  // doc had there; landed, { sha, file } for each parent outside the push (the landing side) and the doc's path there. The walk goes from HEAD
   // to the parents of each commit (children first, so through every branch of a merge), and each parent gets the doc's
   // path as the diff from it gives it: a rename or copy leads to the old path (any path, also one that is not a cite
   // doc). Where the diff adds the doc, the doc did not exist in that parent: the walk goes on without reading the path,
@@ -495,7 +495,7 @@ function writerOf(root, landing) {
       }
     }
     const inPush = new Set(push.rows.map(([sha]) => sha));
-    const landed = [...at].filter(([sha]) => !inPush.has(sha)).flatMap(([, paths]) => [...paths].filter(([, present]) => present).map(([file]) => file));
+    const landed = [...at].filter(([sha]) => !inPush.has(sha)).flatMap(([sha, paths]) => [...paths].filter(([, present]) => present).map(([file]) => ({ sha, file })));
     return { history: history.reverse(), landed };
   };
   const writer = (doc, cite, item) => {
@@ -519,8 +519,8 @@ function writerOf(root, landing) {
     }
     return null;
   };
-  // The paths a doc has on the landing side of the push: a doc renamed in one commit and rewritten in a later one is
-  // paired by no single diff from the landing base, but the walk reaches its old path.
+  // Where a doc is on the landing side of the push: a doc renamed in one commit and rewritten in a later one is paired
+  // by no single diff from the landing base, but the walk reaches its old path.
   writer.landed = (doc) => {
     if (!commitsOf.has(doc)) commitsOf.set(doc, historyOf(doc));
     return commitsOf.get(doc).landed;
@@ -571,18 +571,21 @@ function run(root, mode, rev) {
     // the HEAD commit: a cite fixed on disk but not committed yet is then an edited doc line, as in the push snapshot.
     // Every landing base judges every cite; a number the push wrote is judged at the first commit of the push that holds
     // it (writer below). With no landing base, HEAD^ stands in for one.
-    const baseAt = (commit) => ({ tree: openTree(root, commit), changed: changedPaths(root, [commit]), renamed: docRenames(root, [commit]) });
+    const baseAt = (commit) => ({ commit, tree: openTree(root, commit), changed: changedPaths(root, [commit]), renamed: docRenames(root, [commit]) });
     bases = found.commits.map(baseAt);
     if (parents.length === 1 && !found.commits.length) bases.push(baseAt(parents[0]));
     base = bases.length ? bases[0].tree : null;
     // A number the push wrote is judged against the first commit of the push that holds it (a later commit or a merge
     // may move its code).
     if (hasHead) writer = writerOf(root, found.commits.length ? found.commits : parents);
+    // A base pairs a doc with its landing-side path only while the base holds the same doc there (that parent is the
+    // base, or the file is unchanged since): dev/build may have put another doc at the path.
+    const blobAt = (sha, file) => gitOk(root, ["rev-parse", "--verify", "--quiet", `${sha}:${file}`]).stdout.trim();
     for (const at of writer ? bases : []) {
       for (const doc of [...head.paths.keys()].filter(isCiteDoc)) {
         if (at.tree.has(doc) || at.renamed.has(doc)) continue;
-        const was = writer.landed(doc).find((file) => at.tree.has(file));
-        if (was) at.renamed.set(doc, was);
+        const was = writer.landed(doc).find(({ sha, file }) => at.tree.has(file) && (sha === at.commit || blobAt(sha, file) === at.tree.paths.get(file)));
+        if (was) at.renamed.set(doc, was.file);
       }
     }
   } else {
