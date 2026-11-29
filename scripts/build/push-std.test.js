@@ -231,6 +231,33 @@ test("push-std.sh refuses GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR and GIT_CONFIG 
   assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
 });
 
+// Pre-review attack FN2-M1: a refused push asserted no held lock only after push-std.sh had exited, when the lock is
+// free again, so a refusal moved after lock_take passed. Here a gate holds the lock and the push may wait 0 s.
+test("push-std.sh refuses its environment and a clone with no hooks folder while a gate holds the lock, without waiting for it", async (t) => {
+  const { repo, ok, onRemote } = armed(t);
+  const up = fifo(path.dirname(repo), "up");
+  const go = fifo(path.dirname(repo), "go");
+  const gate = spawn("bash", ["-c", '. "$0"; lock_take gate "a gate" && echo up > "$1" && read -r _ < "$2"', LOCK_LIB, up, go], { cwd: repo, env: lockEnv, stdio: "ignore", detached: true });
+  const ended = once(gate, "exit");
+  t.after(() => { try { process.kill(-gate.pid, "SIGKILL"); } catch {} });
+  await told(gate, up);
+  const impatient = { ...lockEnv, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" };
+  const push = (extra) => spawnSync("bash", [PUSH_STD, "fixture", "lane"], { cwd: repo, encoding: "utf8", env: { ...impatient, ...extra } });
+  for (const [name, value] of [["GIT_CONFIG_COUNT", "1"], ["GIT_CONFIG_NOSYSTEM", ""], ["GIT_DIR", path.join(repo, ".git")]]) {
+    const r = push({ [name]: value });
+    assert.equal(r.status, 2, name + ": " + output(r));
+    assert.match(r.stderr, ENV_REFUSED(name), name);
+  }
+  ok("config", "--unset", "core.hooksPath");
+  const r = push({});
+  assert.equal(r.status, 2, output(r));
+  assert.match(r.stderr, /^push-std: the config file of this clone names no hooks folder \(core\.hooksPath\)/);
+  assert.match(lockHolder(repo).stdout, new RegExp("^pid=" + gate.pid + "$", "m"), "the gate lost the lock");
+  assert.equal(onRemote(), "");
+  assert.equal(nudge(go, "\n"), true, "the gate is gone");
+  assert.equal((await ended)[0], 0);
+});
+
 // Pre-review attack B1: push-std.sh sent a hand-made stamp to origin, and --fetch-stamps then brought it to every Mac.
 test("pre-push refuses a merge-gate stamp unless the push holds the lock with kind gate", (t) => {
   const { repo, ok, ranModes } = armed(t);
