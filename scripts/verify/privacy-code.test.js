@@ -355,8 +355,7 @@ const UNREADABLE = {
   "id: as the first label of a call inside the path": ".package(path: local(id: \"../Deep\"))",
   "a raw string path": ".package(path: #\"../Deep\"#)",
   "a raw string holding \", url: \"": ".package(path: #\"../Deep\", url: \"x\"#)",
-  "an interpolation holding \", url: \"": ".package(path: \"\\(f(\", url: \"))\")",
-};
+  "an interpolation holding \", url: \"": ".package(path: \"\\(f(\", url: \"))\")",};
 for (const [name, dep] of Object.entries(UNREADABLE)) {
   test("a dependency with " + name + " is a hit, never remote", (t) => {
     const { hits } = scan(geoFixture(t, geoManifest(dep)));
@@ -444,3 +443,13 @@ for (const [source, token] of [["import AdSupport\n", "AdSupport"], ["let id = A
     assert.deepEqual(scan(iosFixture(t, appSpec(""), { [rel]: source })).hits, [rel + ": " + token]);
   });
 }
+
+test("a manifest with an extended or a bare regex literal is a hit, so a quote in one cannot hide a local dependency", (t) => {
+  for (const [open, close] of [["#/", "/#"], ["/", "/"]]) {
+    const manifest = "// swift-tools-version:6.0\nimport PackageDescription\n" +
+      "let quote = " + open + "\"" + close + "; let deps: [Package.Dependency] = [.package(path: \"../Deep\")]; let q2 = \"x\"; let r2 = " + open + "\"" + close + "\n" +
+      "let package = Package(name: \"Geo\", dependencies: deps, targets: [.target(name: \"Geo\", path: \"Code\")])\n";
+    const { hits } = scan(geoFixture(t, { "Packages/Geo/Package.swift": manifest }));
+    assert.ok(hits.some((hit) => /Packages\/Geo\/Package\.swift/.test(hit) && /cannot read a regex literal/.test(hit)), open + ": " + JSON.stringify(hits));
+  }
+});
