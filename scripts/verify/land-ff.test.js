@@ -158,6 +158,20 @@ test("takes tier names and ranks from diff-risk.js, also a tier the script has n
   assert.equal(git(high, "rev-parse", "dev/build"), git(high, "rev-parse", "lane"));
 });
 
+test("with the real diff-risk.js ranks, a calendar change needs a calendar stamp, and a calendar stamp covers a full change", () => {
+  const calendar = repoWithLane(["functions/test/calendar-oracle/x.js"]);
+  stamp(calendar, "full");
+  assertRefused(calendar, land(calendar), /TIER=calendar .*needs a passed calendar gate .*refs\/gates\/<calendar or higher>\//);
+  stamp(calendar, "calendar");
+  const result = land(calendar);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^land-ff: dev\/build is now [0-9a-f]{12} \(TIER=calendar,/m);
+  const logic = repoWithLane([LOGIC]);
+  stamp(logic, "calendar");
+  assert.equal(land(logic).status, 0);
+  assert.equal(git(logic, "rev-parse", "dev/build"), git(logic, "rev-parse", "lane"));
+});
+
 test("reads the gate from the dev/build checkout, not from the head it lands", () => {
   const repo = repoWithLane([LOGIC]);
   git(repo, "checkout", "-q", "lane");
