@@ -12,7 +12,7 @@ POLL=${OPTI_RUN_POLL:-30}
 START_WAIT=${OPTI_RUN_START_WAIT:-300}
 START_POLL=${OPTI_RUN_START_POLL:-5}
 # Remote zsh lines that set state for job $1: nojob, running or gone (the "# pid=<pid> <lstart>" opti-job wrote is not a
-# live process; lstart rules out a reused pid). A log with no pid line comes from an older opti-job: oldlive while an
+# live process; lstart rules out a reused pid, and a zombie counts as gone). A log with no pid line comes from an older opti-job: oldlive while an
 # "opti-job <name> <sha>" process runs on opti, oldgone when none does, unknown when pgrep fails.
 remote_state() {
   printf 'n=%s\nf=~/opti-jobs/%s.log\n' "$1" "$1"
@@ -24,19 +24,22 @@ if [ -f $f ]; then
     s=$(sed -n "s/^# opti-job $n head=//p" $f | head -1)
     pgrep -f "opti-job $n $s" >/dev/null
     case $? in 0) state=oldlive;; 1) state=oldgone;; *) state=unknown;; esac
-  elif [ "$(LC_ALL=C TZ=UTC ps -o lstart= -p ${h%% *} 2>/dev/null)" = "${h#* }" ]; then state=running; fi
+  elif [ "$(LC_ALL=C TZ=UTC ps -o lstart= -p ${h%% *} 2>/dev/null)" = "${h#* }" ] && [[ $(ps -o stat= -p ${h%% *} 2>/dev/null) != Z* ]]; then
+    state=running
+  fi
 fi
 EOF
 }
 # The --wait read: the state, then the exit code of a job that is gone, then a delimiter and the log, so hc's output cap
 # cuts only the log and nothing the job prints can pass for a marker. The exit code counts only from the ending opti-job
-# writes as the last two lines: "# ended <date> pid=<the pid line's pid>" and "exit=<code>". An older opti-job wrote no
-# pid and wrote "# ended" after the job's output on the same line when that output had no final newline.
+# writes, "# ended <date> pid=<the pid line's pid>" and then "exit=<code>"; a child the job left can write after it. An
+# older opti-job wrote no pid, so its ending counts only as the last two lines, and its "# ended" followed the job's
+# output on the same line when that output had no final newline.
 remote_wait() {
   remote_state "$1"
   cat <<'EOF'
 echo OPTI-RUN-STATE=$state
-case $state in gone|oldgone) awk -v p="${h%% *}" '{ p2 = p1; p1 = $0 } END { e = p == "" ? "# ended [0-9T:Z-]+$" : "^# ended [0-9T:Z-]+ pid=" p "( |$)"; if (p2 ~ e && p1 ~ /^exit=[0-9]+$/) print "OPTI-RUN-" p1 }' $f;; esac
+case $state in gone|oldgone) awk -v p="${h%% *}" 'BEGIN { e = "^# ended [0-9T:Z-]+ pid=" p "( |$)" } { if (p != "" && m && $0 ~ /^exit=[0-9]+$/) x = $0; m = ($0 ~ e); p2 = p1; p1 = $0 } END { if (p == "" && p2 ~ /# ended [0-9T:Z-]+$/ && p1 ~ /^exit=[0-9]+$/) x = p1; if (x != "") print "OPTI-RUN-" x }' $f;; esac
 echo OPTI-RUN-LOG-FOLLOWS
 [ $state = nojob ] || cat $f
 EOF
