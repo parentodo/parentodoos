@@ -1,6 +1,6 @@
 ---
 name: formal-account-deletion
-description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) and the end of the lifecycle chunk loop behind the cascades with TLA+. Two modules: 9 invariants, 2 action properties, 3 liveness properties, 21 mutants. TLC-checked on opti."
+description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) and the end of the lifecycle chunk loop behind the cascades with TLA+. Two modules: 10 invariants, 2 action properties, 3 liveness properties, 23 mutants. TLC-checked on opti."
 ---
 
 # Formal Account Deletion
@@ -17,7 +17,7 @@ Status 2026-11-27 (issue #111): `LifecycleChunk.tla` adds the end of the chunk l
 - `chunk.cfg`, `chunk-live.cfg`, `chunk-superseded.cfg`, `chunk-gap.cfg`: the four decided cfgs of `LifecycleChunk.tla`. Each must pass. `chunk-gap.cfg` (Cap < K, one row loss) is the #115 gap, closed by the contiguity check (below).
 - `reach-race.cfg`, `reach-resume.cfg`, `reach-stray.cfg`: each lists one `Never...` invariant that must be violated. They show that the states the replay seeds end in are states of the model.
 - `check.sh [out-dir] [cfg ...]`: runs TLC on the cfgs (default: all eleven) with 4 workers (`TLC_WORKERS`). A `chunk*.cfg` checks `LifecycleChunk.tla`, any other cfg `AccountDeletion.tla`. Exit 0: the eight decided cfgs PASS, and the three `reach-*.cfg` are VIOLATED on their one invariant (XFAIL).
-- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 21 mutants. Each copies the folder, applies its from/to pairs, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the eight decided cfgs with no mutant fails the script. `MUTATIONS_PARSE_ONLY=1` stops before TLC and runs SANY on the mutated module of each mutant's cfg.
+- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 23 mutants. Each copies the folder, applies its from/to pairs, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the eight decided cfgs with no mutant fails the script. `MUTATIONS_PARSE_ONLY=1` stops before TLC and runs SANY on the mutated module of each mutant's cfg.
 - `coverage.txt`: the server files the model describes and the sync commit (FORMAL_SYNC).
 - Replay: `functions/test/formal-account-deletion-replay.integration.test.js`.
 
@@ -27,8 +27,8 @@ Status 2026-11-27 (issue #111): `LifecycleChunk.tla` adds the end of the chunk l
 .agents/skills/formal-account-deletion/check.sh                          # eleven cfgs (TLC; on opti)
 .agents/skills/formal-account-deletion/check.sh /tmp/ad single.cfg       # one cfg
 .agents/skills/formal-account-deletion/check.sh /tmp/ac chunk.cfg chunk-live.cfg chunk-superseded.cfg chunk-gap.cfg   # the chunk loop
-.agents/skills/formal-account-deletion/mutations.sh                      # 21 mutants (TLC; on opti)
-.agents/skills/formal-account-deletion/mutations.sh /tmp/am 16 17 18 19 20 21   # the chunk loop's mutants
+.agents/skills/formal-account-deletion/mutations.sh                      # 23 mutants (TLC; on opti)
+.agents/skills/formal-account-deletion/mutations.sh /tmp/am 16 17 18 19 20 21 22 23   # the chunk loop's mutants
 MUTATIONS_PARSE_ONLY=1 .agents/skills/formal-account-deletion/mutations.sh   # anchors and syntax only, no TLC
 scripts/verify/run-functions-emulator-suite.sh --port-offset 300 test/formal-account-deletion-replay.integration.test.js
 ```
@@ -102,8 +102,10 @@ Checks:
 | 19 | EveryDriveReturns | M-superseded-spin: the loop does not stop on superseded, chunk-superseded.cfg |
 | 20 | EnsureArchivesAll | no successor: ensure returns a failedPermanent operation, chunk.cfg |
 | 21 | EnsureArchivesAll | 7e773efc without the #115 contiguity check (`"count"`, dev/build at 560306d7), chunk-gap.cfg: a gap before the last row read |
+| 22 | EnsureCompletes | over-fire: the `targets_missing` check fails every chunk with targets (`"contiguous" -> req > 0`), chunk.cfg: ensure walks successors #0 to #3 and returns "stuck" |
+| 23 | EnsureCompletes | the same over-fire, chunk-gap.cfg (Cap 1) |
 
-Mutants 3 and 12 remove two guards each. The code guards those two properties twice, so removing one guard alone gives no violation. The successor cap has no mutant: a loop with no cap needs unbounded operation numbers. The "stuck" return past the cap (`chunk.cfg`, `MaxRowLoss = 4`) has no mutant and no reach cfg either, so no run shows that TLC reaches it.
+Mutants 3 and 12 remove two guards each. The code guards those two properties twice, so removing one guard alone gives no violation. The successor cap has no mutant: a loop with no cap needs unbounded operation numbers. Mutants 22 and 23 reach the "stuck" return past the cap: their traces end with ensure on successor #3 and `res = "stuck"`.
 
 ## Finding (fixed): step 5 could let the final pass skip its wait
 
@@ -165,6 +167,7 @@ One family and one Member with K pending Todos. Two drivers share the Member's a
 |---|---|
 | `ChunkNeverStalls` | no chunk returns `running` without moving the cursor |
 | `EnsureArchivesAll` | when ensure returns in a family that stays, none of the Member's Todos is pending (a throw and "stuck" are exempt) |
+| `EnsureCompletes` | when ensure returns in a family that stays and no row was lost, it returned "completed" and none of the Member's Todos is pending. It bounds `targets_missing` from the other side: a check that fails a healthy chunk ends ensure "stuck" |
 | `EveryDriveReturns` | liveness: both drivers return |
 | `EveryOperationEnds` | liveness: every operation ends completed, failedPermanent or superseded, or is deleted with its family |
 
@@ -172,6 +175,8 @@ Two findings, read from the code. TLC at 4cbd05ce confirms both through their mu
 
 - **A gap in 7e773efc's count check (#115, fixed by the uncommitted diff on `fix/chunk-gap-115`).** The chunk reads the `requested` lowest rows at or after the cursor and moves the cursor by the number it read. When more targets remain than one chunk takes (capacity 132), a missing row before the last one goes unseen. The next row fills the chunk, the cursor counts it, and the missing target is never applied. The operation completes with a Todo still pending. It needs an operation with more than 132 targets and a row lost in a family that stays, and no code path loses a row there today. In a purged family the gap does no harm. The fix checks that the row ids read are `targetOrdinal(cursor + i)` and fails the operation with `targets_missing` otherwise, so the successor rebuilds the rows. `chunk-gap.cfg` (Cap 1, K 2) must pass with it, and mutant 21 (`"count"`) must violate `EnsureArchivesAll` there. Pin: the unit test that fix/chunk-gap-115 adds (140 targets, row 5 deleted), red on 7e773efc.
 - **The member drivers do not stop on superseded.** `driveMemberArchiveCascade`, `cascadeMemberHardDelete` and `restoreMember` loop until completed or failedPermanent. On a superseded operation each chunk returns `superseded` with no write, so they would spin. Nothing supersedes a member operation today (`subscriptions.js` supersedes guide upgrades, and the anchor recalculation its own operations), so the spin cannot happen. Mutant 19's stop set is the member drivers' stop set.
+
+**Separate review r1 (2026-11-28): the over-fire side of `targets_missing`.** Before this round every chunk check bounded the check from one side only. `EnsureArchivesAll` exempts "stuck", and mutants 16 to 21 all make the check fire too little. A store whose check fails every healthy chunk passed `chunk.cfg` and `chunk-gap.cfg`: each operation went failedPermanent, ensure walked successors #0 to #3, returned "stuck", and the Todos stayed pending. `EnsureCompletes` closes that side. It is an invariant on ensure's end state, not a liveness property: `EveryDriveReturns` already says ensure ends, so the open question is only what it returns, and an invariant runs in the exhaustive safety cfgs. It holds only with `rowLoss = 0`, because a lost row is the case the check must fail. Mutants 22 and 23 are the over-fire. The trigger's own failedPermanent return has no separate check; `EnsureCompletes` covers it through ensure, which drives the same operation #0.
 
 Limits of this module:
 
@@ -195,6 +200,8 @@ Limits of this module:
 - **step 5 order**: the finding, fixed. A failed `final_pass_after` write, a repeat call one minute later that purges again and waits, a late cascade write during the wait, and a final pass that removes it.
 
 ## TLC results
+
+At the separate review r1 fix (`EnsureCompletes`, mutants 22 and 23): the lane's opti run is pending. The separate reviewer's scratch runs at 18ea4813 (tla2tools, JDK 21, 4 workers) measured `EnsureCompletes` passing on `chunk.cfg` (4,042,144 distinct states) and `chunk-gap.cfg` (128,371), and violated on `chunk.cfg` with the over-fire.
 
 At 4cbd05ce (opti, 2026-11-27/28, #111):
 

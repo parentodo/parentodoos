@@ -159,3 +159,17 @@ why: #115, 7e773efc without the contiguity check: a row missing before the last 
 file: chunk-gap.cfg
 from:     TargetsMissingCheck = "contiguous"
 to:     TargetsMissingCheck = "count"
+
+invariant: EnsureCompletes
+cfg: chunk.cfg
+why: over-fire: the targets_missing check fails every chunk that has targets, so ensure walks successors #0 to #3 and returns stuck with the Todos pending
+file: LifecycleChunk.tla
+from: missing == CASE TargetsMissingCheck = "contiguous" -> read # {r \in Ords : o.cursor <= r /\ r < o.cursor + req}
+to: missing == CASE TargetsMissingCheck = "contiguous" -> req > 0
+
+invariant: EnsureCompletes
+cfg: chunk-gap.cfg
+why: over-fire: the targets_missing check fails every chunk that has targets, so ensure walks successors #0 to #3 and returns stuck with the Todos pending
+file: LifecycleChunk.tla
+from: missing == CASE TargetsMissingCheck = "contiguous" -> read # {r \in Ords : o.cursor <= r /\ r < o.cursor + req}
+to: missing == CASE TargetsMissingCheck = "contiguous" -> req > 0

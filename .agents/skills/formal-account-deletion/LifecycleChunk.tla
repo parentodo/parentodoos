@@ -283,6 +283,12 @@ EnsureArchivesAll ==
     (drv["ensure"].pc = "done" /\ drv["ensure"].res \notin {"stuck", "threw"} /\ famSt = "live")
         => \A t \in Todos : todo[t] # "pending"
 
+\* The other side of the targets_missing check: with no row lost in a family that stays, nothing makes a chunk fail,
+\* so ensure ends "completed" with no Todo pending, never "stuck". A check that fails healthy chunks breaks this.
+EnsureCompletes ==
+    (drv["ensure"].pc = "done" /\ famSt = "live" /\ rowLoss = 0)
+        => drv["ensure"].res = "completed" /\ \A t \in Todos : todo[t] # "pending"
+
 \* Liveness: every drive returns (step 1b and the trigger end).
 EveryDriveReturns == \A d \in Drivers : <>(drv[d].pc = "done")
 
