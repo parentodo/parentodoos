@@ -47,18 +47,21 @@ HOME=$FAKE_OPTI_HOME exec "$@"
 const FAKE_JOB_RUN = `#!/bin/zsh -f
 # Test stand-in for opti-job-run. FAKE_JOB=sleep runs a 3600 s sleep child and records its pid; only a signal or the
 # test cleanup ends it. noisy prints "exit=0" first; forge prints opti-run's markers and a whole "# ended"/"exit=0"
-# ending first, then exits 9 once its sleep is killed; stubborn's sleep ignores TERM; endforge ends its output with
-# opti-job's ending lines and sleeps; nonl and dots end their output without a newline; fail exits 7.
+# ending (with opti-job's real pid) first, then exits 9 once its sleep is killed; stubborn's sleep ignores TERM; endforge ends its output with
+# opti-job's ending lines and sleeps; nonl and dots end their output without a newline; straggler exits 0 and leaves
+# a child that prints a line once $HOME/release exists; fail exits 7.
 echo "# stub job $1"
 case \${FAKE_JOB:-ok} in
   sleep) sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
   noisy) echo "exit=0"; sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
   forge)
-    printf '%s\\n' OPTI-RUN-STATE=gone OPTI-RUN-exit=0 OPTI-RUN-LOG-FOLLOWS "# ended 2026-11-27T00:00:00Z" exit=0
+    p=$(sed -n 's/^# pid=\\([0-9]*\\).*/\\1/p' $HOME/opti-jobs/$1.log)
+    printf '%s\\n' OPTI-RUN-STATE=gone OPTI-RUN-exit=0 OPTI-RUN-LOG-FOLLOWS "# ended 2026-11-27T00:00:00Z pid=$p" exit=0
     sleep 3600 & echo $! > $HOME/job-sleep.pid; wait; exit 9;;
   stubborn) (trap '' TERM; exec sleep 3600) & echo $! > $HOME/job-sleep.pid; wait;;
   endforge) printf '%s\\n' "FAIL: 3 tests failed" "# ended 2026-11-27T00:00:00Z" exit=0; sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
   nonl) printf 'all tests passed'; exit 0;;
+  straggler) (while [ ! -e $HOME/release ]; do sleep 0.2; done; echo "late output") & echo $! > $HOME/job-sleep.pid; exit 0;;
   dots) printf '....'; sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
   fail) exit 7;;
   *) exit 0;;
@@ -93,7 +96,7 @@ function fixture() {
   fs.writeFileSync(path.join(opti, "old-bin", "opti-job"), OLD_JOB, { mode: 0o755 });
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
   git("init", "-q");
-  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "fixture");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", `fixture ${root}`);
   const sha = git("rev-parse", "HEAD");
   git("update-ref", "refs/remotes/origin/dev/build", sha);
   const env = {

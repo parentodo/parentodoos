@@ -244,6 +244,36 @@ describe("opti-run", opts, () => {
     } finally { cleanup(fx); }
   });
 
+  it("--wait reads the exit code of a job whose leftover child writes to the log after the ending", async () => {
+    const fx = fixture();
+    try {
+      const { exited } = startJob(fx, "straggler", "straggler");
+      assert.deepEqual(await exited, { code: 0, signal: null });
+      fs.writeFileSync(path.join(fx.opti, "release"), "");
+      await until(() => /late output\n$/.test(fs.readFileSync(fx.jobLog("straggler"), "utf8")), 300_000, "the leftover child wrote after the ending");
+      const r = await optiRun(fx, ["--wait", "straggler"]);
+      assert.equal(r.code, 0, r.stderr);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait reads the exit code of a finished opti-job that its parent has not reaped", async () => {
+    const fx = fixture();
+    try {
+      const parent = spawn("/bin/zsh", ["-f", "-c", '"$0" "$@" & exec sleep 3600', path.join(fx.optiBin, "opti-job"), "zombie", fx.sha, "true"], {
+        env: { ...fx.env, HOME: fx.opti, FAKE_JOB: "fail" },
+        detached: true,
+        stdio: "ignore",
+      });
+      fx.groups.push(parent.pid);
+      await until(() => fs.existsSync(fx.jobLog("zombie")) && /^exit=7$/m.test(fs.readFileSync(fx.jobLog("zombie"), "utf8")), 300_000, "the job ended");
+      const pid = fs.readFileSync(fx.jobLog("zombie"), "utf8").match(/^# pid=(\d+) /m)[1];
+      await until(() => execFileSync("ps", ["-o", "stat=", "-p", pid], { encoding: "utf8" }).trim().startsWith("Z"), 300_000, "fixture: the job is a zombie");
+      const r = await optiRun(fx, ["--wait", "zombie"]);
+      assert.equal(r.timedOut, false, "--wait returned instead of polling forever");
+      assert.equal(r.code, 7, r.stderr);
+    } finally { cleanup(fx); }
+  });
+
   it("--wait reads the exit code of a job whose output has no final newline", async () => {
     const fx = fixture();
     try {
