@@ -88,8 +88,18 @@ test("the gate runs and the landing push of a session start, and a command besid
   const member = '. "$0"; _lock_member=train-c; lock_take push "git push origin lane" && bash -c \'exec 195>&-; bash "$0" && sleep "$1"\' "$1" "$2"';
   const push = run(s.env, member, LOCK_LIB, CHECK, "0");
   assert.equal(push.status, 0, push.stderr);
-  const running = spawn("bash", ["-c", member, LOCK_LIB, CHECK, "600"], { env: s.env, stdio: "ignore" });
+  // Every process of the row holds its stdout, so the pipe closes only when the last of them has ended.
+  const running = spawn("bash", ["-c", member, LOCK_LIB, CHECK, "600"], { env: s.env, stdio: ["ignore", "pipe", "ignore"] });
+  let closed = false;
+  running.on("close", () => { closed = true; });
   t.after(() => running.kill("SIGKILL"));
+  t.after(async () => {
+    try {
+      if (!closed) await once(running, "close", { signal: AbortSignal.timeout(300e3) });
+    } finally {
+      running.stdout.destroy();
+    }
+  });
   while (!fs.existsSync(s.env.PARENTODO_DEV_LOCK_PATH + ".session") || !fs.readFileSync(s.env.PARENTODO_DEV_LOCK_PATH + ".session", "utf8").includes("pid=" + running.pid)) await new Promise((r) => setTimeout(r, 50));
   assertRefused(check(s.env), "train-c", s.dir);
 });
