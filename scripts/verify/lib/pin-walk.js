@@ -29,6 +29,7 @@ const ALLOW = new Map(Object.entries({
   awk: W("filters text", (args) => args.some((a) => a === "-f" || /\bsystem\s*\(|\bgetline\b|\|\s*"|\|&/.test(a))),
   perl: W("runs only the -e code written on the line", (args) => !args.some((a) => /^-[eE]$/.test(a)) || args.some((a) => /^-I/.test(a))),
   npm: W("installs packages with --ignore-scripts, so it runs no package script", (args) => !args.includes("--ignore-scripts")),
+  sort: W("sorts text", has(/^--co/)), head: W("reads files as data"), false: W("does nothing"),
   swift: W("builds the package --package-path names (a --staged trigger of check 11) or prints its version", (args) => !/^(?:build|--version)$/.test(args[0] || "")),
 }));
 const WRAPPERS = { exec: ["-a"], command: [], xcrun: ["--sdk", "-sdk", "--toolchain", "-toolchain"] };
@@ -42,8 +43,9 @@ function parseShell(text) {
 
 const STRING = /^\s*(["'])([^"'\\\n]*)\1\s*$/;
 const DIR = /\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$\{SCRIPT_DIR\}|\$SCRIPT_DIR\b/g;
-function shellArg(word) {
-  const plain = word.replace(DIR, "@DIR@").replace(/["']/g, "");
+const FOLDER = /^"\$\(cd "\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)" && pwd\)"$/;
+function shellArg(word, folders) {
+  const plain = word.replace(DIR, "@DIR@").replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (m, a, b) => (folders.has(a || b) ? "@DIR@" : m)).replace(/["']/g, "");
   const rel = /^@DIR@\/([\w.\/-]+)$/.exec(plain);
   if (rel) return { form: "fileRelative", spec: rel[1] };
   const rooted = /^(?:\$\{?[A-Za-z_]\w*\}?\/)?([\w.\/-]+)$/.exec(plain);
@@ -57,6 +59,10 @@ function nodeOperands(args, site) {
     const a = args[i];
     if (a.text === "--test") test = true;
     else if (a.text && LOAD_FLAGS.test(a.text) && args[i + 1]) out.push({ ...site, ...args[++i].site, loads: true });
+    else if (a.text && /^--(?:eval|print)=/.test(a.text)) {
+      out.push({ ...site, arg: a.raw, form: "dynamic" });
+      return out;
+    } else if (a.text && /^--(?:require|import|loader|experimental-loader)=/.test(a.text)) out.push({ ...site, arg: a.raw, form: "dynamic", loads: true });
     else if (a.text && /^-(?:e|p|-eval|-print)$/.test(a.text)) {
       out.push({ ...site, form: "code", lang: "js", code: args[i + 1] ? args[i + 1].code : null, arg: args[i + 1] ? args[i + 1].raw : a.raw });
       return out;
@@ -72,25 +78,23 @@ function nodeOperands(args, site) {
 }
 
 const lineIn = (buf, at) => { let n = 1; for (let i = 0; i < at; i++) if (buf[i] === 10) n++; return n; };
-function wordText(w) {
+function wordText(w, param) {
   let s = "";
   for (const p of w.parts) {
     if (p.type === "Lit") s += p.value.replace(/\\([\s\S])/g, "$1");
     else if (p.type === "SglQuoted") s += p.value;
-    else if (p.type === "DblQuoted" && p.parts.every((q) => q.type === "Lit")) s += p.parts.map((q) => q.value).join("");
+    else if (p.type === "DblQuoted" && p.parts.every((q) => q.type === "Lit" || (param && plainParam(q)))) s += p.parts.map((q) => (q.type === "Lit" ? q.value.replace(/\\([$\x60"\\\n])/g, (m, c) => (c === "\n" ? "" : c)) : param(q))).join("");
     else return null;
   }
   return s;
 }
 const plainParam = (p) => p.type === "ParamExp" && !p.exp && !p.repl && !p.slice && !p.length && !p.excl && !p.index && !p.width && !(p.modifiers || []).length;
 const plainWord = (w) => !w || w.parts.every((p) => p.type === "Lit" || p.type === "SglQuoted" || plainParam(p) || (p.type === "DblQuoted" && p.parts.every((q) => q.type === "Lit" || plainParam(q))));
-const codeOf = (w, raw) => w.parts.every((p) => p.type === "Lit" || p.type === "SglQuoted" || (p.type === "DblQuoted" && p.parts.every((q) => q.type === "Lit" || plainParam(q))))
-  ? w.parts.map((p) => (p.type === "SglQuoted" ? p.value : raw(p))).join("") : null;
 
 function shellScan(text) {
   const buf = Buffer.from(text);
   const raw = (n) => buf.subarray(n.start, n.end).toString();
-  const sites = [], words = [], defines = new Set(), assigns = new Map();
+  const sites = [], words = [], defines = new Set(), assigns = new Map(), calls = [], folders = new Set();
   const assign = (name, line, literal, value) => (assigns.get(name) || assigns.set(name, []).get(name)).push({ line, literal, raw: value });
   let file;
   try {
@@ -98,16 +102,16 @@ function shellScan(text) {
   } catch (error) {
     return { sites: [{ line: 1, word: "", arg: "", form: "fail", why: "the shell parser refuses the file (" + String(error.message).split("\n")[0] + ")" }], words, defines, assigns };
   }
-  const operand = (w) => ({ text: wordText(w), raw: raw(w), code: w && codeOf(w, raw), site: { arg: raw(w), ...shellArg(raw(w)) } });
+  const operand = (w) => ({ text: wordText(w), raw: raw(w), code: w && wordText(w), site: { arg: raw(w), ...shellArg(raw(w), folders) } });
   const command = (args, line) => {
     const site = { line, word: raw(args[0]), arg: raw(args[0]) };
     let k = 0;
     for (;;) {
       const name = wordText(args[k]);
-      if (name === null) return [{ ...site, ...shellArg(raw(args[k])), word: raw(args[k]), arg: raw(args[k]) }];
+      if (name === null) return [{ ...site, ...shellArg(raw(args[k]), folders), word: raw(args[k]), arg: raw(args[k]) }];
       const rest = args.slice(k + 1);
       const texts = rest.map((w) => wordText(w) || raw(w));
-      if (name.includes("/") || (name.startsWith(".") && name !== ".")) return [{ ...site, word: name, ...shellArg(raw(args[k])) }];
+      if (name.includes("/") || (name.startsWith(".") && name !== ".")) return [{ ...site, word: name, ...shellArg(raw(args[k]), folders) }];
       if (name in WRAPPERS) {
         if (name === "command" && /^-[vV]$/.test(texts[0] || "")) return [];
         let j = k + 1;
@@ -120,7 +124,7 @@ function shellScan(text) {
       if (/^(?:bash|sh|zsh)$/.test(name)) {
         const at = texts.findIndex((t) => !/^-(?!c$|s$)/.test(t));
         if (at < 0 || texts[at] === "-s") return [{ ...site, word: name, arg: "(stdin)", form: "dynamic" }];
-        if (texts[at] === "-c") return [{ ...site, word: name, form: "code", lang: "sh", code: rest[at + 1] && codeOf(rest[at + 1], raw), arg: rest[at + 1] ? raw(rest[at + 1]) : "-c" }];
+        if (texts[at] === "-c") return [{ ...site, word: name, form: "code", lang: "sh", code: rest[at + 1] && wordText(rest[at + 1], raw), arg: rest[at + 1] ? raw(rest[at + 1]) : "-c" }];
         return [{ ...site, word: name, ...operand(rest[at]).site }];
       }
       if (name === "node") return nodeOperands(rest.map(operand), { ...site, word: name });
@@ -133,7 +137,7 @@ function shellScan(text) {
         });
         return [{ ...site, word: name, form: "command", args: texts }, ...inner];
       }
-      if (name === "trap") return !rest[0] || texts[0] === "-" ? [] : [{ ...site, word: name, form: "code", lang: "sh", code: codeOf(rest[0], raw), arg: raw(rest[0]) }];
+      if (name === "trap") return !rest[0] || texts[0] === "-" ? [] : [{ ...site, word: name, form: "code", lang: "sh", code: wordText(rest[0], raw), arg: raw(rest[0]) }];
       return [{ ...site, word: name, form: "command", args: texts }];
     }
   };
@@ -146,12 +150,14 @@ function shellScan(text) {
     if (n.type === "WordIter" && n.name) assign(n.name.value, lineIn(buf, n.start), n.items.every(plainWord), n.items.map(raw).join(" "));
     if (n.type === "CallExpr" && n.args.length) {
       const line = lineIn(buf, n.args[0].start);
-      sites.push(...command(n.args, line));
+      calls.push([n.args, line]);
       if (wordText(n.args[0]) === "read") for (const w of n.args.slice(1)) if (/^[A-Za-z_]\w*$/.test(wordText(w) || "")) assign(wordText(w), line, false, "read");
     }
     for (const k of Object.keys(n)) if (!/^(?:start|end|type)$/.test(k) && n[k] && typeof n[k] === "object") visit(n[k]);
   };
   visit(file);
+  for (const [name, list] of assigns) if (list.every((a) => FOLDER.test(a.raw))) folders.add(name);
+  for (const [args, line] of calls) sites.push(...command(args, line));
   return { sites, words, defines, assigns };
 }
 
@@ -461,7 +467,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
       if (site.form === "code" && site.code !== null && site.code !== undefined) {
         const inner = site.lang === "js" ? jsScan(site.code) : shellScan(site.code);
         if (inner.defines) inner.defines.forEach((d) => defines.add(d));
-        for (const s of inner.sites) judge(file, { ...s, line: site.line }, site.lang === "js", null);
+        for (const s of inner.sites) judge(file, { ...s, line: site.line, ...(site.lang === "js" && s.form === "fileRelative" ? { form: "repoPath", spec: resolve("", s.spec) } : {}) }, site.lang === "js", null);
         return;
       }
       if (site.form === "repoPath" || site.form === "fileRelative") {

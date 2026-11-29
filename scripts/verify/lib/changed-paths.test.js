@@ -201,7 +201,7 @@ test("M8: JUDGED covers a file the check itself names, never one that a runner r
   assert.ok(pinProblems(pinRepo(t, listed("require(n);")), via).some((p) => p.startsWith(PROBE + ": functions/src/peek-new.js (named by " + site + ") is on no list")), "via never covers a require");
 });
 
-test("closed world: each load or run form of attack 4 fails the pin test", (t) => {
+test("each load or run form of attack 4 fails the pin test", (t) => {
   const js = "scripts/verify/probe.js", helper = "scripts/verify/lib/helper.sh";
   const viaD = (line) => ({ [helper]: append('D="$root/scripts/verify"\n' + line) });
   const UNLISTED = (rel, by) => new RegExp("^" + PROBE + ": " + rel.replace(/[.]/g, "\\.") + " \\(named by " + by.replace(/[.]/g, "\\.") + "\\) is on no list");

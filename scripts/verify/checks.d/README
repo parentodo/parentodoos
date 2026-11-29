@@ -101,13 +101,53 @@ Contract for one check
   --all on the pushed commit. changed-paths.test.js fails when the check reaches a file on no list. A check whose
   --all leaves its --staged work to another check (32 leaves the baseline to 11 --all) is on that check's list too.
   A runner line must match git ls-files with the exact case, since run-checks.sh compares it exactly.
-- changed-paths.test.js reads a closed world. It parses each shell file with the pinned sh-syntax parser (the one
-  check 20 uses) and each JS file on code with its comments and string text blanked. A command word passes only when it
-  is on ALLOW in the test (each entry has its reason, some with forms that still fail, such as sed -f or awk system()),
-  is a function the check defines, or names a repo file. A word with a "/" or a leading "." is a site. Every other
-  word fails, and so does every JS load or spawn whose file is not one string literal, and every createRequire,
-  Worker, eval(, Function(, vm., module[ and child_process object call.
-- A site that changed-paths.test.js cannot read, in the check or in a file it reaches, is listed in the check's file
+- The pin test is a bounded, written contract. changed-paths.test.js holds the tests, JUDGED and MUST_REACH;
+  scripts/verify/lib/pin-walk.js holds the walk and ALLOW. The walk reads these forms, and only these:
+  - Shell: each file is parsed with the pinned sh-syntax parser (the one check 20 uses). A command word passes when
+    it is on ALLOW (each entry has its reason; some have a form that still fails: sed -f or e, awk -f, system(),
+    getline or a pipe to a string, perl without -e or with -I, npm without --ignore-scripts, swift other than build
+    or --version, sort with a --co option), when it is a function the check defines, or when it names a repo file.
+    exec, command and xcrun are read through to the program they start. The program after find -exec, -execdir,
+    -ok or -okdir is read as a command of its own. The operand of bash, sh, zsh, source, . and node names the file
+    that runs or loads. A word with a "/" or a leading "." is a site.
+  - Code operands: the code of bash -c, trap and node -e or -p, in single quotes, double quotes or none, is read
+    as shell or JS code of that line. In shell code a plain $name inside double quotes stays a variable reference.
+    A relative require in node code resolves from the repo top.
+  - Folders: "$(dirname "$0")", "$(dirname "${BASH_SOURCE[0]}")", "${BASH_SOURCE[0]%/*}" and $SCRIPT_DIR name
+    the file's own folder. Any other variable does so only when each assignment of it in that file is
+    x="$(cd "$(dirname "$0")" && pwd)", or the same with "${BASH_SOURCE[0]}". A $VAR/ prefix of any other variable
+    is read as the repo top.
+  - JS: each file is read on its code, with comments and string text blanked. require, require.resolve and
+    import() of one relative string literal ("./" or "../"), and a static import or export ... from a relative
+    string, are loads; a bare module name is not a repo file. child_process,
+    taken as const { spawnSync, ... } = require(...) under its own names (execFileSync, execFile, execSync, exec,
+    spawnSync, spawn, fork), gives run sites; their program and operands are read like shell words.
+  - Text: a repo path under scripts/, functions/, .githooks/ or .claude/ that a walked file names as text, with a
+    runnable extension or none, joins the walk.
+  - The runner lines, the JUDGED entries, and the dynamic and toolchain lines (below).
+- The walk fails closed on each of these unless a dynamic line (below) answers it: a command word that is not on
+  ALLOW and no function of the check; a site whose file is not one literal (a variable, a computed name, a cd and then a relative name, an expansion in node code); a require
+  of node:module, node:vm or node:worker_threads; every createRequire, Worker, eval(, Function(, vm., module[,
+  module.require, process.dlopen and process.binding; child_process taken in any other form; a --require,
+  --import or --loader inside JS text; a node --eval=, --print=, --require=, --import= or --loader= operand; a
+  file the shell parser refuses. It always fails on a .py, .rb or .pl file,
+  a dynamic line whose site moved, changed or is gone or that answers two sites, and a runner or dynamic path with
+  the wrong case.
+- Scope cut: the pin test does not infer value flow or dynamic paths; the M4 gate --all is the backstop. A form
+  that this contract does not name needs a dynamic line, or the train gate catches it. Known limits under this cut
+  (the classes of pre-review attack 5):
+  - Class 1: a shell value is checked for its literal form only and never computed. A $VAR/ prefix is read as the
+    repo top, $SCRIPT_DIR is trusted by its name, and printf -v, mapfile, readarray, ${v:=} and declare -n set it
+    unseen.
+  - Class 2: a listed command word in a variable ("$NODE") hides its operands and the heredoc on its stdin.
+  - Class 4: JS forms outside the matcher: promisify(execFile), spawnSync.call, require.main.require,
+    process.mainModule, node:cluster, node:test run(), import "x" without from, named child_process imports, and -r
+    inside a NODE_OPTIONS string.
+  - Class 5: a prefix assignment or an export of NODE_OPTIONS, BASH_ENV, PATH or kin changes what runs, unread.
+  - Class 6: an ALLOW "unless" form is a partial check: awk print | var, the code of perl -e, perl -M, npm exec,
+    git -c alias.x='!...', and a swift --package-path other than the one check 11 watches.
+  - Class 7: a JS value is read from declarations only, so a reassignment or a shadowing const gives a wrong value.
+- A site that the walk cannot read, in the check or in a file it reaches, is listed in the check's file
   on a line "# run-checks: dynamic <file>:<line> <arg> -> <paths>" (anywhere in the file; run-checks.sh does not read
   it). <arg> is the site's argument as written, in single quotes when it holds a space, so an edit of the site turns
   the line stale. <paths> are the repo paths that site loads or runs, with exact case and * within one path segment,
@@ -115,7 +155,7 @@ Contract for one check
   moved, changed or is gone, and a line whose site holds a second such call, fail the test. For a listed site, each
   value it uses must be a literal or be listed the same way: a shell assignment of its variable in the same file, and
   in JS a constant of its scope or the argument of each call of the function whose parameter it is.
-  "# run-checks: toolchain" commands are read as shell of the check. A JUDGED entry in the test covers a file that a
+  "# run-checks: toolchain" commands are read as shell of the check. A JUDGED entry covers a file that a
   node --test site of the check runs, that the check names as text, or that a run site the entry lists in "via"
   names; a source or a require is never judged. A judged file that is run is still walked for what it loads outside
   the entry, unless the entry is opaque, and then its reason says who judges what that file runs.
