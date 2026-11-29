@@ -361,3 +361,49 @@ test("checks that run at once report in name order: output, failures, counts and
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stderr, /^10-a\.sh \d+\.\d\ds\nDEMO: a at data\.txt:1\. Fix: x\.\n20-b\.sh \d+\.\d\ds\n30-c\.sh \d+\.\d\ds\nDEMO: c at data\.txt:1\. Fix: x\.\nrun-checks: FAILED 10-a\.sh 30-c\.sh \(3 checks ran, --staged on the staged content\)/m);
 });
+
+// The timing log: one line per hook run, written by the runner when a hook names itself in PARENTODO_HOOK.
+const logOf = (git) => path.join(fs.realpathSync(git("rev-parse", "--path-format=absolute", "--git-common-dir")), "parentodo-hook-timing.log");
+const logged = (git) => (fs.existsSync(logOf(git)) ? fs.readFileSync(logOf(git), "utf8").trimEnd().split("\n").map((line) => line.split("\t")) : []);
+
+test("a hook run appends its time, hook, tree, mode, checks run, seconds, slot wait and exit code to the timing log", (t) => {
+  const { repo, git, run, lines } = sandbox(t, { "10-content.sh": CONTENT_CHECK + '\nprintenv PARENTODO_HOOK PARENTODO_HOOK_WAIT >> "$RAN" || true', "20-other.sh": "exit 0" });
+  assert.equal(run(["--staged"]).status, 0);
+  assert.deepEqual(logged(git), [], "a run by hand wrote a line");
+
+  const passed = run(["--staged"], { PARENTODO_HOOK: "pre-commit" });
+  assert.equal(passed.status, 0, passed.stderr);
+  fs.writeFileSync(path.join(repo, "data.txt"), "FORBIDDEN\n");
+  git("add", "data.txt");
+  const tree = git("write-tree");
+  assert.equal(run(["--staged"], { PARENTODO_HOOK: "pre-commit" }).status, 1);
+  fs.writeFileSync(path.join(repo, "msg.txt"), "feat: a\n");
+  assert.equal(run(["--commit-msg", "msg.txt"], { PARENTODO_HOOK: "commit-msg" }).status, 1, "no check reads the message");
+  const pushed = run(["--range", "HEAD", "HEAD"], { PARENTODO_HOOK: "pre-push", PARENTODO_HOOK_WAIT: "7" });
+  assert.equal(pushed.status, 0, pushed.stderr);
+  assert.equal(run(["--everything"], { PARENTODO_HOOK: "pre-push" }).status, 2);
+
+  const rows = logged(git);
+  const head = git("rev-parse", "HEAD^{tree}");
+  assert.deepEqual(rows.map((row) => [row[1], row[2], row[3], row[4], row[6], row[7]]), [
+    ["pre-commit", head.slice(0, 12), "--staged", "2", "0", "0"],
+    ["pre-commit", tree.slice(0, 12), "--staged", "2", "0", "1"],
+    ["commit-msg", tree.slice(0, 12), "--commit-msg", "0", "0", "1"],
+    ["pre-push", head.slice(0, 12), "--range", "2", "7", "0"],
+    ["pre-push", "-", "--everything", "0", "0", "2"],
+  ]);
+  for (const row of rows) {
+    assert.equal(row.length, 8, row.join("|"));
+    assert.match(row[0], /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    assert.match(row[5], /^\d+\.\d\d$/);
+  }
+  assert.deepEqual(lines(), [], "a check saw PARENTODO_HOOK or PARENTODO_HOOK_WAIT, so a run it starts would log too");
+});
+
+test("a timing log that cannot be written never fails the hook", (t) => {
+  const { git, run } = sandbox(t, { "10-content.sh": CONTENT_CHECK });
+  fs.mkdirSync(logOf(git));
+  const result = run(["--staged"], { PARENTODO_HOOK: "pre-commit" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /run-checks: 1 checks passed/);
+});
