@@ -4,7 +4,7 @@ const {
   TERMINAL_OPERATION_STATES,
 } = require("./lifecycle");
 const { dbFor, dataWithId, normalizeDate } = require("./adapter-core");
-const { purgeFamily, recheckPurgedFamilies } = require("./family-purge");
+const { purgeFamily, recheckPurgedFamilies, INVITE_CODE_QUARANTINE_MS } = require("./family-purge");
 
 async function purgeExpiredArchivedTodos(databaseId, now = new Date(), limit = 250) {
   const db = dbFor(databaseId);
@@ -99,16 +99,14 @@ async function purgeExpiredDeletedFamilies(databaseId, now = new Date(), limit =
 
 // createFamilyInvite writes the short code and the invite in one transaction, with expires_at 7 days after created_at.
 const INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
-// A code stays taken for 30 days after its invite expires (F6), so a person who types an old code gets invite_expired
-// and never another family's live invite: createFamilyInvite refuses a code whose document exists.
-const INVITE_CODE_QUARANTINE_MS = 30 * 24 * 60 * 60 * 1000;
 
 // The daily purge of expired invites (L69). It walks inviteShortCodes older than the invite lifetime plus the
 // quarantine, a single-field query that needs no composite index, and deletes each code with the invite it points at
 // once that invite's expires_at is at least the quarantine in the past, used or not, in the same batch. A code whose
 // invite is gone is deleted alone. An invite with no expires_at is kept, because acceptJoinFamily still accepts it.
+// A code marked reusable_after (account deletion and purgeFamily, #140) is kept until that time has passed.
 // Kept codes are paged past, so they never starve the codes behind them. Each delete carries the read's updateTime:
-// between read and commit, account deletion can free a code and createFamilyInvite can reuse it, or an invite's
+// between read and commit, account deletion can quarantine a code, the code can be freed and reused, or an invite's
 // expires_at can move. Such a page fails whole and is left for the next daily run.
 async function purgeExpiredInvitesInDb(db, now, { pageSize = 200, maxPages = 25 } = {}) {
   const freeBefore = new Date(now.getTime() - INVITE_CODE_QUARANTINE_MS);
@@ -135,6 +133,8 @@ async function purgeExpiredInvitesInDb(db, now, { pageSize = 200, maxPages = 25 
     let pageInvites = 0;
     let pageCodes = 0;
     codes.docs.forEach((code, index) => {
+      const reusableAfter = normalizeDate(code.data()?.reusable_after);
+      if (reusableAfter && reusableAfter > now) return;
       const invite = inviteRefs[index] && invitesByPath.get(inviteRefs[index].path);
       if (invite?.exists) {
         const expiresAt = normalizeDate(invite.data()?.expires_at);

@@ -288,6 +288,9 @@ for (const variant of ["creator", "invited"]) {
     assert.equal((await familyRef.collection("operations").doc(`op-${members[other]}`).get()).exists, true);
     const invites = (await familyRef.collection("invites").get()).docs.map((doc) => doc.id);
     assert.deepEqual(invites, [], "S7: invites the uid created or used are deleted");
+    const codes = (await db.collection("inviteShortCodes").where("invite_token", "==", `invite-${members[uid]}`).get()).docs;
+    assert.equal(codes.length, 1, "#140: the short code of the uid's invite stays taken");
+    assert.ok(codes[0].data().reusable_after?.toDate() > NOW, "#140: it is quarantined with reusable_after");
     assert.equal((await db.collection("users").doc(other).get()).data().family_id, familyId);
     await assertCompleted(uid, { cases: ["shared"], memberIdIsUid: variant === "creator" });
   });
