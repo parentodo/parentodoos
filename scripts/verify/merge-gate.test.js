@@ -168,6 +168,17 @@ test("refuses a pushed logic merge with no full gate, and accepts it once the tr
   assert.deepEqual(checkPush(repo), []);
 });
 
+// Review r4 P1: "merge-gate.js --record full" wrote refs/gates/full/<tree> with no row run, one command away from the
+// MERGE-GATE fault. Only gate-runner.js writes a stamp, after every row passed.
+test("merge-gate.js has no --record mode that writes a stamp", () => {
+  const repo = repoWithLane(["functions/src/x.js"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") });
+  git(repo, "checkout", "-q", "lane");
+  const record = spawnSync("node", ["scripts/verify/merge-gate.js", "--record", "full"], { cwd: repo, encoding: "utf8" });
+  assert.equal(record.status, 2, record.stdout + record.stderr);
+  assert.match(record.stderr, /^usage: merge-gate\.js --staged \| --all \| --plan \[base\]$/m);
+  assert.equal(git(repo, "for-each-ref", "refs/gates/"), "");
+});
+
 test("a design-only merge needs only the design gate", () => {
   const repo = repoWithLane(["parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");

@@ -100,6 +100,14 @@ test("the gate log prints a DOC_LINE_POLICY line for a cites-at marker the lane 
   assert.match(r.stdout, /^run-merge-gate: DOC_LINE_POLICY: docs\/research\/2026-01-01-snap\.md adds cites-at [0-9a-f]{40}, /m);
 });
 
+test("a stamp that git cannot write fails the gate", (t) => {
+  const l = lane(t, ["echo one"]);
+  git(l.repo, "update-ref", "refs/gates/full", "HEAD");
+  const r = gate(l);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /^run-merge-gate: git update-ref refs\/gates\/full\/[0-9a-f]+ failed, so no tier stamp was written\./m);
+});
+
 test("a failing row writes no stamp and names the row and its log", (t) => {
   const l = lane(t, ["echo fine", "echo nope; exit 4"]);
   const r = gate(l);

@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 // MERGE-GATE: a merge into dev/build needs a passing gate for its exact tree, sized by
 // diff-risk.js: design-only changes need the design gate, anything else the full gate.
-// run-merge-gate.sh runs the gate and records refs/gates/<tier>/<tree>; this file checks it.
+// run-merge-gate.sh runs the gate and records refs/gates/<tier>/<tree> (gate-runner.js); this file only checks it.
 //   node scripts/verify/merge-gate.js --staged       a merge being committed on dev/build
 //   node scripts/verify/merge-gate.js --all          the commits a push adds to dev/build (pre-push sets
 //                                                    PARENTODO_PUSH_REF and PARENTODO_PUSH_BASE for each pushed ref)
 //   node scripts/verify/merge-gate.js --plan [base]  print the tier and gate for HEAD vs base, each STEP line
 //                                                    followed by AFTER=<row> when it waits for that row
-//   node scripts/verify/merge-gate.js --record <tier>
 "use strict";
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -197,12 +196,8 @@ if (require.main === module) {
       console.log("STEP=" + step);
       if (step in after) console.log("AFTER=" + after[step]);
     }
-  } else if (mode === "--record" && RANK[arg] !== undefined) {
-    const tree = git(cwd, ["rev-parse", "HEAD^{tree}"]);
-    git(cwd, ["update-ref", "refs/gates/" + arg + "/" + tree, "HEAD"]);
-    console.log("refs/gates/" + arg + "/" + tree);
   } else {
-    console.error("usage: merge-gate.js --staged | --all | --plan [base] | --record <docs|design|full>");
+    console.error("usage: merge-gate.js --staged | --all | --plan [base]");
     process.exit(2);
   }
 }

@@ -33,6 +33,7 @@ function parsePlan(text) {
       plan.after[plan.steps[plan.steps.length - 1]] = line.slice(6);
     }
   }
+  if (!/^(docs|design|full)$/.test(plan.tier)) throw new Error("merge-gate.js --plan printed no TIER=docs|design|full line");
   return plan;
 }
 
@@ -230,8 +231,11 @@ async function main(argv) {
     console.error("run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.");
     return 1;
   }
-  const ref = mergeGate("--record", plan.tier);
-  if (!ref) return 1;
+  const ref = "refs/gates/" + plan.tier + "/" + head.tree;
+  if (sh(cwd, "git", ["update-ref", ref, "HEAD"]) === null) {
+    console.error("run-merge-gate: git update-ref " + ref + " failed, so no tier stamp was written. Fix: check that .git is writable, then rerun.");
+    return 1;
+  }
   console.log("run-merge-gate: recorded " + ref);
   if (argv.includes("--push")) {
     if (spawnSync("git", ["push", "origin", ref], { cwd, stdio: "inherit" }).status !== 0) return 1;
