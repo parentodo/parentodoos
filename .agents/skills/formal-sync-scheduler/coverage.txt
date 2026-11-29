@@ -150,14 +150,20 @@
 # entity, wire status or reason, so nothing in it moves. Read against the model, not re-run; FormalSyncGraphReplayTests
 # (Deactivate shards included) pass on this change.
 # 2026-11-27 (same lane, shape R): the torn read is fixed at its root instead. resolveAuthContext
-# (functions/src/todo-lifecycle.js, not covered) reads the user, the family and the member in one read-only transaction,
-# so a departed parent gets not_family_member, LC5's reason, and never family_not_found. The client change of the entry
-# above is reverted: TodoLifecycleAPIErrorMapping.swift is byte-identical to b9116378, so membershipReasons is
-# not_family_member and not_active_parent again and the status is read first. The model is unchanged and was not
-# re-run: it never described family_not_found, and the covered files are as they were at b9116378.
-# Merge note (2026-11-27, formal/sync-join, merge of fix/family-deleted-mapping ae3bfcac): both blocks are kept. That lane
-# leaves every covered file byte-identical to b9116378 (its server fix is in functions/src/todo-lifecycle.js, not covered),
-# so the join's sync line stands.
+# (functions/src/todo-lifecycle.js, not covered in that lane) reads the user, the family and the member in one
+# read-only transaction, so a departed parent gets not_family_member, LC5's reason, and never family_not_found. The
+# client change of the entry above is reverted: TodoLifecycleAPIErrorMapping.swift is byte-identical to b9116378, so
+# membershipReasons is not_family_member and not_active_parent again and the status is read first. The model is
+# unchanged and was not re-run: it never described family_not_found, and that lane's covered files are as they were at
+# b9116378.
+# Merge note (2026-11-27, formal/sync-join, merge of fix/family-deleted-mapping ae3bfcac): both blocks are kept. Here
+# functions/src/todo-lifecycle.js is covered (PurgeEval describes hardDeleteExpiredTodo, whose lifecycleHandler calls
+# resolveAuthContext), so 8f353f02 changes a covered file; TodoLifecycleAPIErrorMapping.swift is byte-identical to
+# b9116378 again (ae3bfcac). 8f353f02 keeps the same four checks in the same order and only reads them in one snapshot.
+# The torn read it removes (family_not_found, so internal, after the last parent's departure) is not in the model:
+# PurgeEval reads Gone in one step and answers "permission" under LC5. So the model already describes the fixed code
+# and does not change. The sync line stays at 94e32e2e, and check-formal-sync.js fails on 8f353f02 until TLC passes at
+# the join's final head.
 sync 94e32e2e885ad7d986dec9bc4c8a6795f6c4e23a
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift

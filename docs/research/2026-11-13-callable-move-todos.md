@@ -30,7 +30,7 @@
 
 ### transitionTodoStatus: MOVE
 
-- 서버 구현은 `functions/src/todo-lifecycle.js:28`의 `transitionTodoStatus`다. `pending ↔ done`만 허용하고 6개 필드를 쓴다.
+- 서버 구현은 기준 커밋 `61157cd`의 `functions/src/todo-lifecycle.js` 28번 줄 `transitionTodoStatus`다(4526b3b4가 이 콜러블을 지웠다). `pending ↔ done`만 허용하고 6개 필드를 쓴다.
 - iOS는 이미 로컬 트랜잭션을 쓴다. `TodoRepositoryClientLifecycle.swift:23` `clientLifecycleMutation`이 `.statusTransition`을 처리하고 `transitionFields`가 서버와 같은 필드를 만든다.
 - `functions/src/index-todos.js:140`의 콜러블은 앱에서 호출되지 않는다. `TodoLifecycleAPIMethods.swift`도 이 경로를 거부한다.
 

@@ -100,7 +100,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 | `family/{fid}/operations/{oid}` | `actor_uid`, `actor_member_id` (`firestore.rules:993-1011`) | 가족 공유 | 끝난 것은 7일 뒤(`functions/src/lifecycle-retention.js:2`) |
 | `family/{fid}/invites/{token}` | `created_by`(초대한 uid), `used_by`(수락한 uid) (`functions/src/invites.js:44-54`) | 서버만 | 가족 purge 때만. 만료(7일) 뒤에도 남음 |
 | `family/{fid}/customTodoReceipts/{tid}` | `actor_member_id` (`functions/src/custom-todos.js:33`) | 가족 공유 | 없음. purge 목록에 빠짐 |
-| `family/{fid}/operationReceipts/{oid}` | 서버 영수증 (`functions/src/todo-lifecycle.js:138-165`) | 서버만 | 없음. purge 목록에 빠짐 |
+| `family/{fid}/operationReceipts/{oid}` | 서버 영수증 (`functions/src/todo-lifecycle.js:142-169`) | 서버만 | 없음. purge 목록에 빠짐 |
 | `inviteShortCodes/{code}` | `family_id`, `invite_token` (`functions/src/invites.js:39-43`) | 서버만 | 없음 |
 | `inviteLookupRateLimits/{uid}` | 문서 id = uid (`functions/src/invites.js:90`) | 서버만 | 없음 |
 
