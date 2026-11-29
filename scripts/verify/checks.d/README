@@ -32,9 +32,13 @@ Who calls it, and on what content
   dev/build, then --commit, then --range.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
 - Known limits of the targeted lane push (by design). The merge gate does not close them: through run-checks.sh it
-  runs only checks 10, 11, 14 and 15 (verify-arch.sh, design and full tiers) and 50 (local-build's functions phase, full
-  tier) on the tree that lands, and a push of dev/build runs every check only after the landing: a push-range check sees only the inputs its --staged trigger list, its runner
-  list or the harness list names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
+  runs only checks 10, 11, 14-symlinks and 15 (verify-arch.sh, design and full tiers) and 50 (local-build's functions phase, full
+  tier) on the tree that lands, and a push of dev/build runs every check only after the landing. Nothing makes that
+  push come before a deploy: tf-deploy.sh runs from the local dev/build, and its release gate (release-verify.sh) runs
+  only swiftlint, check 11, local-build --gate, the emulator suite and an app build. So a miss can sit on the LOCAL
+  dev/build, and tf-deploy.sh can deploy it from there, until a remote dev/build, main or prod/build push runs every
+  check. The limits: a push-range check sees only the inputs its --staged trigger list, its runner list or the
+  harness list names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
   the CHANGED_PATHS guard reads one line at a time. Symlinks are limited to two shapes (check 14, below) so that no
   check has to follow a link.
 
@@ -164,10 +168,22 @@ Contract for one check
   a dynamic line whose site moved, changed or is gone or that answers two sites, and a runner or dynamic path with
   the wrong case.
 - Scope cut: the pin test does not infer value flow or dynamic paths. The backstop: every check runs --all only at
-  the pre-push of a push to the remote dev/build, main or prod/build, which comes before any deploy. The train gate
-  runs only verify-arch.sh, check-formal-model.js --gate, local-build --gate and the emulator suite. A form that this
-  contract does not name needs a dynamic line, or that pre-push catches it; a miss can sit on the LOCAL dev/build
-  until then. Known limits under this cut (the classes of pre-review attack 5):
+  the pre-push of a push to the remote dev/build, main or prod/build. The full-tier train gate runs only
+  verify-arch.sh, check-formal-model.js --gate, local-build --gate and the emulator suite (a design-tier gate runs
+  verify-arch.sh and local-build --gate --phase unit too, plus generate-tokens.js --check, part of check 41, and
+  check-localization-tables.js; a docs-tier gate runs nothing). Of checks.d, only 10, 11, 14-symlinks, 15 and 50
+  run through run-checks.sh inside them, and the scripts of checks 31 and 45 (--all) and 43 (--gate) run there
+  directly; local-build's preflight (scripts/verify/preflight/checks.sh) runs the scripts of checks 21 and 63 and that
+  part of 41 too. No other check runs there.
+  On a lane push only the six push-range checks (10, 11, 32, 43, 46, 50) are narrowed to the range; every check runs
+  --all on the exact head at the pre-push of a remote dev/build, main or prod/build push, and also on a lane push with
+  no trusted base, a harness change, or a working copy whose checks differ from the pushed commit. Nothing makes
+  that push come before a deploy: tf-deploy.sh runs from the local dev/build with no run of every check, and its
+  release gate runs only swiftlint, check 11, local-build --gate, the emulator suite and an app build. Check 46 (the
+  swiftlint ratchet), for one, runs in no gate and no release step. A form that this contract does not
+  name needs a dynamic line, or that pre-push catches it. A miss can sit on the LOCAL dev/build, and tf-deploy.sh can
+  deploy it from there, until a remote dev/build, main or prod/build push runs every check. Known limits under this
+  cut (the classes of pre-review attack 5):
   - Class 1: a shell value is checked for its literal form only and never computed. A $VAR/ prefix is read as the
     repo top, $SCRIPT_DIR is trusted by its name, "$(dirname "$0")" stays the file's folder after a cd, and
     printf -v, mapfile, readarray, ${v:=} and declare -n set it unseen.
@@ -182,7 +198,7 @@ Contract for one check
   - Class 7: a JS value is read from declarations only, so a reassignment or a shadowing const gives a wrong value.
   - Attack 7 and 8 forms, each passing the walk today. The pre-push of a remote dev/build, main or prod/build push
     runs every check --all on the exact head, and there each form runs inside its check, so the file it hides runs
-    and a failure fails that push:
+    and a failure fails that push. A deploy by tf-deploy.sh from the local dev/build before that push does not run it:
     - Folder: C "command cd" is not read as a cd. D find -execdir and -okdir run their program in the folder of each
       match.
     - ALLOW unless forms: E npm reads the value of an option it does not know as the command (npm --tag ci run x).
