@@ -72,6 +72,7 @@ function fakeDb(seed) {
     const writes = [];
     const transaction = {
       get: (target) => target.get(),
+      getAll: (...refs) => db.getAll(...refs),
       create: (r, data) => writes.push(() => {
         if (docs.has(r.path)) throw Object.assign(new Error("ALREADY_EXISTS: " + r.path), { code: 6 });
         put(r.path, data);
@@ -336,8 +337,9 @@ test("the purge never deletes a live invite or its code, whatever the code's age
 
 // Account deletion step 3 and purgeFamily (issue #140) free a family's invites through quarantineInviteShortCodes:
 // the invites go, the code documents stay marked with reusable_after, server time plus the quarantine.
-async function deleteInvitesLikeAccountDeletion(db, familyId, tokens, now) {
+async function deleteInvitesLikeAccountDeletion(db, familyId, tokens, now, { afterInviteRead = async () => {} } = {}) {
   const inviteSnaps = await db.getAll(...tokens.map((token) => db.collection("family").doc(familyId).collection("invites").doc(token)));
+  await afterInviteRead();
   await quarantineInviteShortCodes(db, inviteSnaps, familyId, now);
   for (const snap of inviteSnaps) currentDocs.delete(snap.ref.path);
 }
@@ -383,16 +385,34 @@ test("a code quarantined by account deletion is freed by the purge once reusable
   assert.equal(created.shortCode, "434343");
 });
 
-test("account deletion does not mark a code that another family took between the read and the write", async () => {
-  const { db, docs, commits, put } = fakeDb(seedAccountDeletion(later(6)));
+test("account deletion does not mark a code that the purge freed and another family took after the invite read", async (t) => {
+  const { db, docs } = fakeDb(seedAccountDeletion(ago(31)));
+  currentDb = db;
+  currentDocs = docs;
+  await deleteInvitesLikeAccountDeletion(db, "f1", ["byu1"], NOW, {
+    afterInviteRead: async () => {
+      assert.equal((await purgeExpiredInvitesInDb(db, NOW)).deletedCodeCount, 1, "the purge frees the old code");
+      pinShortCode(t, "434343");
+      assert.equal((await createFamilyInvite("db", { uid: "u2", familyId: "f2" }, NOW)).shortCode, "434343");
+    },
+  });
+  assert.equal(docs.get("inviteShortCodes/434343").reusable_after, undefined, "f2's live code is not quarantined");
+  assert.equal((await lookupFamilyInvite("db", { shortCode: "434343" }, NOW)).familyId, "f2");
+});
+
+test("account deletion still deletes the invites when the purge deletes one of their codes while they are marked", async () => {
+  const { db, docs, commits } = fakeDb({
+    ...seedAccountDeletion(ago(31)),
+    ...invite("f1", "live", "222222", later(5), { created_by: "u1" }), ...shortCode("222222", "f1", "live", ago(2)),
+  });
   currentDocs = docs;
   commits.beforeCommit = () => {
     docs.delete("inviteShortCodes/434343");
-    Object.entries({ ...invite("f2", "new", "434343", later(7)), ...shortCode("434343", "f2", "new", NOW) })
-      .forEach(([path, data]) => put(path, data));
+    docs.delete("family/f1/invites/byu1");
   };
-  await assert.rejects(deleteInvitesLikeAccountDeletion(db, "f1", ["byu1"], NOW), /FAILED_PRECONDITION/);
-  assert.equal(docs.get("inviteShortCodes/434343").reusable_after, undefined, "f2's live code is not quarantined");
+  await deleteInvitesLikeAccountDeletion(db, "f1", ["byu1", "live"], NOW);
+  assert.ok(!docs.has("family/f1/invites/live") && !docs.has("family/f1/invites/byu1"), "both invites are deleted");
+  assert.ok(docs.get("inviteShortCodes/222222").reusable_after > NOW, "the live code is quarantined");
 });
 
 // Each createFamilyInvite collision check alone (review finding 2), and the retry past a held code (finding 3).
