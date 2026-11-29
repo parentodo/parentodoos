@@ -263,3 +263,15 @@ test("built product: an Info.plist the check cannot read is a failure, never a p
   assertHit(checkProduct(t, appFixture(t, { "Frameworks/Odd.framework/Info.plist": Buffer.from("not a plist") })),
     /Odd\.framework\/Info\.plist: cannot read it/);
 });
+
+test("built product: a MapKit link is a hit; the app imports no MapKit", (t) => {
+  assertHit(checkProduct(t, appFixture(t, { "Frameworks/Map.framework/Map": "mapkit-link.dylib" })),
+    /Map\.framework\/Map: otool -L: \/System\/Library\/Frameworks\/MapKit\.framework/);
+});
+
+test("built product: an allowed autolink line names no source the check cannot know", (t) => {
+  const result = checkProduct(t, appFixture(t, { "Parentodo.debug.dylib": "swift-autolink" }));
+  assert.equal(result.status, 0, result.out);
+  assert.match(result.stdout, /allowed \S+: otool -L: \/usr\/lib\/swift\/libswiftCoreLocation\.dylib .*\(a weak Swift autolink of the CoreLocation overlay with no CoreLocation call, allowed by lead decision 2026-11-28\)$/m);
+  assert.doesNotMatch(result.stdout, /import AppIntents or Intents adds/);
+});
