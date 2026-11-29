@@ -9,7 +9,9 @@ const test = require("node:test");
 
 const TIERS = "scripts/verify/check-tiers.txt";
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
-for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT", "PARENTODO_HOOK", "PARENTODO_CHECK_JOBS"]) delete env[name];
+for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT", "PARENTODO_HOOK"]) delete env[name];
+// One check at a time, so the order in which the fixture checks write to $RAN is their name order.
+env.PARENTODO_CHECK_JOBS = "1";
 
 const CONTENT_CHECK = 'if grep -q FORBIDDEN "$PARENTODO_CHECK_ROOT/data.txt"; then echo "DEMO: forbidden text at data.txt:1. Fix: remove it."; exit 1; fi';
 const MARK = (name) => 'echo "' + name + ' $1" >> "$RAN"';
@@ -311,4 +313,51 @@ test("a second run in the worktree while one holds the kept tree checks a tempor
   assert.equal(await ended, 0);
   assert.equal(lines()[0], "--staged " + kept);
   assert.equal(fs.existsSync(kept), true);
+});
+
+// Checks of one batch run together. Each of these waits until the other has started, so the pair passes only when
+// both run at once; no duration is measured. WAIT is the seconds a check waits for the other before it gives up.
+const MEET = (me, other) => [
+  'touch "$MEET/started-' + me + '"',
+  "end=$((SECONDS + WAIT))",
+  'until [ -e "$MEET/started-' + other + '" ]; do',
+  '  [ "$SECONDS" -lt "$end" ] || { echo "DEMO: ' + me + " never overlapped with " + other + ' at data.txt:1. Fix: run them at once."; exit 1; }',
+  "  sleep 0.1",
+  "done",
+].join("\n");
+const meetDir = (root, name) => {
+  fs.mkdirSync(path.join(root, name));
+  return path.join(root, name);
+};
+
+test("commit-tier checks run at once, up to PARENTODO_CHECK_JOBS, and one at a time with PARENTODO_CHECK_JOBS=1", (t) => {
+  const { root, run } = sandbox(t, { "10-a.sh": MEET("a", "b"), "20-b.sh": MEET("b", "a") });
+  for (const args of [["--staged"], ["--commit", "HEAD"], ["--range", "HEAD", "HEAD"], ["--all"]]) {
+    const together = run(args, { PARENTODO_CHECK_JOBS: "2", MEET: meetDir(root, "two" + args[0]), WAIT: "600" });
+    assert.equal(together.status, 0, args[0] + ": " + together.stderr);
+    assert.match(together.stdout, /run-checks: 2 checks passed/);
+  }
+  // Check a always waits its whole WAIT here, so it is short: the wait is the failure this case is about.
+  const alone = run(["--staged"], { PARENTODO_CHECK_JOBS: "1", MEET: meetDir(root, "one"), WAIT: "2" });
+  assert.equal(alone.status, 1, alone.stdout);
+  assert.match(alone.stderr, /^DEMO: a never overlapped with b at data\.txt:1\./m);
+  assert.match(alone.stderr, /run-checks: FAILED 10-a\.sh \(2 checks ran, --staged on the staged content\)/);
+});
+
+test("a check that check-tiers.txt lists runs alone, after the checks that run at once", (t) => {
+  const waits = MEET("b", "a").replace("exit 1", 'echo "b alone" >> "$RAN"; exit 0');
+  const { root, run, lines } = sandbox(t, { "10-a.sh": 'sleep 1; touch "$MEET/started-a"', "20-b.sh": waits, "30-c.sh": MEET("c", "d"), "40-d.sh": MEET("d", "c") }, { [TIERS]: "20-b\tbuilds\n" });
+  const result = run(["--commit", "HEAD"], { PARENTODO_CHECK_JOBS: "4", MEET: meetDir(root, "meet"), WAIT: "600" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /run-checks: 4 checks passed/);
+  assert.deepEqual(lines(), [], "the listed check ran beside check a");
+});
+
+test("checks that run at once report in name order: output, failures, counts and PARENTODO_CHECKS_TIMING lines", (t) => {
+  const fails = (id, wait) => wait + '\ntouch "$MEET/started-' + id + '"\necho "DEMO: ' + id + ' at data.txt:1. Fix: x."; exit 1';
+  const after = (other) => 'end=$((SECONDS + WAIT)); until [ -e "$MEET/started-' + other + '" ] || [ "$SECONDS" -ge "$end" ]; do sleep 0.1; done';
+  const { root, run } = sandbox(t, { "10-a.sh": fails("a", after("c")), "20-b.sh": 'touch "$MEET/started-b"', "30-c.sh": fails("c", after("b")) });
+  const result = run(["--staged"], { PARENTODO_CHECK_JOBS: "3", MEET: meetDir(root, "meet"), WAIT: "600", PARENTODO_CHECKS_TIMING: "1" });
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /^10-a\.sh \d+\.\d\ds\nDEMO: a at data\.txt:1\. Fix: x\.\n20-b\.sh \d+\.\d\ds\n30-c\.sh \d+\.\d\ds\nDEMO: c at data\.txt:1\. Fix: x\.\nrun-checks: FAILED 10-a\.sh 30-c\.sh \(3 checks ran, --staged on the staged content\)/m);
 });
