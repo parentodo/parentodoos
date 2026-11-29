@@ -79,6 +79,8 @@ receipt_chain() {
 # <from>. A path no independent link changed in its part not yet under <from> was read by no reviewer, so it must be
 # one a self receipt may cover, judged on from..to as a single self receipt is (lib/chain-landing.js lists both).
 chain_landing_ok() {
+  # LC_ALL=C: a UTF-8 locale makes read -d '' lose the record after a name that ends in a lead byte (self_eligible too).
+  local LC_ALL=C
   local from="$1" to="$2" root f p key end="" list="" only=$'\n'
   local -a spec=()
   root="$(git rev-parse --show-toplevel)" || { CHAIN_REASON="cannot find the worktree root to list what lands"; return 1; }

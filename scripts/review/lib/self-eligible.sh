@@ -27,6 +27,8 @@ is_self_path() {
 # must be changed in the range. The test checks still read the whole range.
 SELF_REASON=""
 self_eligible() {
+  # In a UTF-8 locale read -d '' swallows the NUL after a name that ends in a lead byte and loses the next record.
+  local LC_ALL=C
   local from="$1" to="$2" only="${3-}" meta path key seen=$'\n' any=0 touches_tests=0 bad="" out old_mode new_mode
   while IFS= read -r -d '' meta; do
     IFS= read -r -d '' path

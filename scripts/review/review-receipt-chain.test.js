@@ -556,6 +556,57 @@ test("N19b a stale pick whose name is not UTF-8 does not collide with another su
     /the merge lands paths no chain link changed \(a stale copy from the lane\):\n\s*.*functions\/src\//);
 });
 
+// Attack 4 F-D: in a UTF-8 locale bash's read -d '' swallows the NUL after a name that ends in a UTF-8 lead byte and
+// drops the next record, so a file after such a name went unjudged. Every NUL-reading loop now runs under LC_ALL=C.
+function inUtf8Locale(t) {
+  const saved = { LC_ALL: process.env.LC_ALL, LANG: process.env.LANG };
+  process.env.LC_ALL = "C.UTF-8";
+  process.env.LANG = "C.UTF-8";
+  t.after(() => { for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } });
+}
+const rawPath = (repo, latin1) => Buffer.concat([Buffer.from(`${repo}/`), Buffer.from(latin1, "latin1")]);
+function rawFile(repo, latin1, content) {
+  fs.mkdirSync(rawPath(repo, latin1.slice(0, latin1.lastIndexOf("/"))), { recursive: true });
+  fs.writeFileSync(rawPath(repo, latin1), content);
+}
+
+test("N20 a self receipt does not hide a code file behind names that end in a UTF-8 lead byte", (t) => {
+  inUtf8Locale(t);
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  rawFile(repo, "docs/a\xc3", "# a\n");
+  rawFile(repo, "functions/src/evil\xc3", "module.exports = 'evil';\n");
+  const c = commitFiles(repo, "docs, a test and code", { "functions/test/w.test.js": jsTests("w") });
+  const r = link(repo, `${d0}..${c}`, { self: true });
+  assert.notEqual(r.status, 0, outputOf(r));
+  assert.match(r.stderr, /not docs or tests:\n\s*functions\/src\/evil/);
+});
+
+test("N20b a chain does not land a hooks file revert behind names that end in a UTF-8 lead byte", (t) => {
+  inUtf8Locale(t);
+  const repo = integrationRepo(t, "dev/build");
+  const z = "docs/a\xc3z/hooks/h\xc3";
+  rawFile(repo, z, "v0\n");
+  commitFiles(repo, "z", {});
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  rawFile(repo, z, "v1\n");
+  const a = commitFiles(repo, "A hooks", {});
+  const a2 = commitFiles(repo, "A2 code", { "functions/src/a2.js": "1\n" });
+  ok(link(repo, `${d0}..${a2}`));
+  rawFile(repo, "docs/a\xc3", "# a\n");
+  rawFile(repo, "docs/b\xc3", "# b\n");
+  commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${a2}..HEAD`, { self: true }));
+  git(repo, "checkout", "-q", "dev/build");
+  nohook(repo, "merge", "--no-ff", "-m", "merge a", a);
+  rawFile(repo, z, "v2\n");
+  commitFiles(repo, "dev/build fixes the hook", {});
+  pickRefusedEverywhere(repo, "lane", (r) => bashIn(r, `git checkout lane -- "$(printf 'docs/a\\303z/hooks/h\\303')"`),
+    /not docs or tests:\n\s*.*hooks/);
+});
+
 test("N12 a link file whose name is not its head", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const d0 = git(repo, "rev-parse", "HEAD");
