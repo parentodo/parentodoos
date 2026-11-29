@@ -21,7 +21,10 @@
 # Merge 3ffddfb4 (dev/build into fix/family-id-tombstone): the tombstone and log changes touch family-purge.js,
 # account-deletion-steps.js and the rules; the dev/build changes touch member-cascade.js and members.js. No covered
 # function is in both, and each side's note above holds for the merged code, so no model action changes.
-sync 3ffddfb4
+# r5 (2026-11-29): merge fea2e647 of dev/build 86291acb into fix/restore-member-role-m. dev/build does not change
+# members.js; the lane changes only members.js (restorable()), which the model does not hold. No covered function is in
+# both, so no model action changes. TLC was not rerun for this merge.
+sync fea2e647
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js
