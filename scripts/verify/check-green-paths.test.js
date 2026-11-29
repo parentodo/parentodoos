@@ -16,7 +16,7 @@ const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), "utf8");
 const counts = (rules) => JSON.stringify({ rules }, null, 2) + "\n";
 const QUIET = "#!/bin/bash\ntrue\n";
 const QUIET_CHECK = "#!/bin/bash\nset -euo pipefail\nnode judge.js\n";
-const OUTSIDE = { "scripts/verify/run-checks.sh": QUIET, "scripts/verify/run-merge-gate.sh": QUIET, "scripts/build/local-build.sh": QUIET, "scripts/verify/lib/select.sh": "true\n", "scripts/verify/preflight/script-test-files.sh": "true\n" };
+const OUTSIDE = { "scripts/verify/run-checks.sh": QUIET, "scripts/verify/run-merge-gate.sh": QUIET, "scripts/build/local-build.sh": QUIET, "scripts/verify/lib/select.sh": "true\n", "scripts/verify/preflight/script-test-files.sh": "true\n", "scripts/verify/check-doc-source-paths.sh": "true\n" };
 
 function tree(t, files) {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-green-paths-")));

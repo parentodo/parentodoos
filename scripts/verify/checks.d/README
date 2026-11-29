@@ -138,8 +138,8 @@ Contract for one check
 - No green without a verdict (23-green-paths.sh, scripts/verify/check-green-paths.js). GREEN-PATH: in a check here, an
   "exit 0", a bare "exit" or an "exit $status" anywhere but the last top-level statement fails. Write a success as a
   fall-through (if [ "$status" -ne 0 ]; then ...; exit 1; fi), and "nothing staged" as select_staged. SWALLOWED-RESULT:
-  in the checks, run-checks.sh, run-merge-gate.sh, scripts/build/local-build.sh, lib/select.sh and
-  preflight/script-test-files.sh, every command after "cmd ||" fails when cmd's exit is a result ("|| true", "|| :",
+  in the checks, run-checks.sh, run-merge-gate.sh, scripts/build/local-build.sh, lib/select.sh,
+  preflight/script-test-files.sh and check-doc-source-paths.sh (the scan check 13 runs), every command after "cmd ||" fails when cmd's exit is a result ("|| true", "|| :",
   "|| exit 0", "|| x=...", "|| echo ...", and also "|| rm -f x", "|| cat log", "|| [ ... ]", "|| continue"), because
   it runs only when cmd failed and the script then goes on as if it had passed. What passes on the right: "exit" or
   "return" with a number above 0, a bare "exit" or "return" or "exit $?" as the first command there (after any other

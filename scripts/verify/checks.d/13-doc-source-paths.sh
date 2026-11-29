@@ -20,6 +20,12 @@ if [ "$status" -ne 0 ]; then
       doc = $0; sub(/: error: .*/, "", doc)
       path = $0; sub(/.*\[DOC_PATH\] ./, "", path); sub(/. does not exist\.$/, "", path)
       printf "DOC-PATH: the document names a source file that does not exist (%s) at %s:1. Fix: search the document for that path, then write the new path of the file or delete the reference.\n", path, doc
+      judged = 1; next
+    }
+    /\[DOC_PATH\] / { next }
+    { stopped = stopped (stopped == "" ? "" : "; ") $0 }
+    END {
+      if (stopped != "" || !judged) printf "DOC-PATH: the scan stopped before it judged every document (%s) at scripts/verify/check-doc-source-paths.sh:1. Fix: run scripts/verify/check-doc-source-paths.sh by hand and repair what it names (git must list the Markdown files, and each of them must be readable), then run this check again.\n", (stopped == "" ? "it printed no reason" : stopped)
     }'
   exit 1
 fi
