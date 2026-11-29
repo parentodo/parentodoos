@@ -72,7 +72,9 @@ what="the files on disk"
 stamp_tree=""
 stamp_base=""
 clean_tree() {
-  [ -z "$(git status --porcelain --untracked-files=normal 2>/dev/null || echo dirty)" ] && git rev-parse --verify --quiet 'HEAD^{tree}'
+  [ -z "$(git -c core.fsmonitor=false status --porcelain --untracked-files=normal --ignore-submodules=none 2>/dev/null || echo dirty)" ] &&
+    [ -z "$({ git ls-files -v 2>/dev/null || echo "? dirty"; } | LC_ALL=C grep '^[a-zS?] ' || true)" ] &&
+    git rev-parse --verify --quiet 'HEAD^{tree}'
 }
 [ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"
 args=("$mode")

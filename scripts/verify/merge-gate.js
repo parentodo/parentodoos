@@ -13,8 +13,8 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { classify, afterFor, GATES, RANK } = require("./diff-risk");
-const { changedPaths, symlinks } = require("./lib/changed-paths");
+const { classify, afterFor, GATES, RANK } = require("./diff-risk.js");
+const { changedPaths, symlinks } = require("./lib/changed-paths.js");
 
 const INTEGRATION = "dev/build";
 

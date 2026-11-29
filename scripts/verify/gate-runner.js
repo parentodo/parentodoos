@@ -40,8 +40,17 @@ function parsePlan(text) {
 // differs from it; the tier stamp is written only then.
 function headTree(cwd, env = process.env) {
   const tree = sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env);
-  const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && sh(cwd, "git", ["status", "--porcelain", "--untracked-files=no"], env) === "";
-  return { tree, unchanged, clean: sh(cwd, "git", ["status", "--porcelain"], env) === "" };
+  const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && treeChanges(cwd, env, "no") === "";
+  return { tree, unchanged, clean: treeChanges(cwd, env, "normal") === "" };
+}
+
+// What differs from HEAD, or null when git fails. core.fsmonitor, core.ignoreStat, a submodule ignore setting and an
+// assume-unchanged or skip-worktree bit each hide an edit from a plain git status.
+function treeChanges(cwd, env, untracked) {
+  const status = sh(cwd, "git", ["-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=" + untracked, "--ignore-submodules=none"], env);
+  const flags = sh(cwd, "git", ["ls-files", "-v"], env);
+  if (status === null || flags === null) return null;
+  return [status, ...flags.split("\n").filter((line) => /^[a-zS] /.test(line))].filter(Boolean).join("\n");
 }
 
 const groupAlive = (pgid) => {

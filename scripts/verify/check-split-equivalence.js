@@ -26,7 +26,7 @@
 // times. Names are exact (no wildcard). An entry with a problem excuses nothing.
 
 const { spawnSync } = require("node:child_process");
-const { changedPaths } = require("./lib/changed-paths");
+const { changedPaths } = require("./lib/changed-paths.js");
 
 const SWIFT_ROOTS = ["parentodo-ios/ParentodoTests", "parentodo-ios/ParentodoUITests"];
 const TEST_ROOT = SWIFT_ROOTS[0];

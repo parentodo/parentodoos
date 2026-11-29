@@ -10,8 +10,8 @@
 //   --range BASE..HEAD   every commit in the range needs its own Figma-Node line.
 //   --all                pre-push and CI: the range from the newest commit HEAD shares with dev/build and
 //                        origin/dev/build (else main) to HEAD.
-//   --count              with --range: print the number of changed pinned values and exit 0. No script
-//                        calls it yet; a receipt gate may use it (a nonzero count needs an independent review).
+//   --count              with --range BASE..HEAD: print the number of pinned values the range changes as a whole
+//                        (merge commits included) and exit 0. self-eligible.sh needs 0 for a self receipt.
 //
 // A message cites a node with a line: "Figma-Node: 123:456" or "Figma-Node: <figma.com URL with node-id=123-456>".
 
@@ -50,6 +50,33 @@ function literals(line) {
 
 const key = (list) => [...list].sort().join(",");
 
+// The path of a "+++ " line: b/<path>, C-quoted when it holds a quote, a backslash, a control byte or (core.quotePath)
+// a byte outside ASCII, and followed by a tab when it holds a space.
+function newPath(header) {
+  let text = header.replace(/\t$/, "");
+  if (text.length > 1 && text.startsWith('"') && text.endsWith('"')) text = unquote(text.slice(1, -1));
+  return text.startsWith("b/") ? text.slice(2) : null;
+}
+
+const ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+function unquote(body) {
+  const src = Buffer.from(body, "utf8");
+  const out = [];
+  for (let i = 0; i < src.length; i += 1) {
+    if (src[i] !== 0x5c) {
+      out.push(src[i]);
+    } else if (/^[0-7]{3}$/.test(src.toString("latin1", i + 1, i + 4))) {
+      out.push(parseInt(src.toString("latin1", i + 1, i + 4), 8));
+      i += 3;
+    } else {
+      const next = String.fromCharCode(src[i + 1]);
+      out.push(ESCAPES[next] ?? src[i + 1]);
+      i += 1;
+    }
+  }
+  return Buffer.from(out).toString("utf8");
+}
+
 // Parses a -U0 diff into pinned value changes: {file, line, old, next}.
 function pinnedChanges(diff) {
   const changes = [];
@@ -77,19 +104,23 @@ function pinnedChanges(diff) {
     removed = [];
     added = [];
   };
+  // A "+++ " header comes only between "diff --git" and the first "@@": in a hunk, "+++ x" is the added line "++ x".
+  let header = false;
   for (const raw of diff.split("\n")) {
     if (raw.startsWith("diff --git")) {
       flush();
       file = null;
-    } else if (raw.startsWith("+++ ")) {
-      file = raw.startsWith("+++ b/") ? raw.slice(6) : null;
+      header = true;
+    } else if (header && raw.startsWith("+++ ")) {
+      file = newPath(raw.slice(4));
     } else if (raw.startsWith("@@")) {
       flush();
+      header = false;
       const m = raw.match(/\+(\d+)/);
       newLine = m ? Number(m[1]) : 0;
-    } else if (file && isPinnedPath(file)) {
-      if (raw.startsWith("-") && !raw.startsWith("---")) removed.push({ text: raw.slice(1), line: newLine });
-      else if (raw.startsWith("+") && !raw.startsWith("+++")) {
+    } else if (!header && file && isPinnedPath(file)) {
+      if (raw.startsWith("-")) removed.push({ text: raw.slice(1), line: newLine });
+      else if (raw.startsWith("+")) {
         added.push({ text: raw.slice(1), line: newLine });
         newLine += 1;
       }
@@ -120,6 +151,10 @@ function violationFor(changes, label) {
   );
 }
 
+// Porcelain git diff needs these, or diff.noprefix, diff.external, a textconv driver or a -diff attribute empties the
+// parse. --text also for diff-tree, which still reads attributes.
+const PLAIN_DIFF = ["-M", "--text", "--no-textconv", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--no-relative"];
+
 function git(args) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
 }
@@ -140,17 +175,22 @@ function commitsIn(range) {
 
 function checkRange(range) {
   const violations = [];
-  let total = 0;
   for (const sha of commitsIn(range)) {
-    const diff = git(["show", "-U0", "--format=", "--no-color", sha]);
+    const diff = git(["diff-tree", "-p", "-U0", "-M", "--root", "--no-commit-id", "--text", sha]);
     const changes = pinnedChanges(diff);
-    total += changes.length;
     if (!changes.length) continue;
     if (!hasFigmaNode(git(["show", "-s", "--format=%B", sha]))) {
       violations.push(violationFor(changes, "Commit " + sha.slice(0, 8) + ":"));
     }
   }
-  return { violations, total };
+  return violations;
+}
+
+// The pinned values BASE..HEAD changes as a whole, merge commits included: the range self-eligible.sh judges.
+function netCount(range) {
+  const ends = /^(.+?)\.\.([^.].*)$/.exec(range);
+  if (!ends) throw new Error("--count needs BASE..HEAD");
+  return pinnedChanges(git(["diff-tree", "-p", "-U0", "-M", "--text", ends[1], ends[2]])).length;
 }
 
 // The commits of HEAD that no landing base holds (lib/landing-base.js: every merge base, the remote side of a push to
@@ -167,7 +207,7 @@ function allRange(env) {
 }
 
 function stagedChanges() {
-  return pinnedChanges(git(["diff", "--cached", "-U0", "--no-color", "--diff-filter=ACMR"]));
+  return pinnedChanges(git(["diff", "--cached", "-U0", "--no-color", "--diff-filter=ACMR", ...PLAIN_DIFF]));
 }
 
 function main(argv, env = process.env, out = console.log) {
@@ -201,17 +241,15 @@ function main(argv, env = process.env, out = console.log) {
       if (found.why) return unusable(found.why);
       range = found.range;
     }
-    let result;
     try {
-      result = checkRange(range);
+      if (argv.includes("--count")) {
+        out(String(netCount(range)));
+        return 0;
+      }
+      violations = checkRange(range);
     } catch {
       return unusable("git could not read '" + range + "'");
     }
-    if (argv.includes("--count")) {
-      out(String(result.total));
-      return 0;
-    }
-    violations = result.violations;
   } else {
     out("usage: --staged | --commit-msg FILE | --range BASE..HEAD [--count] | --all");
     return 2;

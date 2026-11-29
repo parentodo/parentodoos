@@ -22,6 +22,15 @@ is_self_path() {
   return 1
 }
 
+# The root CLAUDE.md puts skills, hooks, .claude and .agents under an independent receipt at any depth, and
+# .gitattributes changes what git diff shows these checks. The Macs' disks ignore case.
+is_policy_path() {
+  local lower
+  lower="$(printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]')" || return 0
+  case "/$lower" in */.gitattributes|*/skills/*|*/hooks/*|*/.claude/*|*/.agents/*) return 0 ;; esac
+  return 1
+}
+
 # True when <from>..<to> touches only docs/tests and drops no test or test file (--no-renames shows a rename as a delete). Sets SELF_REASON when it does not.
 SELF_REASON=""
 self_eligible() {
@@ -32,6 +41,10 @@ self_eligible() {
     read -r old_mode new_mode _ _ status <<<"${meta#:}"
     if [ "$old_mode" = 160000 ] || [ "$new_mode" = 160000 ]; then
       bad="$bad  $path (submodule)"$'\n'
+    elif [ "$old_mode" = 120000 ] || [ "$new_mode" = 120000 ]; then
+      bad="$bad  $path (symlink)"$'\n'
+    elif is_policy_path "$path"; then
+      bad="$bad  $path (agent or git configuration)"$'\n'
     elif [ "$status" = D ] && is_test_path "$path"; then
       bad="$bad  $path (test file deleted or renamed)"$'\n'
     elif ! is_self_path "$path"; then
@@ -39,7 +52,8 @@ self_eligible() {
     elif is_test_path "$path"; then
       touches_tests=1
     fi
-  done < <(git -c core.quotePath=false diff --raw -z --no-renames "$from" "$to")
+  # Plumbing with --ignore-submodules=none: no user config (diff.relative, diff.ignoreSubmodules) or .gitmodules hides a path.
+  done < <(git diff-tree -r -z --no-renames --ignore-submodules=none "$from" "$to")
   if [ "$any" -eq 0 ]; then
     SELF_REASON="independent receipt is required: $from..$to changes no files, so there is nothing a self receipt can cover"
     return 1

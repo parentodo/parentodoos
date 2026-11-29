@@ -16,7 +16,7 @@
 //   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list
 "use strict";
 const path = require("node:path");
-const lister = require("./lib/changed-paths");
+const lister = require("./lib/changed-paths.js");
 
 const DESIGN = [
   [/^parentodo-ios\/Parentodo\/Sources\/Views\//, "screen code (Views)"],
@@ -148,6 +148,11 @@ function classify(paths, links = []) {
   }
   let tier = "docs";
   const reasons = [];
+  const linkRels = new Set(links.map(({ rel }) => rel));
+  for (const file of paths.filter((file) => linkRels.has(file))) {
+    reasons.push(file + ": a symlink, which check 14 must judge (a chain of them under docs/ can build a skill folder)");
+    tier = "full";
+  }
   for (const [file, changed] of shown) {
     const result = tierOf(file);
     if (result.tier === "full") reasons.push(changed + ": " + result.why + (changed === file ? "" : " (read as " + file + " through a symlink)"));
