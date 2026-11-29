@@ -324,7 +324,7 @@
 - **규칙**: 월 칩은 이번 달부터 11개월 뒤까지 12개이고, Guide를 고르면 그 Guide의 최대 `windowEnd` 달까지이며, 그 달이 이번 달보다 이전이면 기본 12개월로 돌아간다.
 - **예외**: 이번 달 칩의 early·mid 구간이나 지난 날짜도 고를 수 있어서 이미 지난 window가 생길 수 있다.
 - **결정 (2026-11-22, Q-01)**: 오늘 이전에 끝나는 구간·날짜는 만들 수 없다(SR-074).
-- **코드 반영 (2026-11-25, 레인 fix/q01-client)**: `DateSelection.isSelectable`(`parentodo-ios/Parentodo/Sources/Models/DateSelection.swift`)이 구간의 window 끝을 SR-074 규칙(`DateSelection.endsBeforeToday`)으로 보고, 끝이 오늘 이전인 구간 칩은 꺼진다(`NewEditFormSections.swift`의 `.disabled`). Date 칩은 그 달에 남은 날이 있으면 켜지고, 날짜 선택기는 오늘부터 연다(`NewEditViewModel.datePickerRange`). 단 day precision Todo를 편집할 때 저장된 날이 그 달 안이면 선택기는 그 날부터 열어 저장될 날을 보여 준다(2026-11-28, 리드 결정). 그 사이의 다른 지난 날을 고르면 저장이 SR-074로 거부된다. 저장 검사는 그대로 `monthScope`를 쓰므로 지난 날짜로 저장된 Todo의 제목 편집은 막지 않는다. 나머지 경로는 SR-074.
+- **코드 반영 (2026-11-25, 레인 fix/q01-client)**: `DateSelection.isSelectable`(`parentodo-ios/Parentodo/Sources/Models/DateSelection.swift`)이 구간의 window 끝을 SR-074 규칙(`DateSelection.endsBeforeToday`)으로 보고, 끝이 오늘 이전인 구간 칩은 꺼진다(`NewEditFormSections.swift`의 `.disabled`). Date 칩은 그 달에 남은 날이 있으면 켜지고, 날짜 선택기는 오늘부터 연다(`NewEditViewModel.datePickerRange`). 단 day precision Todo를 편집할 때 저장된 날이 그 달 안이면 선택기는 오늘과 저장된 날 중 이른 날부터 열어 저장될 날을 보여 준다(2026-11-28, 리드 결정). 그 사이의 다른 지난 날을 고르면 저장이 SR-074로 거부된다. 저장 검사는 그대로 `monthScope`를 쓰므로 지난 날짜로 저장된 Todo의 제목 편집은 막지 않는다. 나머지 경로는 SR-074.
 - **출처**: `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift`(`monthChips`, `isSelectable`).
 - **TLA 모델**: no.
 - **Node 테스트**: no(클라이언트 규칙).
