@@ -437,3 +437,10 @@ test("mutant: the built Info.plist is checked", () => {
     fs.rmSync(dir, { recursive: true });
   }
 });
+
+for (const [source, token] of [["import AdSupport\n", "AdSupport"], ["let id = ASIdentifierManager.shared()\n", "ASIdentifierManager"], ["print(manager.advertisingIdentifier)\n", "advertisingIdentifier"]]) {
+  test("the scan finds the advertising ID in app source: " + token, (t) => {
+    const rel = "Parentodo/Sources/Ads/Ads.swift";
+    assert.deepEqual(scan(iosFixture(t, appSpec(""), { [rel]: source })).hits, [rel + ": " + token]);
+  });
+}

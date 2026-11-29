@@ -275,3 +275,25 @@ test("built product: an allowed autolink line names no source the check cannot k
   assert.match(result.stdout, /allowed \S+: otool -L: \/usr\/lib\/swift\/libswiftCoreLocation\.dylib .*\(a weak Swift autolink of the CoreLocation overlay with no CoreLocation call, allowed by lead decision 2026-11-28\)$/m);
   assert.doesNotMatch(result.stdout, /import AppIntents or Intents adds/);
 });
+
+test("built product: an IP-location endpoint, or a removed location or consent field name, in a binary is a hit", (t) => {
+  assertHit(checkProduct(t, appFixture(t, { "Frameworks/Ip.framework/Ip": "ip-endpoint.dylib" })), /Ip\.framework\/Ip: strings: \S*freeipapi/);
+  for (const name of ["lastLoginCity", "lastLoginCountry", "attConsentStatus"]) {
+    const app = appFixture(t, { Parentodo: Buffer.concat([binary("clean"), Buffer.from("\0" + name + "\0")]) });
+    assertHit(checkProduct(t, app), new RegExp("Parentodo\\.app\\/Parentodo: strings: " + name));
+  }
+});
+
+test("built product: AdSupport is found by its link and by its ASIdentifierManager reference, as ATT is", (t) => {
+  const result = checkProduct(t, appFixture(t, { "Frameworks/Ads.framework/Ads": "adsupport-link.dylib" }));
+  assertHit(result, /Ads\.framework\/Ads: otool -L: \/System\/Library\/Frameworks\/AdSupport\.framework/);
+  assert.match(result.stderr, /Ads\.framework\/Ads: nm -u: _OBJC_CLASS_\$_ASIdentifierManager/);
+  const byName = appFixture(t, { Parentodo: Buffer.concat([binary("clean"), Buffer.from("\0advertisingIdentifier\0")]) });
+  assertHit(checkProduct(t, byName), /Parentodo: strings: advertisingIdentifier/);
+});
+
+test("built product: the Firebase log line that names the AdSupport framework is not a hit", (t) => {
+  const line = "The AdSupport Framework is not currently linked. Some features will not function properly.";
+  const result = checkProduct(t, appFixture(t, { Parentodo: Buffer.concat([binary("clean"), Buffer.from("\0" + line + "\0")]) }));
+  assert.equal(result.status, 0, result.out);
+});
