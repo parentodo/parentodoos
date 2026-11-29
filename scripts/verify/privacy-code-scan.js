@@ -4,11 +4,24 @@
 // Objective-C or header file a shipping target compiles. Config files are scanned across parentodo-ios, and so is the
 // spec xcodegen dump resolves, so a setting or Info.plist property from an include file anywhere is read. Source files
 // are the source paths of every target that is not a test bundle, as xcodegen dump resolves project.yml, every local
-// Swift package folder and every local package those Package.swift files name with .package(path:), so a new source
-// folder is scanned once it compiles. xcodegen runs with --no-env, and a spec that an environment variable decides is a
-// hit. Not read: remote packages, binary frameworks, Swift a build script writes, and projectReferences. Every file is
-// scanned for the same tokens, case-insensitively, so no place can be forgotten. It needs xcodegen, so it runs on macOS
-// only.
+// Swift package folder and every local package those manifests (Package.swift and each Package@swift-*.swift) name with
+// .package(path:), so a new source folder is scanned once it compiles. xcodegen runs with --no-env, and a spec that an
+// environment variable decides is a hit; build script text alone may hold a variable. Every file is scanned for the
+// same tokens, case-insensitively, so no place can be forgotten. It needs xcodegen, so it runs on macOS only.
+//
+// This scan is defence in depth. The guarantee is the built-product check: today the --built scan of the built
+// Info.plist, and from round 8 a check of the gate-built app's binary (otool -L, nm -u, strings).
+// Not read / not caught by the source scan, each with the check that catches it:
+// - preGenCommand, and any build script that writes or copies a source file: none until round 8.
+// - remote packages, binary frameworks and projectReferences: none until round 8.
+// - a dependency named without a .package call, such as an unapplied Package.Dependency.package reference: none until
+//   round 8.
+// - a file of another extension that a source file #includes: none until round 8.
+// - INFOPLIST_FILE outside the checkout: the --built scan.
+// - an xcconfig outside parentodo-ios, through configFiles or #include: the --built scan for an Info.plist key; none
+//   until round 8 for a link flag such as OTHER_LDFLAGS = -framework CoreLocation.
+// - an Info.plist key built by INFOPLIST_PREFIX_HEADER macros: the --built scan.
+// - UIBackgroundModes set through $(VAR): the --built scan.
 //   node scripts/verify/privacy-code-scan.js            scans the checkout (preflight check_privacy_code), with the
 //     xcodegen PREFLIGHT_XCODEGEN names, else the one on PATH
 //   node scripts/verify/privacy-code-scan.js --built APP  scans APP/Info.plist (local-build.sh, after each app build).
@@ -31,7 +44,10 @@ const BACKGROUND_LOCATION = /UIBackgroundModes[\s\S]{0,400}?(?:["'>\s-])location
 const KEY_REGEX = new RegExp(KEY_TOKENS.join("|"), "i");
 const SOURCE_REGEX = new RegExp([...KEY_TOKENS, ...SOURCE_ONLY_TOKENS].join("|"), "i");
 
-const SOURCE_EXT = [".swift", ".h", ".m", ".mm"];
+// What xcodegen 2.46.0 puts in a Sources phase, with the headers, prefix headers and module maps those files include.
+// Compared lower-cased, so .S and .s both count.
+const SOURCE_EXT = [".swift", ".m", ".mm", ".c", ".cc", ".cp", ".cpp", ".cxx", ".c++", ".s", ".metal", ".iig", ".gyb",
+  ".h", ".hh", ".hp", ".hpp", ".hxx", ".h++", ".ipp", ".tpp", ".inc", ".def", ".pch", ".modulemap"];
 const CONFIG_EXT = [".yml", ".yaml", ".plist", ".strings", ".xcstrings", ".xcconfig", ".pbxproj", ".entitlements"];
 const TEST_TYPES = new Set(["bundle.unit-test", "bundle.ui-testing"]);
 // Left out of the config sweep: build output and package checkouts at the parentodo-ios root, node_modules and .git
@@ -82,33 +98,102 @@ function dumpSpec(iosDir, xcodegen, type) {
   }
 }
 
-// The text inside the parentheses that open at text[open], skipping string literals.
-function callArguments(text, open) {
-  let depth = 0;
-  let quoted = false;
-  for (let i = open; i < text.length; i++) {
-    const c = text[i];
-    if (quoted) {
-      if (c === "\\") i++;
-      else if (c === '"') quoted = false;
-    } else if (c === '"') quoted = true;
-    else if (c === "(") depth++;
-    else if (c === ")" && --depth === 0) return text.slice(open + 1, i);
+// A Package.swift as two texts of its own length: code, with every comment blanked, and masked, with each string
+// literal's contents blanked too, so a label, call or parenthesis is found only where Swift reads one. Swift block
+// comments nest. A raw string, an interpolation or an unclosed string or comment throws, because the scan does not read them.
+function swiftText(text, where) {
+  const code = [...text];
+  const masked = [...text];
+  const blank = (from, to, list) => {
+    for (let k = from; k < to; k++) if (text[k] !== "\n") list[k] = " ";
+  };
+  const refuse = (what) => {
+    throw new Error(where + ": the scan cannot read " + what + ", so it cannot tell which packages it names." +
+      " Fix: write each .package(path:) argument as one plain string literal");
+  };
+  let i = 0;
+  while (i < text.length) {
+    if (text.startsWith("//", i)) {
+      const end = text.indexOf("\n", i) === -1 ? text.length : text.indexOf("\n", i);
+      blank(i, end, code);
+      blank(i, end, masked);
+      i = end;
+    } else if (text.startsWith("/*", i)) {
+      let depth = 0;
+      let end = i;
+      do {
+        if (text.startsWith("/*", end)) {
+          depth++;
+          end += 2;
+        } else if (text.startsWith("*/", end)) {
+          depth--;
+          end += 2;
+        } else if (end >= text.length) refuse("an unclosed block comment");
+        else end++;
+      } while (depth > 0);
+      blank(i, end, code);
+      blank(i, end, masked);
+      i = end;
+    } else if (/^#+"/.test(text.slice(i, i + 8))) refuse("a raw string");
+    else if (text[i] === '"') {
+      let end = i + 1;
+      while (text[end] !== '"') {
+        if (end >= text.length || text[end] === "\n") refuse("an unclosed string");
+        if (text[end] === "\\" && text[end + 1] === "(") refuse("a string interpolation");
+        end += text[end] === "\\" ? 2 : 1;
+      }
+      blank(i + 1, end, masked);
+      i = end + 1;
+    } else i++;
   }
-  return text.slice(open + 1);
+  return { code: code.join(""), masked: masked.join("") };
 }
 
-// The local packages a Package.swift names with .package(path:), relative to iosDir. A remote one (url: or id:) is
-// not read. Any other .package( call throws, because the scan cannot tell where its sources are.
+// The text inside the parentheses that open at masked[open].
+function callArguments(masked, open) {
+  let depth = 0;
+  for (let i = open; i < masked.length; i++) {
+    if (masked[i] === "(") depth++;
+    else if (masked[i] === ")" && --depth === 0) return masked.slice(open + 1, i);
+  }
+  return masked.slice(open + 1);
+}
+
+// The argument labels of a call, from its masked argument text: only a label at depth 0 belongs to the call itself.
+function topLevelLabels(args) {
+  const labels = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i <= args.length; i++) {
+    const c = args[i];
+    if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) depth--;
+    else if ((c === "," && depth === 0) || i === args.length) {
+      const label = /^\s*`?(\w+)`?\s*:/.exec(args.slice(start, i));
+      if (label) labels.push(label[1]);
+      start = i + 1;
+    }
+  }
+  return labels;
+}
+
+// The local packages a package's manifests name with .package(path:), relative to iosDir. SwiftPM reads Package.swift
+// or a Package@swift-<V>.swift, and which one depends on the toolchain, so every manifest counts. A remote dependency
+// (a url: or id: label) is not read. Any other .package call throws, because the scan cannot tell where its sources are.
 function packagePathDependencies(iosDir, packageRel) {
-  const manifest = path.join(iosDir, packageRel, "Package.swift");
-  if (!fs.existsSync(manifest)) return [];
-  const text = fs.readFileSync(manifest, "utf8");
-  const where = path.join(packageRel, "Package.swift");
+  const manifests = fs.readdirSync(path.join(iosDir, packageRel)).filter((name) => /^Package(@swift-.*)?\.swift$/.test(name));
+  return manifests.flatMap((name) => manifestPathDependencies(iosDir, packageRel, name));
+}
+
+function manifestPathDependencies(iosDir, packageRel, name) {
+  const where = path.join(packageRel, name);
+  const { code, masked } = swiftText(fs.readFileSync(path.join(iosDir, where), "utf8"), where);
   const found = [];
-  for (const call of text.matchAll(/\.package\s*\(/g)) {
-    const args = callArguments(text, call.index + call[0].length - 1);
-    if (/(?:^|,)\s*(?:url|id)\s*:/.test(args)) continue;
+  for (const call of masked.matchAll(/\.\s*`?package`?\s*\(/g)) {
+    const open = call.index + call[0].length - 1;
+    const masks = callArguments(masked, open);
+    if (topLevelLabels(masks).some((label) => label === "url" || label === "id")) continue;
+    const args = code.slice(open + 1, open + 1 + masks.length);
     const literal = /^\s*(?:name\s*:\s*"[^"\\]*"\s*,\s*)?path\s*:\s*"([^"\\]*)"\s*$/.exec(args);
     if (!literal) {
       throw new Error(where + ": the scan cannot read the dependency .package(" + args.trim() + ")" +
@@ -137,13 +222,22 @@ function localPackages(iosDir, listed) {
   return out;
 }
 
-// Where each ${NAME} that --no-env left sits in the spec. A build script's text is left out: XcodeGen copies it as
-// written and the script's shell expands it at build time.
+// Where XcodeGen reads build script text, as a path from the spec root: | separates the names a part may take, * is any
+// name and # is a list index.
+const SCRIPT_PLACES = [
+  ["targets|targetTemplates|aggregateTargets", "*", "preBuildScripts|postCompileScripts|postBuildScripts|buildScripts|buildRules", "#", "script"],
+  ["targets|targetTemplates", "*", "scheme", "preActions|postActions", "#", "script"],
+  ["schemes", "*", "build|run|test|profile|analyze|archive", "preActions|postActions", "#", "script"],
+].map((place) => place.map((part) => (part === "*" ? /^/ : part === "#" ? /^\d+$/ : new RegExp("^(?:" + part + ")$"))));
+const isScriptText = (at) => SCRIPT_PLACES.some((place) => place.length === at.length && place.every((part, i) => part.test(at[i])));
+
+// Where each ${NAME} that --no-env left sits in the spec. Build script text is left out: XcodeGen copies it as written
+// and the script's shell expands it at build time. A setting, config or property that is only named script is spec.
 function variablePlaces(value, at = []) {
   if (typeof value === "string") return /\$\{[^}]*\}/.test(value) ? [at.join(".") + " = " + value] : [];
   if (!value || typeof value !== "object") return [];
   return Object.entries(value).flatMap(([key, inner]) => {
-    if (key === "script" && typeof inner === "string") return [];
+    if (typeof inner === "string" && isScriptText([...at, key])) return [];
     return [...variablePlaces(key, at), ...variablePlaces(inner, [...at, key])];
   });
 }
@@ -274,4 +368,4 @@ function main(args) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { scan, scanBuilt, scanInputs };
+module.exports = { scan, scanBuilt, scanInputs, SOURCE_EXT };

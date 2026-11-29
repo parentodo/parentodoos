@@ -38,12 +38,12 @@ test("PrivacyInfo.xcprivacy states exactly the checked-in data types, purposes a
     "PrivacyInfo.xcprivacy and fixtures/privacy-manifest-expected.json differ. Change both together, and the App Store Connect answers with them");
 });
 
-const { scan, scanBuilt } = require("./privacy-code-scan");
+const { scan, scanBuilt, SOURCE_EXT } = require("./privacy-code-scan");
 const SCANNER = path.join(__dirname, "privacy-code-scan.js");
 
 const FIX = "remove it: the app ships with no App Tracking Transparency and no location use (owner decision 2026-11-26)";
 
-const inSources = (hit) => /\.(swift|h|m|mm): /i.test(hit);
+const inSources = (hit) => SOURCE_EXT.includes(path.extname(hit.split(": ")[0]).toLowerCase());
 
 test("the app does no App Tracking Transparency", () => {
   assert.deepEqual(scan(IOS).hits.filter((hit) => !inSources(hit)), [], "project.yml, plists, strings, xcconfig or pbxproj: " + FIX);
