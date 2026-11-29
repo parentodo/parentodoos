@@ -5,7 +5,7 @@
 #          --report <path> --evidence <lane report> [--allow-non-head] [--merge-only]
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
-#   verify [--base <sha>] [--report] [<rev>]   # default rev: HEAD; --report also runs verify-report on the receipt that covers it
+#   verify [--base <sha>] [--report] [<rev>]   # default rev: HEAD; --report also runs verify-report
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
 #   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
@@ -275,10 +275,23 @@ cmd_verify() {
   local cover="${out##*$'\n'}"
   printf '%s\n' "${out%$'\n'*}"
   [ "$with_report" -eq 1 ] || return 0
-  local scanned=""
-  for file in "${found[@]}"; do [ "$file" != "$cover" ] || scanned=1; done
-  [ -n "$scanned" ] || fail "verify chose $cover, which is no receipt file that verify read from $RECEIPTS_DIR"
-  receipt_reports "$cover" "$(field headSha "$cover")"
+  # verify-report reads the receipts named for rev or for the lane head it lands. When the store has one, verify-report
+  # itself judges rev, as in the pre-merge-commit hook, and the cover of another lane is not judged: its report says
+  # nothing about this landing. A cover that is one of the named receipts is still judged, because verify-report can
+  # choose the other receipt at that head.
+  local name named="" own=""
+  landed_lane_head "$rev_sha"
+  for name in "$rev_sha" $LANDED_LANE; do
+    ! names_a_receipt "$name" || named=1
+    ! receipt_named "$cover" "$name" || own=1
+  done
+  if [ -z "$named" ] || [ -n "$own" ]; then
+    local scanned=""
+    for file in "${found[@]}"; do [ "$file" != "$cover" ] || scanned=1; done
+    [ -n "$scanned" ] || fail "verify chose $cover, which is no receipt file that verify read from $RECEIPTS_DIR"
+    receipt_reports "$cover" "$(field headSha "$cover")"
+  fi
+  [ -z "$named" ] || cmd_verify_report_one "$rev_sha"
 }
 
 verify_with() {

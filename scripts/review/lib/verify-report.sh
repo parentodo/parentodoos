@@ -31,6 +31,28 @@ cmd_verify_report() {
   done
 }
 
+# The lane head a merge on dev/build lands: its merged parent, when the first parent does not have it yet and the
+# merge adds nothing of its own. LANDED_LANE is empty for any other commit.
+landed_lane_head() {
+  local parent_list first_parent merged_parent own_paths
+  LANDED_LANE=""
+  LANDED_FIRST=""
+  parent_list="$(git rev-list --parents -n 1 "$1" | cut -d' ' -f2-)"
+  [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ] || return 0
+  first_parent="${parent_list%% *}"
+  merged_parent="${parent_list#* }"
+  if on_integration_line "$first_parent" && ! is_ancestor "$merged_parent" "$first_parent"; then
+    own_paths="$(merge_own_paths "$1")" || exit 1
+    if [ -z "$own_paths" ]; then
+      LANDED_LANE="$merged_parent"
+      LANDED_FIRST="$first_parent"
+    fi
+  fi
+}
+
+# A receipt of any kind and verdict that cmd_verify_report_one reads for this commit.
+names_a_receipt() { [ -f "$RECEIPTS_DIR/$1.json" ] || [ -f "$RECEIPTS_DIR/$1.self.json" ]; }
+
 cmd_verify_report_one() {
   local rev="${1:-HEAD}" landing_from="${2:-}" landing_to="${3:-}" rev_sha file
   rev_sha="$(resolve_commit "$rev")"
@@ -56,20 +78,12 @@ cmd_verify_report_one() {
   fi
   [ -n "$covering" ] || [ -z "$self_fail" ] || fail "$self_fail"
   if [ -z "$covering" ]; then
-    local parent_list first_parent merged_parent own_paths
-    parent_list="$(git rev-list --parents -n 1 "$rev_sha" | cut -d' ' -f2-)"
-    if [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ]; then
-      first_parent="${parent_list%% *}"
-      merged_parent="${parent_list#* }"
-      if on_integration_line "$first_parent" && ! is_ancestor "$merged_parent" "$first_parent"; then
-        own_paths="$(merge_own_paths "$rev_sha")" || exit 1
-        if [ -z "$own_paths" ]; then
-          printf '%s: %s is a merge on dev/build; checking the report of its merged parent %s\n' \
-            "$PROG" "${rev_sha:0:12}" "${merged_parent:0:12}"
-          cmd_verify_report_one "$merged_parent" "$first_parent" "$rev_sha"
-          return
-        fi
-      fi
+    landed_lane_head "$rev_sha"
+    if [ -n "$LANDED_LANE" ]; then
+      printf '%s: %s is a merge on dev/build; checking the report of its merged parent %s\n' \
+        "$PROG" "${rev_sha:0:12}" "${LANDED_LANE:0:12}"
+      cmd_verify_report_one "$LANDED_LANE" "$LANDED_FIRST" "$rev_sha"
+      return
     fi
   fi
   [ -n "$covering" ] || fail "no APPROVE receipt names $rev_sha, so its report cannot be checked"
