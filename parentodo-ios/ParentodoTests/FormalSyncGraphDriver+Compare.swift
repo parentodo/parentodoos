@@ -32,9 +32,10 @@ extension FormalSyncGraphDriver {
                 deadlineHits += 1
                 let actual = actualHolds()
                 let working = devices.filter { isWorking($0.value) }.keys.sorted().map { "\($0) never parked" }
-                return working + Set(actual.keys).union(expected.keys).sorted().compactMap { name in
+                let differences = Set(actual.keys).union(expected.keys).sorted().compactMap { name in
                     actual[name] == expected[name] ? nil : "\(name).holds \(actual[name] ?? []) want \(expected[name] ?? [])"
                 }
+                return ["settle reached its deadline with \(stable) of 4 stable samples"] + working + differences
             }
             await Task.yield()
         }
