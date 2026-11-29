@@ -2,8 +2,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const { spawnSync } = require("node:child_process");
 
-const { hooksPath, git, sh, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, checkRange, outputOf, landCopiesRule } = require("./review-receipt.fixture.js");
+const { hooksPath, scriptPath, gitEnv, git, sh, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, checkRange, outputOf, landCopiesRule } = require("./review-receipt.fixture.js");
 
 const readReceipt = (repo, head) => JSON.parse(fs.readFileSync(path.join(receiptDir(repo), head + ".json"), "utf8"));
 const writeReceipt = (repo, head, receipt) => fs.writeFileSync(path.join(receiptDir(repo), head + ".json"), JSON.stringify(receipt, null, 2));
@@ -248,6 +249,48 @@ test("a git commit that ends a merge of two receipted lanes left in progress is 
   assert.notEqual(committed.status, 0, "the hook passed a commit that ends an octopus merge: " + outputOf(committed));
   assert.match(outputOf(committed), /OCTOPUS: the merge in progress has more than two parents/);
   assert.equal(git(repo, "rev-parse", "HEAD"), before, "no merge commit was made");
+});
+
+function mergeHeadWithoutFinalNewline(repo) {
+  const file = path.join(repo, git(repo, "rev-parse", "--git-path", "MERGE_HEAD"));
+  const heads = fs.readFileSync(file, "utf8");
+  assert.ok(heads.endsWith("\n"), JSON.stringify(heads));
+  fs.writeFileSync(file, heads.replace(/\n$/, ""));
+  return fs.readFileSync(file, "utf8").split("\n");
+}
+
+test("a git commit that ends a merge of two receipted lanes is refused when MERGE_HEAD has no final newline", (t) => {
+  const repo = twoReceiptedLanes(t);
+  const before = git(repo, "rev-parse", "HEAD");
+  const staged = sh(repo, "merge", "--no-ff", "--no-commit", "lane-a", "lane-z");
+  assert.equal(staged.status, 0, outputOf(staged));
+  assert.deepEqual(mergeHeadWithoutFinalNewline(repo), [git(repo, "rev-parse", "lane-a"), git(repo, "rev-parse", "lane-z")]);
+  const committed = sh(repo, "commit", "-m", "merge lanes a and z");
+  assert.notEqual(committed.status, 0, "the hook passed a commit that ends an octopus merge: " + outputOf(committed));
+  assert.match(outputOf(committed), /OCTOPUS: the merge in progress has more than two parents/);
+  assert.equal(git(repo, "rev-parse", "HEAD"), before, "no merge commit was made");
+});
+
+test("a git commit that ends a merge of one receipted lane passes when MERGE_HEAD has no final newline", (t) => {
+  const repo = twoReceiptedLanes(t);
+  const before = git(repo, "rev-parse", "HEAD");
+  const staged = sh(repo, "merge", "--no-ff", "--no-commit", "lane-a");
+  assert.equal(staged.status, 0, outputOf(staged));
+  assert.deepEqual(mergeHeadWithoutFinalNewline(repo), [git(repo, "rev-parse", "lane-a")]);
+  const committed = sh(repo, "commit", "-m", "merge lane a");
+  assert.equal(committed.status, 0, outputOf(committed));
+  assert.equal(git(repo, "rev-list", "--parents", "-n", "1", "HEAD"), [git(repo, "rev-parse", "HEAD"), before, git(repo, "rev-parse", "lane-a")].join(" "));
+});
+
+test("verify-merge and verify-report with no merge in progress say so under /bin/bash", (t) => {
+  const repo = makeRepo(t);
+  const env = Object.fromEntries(Object.entries(gitEnv()).filter(([key]) => !key.startsWith("GITHEAD_")));
+  const merge = spawnSync("/bin/bash", [scriptPath, "verify-merge"], { cwd: repo, encoding: "utf8", env });
+  assert.equal(merge.status, 1, merge.stderr);
+  assert.match(merge.stderr, /no merge in progress: MERGE_HEAD and GITHEAD_\* are missing/);
+  const report = spawnSync("/bin/bash", [scriptPath, "verify-report"], { cwd: repo, encoding: "utf8", env });
+  assert.equal(report.status, 1, report.stderr);
+  assert.match(report.stderr, /verify-report: pass a commit, or run it during a merge/);
 });
 
 function laneThatMergedDevBuild(t) {
