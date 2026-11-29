@@ -15,7 +15,9 @@ named) or a self-check failed (nothing is written); 2 usage error, or this host'
 gives the O7 zones other offsets or transitions over the guard range than the fixtures were built
 with (the zone and the first differing instant are named). The header records nothing about the
 host (no Python version, no tz release name), so every machine whose zones agree writes the same
-bytes. --check-quick also refuses a chunk file whose header is not the current one.
+bytes. The header records a digest of the generator modules (GENERATOR_SOURCES), so a code change
+that alters only chunk rows still changes every header. --check-quick also refuses a chunk file
+whose header is not the current one.
 
 Before writing, the generator refuses unless: the integer days_from_civil/civil_from_days
 cross-check passes over 1600-01-01..2400-12-31; the 28-year periodicity self-check passes for
@@ -46,6 +48,8 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 OUT_REL = os.path.join("parentodo-ios", "ParentodoTests", "Fixtures", "CalendarOracle")
 DOC_REL = os.path.join("docs", "policies", "domain", "schedule-shift-rules.md")
 GENERATOR = "calendar-oracle 1"
+# Every module this file loads, itself included (test_check.py pins the set to the import closure).
+GENERATOR_SOURCES = ("calendar-oracle.py", "goldens.py", "guide_rules.py", "ops.py", "primitives.py", "rules.py")
 CR_IDS = ["CR-001", "CR-002", "CR-005", "CR-006", "CR-010", "CR-013", "CR-014", "CR-022", "CR-030", "CR-031",
           "CR-042", "CR-043", "CR-075", "CR-080", "CR-RANGE"]
 ROW_FORMATS = {
@@ -148,10 +152,18 @@ def sha256_file(path):
         return hashlib.sha256(fh.read()).hexdigest()
 
 
+def generator_sources_sha256():
+    h = hashlib.sha256()
+    for name in sorted(GENERATOR_SOURCES):
+        h.update(("%s %s\n" % (name, sha256_file(os.path.join(HERE, name)))).encode())
+    return h.hexdigest()
+
+
 def header(rules_list):
     return {"generator": GENERATOR, "tz_offsets": tz_table(),
             "schedule_shift_rules_sha256": sha256_file(os.path.join(ROOT, DOC_REL)),
             "bundle_rules_sha256": hashlib.sha256(json.dumps(rules_list, sort_keys=True).encode()).hexdigest(),
+            "generator_sources_sha256": generator_sources_sha256(),
             "cr_ids": CR_IDS}
 
 
