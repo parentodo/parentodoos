@@ -578,3 +578,33 @@ test("--all: a renamed doc is not paired with another doc that the base put at i
     if (cite === "10") assert.match(push.stdout, /DOC_LINE_DRIFT: .*docs\/b\.md cites as src\/a\.js:10.*at docs\/b\.md:1\./);
   }
 });
+
+// git merge may carry dev/build's new doc at docs/a.md into the renamed docs/b.md; a later commit then puts the lane's
+// stale text back in b.md and the new doc back at a.md. The number b.md shares with that doc is still judged at the
+// commit of the push that wrote it (attack on 805afd37, L2d as the harness ran it).
+test("--all: a renamed doc whose merge took another doc's text, then got its own back, is judged at its writer", (t) => {
+  const prose = `${Array.from({ length: 12 }, (_, i) => `prose line ${i} about the guide flow`).join("\n")}\n`;
+  const other = `see src/a.js:10\n${Array.from({ length: 11 }, (_, i) => `zeta line ${i + 1} on another subject`).join("\n")}\n`;
+  for (const cite of ["10", "7"]) {
+    const r = repo(t);
+    r.put("docs/a.md", `see src/a.js:10\n${prose}`);
+    r.commit("a right cite lands");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.sh("mv", "docs/a.md", "docs/b.md");
+    r.commit("the lane renames the doc");
+    r.sh("checkout", "-q", "dev/build");
+    r.put("src/a.js", code(10));
+    r.put("docs/a.md", other);
+    r.commit("dev/build moves the code and puts another doc at docs/a.md");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "lane");
+    r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "-m", "merge dev/build", "dev/build");
+    r.put("docs/b.md", `see src/a.js:${cite}\n${prose}`);
+    r.put("docs/a.md", other);
+    r.commit("the lane's doc text back in b.md, the other doc back at a.md");
+    const push = r.all();
+    assert.equal(push.status, cite === "10" ? 1 : 0, `${cite}: ${push.stdout}${push.stderr}`);
+    if (cite === "10") assert.match(push.stdout, /DOC_LINE_DRIFT: .*docs\/b\.md cites as src\/a\.js:10.*at docs\/b\.md:1\./);
+  }
+});
