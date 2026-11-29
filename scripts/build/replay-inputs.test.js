@@ -165,6 +165,13 @@ const RUN_TIME_FORMS = [
   ['joined(separator: ".")', 'let f = dir.appendingPathComponent(["guide-window-fixture", "json"].joined(separator: "."))'],
   ["joined()", 'let f = dir.appendingPathComponent(["guide-window-fixture", ".json"].joined())'],
   ["a #filePath helper that takes a name", 'func load(_ name: String, from testFile: String = #filePath) -> URL { URL(fileURLWithPath: testFile).appendingPathComponent(name) }'],
+  // Attack pass on d22611be, findings S1-S5.
+  ["two holes around a dot", 'let f = dir.appendingPathComponent("\\(Self.stem).\\(Self.ext)")'],
+  ['String(format: "%@.%@")', 'let f = dir.appendingPathComponent(String(format: "%@.%@", stem, ext))'],
+  ['stem + "." + ext', 'let f = dir.appendingPathComponent(stem + "." + ext)'],
+  ["an extension held in a constant", 'static let ext = ".rules"'],
+  ["String.append", 'name.append(".rules")'],
+  ["String.append(contentsOf:)", 'name.append(contentsOf: "/rules.json")'],
 ];
 
 test("a path a #filePath file builds at run time is a fault, whatever form builds it", (t) => {
@@ -198,10 +205,36 @@ test("run-time strings that are no repo path, or sit in a file without #filePath
     ["a message", DRIVER, 'let why = "searched \\(dirs.count) folders: \\(dirs.joined(separator: ", "))"'],
     ["a hex digest", DRIVER, 'let hex = bytes.map { String(format: "%02x", $0) }.joined(separator: "\\n")'],
     ["a #filePath helper with no name parameter", DRIVER, 'func root(from testFile: String = #filePath, depth: Int) -> URL { URL(fileURLWithPath: testFile) }'],
+    ["an XCTest-style helper whose #filePath is a StaticString", DRIVER, 'func expectRows(_ rows: [Int], _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {}'],
   ]) {
     const found = problems(makeRepo(t, { extra: { [file]: FILES[file] + line + "\n" } }));
     assert.deepEqual(found, [], where);
   }
+});
+
+// Attack pass on d22611be, finding S6: the root leaves the #filePath file and the caller builds the path.
+test("a file that uses a #filePath root from another file is judged like a #filePath file", (t) => {
+  const other = TESTS + "/OtherTests.swift";
+  for (const [why, root, use] of [
+    ["a stored root", "", 'let f = GraphDriver().twin.appendingPathComponent("\\(Self.stem).rules")'],
+    ["a root helper over two lines", 'enum RepoRoot {\n    static func url(\n        from testFile: String = #filePath\n    ) -> URL { URL(fileURLWithPath: testFile) }\n}\n',
+      'let f = RepoRoot.url().appendingPathComponent("guide").appendingPathExtension("json")'],
+    ["a stored root whose value holds a closure", "extension GraphDriver {\n    static let base = [1].map {\n        let unused = $0; return unused\n    }.isEmpty ? nil : URL(fileURLWithPath: #filePath)\n}\n",
+      'let f = GraphDriver.base!.appendingPathComponent("\\(Self.stem).rules")'],
+    ["a root that follows another declaration on its line", "extension GraphDriver {\n    static let seed = 1; static let here = URL(fileURLWithPath: #filePath)\n}\n",
+      'let f = GraphDriver.here.appendingPathComponent("\\(Self.stem).rules")'],
+  ]) {
+    const extra = { [DRIVER]: FILES[DRIVER] + root, [other]: FILES[other] + use + "\n" };
+    const line = FILES[other].split("\n").length;
+    assert.match(problems(makeRepo(t, { extra })).join("\n"), new RegExp(other + ":" + line + " builds a repo path at run time"), why);
+  }
+});
+
+// Attack pass on d22611be, finding S7: Swift block comments nest, and a quote inside one must not start a string.
+test("a quote inside a nested block comment hides no path", (t) => {
+  const line = '/* old: /* see */ the "x */\nlet c = URL(fileURLWithPath: #filePath).appendingPathComponent("../../functions/src/anchors.js")\nlet d = "y"\n';
+  const found = problems(makeRepo(t, { extra: { "functions/src/anchors.js": "new\n", [DRIVER]: FILES[DRIVER] + line } }));
+  assert.ok(found.some((fault) => fault.includes(" functions/src/anchors.js ")), found.join("\n") || "no fault");
 });
 
 test("the exemption file silences the line it names, and an entry that silences nothing is a fault", (t) => {

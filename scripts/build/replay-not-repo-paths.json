@@ -23,5 +23,15 @@
     "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
     "line": "private static func callSites(matching needle: String, from testFile: String = #filePath) throws -> [String: Int] {",
     "reason": "needle is search text matched inside Parentodo/Sources lines, not a path"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleTests.swift",
+    "line": "let chunks = CalendarOracle.timedSync(\"tierA.O6.fw\\(firstWeekday)\", rows: CalendarOracle.full.count * 2) {",
+    "reason": "a timing label that timedSync prints, not a path"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleWireTests.swift",
+    "line": "let name = \"wire-requests-\" + section + \"-\" + zoneName.replacingOccurrences(of: \"/\", with: \"_\") + \".json\"",
+    "reason": "a dump write under the CALENDAR_ORACLE_WIRE_OUTPUT folder, not a repo read"
   }
 ]
