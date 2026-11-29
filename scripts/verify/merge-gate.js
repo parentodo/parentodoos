@@ -59,12 +59,13 @@ function verdict(cwd, label, files, tree, also = "") {
 
 // The gate applies to a dev/build that carries it. A repo without this file (another project's hooks, the test
 // repos of the receipt checks) is not judged; a lane cannot opt out, because the file is read from HEAD (dev/build).
+// The hooks run this file and its diff-risk.js from dev/build's copy too (pre-merge-commit, checks.d/74-merge-gate.sh).
 const carriesGate = (cwd, rev = "HEAD") => git(cwd, ["cat-file", "-e", rev + ":scripts/verify/merge-gate.js"], true) !== null;
 
 // A direct commit that the pre-commit hook lets onto dev/build (docs or tests only, review-receipt.sh direct-exempt)
 // needs no gate either. A missing script counts as not exempt.
 const directExempt = (cwd, commit) =>
-  spawnSync("bash", ["scripts/review/review-receipt.sh", "direct-exempt", commit], { cwd, encoding: "utf8" }).status === 0;
+  spawnSync("bash", [path.join(__dirname, "../review/review-receipt.sh"), "direct-exempt", commit], { cwd, encoding: "utf8" }).status === 0;
 
 // run-checks.sh judges a pushed commit in a detached snapshot, so a detached HEAD at the local dev/build tip is dev/build.
 function onIntegration(cwd) {

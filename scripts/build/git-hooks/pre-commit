@@ -14,10 +14,7 @@ runner="$hooks_dir/../../verify/run-checks.sh"
 }
 
 if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
-  command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }
-  node "$hooks_dir/../../verify/merge-gate.js" --staged
-  bash "$receipt" verify-merge
-  exec bash "$receipt" verify-report
+  exec "$hooks_dir/pre-merge-commit"
 fi
 
 if ! git diff --cached --quiet; then

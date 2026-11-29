@@ -286,8 +286,8 @@ test("git merge into dev/build is refused by the pre-merge-commit hook until the
   const repo = repoWithLane(["functions/src/index.js"], {
     ...GATE_TOOLING,
     "scripts/build/git-hooks/pre-merge-commit": here("..", "build", "git-hooks", "pre-merge-commit"),
+    "scripts/review/review-receipt.sh": stubFile("exit 0\n"),
   });
-  put(repo, "scripts/review/review-receipt.sh", "exit 0\n");
   git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
   const before = git(repo, "rev-parse", "HEAD");
   const refused = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8" });
@@ -298,6 +298,79 @@ test("git merge into dev/build is refused by the pre-merge-commit hook until the
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "merge-tree", "--write-tree", "dev/build", "lane"), "HEAD");
   const merged = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8" });
   assert.equal(merged.status, 0, merged.stderr);
+});
+
+// Review r4 P2: the hooks ran the merged tree's merge-gate.js, diff-risk.js and review-receipt.sh, so a lane that
+// weakened them judged itself. They now run HEAD's copy (dev/build before the merge) at merge and the remote dev/build's
+// copy at push. The hook file itself is still read from the merged tree (fix/hookspath-absolute).
+const WEAK_DIFF_RISK = fs.readFileSync(here("diff-risk.js"), "utf8").replace("function tierOf(file) {", 'function tierOf(file) {\n  return { tier: "docs", why: "weakened by the lane" };');
+
+function stubFile(text) {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-stub-")), "stub.sh");
+  fs.writeFileSync(file, text, { mode: 0o755 });
+  return file;
+}
+
+// A hooked dev/build whose review-receipt.sh is the given text, and a lane that changes functions/src/x.js and
+// commits the given files with their text on top.
+function hookedLane(receipt, laneFiles) {
+  const repo = repoWithLane(["functions/src/x.js"], {
+    ...GATE_TOOLING,
+    "scripts/build/git-hooks/pre-merge-commit": here("..", "build", "git-hooks", "pre-merge-commit"),
+    "scripts/review/review-receipt.sh": stubFile(receipt),
+  });
+  git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
+  git(repo, "checkout", "-q", "lane");
+  for (const [rel, text] of Object.entries(laneFiles)) put(repo, rel, text);
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "--no-verify", "-m", "lane edits the gate");
+  git(repo, "checkout", "-q", "dev/build");
+  return repo;
+}
+
+test("a lane that weakens diff-risk.js is judged at merge by dev/build's copy (review r4 P2)", () => {
+  assert.notEqual(WEAK_DIFF_RISK, fs.readFileSync(here("diff-risk.js"), "utf8"));
+  const repo = hookedLane("exit 0\n", { "scripts/verify/diff-risk.js": WEAK_DIFF_RISK });
+  const refused = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8" });
+  assert.notEqual(refused.status, 0, "the lane's own diff-risk.js let it in");
+  assert.match(refused.stderr, /^MERGE-GATE: this merge into dev\/build changes .*\(functions\/src\/x\.js\)/m);
+});
+
+test("a lane that weakens review-receipt.sh is judged at merge by dev/build's copy (review r4 P2)", () => {
+  const repo = hookedLane("echo RECEIPT-OF-DEV-BUILD >&2\nexit 1\n", { "scripts/review/review-receipt.sh": "exit 0\n" });
+  git(repo, "update-ref", "refs/gates/full/" + git(repo, "merge-tree", "--write-tree", "dev/build", "lane"), "HEAD");
+  const refused = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8" });
+  assert.notEqual(refused.status, 0, "the lane's own review-receipt.sh let it in");
+  assert.match(refused.stderr, /^RECEIPT-OF-DEV-BUILD$/m);
+});
+
+test("a push that weakens diff-risk.js is judged by the remote dev/build's copy (review r4 P2)", () => {
+  const repo = repoWithLane(["functions/src/x.js"], GATE_TOOLING);
+  git(repo, "checkout", "-q", "lane");
+  put(repo, "scripts/verify/diff-risk.js", WEAK_DIFF_RISK);
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "lane edits the gate");
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const env = { ...process.env, PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: git(repo, "rev-parse", "origin/dev/build") };
+  const refused = spawnSync("bash", ["scripts/verify/checks.d/74-merge-gate.sh", "--all"], { cwd: repo, env, encoding: "utf8" });
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, /^MERGE-GATE: merge \w+ into dev\/build changes .*\(functions\/src\/x\.js\)/m);
+  git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  const stamped = spawnSync("bash", ["scripts/verify/checks.d/74-merge-gate.sh", "--all"], { cwd: repo, env, encoding: "utf8" });
+  assert.equal(stamped.status, 0, stamped.stdout + stamped.stderr);
+});
+
+test("a push whose review-receipt.sh calls every commit direct-exempt is judged by the remote dev/build's copy (review r4 P2)", () => {
+  const repo = repoWithLane(["docs/plans/x.md"], { ...GATE_TOOLING, "scripts/review/review-receipt.sh": stubFile("exit 1\n") });
+  put(repo, "scripts/review/review-receipt.sh", "exit 0\n");
+  put(repo, "functions/src/direct.js", "logic\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "direct logic with an exempting receipt script");
+  const env = { ...process.env, PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: git(repo, "rev-parse", "origin/dev/build") };
+  const refused = spawnSync("bash", ["scripts/verify/checks.d/74-merge-gate.sh", "--all"], { cwd: repo, env, encoding: "utf8" });
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, /^MERGE-GATE: commits on dev\/build that came in without a merge .*functions\/src\/direct\.js/m);
 });
 
 test("pushing a dev/build whose older landings predate the gate judges only merges made on top of the gate", () => {

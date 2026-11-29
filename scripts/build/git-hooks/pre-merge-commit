@@ -2,12 +2,30 @@
 # Blocks a merge commit into dev/build that has no passing merge gate for its tree (MERGE-GATE), and blocks any merge
 # commit until an independent APPROVE review receipt covers the merged commits
 # and that receipt's lane report ends with "Lane-Status: DONE-VERIFIED head=<sha> executed=<N>" for the reviewed head.
+# pre-commit runs this file too when "git commit" concludes a merge.
 # Install once per clone: scripts/install-git-hooks.sh
 # Equivalent one line: git config core.hooksPath scripts/build/git-hooks
 set -eu
 hooks_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 # MERGE-GATE: a merge into dev/build needs a passing gate for its tree (scripts/verify/run-merge-gate.sh).
 command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }
-node "$hooks_dir/../../verify/merge-gate.js" --staged
-bash "$hooks_dir/../../review/review-receipt.sh" verify-merge
-exec bash "$hooks_dir/../../review/review-receipt.sh" verify-report
+# When HEAD (dev/build before the merge) carries the gate, the judge is HEAD's copy of scripts/verify and scripts/review,
+# not the merged tree's, so a lane that weakens diff-risk.js, merge-gate.js or review-receipt.sh is judged by the code
+# dev/build has (review r4 P2). A HEAD without the gate keeps this file's own copy. This file itself is read from
+# core.hooksPath, which is still the merged tree until the hooks run from a copy outside it (fix/hookspath-absolute).
+scripts="$hooks_dir/../.."
+if git cat-file -e HEAD:scripts/verify/merge-gate.js 2>/dev/null; then
+  gate=$(mktemp -d "${TMPDIR:-/tmp}/parentodo-gate.XXXXXX")
+  trap 'rm -rf "$gate"' EXIT
+  code="scripts/verify"
+  ! git cat-file -e HEAD:scripts/review 2>/dev/null || code="$code scripts/review"
+  # shellcheck disable=SC2086
+  git archive -o "$gate/code.tar" HEAD $code && tar -xf "$gate/code.tar" -C "$gate" || {
+    echo "MERGE-GATE: cannot copy the gate code (scripts/verify) out of HEAD, so this merge cannot be judged by the gate HEAD carries, at scripts/build/git-hooks/pre-merge-commit:1. Fix: check that ${TMPDIR:-/tmp} is writable, then run the same git command again." >&2
+    exit 1
+  }
+  scripts="$gate/scripts"
+fi
+node "$scripts/verify/merge-gate.js" --staged
+bash "$scripts/review/review-receipt.sh" verify-merge
+bash "$scripts/review/review-receipt.sh" verify-report
