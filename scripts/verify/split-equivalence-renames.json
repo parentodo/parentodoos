@@ -388,28 +388,28 @@
     "file": "scripts/verify/agent-command-lock.test.js",
     "from": "js: refuses a command that sets PARENTODO_DEV_LOCK_*",
     "removed": true,
-    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on PARENTODO_DEV_LOCK_* and PARENTODO_GATE_* names (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
     "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/verify/agent-command-lock-settings.test.js",
     "from": "js: refuses every way a command gives itself a dev/build lock or gate setting",
     "removed": true,
-    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on PARENTODO_DEV_LOCK_* and PARENTODO_GATE_* names (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
     "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/verify/agent-command-lock-settings.test.js",
     "from": "js: refuses to source a file that sets a dev/build lock or gate setting",
     "removed": true,
-    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on PARENTODO_DEV_LOCK_* and PARENTODO_GATE_* names (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
     "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/verify/agent-command-lock-settings.test.js",
     "from": "js: does not judge a sourced file that it cannot read: a missing file, a path in a variable, another folder",
     "removed": true,
-    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on PARENTODO_DEV_LOCK_* and PARENTODO_GATE_* names (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts. The guard reads no sourced file any more.",
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts. The guard reads no sourced file any more.",
     "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   }
 ]
