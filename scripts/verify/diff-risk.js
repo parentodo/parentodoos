@@ -17,6 +17,7 @@
 //   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list
 "use strict";
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const lister = require("./lib/changed-paths");
 
 const DESIGN = [
@@ -91,12 +92,14 @@ function afterFor(tier, gates = GATES, after = AFTER) {
   return Object.fromEntries(Object.entries(after).filter(([row]) => gates[tier].includes(row)));
 }
 
-function tierOf(file) {
+// readBy: docs path -> why it needs the full gate (testReaders); the docs tier runs no test, so a doc a test reads
+// cannot have it.
+function tierOf(file, readBy = new Map()) {
   if (CALENDAR_PATHS.some((pattern) => pattern.test(file))) return { tier: "calendar", why: "calendar code, its oracle or its fixtures" };
   if (POLICY_DOCS.test(file)) return { tier: "full", why: "policy or agent configuration" };
   const design = DESIGN.find(([pattern]) => pattern.test(file));
   if (design) return { tier: "design", why: design[1] };
-  if (file.startsWith("docs/")) return { tier: "docs", why: "documentation" };
+  if (file.startsWith("docs/")) return readBy.has(file) ? { tier: "full", why: readBy.get(file) } : { tier: "docs", why: "documentation" };
   return { tier: "full", why: "logic, server, rules, scripts or configuration" };
 }
 
@@ -154,17 +157,78 @@ function reached(paths, links) {
   return seen;
 }
 
-function classify(paths, links = []) {
+const TEST_DEPS = "scripts/verify/functions-test-deps.txt";
+const SUITE_TABLES = ["scripts/build/replay-suites.txt", "scripts/build/render-suites.txt"];
+// Where a test names a fixture file: oracle.js and the python build the path from pieces, so only the basename shows.
+const TEST_SOURCES = ["functions/test/", "parentodo-ios/ParentodoTests/", "parentodo-ios/ParentodoUITests/", "scripts/tools/", ":(glob)scripts/**/*.test.js"];
+
+function gitOut(cwd, args, codes = [0]) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (!codes.includes(result.status)) throw new Error("git " + args.slice(0, 3).join(" ") + " failed: " + String(result.stderr || result.error).trim().split("\n")[0]);
+  return result.stdout;
+}
+
+// The path itself, a folder above it, or a glob whose * also crosses "/" (as scripts/build/replay-inputs.js covers).
+function under(spec, file) {
+  const plain = spec.replace(/\/+$/, "");
+  if (file === plain || file.startsWith(plain + "/")) return true;
+  if (!/[*?]/.test(plain)) return false;
+  return new RegExp("^" + plain.replace(/[.+^$(){}|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "(/.*)?$").test(file);
+}
+
+// docs paths -> Map(doc -> why) for each doc a test of the tree at {cwd, tree} reads. A source the tree lacks reads
+// nothing; one that cannot be read or parsed marks every doc, so a read failure never yields the docs tier.
+function testReaders(docs, { cwd, tree }) {
+  const found = new Map();
+  const mark = (doc, reader) => found.has(doc) || found.set(doc, "read by a test: " + reader);
+  try {
+    const listed = gitOut(cwd, ["ls-tree", "-z", tree, "--", TEST_DEPS, ...SUITE_TABLES]).split("\0").filter(Boolean);
+    const text = new Map(listed.map((entry) => [entry.slice(entry.indexOf("\t") + 1), gitOut(cwd, ["cat-file", "blob", entry.split(/\s/)[2]])]));
+    (text.get(TEST_DEPS) || "").split("\n").forEach((line, index) => {
+      if (line === "" || line.startsWith("#")) return;
+      const fields = line.split("\t");
+      if (fields.length !== 2 || !fields[0] || !fields[1]) throw new Error(TEST_DEPS + ":" + (index + 1) + " is not a 'test<TAB>path' line");
+      for (const doc of docs) if (under(fields[1], doc)) mark(doc, fields[0]);
+    });
+    for (const table of SUITE_TABLES) {
+      const rows = (text.get(table) || "").split("\n").map((line) => line.replace(/#.*/, "")).join("\n").replace(/\\\n/g, "").split("\n");
+      for (const [id, ...tokens] of rows.map((row) => row.trim().split(/\s+/).filter(Boolean))) {
+        for (const spec of tokens.filter((token) => token.startsWith("in=")).map((token) => token.slice(3))) {
+          for (const doc of docs) if (under(spec, doc)) mark(doc, table + " row " + id);
+        }
+      }
+    }
+    const left = docs.filter((doc) => !found.has(doc));
+    const names = [...new Set(left.map((doc) => path.posix.basename(doc)))];
+    const grep = (patterns, paths) => gitOut(cwd, ["grep", "-l", "-z", "-a", "-F", ...patterns.flatMap((p) => ["-e", p]), tree, "--", ...paths], [0, 1])
+      .split("\0").filter(Boolean).map((hit) => hit.slice(hit.indexOf(":") + 1));
+    const named = names.length ? grep(names, TEST_SOURCES) : [];
+    for (const name of named.length ? names : []) {
+      const [reader] = grep([name], named);
+      if (reader) for (const doc of left) if (path.posix.basename(doc) === name) mark(doc, reader);
+    }
+  } catch (error) {
+    const why = "the files that say which tests read it could not be read (" + error.message + ")";
+    return new Map(docs.map((doc) => [doc, why]));
+  }
+  return found;
+}
+
+// at: {cwd, tree} of the tree under judgment, whose tests decide which docs they read; without it (--paths) the
+// list is classified alone.
+function classify(paths, links = [], at = null) {
   const shown = reached(paths, links);
   if (!shown) {
     const why = "symlinks show it at more than " + MAX_SHOWN + " paths, so their tiers cannot be listed (check 14 refuses such links)";
     const tier = paths.some((file) => tierOf(file).tier === "calendar") ? "calendar" : "full";
     return { tier, reasons: paths.map((file) => file + ": " + why), gate: GATES[tier] };
   }
+  const docs = [...shown.keys()].filter((file) => tierOf(file).tier === "docs");
+  const readBy = at && docs.length ? testReaders(docs, at) : new Map();
   let tier = "docs";
   const reasons = [];
   for (const [file, changed] of shown) {
-    const result = tierOf(file);
+    const result = tierOf(file, readBy);
     if (RANK[result.tier] >= RANK.full) reasons.push(changed + ": " + result.why + (changed === file ? "" : " (read as " + file + " through a symlink)"));
     if (RANK[result.tier] > RANK[tier]) tier = result.tier;
   }
@@ -181,15 +245,17 @@ if (require.main === module) {
   const argv = process.argv.slice(2);
   let paths;
   let links = [];
+  let at = null;
   if (argv[0] === "--range" && argv[1]) {
     paths = changedPaths(argv[1].includes("...") ? argv[1] : argv[1].replace("..", "..."), process.cwd());
-    links = lister.symlinks(process.cwd(), argv[1].split(/\.\.\.?/)[1] || "HEAD");
+    at = { cwd: process.cwd(), tree: argv[1].split(/\.\.\.?/)[1] || "HEAD" };
+    links = lister.symlinks(at.cwd, at.tree);
   } else if (argv[0] === "--paths") paths = argv.slice(1);
   else {
     console.error("usage: diff-risk.js --range <base>..<head> | --paths <file>...");
     process.exit(2);
   }
-  const { tier, reasons, gate } = classify(paths, links);
+  const { tier, reasons, gate } = classify(paths, links, at);
   console.log("DIFF-RISK tier=" + tier + " files=" + paths.length);
   for (const reason of reasons.slice(0, 10)) console.log("  needs the " + tier + " gate: " + reason);
   for (const step of gate) console.log("  gate: " + step);
