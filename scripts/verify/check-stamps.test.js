@@ -303,3 +303,15 @@ for (const hidden of ["core.fsmonitor", "--assume-unchanged"]) {
     assert.deepEqual(run(["--all"]).ran, sorted(ALL_IDS));
   });
 }
+
+test("an edit that a clean filter maps back to the committed blob still makes the checkout dirty: no pass counts", (t) => {
+  const { run, repo, git } = sandbox(t);
+  assert.equal(run(["--all"]).status, 0);
+  const committed = fs.readFileSync(path.join(repo, "data.txt"), "utf8");
+  git("config", "filter.rw.clean", "sed 1s/^Z/" + committed[0] + "/");
+  git("config", "filter.rw.smudge", "cat");
+  fs.writeFileSync(path.join(repo, ".git", "info", "attributes"), "data.txt filter=rw\n");
+  fs.writeFileSync(path.join(repo, "data.txt"), "Z" + committed.slice(1));
+  assert.equal(git("status", "--porcelain"), "");
+  assert.deepEqual(run(["--all"]).ran, sorted(ALL_IDS));
+});

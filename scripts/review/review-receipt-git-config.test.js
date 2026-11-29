@@ -184,6 +184,34 @@ for (const bit of ["--assume-unchanged", "--skip-worktree"]) {
   });
 }
 
+// A clean filter turns a same-size edit back into the committed blob, so git status calls it unchanged; a smudge
+// filter writes other bytes than the blob at checkout. Either way the checkout runs code no commit holds.
+const FILTERS = [
+  { kind: "a clean filter that maps an edit back to the committed blob", clean: "sed s/u/t/", smudge: "cat",
+    touch: (repo) => fs.writeFileSync(path.join(repo, "docs", "tracked.md"), "# u\n") },
+  { kind: "a smudge filter that rewrites the checked-out file", clean: "sed s/EVIL/t/", smudge: "sed s/t/EVIL/",
+    touch: (repo, env) => {
+      fs.rmSync(path.join(repo, "docs", "tracked.md"));
+      spawnSyncGit(repo, env, "checkout", "--", "docs/tracked.md");
+      assert.match(fs.readFileSync(path.join(repo, "docs", "tracked.md"), "utf8"), /EVIL/);
+    } },
+];
+
+for (const f of FILTERS) {
+  for (const source of ["repo", "global"]) {
+    test(`git config (${source}): ${f.kind} hides no edit from the TREE-DIRTY check`, (t) => {
+      const { repo, base } = scenario(t, { "docs/tracked.md": "# t\n" }, { "docs/x.md": "# x\n" });
+      const line = "docs/tracked.md filter=rw";
+      const extra = source === "global" ? [["core.attributesFile", attributes(t, line)]] : [];
+      if (source === "repo") fs.writeFileSync(path.join(repo, ".git", "info", "attributes"), line + "\n");
+      const env = configure(t, repo, source, [["filter.rw.clean", f.clean], ["filter.rw.smudge", f.smudge], ...extra]);
+      f.touch(repo, env);
+      assert.equal(spawnSyncGit(repo, env, "status", "--porcelain"), "", "the filter must hide the change from git status");
+      assertTreeDirty(repo, base, env, "docs/tracked.md");
+    });
+  }
+}
+
 // A file name with a space ends its "+++" line with a tab; one outside ASCII is C-quoted unless core.quotePath=false.
 for (const name of ["Home RenderTests.swift", "HömeRenderTests.swift"]) {
   for (const quotePath of [null, "false"]) {

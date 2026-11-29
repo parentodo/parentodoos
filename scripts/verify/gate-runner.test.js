@@ -262,3 +262,28 @@ for (const hidden of ["core.fsmonitor", "--assume-unchanged", "--skip-worktree"]
     assert.equal(head.unchanged(), false);
   });
 }
+
+for (const [kind, clean, smudge] of [["clean", "sed s/b/a/", "cat"], ["smudge", "sed s/EVIL/a/", "sed s/a/EVIL/"]]) {
+  test(`a ${kind} filter hides no edit from the clean and unchanged tree checks`, (t) => {
+    const dir = tmp(t);
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+    const git = (...args) => spawnSync("git", args, { cwd: dir, env, encoding: "utf8" });
+    git("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
+    git("add", "a.txt");
+    git("commit", "-q", "-m", "a");
+    const head = headTree(dir, env);
+    git("config", "filter.rw.clean", clean);
+    git("config", "filter.rw.smudge", smudge);
+    fs.writeFileSync(path.join(dir, ".git", "info", "attributes"), "a.txt filter=rw\n");
+    if (kind === "clean") fs.writeFileSync(path.join(dir, "a.txt"), "b\n");
+    else {
+      fs.rmSync(path.join(dir, "a.txt"));
+      git("checkout", "--", "a.txt");
+      assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "EVIL\n");
+    }
+    assert.equal(git("status", "--porcelain").stdout, "", "the filter must hide the change from git status");
+    assert.equal(headTree(dir, env).clean, false);
+    assert.equal(head.unchanged(), false);
+  });
+}
