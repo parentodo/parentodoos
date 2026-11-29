@@ -14,7 +14,7 @@ const ALLOW = new Map(Object.entries({
   printf: W("prints its operands"), exit: W("ends the shell"), return: W("ends the function"), break: W("ends the loop"),
   continue: W("ends the loop pass"), set: W("sets shell options"), shopt: W("sets shell options"), unset: W("unsets variables"),
   shift: W("drops operands"), read: W("reads stdin into variables"), export: W("marks variables"), kill: W("signals a process by id"),
-  sleep: W("waits"), cd: W("changes the folder; a later relative name resolves from the repo top, and one that is not there fails as dynamic"),
+  sleep: W("waits"), cd: W("changes the folder; up to the end of its subshell or file, a relative name, and every relative name of a file run or sourced there, fails as dynamic unless the cd goes to the repo top"),
   pwd: W("prints the folder"), dirname: W("prints a path"), basename: W("prints a path"), readlink: W("prints a link target"),
   stat: W("prints file data"), mktemp: W("makes a temporary file"), mkdir: W("makes folders"), rmdir: W("removes folders"),
   rm: W("removes files"), cp: W("copies files"), mv: W("moves files"), ln: W("links files"), touch: W("sets file times"),
@@ -25,15 +25,23 @@ const ALLOW = new Map(Object.entries({
   git: W("runs no file it is given; the hooks it can run are in isHarness"),
   swiftlint: W("lints Swift sources; its rules come from .swiftlint.yml, a --staged trigger of checks 10 and 46"),
   find: W("lists files; the program after -exec, -execdir, -ok or -okdir is judged as a command of its own"),
-  sed: W("edits text", (args) => args.some((a) => /^(?:-f|--file)/.test(a) || /\/[gIpw0-9]*e[gIp0-9]*$|(?:^|[;\n{])\s*e(?:\s|$)/.test(a))),
-  awk: W("filters text", (args) => args.some((a) => a === "-f" || /\bsystem\s*\(|\bgetline\b|\|\s*"|\|&/.test(a))),
+  sed: W("edits text", (args) => args.some((a) => /^-[A-Za-z]*f|^--file/.test(a) || /\/[gIpw0-9]*e[gIp0-9]*$|(?:^|[;\n{])\s*e(?:\s|$)/.test(a))),
+  awk: W("filters text", (args) => args.some((a) => /^-(?:[^Fv-]|-.)/.test(a) || /\bsystem\s*\(|\bgetline\b|\|\s*"|\|&/.test(a))),
   perl: W("runs only the -e code written on the line", (args) => !args.some((a) => /^-[eE]$/.test(a)) || args.some((a) => /^-I/.test(a))),
-  npm: W("installs packages with --ignore-scripts, so it runs no package script", (args) => !args.includes("--ignore-scripts")),
+  npm: W("installs packages: ci or install with --ignore-scripts runs no package script", (args) => !args.includes("--ignore-scripts") || !/^(?:ci|install|i)$/.test(npmCommand(args))),
   sort: W("sorts text", has(/^--co/)), head: W("reads files as data"), false: W("does nothing"),
+  date: W("prints the time"), ls: W("lists files"), wait: W("waits for jobs"), seq: W("prints numbers"),
+  tee: W("copies stdin to files; a name with no extension, a runnable extension or a file the walk reaches fails", (args, ctx) => args.some((a) => !/^-/.test(a) && ctx.script(a))),
+  chmod: W("sets file modes; adding x, or a mode that is not a literal, to a file the walk does not follow fails", (args, ctx) => ((mode = "", ...files) =>
+    (/^[0-7]+$/.test(mode) ? /[1357]/.test(mode.slice(-3)) : !/^(?:[ugoa]*[-+=][rwxXst]*,?)+$/.test(mode) || /[+=][rwxXst]*[xX]/.test(mode)) && files.some((a) => !ctx.followed(a)))(...args.filter((a) => !/^-[RHLPfvh]+$/.test(a)))),
   swift: W("builds the package --package-path names (a --staged trigger of check 11) or prints its version", (args) => !/^(?:build|--version)$/.test(args[0] || "")),
 }));
 const WRAPPERS = { exec: ["-a"], command: [], xcrun: ["--sdk", "-sdk", "--toolchain", "-toolchain"] };
 const LOAD_FLAGS = /^(?:-r|--require|--import|--loader|--experimental-loader)$/;
+const NODE_VALUE = /^--(?:test-(?:name-pattern|skip-pattern|concurrency|timeout|reporter|reporter-destination)|input-type)$/;
+const NODE_SAFE = /^--(?:test-(?:name-pattern|skip-pattern|concurrency|timeout|reporter-destination|coverage-[a-z-]+)=|test-reporter=(?:spec|tap|dot|junit|lcov)$|(?:test-only|test-force-exit|experimental-test-coverage|no-warnings|no-deprecation|enable-source-maps|check)$|(?:stack-size|max-old-space-size|unhandled-rejections|input-type)=)/;
+const npmCommand = (args) => args.find((a, i) => !/^-/.test(a) && !/^--?(?:prefix|C|cache|registry|userconfig|loglevel|workspace|w)$/.test(args[i - 1] || "")) || "";
+const REL = /^\.{1,2}(?:\/|$)/;
 
 let shellParser = null;
 function parseShell(text) {
@@ -43,7 +51,8 @@ function parseShell(text) {
 
 const STRING = /^\s*(["'])([^"'\\\n]*)\1\s*$/;
 const DIR = /\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$\{SCRIPT_DIR\}|\$SCRIPT_DIR\b/g;
-const FOLDER = /^"\$\(cd "\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)" && pwd\)"$/;
+const FOLDER = /^"\$\(cd "\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)" && pwd(?: -P)?\)"$/;
+const TOP = /^"?\$(?:\{PARENTODO_CHECK_ROOT\b.*\}|PARENTODO_CHECK_ROOT|\(git rev-parse --show-toplevel\))"?$/s;
 function shellArg(word, folders) {
   const plain = word.replace(DIR, "@DIR@").replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (m, a, b) => (folders.has(a || b) ? "@DIR@" : m)).replace(/["']/g, "");
   const rel = /^@DIR@\/([\w.\/-]+)$/.exec(plain);
@@ -66,9 +75,10 @@ function nodeOperands(args, site) {
     else if (a.text && /^-(?:e|p|-eval|-print)$/.test(a.text)) {
       out.push({ ...site, form: "code", lang: "js", code: args[i + 1] ? args[i + 1].code : null, arg: args[i + 1] ? args[i + 1].raw : a.raw });
       return out;
-    } else if (a.text && /^-/.test(a.text) && !test) continue;
-    else if (a.text && /^--test-/.test(a.text)) continue;
-    else {
+    } else if (a.text && /^-/.test(a.text)) {
+      const opt = NODE_VALUE.test(a.text) && args[i + 1] ? a.text + "=" + (args[++i].text || "") : a.text;
+      if (!NODE_SAFE.test(opt)) out.push({ ...site, arg: a.raw, form: "dynamic", loads: true });
+    } else {
       out.push({ ...site, ...a.site, test });
       if (!test) return out;
     }
@@ -91,10 +101,10 @@ function wordText(w, param) {
 const plainParam = (p) => p.type === "ParamExp" && !p.exp && !p.repl && !p.slice && !p.length && !p.excl && !p.index && !p.width && !(p.modifiers || []).length;
 const plainWord = (w) => !w || w.parts.every((p) => p.type === "Lit" || p.type === "SglQuoted" || plainParam(p) || (p.type === "DblQuoted" && p.parts.every((q) => q.type === "Lit" || plainParam(q))));
 
-function shellScan(text) {
+function shellScan(text, moved = false) {
   const buf = Buffer.from(text);
   const raw = (n) => buf.subarray(n.start, n.end).toString();
-  const sites = [], words = [], defines = new Set(), assigns = new Map(), calls = [], folders = new Set();
+  const sites = [], words = [], defines = new Set(), assigns = new Map(), calls = [], folders = new Set(), cds = [], moves = moved ? [[1, Infinity]] : [];
   const assign = (name, line, literal, value) => (assigns.get(name) || assigns.set(name, []).get(name)).push({ line, literal, raw: value });
   let file;
   try {
@@ -138,12 +148,12 @@ function shellScan(text) {
         return [{ ...site, word: name, form: "command", args: texts }, ...inner];
       }
       if (name === "trap") return !rest[0] || texts[0] === "-" ? [] : [{ ...site, word: name, form: "code", lang: "sh", code: wordText(rest[0], raw), arg: raw(rest[0]) }];
-      return [{ ...site, word: name, form: "command", args: texts }];
+      return [{ ...site, word: name, form: "command", args: texts, wrapped: k > 0 }];
     }
   };
-  const visit = (n) => {
+  const visit = (n, end) => {
     if (!n || typeof n !== "object") return;
-    if (Array.isArray(n)) return n.forEach(visit);
+    if (Array.isArray(n)) return n.forEach((c) => visit(c, end));
     if (n.type === "Word") words.push(raw(n));
     if (n.type === "FuncDecl") defines.add(n.name.value);
     if (n.type === "Assign" && n.name) assign(n.name.value, lineIn(buf, n.start), plainWord(n.value) && !n.array, n.value ? raw(n.value) : "");
@@ -151,14 +161,23 @@ function shellScan(text) {
     if (n.type === "CallExpr" && n.args.length) {
       const line = lineIn(buf, n.args[0].start);
       calls.push([n.args, line]);
+      if (wordText(n.args[0]) === "cd") cds.push([line, lineIn(buf, end), n.args[1] ? raw(n.args[1]) : ""]);
       if (wordText(n.args[0]) === "read") for (const w of n.args.slice(1)) if (/^[A-Za-z_]\w*$/.test(wordText(w) || "")) assign(wordText(w), line, false, "read");
     }
-    for (const k of Object.keys(n)) if (!/^(?:start|end|type)$/.test(k) && n[k] && typeof n[k] === "object") visit(n[k]);
+    const until = /^(?:Subshell|CmdSubst|ProcSubst)$/.test(n.type) ? n.end : end;
+    for (const k of Object.keys(n)) if (!/^(?:start|end|type)$/.test(k) && n[k] && typeof n[k] === "object") visit(n[k], until);
   };
-  visit(file);
+  visit(file, buf.length);
   for (const [name, list] of assigns) if (list.every((a) => FOLDER.test(a.raw))) folders.add(name);
+  const topVar = (to) => { const list = assigns.get((/^"?\$\{?([A-Za-z_]\w*)\}?"?$/.exec(to) || [])[1]); return Boolean(list) && list.every((a) => TOP.test(a.raw)); };
+  for (const [line, last, to] of cds) if (!TOP.test(to) && !topVar(to)) moves.push([line, last]);
   for (const [args, line] of calls) sites.push(...command(args, line));
-  return { sites, words, defines, assigns };
+  for (const s of sites) {
+    if (!moves.some(([a, b]) => s.line >= a && s.line <= b)) continue;
+    s.moved = true;
+    if (s.form === "repoPath" && !/^["']?\$/.test(s.arg)) s.form = "dynamic";
+  }
+  return { sites, words, defines, assigns, leaves: moves.some(([, b]) => b === lineIn(buf, buf.length)) };
 }
 
 function jsCode(text, strings = false) {
@@ -219,9 +238,10 @@ function parts(code, from, to) {
 const CHILD = /^(?:node:)?child_process$/;
 const CHILD_CALLS = /^(?:execFileSync|execFile|execSync|exec|spawnSync|spawn|fork)$/;
 const NEVER = /^(?:node:)?(?:module|vm|worker_threads)$/;
-const BANNED = /(?<![\w$])(?:createRequire|Worker|eval\s*\(|Function\s*\(|vm\s*\.|module\s*\.\s*require|module\s*\[|process\s*\.\s*(?:dlopen|binding))/g;
-function jsScan(text) {
+const BANNED = /(?<![\w$])(?:createRequire|Worker|eval\s*\(|eval(?![\w$])|Function\s*\(|vm\s*\.|module\s*\.\s*require|module\s*\[|process\s*\.\s*(?:dlopen|binding|execve))/g;
+function jsScan(text, moved = false) {
   const code = jsCode(text);
+  const cwdMoved = moved || /process\s*\.\s*chdir\b/.test(code);
   const lineOf = (i) => text.slice(0, i).split("\n").length;
   const lit = (a, b) => { const m = STRING.exec(text.slice(a, b)); return m ? m[2] : null; };
   const sites = [];
@@ -238,7 +258,7 @@ function jsScan(text) {
     const spec = lit(open + 1, close);
     const arg = text.slice(open + 1, close).trim();
     if (spec === null) { sites.push({ line: lineOf(m.index), at: m.index, word: member ? "require.resolve" : "require", arg, form: "dynamic", loads: true }); continue; }
-    if (/^\.{1,2}\//.test(spec)) { sites.push({ line: lineOf(m.index), at: m.index, word: "require", arg, form: "fileRelative", spec, loads: true }); continue; }
+    if (REL.test(spec)) { sites.push({ line: lineOf(m.index), at: m.index, word: "require", arg, form: "fileRelative", spec, loads: true }); continue; }
     if (NEVER.test(spec)) { fail(m.index, arg, spec + " can load or run any file"); continue; }
     if (CHILD.test(spec)) {
       const lhs = /(?:const|let|var)\s*\{([^}]*)\}\s*=\s*$/.exec(code.slice(0, m.index));
@@ -249,11 +269,11 @@ function jsScan(text) {
   }
   for (const m of code.matchAll(/(?<![.\w$])import\s*\(/g)) {
     const open = m.index + m[0].length - 1, close = closing(code, open), spec = lit(open + 1, close);
-    sites.push(spec !== null && /^\.{1,2}\//.test(spec) ? { line: lineOf(m.index), at: m.index, word: "import", arg: spec, form: "fileRelative", spec, loads: true } : { line: lineOf(m.index), at: m.index, word: "import", arg: text.slice(open + 1, close).trim(), form: "dynamic", loads: true });
+    sites.push(spec !== null && REL.test(spec) ? { line: lineOf(m.index), at: m.index, word: "import", arg: spec, form: "fileRelative", spec, loads: true } : { line: lineOf(m.index), at: m.index, word: "import", arg: text.slice(open + 1, close).trim(), form: "dynamic", loads: true });
   }
   for (const m of code.matchAll(/^[ \t]*(?:import|export)\b[^;]*?\bfrom\s*(["'])/gm)) {
     const at = m.index + m[0].length, spec = text.slice(at, text.indexOf(m[1], at));
-    if (/^\.{1,2}\//.test(spec)) sites.push({ line: lineOf(m.index), at: m.index, word: "import", arg: spec, form: "fileRelative", spec, loads: true });
+    if (REL.test(spec)) sites.push({ line: lineOf(m.index), at: m.index, word: "import", arg: spec, form: "fileRelative", spec, loads: true });
   }
   for (const m of code.matchAll(BANNED)) fail(m.index, m[0].replace(/\s+/g, ""), "it can load or run a file the walk cannot name");
   for (const m of jsCode(text, true).matchAll(/--(?:require|import|loader|experimental-loader)\b/g)) sites.push({ line: lineOf(m.index), at: m.index, word: "node", arg: m[0], form: "dynamic", loads: true });
@@ -261,21 +281,24 @@ function jsScan(text) {
     const kind = m[1];
     if (!calls.has(kind)) continue;
     const open = m.index + m[0].length - 1, close = closing(code, open);
-    const [prog, list] = parts(code, open + 1, close);
-    const site = { line: lineOf(m.index), at: m.index, word: kind };
+    const [prog, list, ...more] = parts(code, open + 1, close);
+    const options = [list, ...more].filter((p) => p && !/^\s*\[/.test(code.slice(...p))).map((p) => text.slice(...p)).join(",\n");
+    const here = /^\s*\{\s*cwd\s*:\s*__dirname\s*,?\s*\}\s*$/.test(options), away = !here && (cwdMoved || /\bcwd\b|\.\.\.|^\s*[^{\s]/.test(options));
+    const rooted = here ? "fileRelative" : away ? "dynamic" : "repoPath";
+    const site = { line: lineOf(m.index), at: m.index, word: kind, moved: here || away };
     if (!prog) { fail(m.index, kind, "no program"); continue; }
     const program = lit(...prog);
     const progRaw = text.slice(...prog).trim();
     if (/^exec(?:Sync)?$/.test(kind)) { sites.push(program === null ? { ...site, arg: progRaw, form: "dynamic" } : { ...site, arg: progRaw, form: "code", lang: "sh", code: program }); continue; }
-    if (kind === "fork") { sites.push(program === null ? { ...site, arg: progRaw, form: "dynamic" } : { ...site, arg: progRaw, form: "fileRelative", spec: program }); continue; }
+    if (kind === "fork") { sites.push(program === null ? { ...site, arg: progRaw, form: "dynamic" } : { ...site, arg: progRaw, form: rooted, spec: program }); continue; }
     const elements = list && /^\s*\[/.test(code.slice(...list)) ? (() => { const a = code.indexOf("[", list[0]); return parts(code, a + 1, closing(code, a)); })() : null;
     const operands = elements ? elements.map(([a, b]) => {
       const t = lit(a, b), r = text.slice(a, b).trim();
-      return { text: t, raw: r, code: t, site: t === null ? { arg: r, form: "dynamic" } : { arg: r, form: /^\.{1,2}\//.test(t) ? "fileRelative" : "repoPath", spec: t } };
+      return { text: t, raw: r, code: t, site: t === null ? { arg: r, form: "dynamic" } : { arg: r, form: rooted, spec: t } };
     }) : null;
     if (program === null && progRaw !== "process.execPath") { sites.push({ ...site, arg: progRaw, form: "dynamic" }); continue; }
     const name = program === null ? "node" : path.basename(program);
-    if (program !== null && (program.includes("/") || program.startsWith("."))) { sites.push({ ...site, arg: progRaw, form: /^\.{1,2}\//.test(program) ? "fileRelative" : "repoPath", spec: program }); continue; }
+    if (program !== null && (program.includes("/") || program.startsWith("."))) { sites.push({ ...site, arg: progRaw, form: rooted, spec: program }); continue; }
     if (!operands && /^(?:node|bash|sh|zsh)$/.test(name)) { sites.push({ ...site, arg: list ? text.slice(...list).trim() : "(no operands)", form: "dynamic" }); continue; }
     if (name === "node") { sites.push(...nodeOperands(operands, { ...site, word: "node" })); continue; }
     if (/^(?:bash|sh|zsh)$/.test(name)) {
@@ -401,14 +424,19 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
   const isFile = (rel) => trackedSet.has(rel) && fs.statSync(path.join(repo, rel)).isFile();
   const runnable = (rel) => /\.(?:sh|bash|zsh|js|cjs|mjs|py|rb|pl)$/.test(rel) || (!path.basename(rel).includes(".") && isFile(rel));
   const resolve = (dir, spec) => {
-    const base = path.posix.normalize(path.posix.join(dir, spec));
-    return [base, base + ".js", base + ".json", base + "/index.js"].find(isFile) || base;
+    const base = path.posix.normalize(path.posix.join(dir, spec)).replace(/(.)\/$/, "$1");
+    const pkg = path.posix.join(base, "package.json");
+    let at = null;
+    if (isFile(pkg)) try { at = path.posix.join(base, String(JSON.parse(fs.readFileSync(path.join(repo, pkg), "utf8")).main || ".")); } catch { return base; }
+    return [base, base + ".js", base + ".json", ...(at ? [at, at + ".js", at + ".json", path.posix.join(at, "index.js")] : []), path.posix.join(base, "index.js")].find(isFile) || base;
   };
   const head = (rel) => fs.readFileSync(path.join(repo, rel), "utf8").split("\n");
   const checks = fs.readdirSync(path.join(repo, "scripts/verify/checks.d")).filter((n) => /^\d\d-.*\.sh$/.test(n)).map((n) => "scripts/verify/checks.d/" + n);
   const problems = [];
   for (const c of checks.filter((c) => head(c).slice(10).some((l) => l.startsWith("# run-checks: ") && !l.startsWith("# run-checks: dynamic ")))) problems.push(c + ": run-checks.sh reads the # run-checks: lines of a check in its first 10 lines only");
-  for (const seed of [...checks.filter((c) => head(c).slice(0, 10).includes("# run-checks: push-range")), "scripts/verify/run-checks.sh"]) {
+  const seeds = [...checks.filter((c) => head(c).slice(0, 10).includes("# run-checks: push-range")), "scripts/verify/run-checks.sh"].map((seed) => [seed, new Set()]);
+  for (const [seed, pre] of seeds) {
+    const mark = problems.length;
     const top = head(seed).slice(0, 10);
     const runners = top.filter((l) => l.startsWith("# run-checks: runner ")).map((l) => l.slice("# run-checks: runner ".length));
     for (const rel of runners.filter((r) => !trackedSet.has(r))) problems.push(seed + ": the runner line names " + rel + ", which git ls-files does not list with that exact case, so run-checks.sh never matches it");
@@ -428,7 +456,6 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     const judged = judgedBy[seed] || [];
     const runSites = new Set(), testRuns = new Set(), judgedFiles = new Map();
     const effective = (by) => [...by].filter((b) => !(b.endsWith("#text") && [...by].some((k) => k !== b && k.startsWith(b.slice(0, -5)))));
-    const plain = (b) => b.replace(/#\w+$/, "");
     const covered = (rel, by) => judged.some((j) => j.re.test(rel) && (((j.via || []).includes(by) && runSites.has(by)) || testRuns.has(by) || by === seed + "#text" || judgedFiles.get(by.replace(/(?::\d+|#\w+)$/, "")) === j));
     const from = new Map([[seed, "a seed"]]);
     const namers = new Map([[seed, new Set()]]);
@@ -445,7 +472,13 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
       for (let at = file; from.has(at); at = from.get(at).replace(/(?::\d+|#\w+)$/, "")) tried.push(resolve(path.posix.dirname(at), spec));
       return tried.find(isFile) || tried[0];
     };
-    const defines = new Set();
+    const defs = new Map(), loadEdges = [], movedFiles = new Set(pre), walkedAs = new Map(), leaving = new Set();
+    const defsOf = (file) => defs.get(file) || defs.set(file, new Set()).get(file);
+    const reach = (rel, by, run, site) => {
+      name(rel, by, run);
+      if (site.loads) loadEdges.push([by.replace(/(?::\d+|#\w+)$/, ""), rel]);
+      if (site.moved) movedFiles.add(rel);
+    };
     const commands = [];
     const answered = new Set();
     const answer = (file, site, extra) => {
@@ -458,16 +491,17 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
       if (++listed.sites === 2) problems.push(seed + ":" + listed.at + ": " + key + " " + quoteArg(site.arg) + " holds 2 sites, and one dynamic line answers one site. Fix: put each on its own line");
       if (!site.loads) runSites.add(key);
       if (site.test && file === seed) testRuns.add(key);
-      for (const p of listed.paths) name(p, key, !site.loads);
+      for (const p of listed.paths) reach(p, key, !site.loads, site);
       return listed;
     };
-    const judge = (file, site, js, text) => {
+    const judge = (file, site, js, text, own) => {
       const key = file + ":" + site.line;
-      if (site.form === "command") return commands.push({ file, site });
+      if (site.form === "command") return commands.push({ file, site, own });
       if (site.form === "code" && site.code !== null && site.code !== undefined) {
-        const inner = site.lang === "js" ? jsScan(site.code) : shellScan(site.code);
-        if (inner.defines) inner.defines.forEach((d) => defines.add(d));
-        for (const s of inner.sites) judge(file, { ...s, line: site.line, ...(site.lang === "js" && s.form === "fileRelative" ? { form: "repoPath", spec: resolve("", s.spec) } : {}) }, site.lang === "js", null);
+        const inner = site.lang === "js" ? jsScan(site.code, site.moved) : shellScan(site.code, site.moved);
+        if (site.word === "trap" && inner.defines) inner.defines.forEach((d) => defsOf(file).add(d));
+        const scope = site.word === "trap" ? own : new Set(inner.defines || []);
+        for (const s of inner.sites) judge(file, { ...s, line: site.line, ...(site.lang === "js" && s.form === "fileRelative" ? (site.moved ? { form: "dynamic" } : { form: "repoPath", spec: resolve("", s.spec) }) : {}) }, site.lang === "js", null, scope);
         return;
       }
       if (site.form === "repoPath" || site.form === "fileRelative") {
@@ -476,7 +510,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
           if (!/node_modules/.test(rel)) {
             if (site.test && file === seed) testRuns.add(key);
             if (!site.loads) runSites.add(key);
-            name(rel, site.loads ? file + "#load" : key, !site.loads);
+            reach(rel, site.loads ? file + "#load" : key, !site.loads, site);
           }
           return;
         }
@@ -489,9 +523,9 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
         for (const src of jsSources(text, site.arg, site.at !== undefined ? site.at : start + Math.max(within, 0))) {
           if (src.value === null && answered.has(file + ":" + src.line + " " + src.arg)) continue;
           if (src.value === null && answered.add(file + ":" + src.line + " " + src.arg)) answer(file, { line: src.line, word: "the value", arg: src.arg, form: "dynamic", why: "sets a value of " + quoteArg(site.arg) + " (used at " + key + ") that the walk cannot compute", loads: site.loads });
-          else if (site.form === "code") for (const s of shellScan(src.value).sites) judge(file, { ...s, line: src.line }, false, null);
-          else if (isFile(src.value)) name(src.value, key, !site.loads);
-          else if (isFile(resolve(path.posix.dirname(file), src.value) || "")) name(resolve(path.posix.dirname(file), src.value), key, !site.loads);
+          else if (site.form === "code") { const sc = shellScan(src.value, site.moved); for (const s of sc.sites) judge(file, { ...s, line: src.line }, false, null, sc.defines); }
+          else if (isFile(src.value)) reach(src.value, key, !site.loads, site);
+          else if (isFile(resolve(path.posix.dirname(file), src.value) || "")) reach(resolve(path.posix.dirname(file), src.value), key, !site.loads, site);
           else problems.push(seed + ": " + file + ":" + src.line + " gives " + quoteArg(site.arg) + " (used at " + key + ") the value " + src.value + ", which is no tracked file");
         }
       } else {
@@ -509,24 +543,42 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     while (queue.length) {
       const file = queue.shift();
       const run = runs.has(file) && judged.some((j) => j.re.test(file) && !j.opaque && [...namers.get(file)].some((b) => (j.via || []).includes(b) || (/:\d+$/.test(b) && judgedFiles.get(b.replace(/:\d+$/, "")) === j)));
-      if (walked.has(file) || (file !== seed && !run && effective(namers.get(file)).every((by) => covered(file, by)))) continue;
+      const loader = !run && judged.find((j) => j.re.test(file) && loadEdges.some(([a, b]) => b === file && judgedFiles.get(a) === j));
+      if (walked.has(file) || (file !== seed && !run && !loader && effective(namers.get(file)).every((by) => covered(file, by)))) continue;
       walked.add(file);
-      if (run) judgedFiles.set(file, judged.find((j) => j.re.test(file)));
+      if (run || loader) judgedFiles.set(file, loader || judged.find((j) => j.re.test(file)));
       if (!isFile(file)) { problems.push(seed + ": " + file + " (named by " + from.get(file) + ") is no file; fix the name or the walk"); continue; }
       const text = fs.readFileSync(path.join(repo, file), "utf8");
       const js = /\.[cm]?js$/.test(file) || /^#!.*\bnode\b/.test(text.split("\n")[0]);
       if (!js && /\.(?:py|rb|pl)$/.test(file)) { problems.push(seed + ": " + file + " (named by " + from.get(file) + ") is a file whose sites the walk cannot read. Fix: run it through a shell or node helper the walk reads"); continue; }
-      const scan = js ? jsScan(text) : shellScan(text);
+      walkedAs.set(file, movedFiles.has(file));
+      const scan = js ? jsScan(text, movedFiles.has(file)) : shellScan(text, movedFiles.has(file));
       const words = js ? jsCode(text, true) : scan.words.join("\n");
       for (const m of words.matchAll(LITERAL)) if (runnable(m[1]) && !/node_modules|\.test\.js$/.test(m[1])) name(m[1], file + "#text");
       if (!js) for (const m of words.matchAll(RELATIVE)) if (runnable(relative(file, m[1]))) name(relative(file, m[1]), file + "#text");
-      if (scan.defines) scan.defines.forEach((d) => defines.add(d));
+      if (scan.defines) scan.defines.forEach((d) => defsOf(file).add(d));
+      if (scan.leaves) leaving.add(file);
       for (const site of scan.sites) judge(file, site, js, text);
     }
-    for (const { file, site } of commands) {
+    if ([...movedFiles].some((f) => walkedAs.get(f) === false)) {
+      problems.length = mark;
+      seeds.push([seed, movedFiles]);
+      continue;
+    }
+    for (const p of new Set(loadEdges.filter(([, b]) => leaving.has(b)).map(([a, b]) => seed + ": " + b + " changes the folder outside a subshell and " + a + " sources it, so the walk would read the rest of " + a + " from the wrong folder. Fix: put the cd inside ( ... ) or $( ... ) in " + b))) problems.push(p);
+    const plainPath = (a) => path.posix.normalize(a.replace(/["']/g, "").replace(/^\$\{?[A-Za-z_]\w*\}?\//, ""));
+    const ctx = { followed: (a) => namers.has(plainPath(a)), script: (a) => { const p = plainPath(a); return !/^\/dev\//.test(p) && (!/\.\w+$/.test(path.posix.basename(p)) || runnable(p) || namers.has(p)); } };
+    const sameProcess = (file) => {
+      const seen = new Set([file]);
+      for (let up; (up = [...new Set(loadEdges.filter(([, b]) => b === [...seen].pop()).map(([a]) => a))]).length === 1 && !seen.has(up[0]) && !runs.has([...seen].pop());) seen.add(up[0]);
+      const tree = new Set([[...seen].pop()]);
+      for (const f of tree) for (const [a, b] of loadEdges) if (a === f) tree.add(b);
+      return new Set([...tree].flatMap((f) => [...(defs.get(f) || [])]));
+    };
+    for (const { file, site, own } of commands) {
       const rule = ALLOW.get(site.word);
-      if (rule && !(rule.unless && rule.unless(site.args || []))) continue;
-      if (!rule && defines.has(site.word)) continue;
+      if (rule && !(rule.unless && rule.unless(site.args || [], ctx))) continue;
+      if (!rule && !site.wrapped && (own || sameProcess(file)).has(site.word)) continue;
       answer(file, { ...site, arg: site.arg, why: rule ? "is " + site.word + " in a form that can run a file or code (" + site.word + " " + rule.why + " only)" : "is a command the walk does not know: not on ALLOW in scripts/verify/lib/pin-walk.js and no function of this check" });
     }
     for (const d of dynamic.values()) if (!d.sites) problems.push(seed + ":" + d.at + ": the dynamic line names " + d.key + " " + quoteArg(d.arg) + ", where the walk finds no such site. Fix: point it at the site's file:line and argument now, or remove it");

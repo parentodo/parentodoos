@@ -104,47 +104,64 @@ Contract for one check
 - The pin test is a bounded, written contract. changed-paths.test.js holds the tests, JUDGED and MUST_REACH;
   scripts/verify/lib/pin-walk.js holds the walk and ALLOW. The walk reads these forms, and only these:
   - Shell: each file is parsed with the pinned sh-syntax parser (the one check 20 uses). A command word passes when
-    it is on ALLOW (each entry has its reason; some have a form that still fails: sed -f or e, awk -f, system(),
-    getline or a pipe to a string, perl without -e or with -I, npm without --ignore-scripts, swift other than build
-    or --version, sort with a --co option), when it is a function the check defines, or when it names a repo file.
-    exec, command and xcrun are read through to the program they start. The program after find -exec, -execdir,
-    -ok or -okdir is read as a command of its own. The operand of bash, sh, zsh, source, . and node names the file
-    that runs or loads. A word with a "/" or a leading "." is a site.
+    it is on ALLOW (each entry has its reason; some have a form that still fails: sed with f in a short option or
+    --file, or the e command; awk with an option other than -F or -v, system(), getline or a pipe to a string; perl
+    without -e or with -I; npm other than ci or install with --ignore-scripts; swift other than build or --version;
+    sort with a --co option; tee to a name with no extension, a runnable extension or a file the walk reaches; chmod that adds
+    x, or sets a mode that is not a literal, on a file the walk does not follow), when it is a function defined in
+    the same bash process, or when it names a repo file. The same process is the file, the file that sources it
+    while only one does and the file is not also run (and up), and every file those source; the code of bash -c or of
+    an exec string is a process of its own, and a word that exec, command or xcrun starts is never a function. exec, command and xcrun are read through to the program they start. The program after find -exec,
+    -execdir, -ok or -okdir is read as a command of its own. The operand of bash, sh, zsh, source, . and node names
+    the file that runs or loads. node takes only the options of NODE_SAFE in pin-walk.js (test name and skip
+    patterns, concurrency, timeout, a built-in --test-reporter, coverage, warning and memory options, --check); any
+    other option fails as dynamic, --env-file and a reporter file included. A word with a "/" or a leading "." is a
+    site.
   - Code operands: the code of bash -c, trap and node -e or -p, in single quotes, double quotes or none, is read
     as shell or JS code of that line. In shell code a plain $name inside double quotes stays a variable reference.
-    A relative require in node code resolves from the repo top.
+    A relative require in node code resolves from the repo top, and after a cd it fails as dynamic.
   - Folders: "$(dirname "$0")", "$(dirname "${BASH_SOURCE[0]}")", "${BASH_SOURCE[0]%/*}" and $SCRIPT_DIR name
     the file's own folder. Any other variable does so only when each assignment of it in that file is
-    x="$(cd "$(dirname "$0")" && pwd)", or the same with "${BASH_SOURCE[0]}". A $VAR/ prefix of any other variable
-    is read as the repo top.
+    x="$(cd "$(dirname "$0")" && pwd)" or with pwd -P, or the same with "${BASH_SOURCE[0]}". A $VAR/ prefix of any
+    other variable is read as the repo top.
+  - cd: a cd to "$PARENTODO_CHECK_ROOT", "${PARENTODO_CHECK_ROOT:-...}", "$(git rev-parse --show-toplevel)" or a
+    variable that each assignment in the file sets to one of those keeps the repo top. After any other cd, up to
+    the end of its ( ), $( ) or <( ), or else of the file, a relative name fails as dynamic, and each file run or
+    sourced there is walked with every relative name dynamic (in JS: every spawn operand). A sourced file whose cd
+    is outside a subshell fails, since the rest of the file that sources it runs in the new folder.
   - JS: each file is read on its code, with comments and string text blanked. require, require.resolve and
-    import() of one relative string literal ("./" or "../"), and a static import or export ... from a relative
-    string, are loads; a bare module name is not a repo file. child_process,
+    import() of one relative string literal ("./", "../", "." or ".."), and a static import or export ... from a
+    relative string, are loads, resolved as node does: the file, with .js or .json, then a folder's package.json
+    main, then its index.js. A bare module name is not a repo file. child_process,
     taken as const { spawnSync, ... } = require(...) under its own names (execFileSync, execFile, execSync, exec,
-    spawnSync, spawn, fork), gives run sites; their program and operands are read like shell words.
+    spawnSync, spawn, fork), gives run sites; their program and operands are read like shell words, from the repo
+    top as node's cwd is. With the option { cwd: __dirname } alone they are read from the file's folder; with any
+    other cwd, an options value that is not an object literal, a spread, or in a file that calls process.chdir or
+    runs after a cd, a relative one fails as dynamic.
   - Text: a repo path under scripts/, functions/, .githooks/ or .claude/ that a walked file names as text, with a
     runnable extension or none, joins the walk.
   - The runner lines, the JUDGED entries, and the dynamic and toolchain lines (below).
 - The walk fails closed on each of these unless a dynamic line (below) answers it: a command word that is not on
   ALLOW and no function of the check; a site whose file is not one literal (a variable, a computed name, a cd and then a relative name, an expansion in node code); a require
-  of node:module, node:vm or node:worker_threads; every createRequire, Worker, eval(, Function(, vm., module[,
-  module.require, process.dlopen and process.binding; child_process taken in any other form; a --require,
-  --import or --loader inside JS text; a node --eval=, --print=, --require=, --import= or --loader= operand; a
-  file the shell parser refuses. It always fails on a .py, .rb or .pl file,
+  of node:module, node:vm or node:worker_threads; every createRequire, Worker, eval (called or as a value), Function(, vm., module[,
+  module.require, process.dlopen, process.binding and process.execve; child_process taken in any other form; a --require,
+  --import or --loader inside JS text; a node --eval=, --print=, --require=, --import= or --loader= operand, or any node option not on NODE_SAFE; a
+  file the shell parser refuses. It always fails on a .py, .rb or .pl file, a sourced file that changes the folder outside a subshell,
   a dynamic line whose site moved, changed or is gone or that answers two sites, and a runner or dynamic path with
   the wrong case.
 - Scope cut: the pin test does not infer value flow or dynamic paths; the M4 gate --all is the backstop. A form
   that this contract does not name needs a dynamic line, or the train gate catches it. Known limits under this cut
   (the classes of pre-review attack 5):
   - Class 1: a shell value is checked for its literal form only and never computed. A $VAR/ prefix is read as the
-    repo top, $SCRIPT_DIR is trusted by its name, and printf -v, mapfile, readarray, ${v:=} and declare -n set it
-    unseen.
-  - Class 2: a listed command word in a variable ("$NODE") hides its operands and the heredoc on its stdin.
+    repo top, $SCRIPT_DIR is trusted by its name, "$(dirname "$0")" stays the file's folder after a cd, and
+    printf -v, mapfile, readarray, ${v:=} and declare -n set it unseen.
+  - Class 2: a listed command word in a variable ("$NODE") hides its operands and the heredoc on its stdin, and so
+    does a function whose body runs "$@" or "$1" behind such a line for the operands of each call of it.
   - Class 4: JS forms outside the matcher: promisify(execFile), spawnSync.call, require.main.require,
     process.mainModule, node:cluster, node:test run(), import "x" without from, named child_process imports, and -r
     inside a NODE_OPTIONS string.
   - Class 5: a prefix assignment or an export of NODE_OPTIONS, BASH_ENV, PATH or kin changes what runs, unread.
-  - Class 6: an ALLOW "unless" form is a partial check: awk print | var, the code of perl -e, perl -M, npm exec,
+  - Class 6: an ALLOW "unless" form is a partial check: awk print | var, the code of perl -e, perl -M,
     git -c alias.x='!...', and a swift --package-path other than the one check 11 watches.
   - Class 7: a JS value is read from declarations only, so a reassignment or a shadowing const gives a wrong value.
 - A site that the walk cannot read, in the check or in a file it reaches, is listed in the check's file
@@ -157,8 +174,9 @@ Contract for one check
   in JS a constant of its scope or the argument of each call of the function whose parameter it is.
   "# run-checks: toolchain" commands are read as shell of the check. A JUDGED entry covers a file that a
   node --test site of the check runs, that the check names as text, or that a run site the entry lists in "via"
-  names; a source or a require is never judged. A judged file that is run is still walked for what it loads outside
-  the entry, unless the entry is opaque, and then its reason says who judges what that file runs.
+  names; a source or a require is judged only when a judged run file makes it inside the same entry. A judged file
+  that is run, and each file inside the entry that it sources or requires, is still walked for what it loads or
+  runs outside the entry, unless the entry is opaque, and then its reason says who judges what that file runs.
 - A check that reads the commit message puts the line "# run-checks: commit-msg" in its first 10 lines. The
   commit-msg hook then calls it with two arguments, "--commit-msg <file>", and the staged content as the tree. It
   still gets --staged and --all like every check, and exits 0 there when it has nothing to say. Checks without that
