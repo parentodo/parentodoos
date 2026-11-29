@@ -397,7 +397,7 @@ test("a hook run appends its time, hook, tree, mode, checks run, seconds, slot w
     assert.match(row[0], /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
     assert.match(row[5], /^\d+\.\d\d$/);
   }
-  assert.deepEqual(lines(), [], "a check saw PARENTODO_HOOK or PARENTODO_HOOK_WAIT, so a run it starts would log too");
+  assert.deepEqual(lines().filter(Boolean), [], "a check saw PARENTODO_HOOK or PARENTODO_HOOK_WAIT, so a run it starts would log too");
 });
 
 test("a timing log that cannot be written never fails the hook", (t) => {

@@ -561,6 +561,17 @@ test("pre-commit runs the staged checks for a lane commit in a worktree", (t) =>
   assert.match(output(refused), /COMMIT-MSG/);
 });
 
+test("a commit through the hooks logs a pre-commit and a commit-msg line in the timing log of the clone", (t) => {
+  const { repo, wt, inWt } = armedRepo(t);
+  fs.writeFileSync(path.join(wt, "data/b.txt"), "clean\n");
+  inWt("add", "-A");
+  const committed = inWt("commit", "-m", "feat: b");
+  assert.equal(committed.status, 0, output(committed));
+  const rows = fs.readFileSync(path.join(repo, ".git/parentodo-hook-timing.log"), "utf8").trimEnd().split("\n").map((line) => line.split("\t"));
+  const tree = inWt("rev-parse", "HEAD^{tree}").stdout.trim().slice(0, 12);
+  assert.deepEqual(rows.map((row) => [row[1], row[2], row[3], row[4], row[6], row[7]]), [["pre-commit", tree, "--staged", "2", "0", "0"], ["commit-msg", tree, "--commit-msg", "1", "0", "0"]]);
+});
+
 // Review probe A-commit (2026-11-21, head 353ccee8): a real "git commit" of a bad staged file over a clean working
 // copy printed "8 checks passed" and went in, and the push of that commit passed too (probe D3).
 test("git commit refuses forbidden text that is staged over a clean file on disk, and leaves the index and the file alone", (t) => {

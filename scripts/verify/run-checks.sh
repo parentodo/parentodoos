@@ -34,6 +34,26 @@
 # than 0, and a run of zero checks all fail.
 set -euo pipefail
 
+# A hook names itself in PARENTODO_HOOK, and its run then ends with one line in <git-common-dir>/parentodo-hook-timing.log
+# (scripts/verify/hook-timing.js reads it). Neither variable reaches a check, so a run that a check starts logs nothing.
+hook="${PARENTODO_HOOK:-}"
+waited="${PARENTODO_HOOK_WAIT:-0}"
+unset PARENTODO_HOOK PARENTODO_HOOK_WAIT
+now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
+[ -z "$hook" ] || began_at="$(now)"
+asked="${1:--}"
+tree=""
+ran=0
+log_run() {
+  local status=$? common
+  [ -n "$hook" ] || return 0
+  [[ "$waited" =~ ^[0-9]+(\.[0-9]+)?$ ]] || waited=0
+  common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$hook" "$(printf '%s' "${tree:--}" | cut -c1-12)" "$asked" "$ran" \
+    "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began_at")" "$waited" "$status" >>"$common/parentodo-hook-timing.log" || true
+}
+trap 'log_run 2>/dev/null || true' EXIT
+
 usage() {
   echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>   [--only <id>[,<id>...]] [--except <id>[,<id>...]] after any but --commit-msg" >&2
   exit 2
@@ -89,7 +109,7 @@ cleanup() {
   [ -z "$snapshot" ] || [ "$snapshot" = "$kept" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
   rm -rf "$scratch"
 }
-trap cleanup EXIT
+trap 'log_run 2>/dev/null || true; cleanup' EXIT
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-checks.XXXXXX")"
 scratch="$(cd "$scratch" && pwd -P)"
 mkdir "$scratch/out"
@@ -247,7 +267,6 @@ has_stamp() { [[ $'\n'"$stamps" == *$'\n'"$1"$'\n'* ]]; }
 passed_all=()
 passed_staged=()
 
-ran=0
 hits=0
 failed=""
 # --all: the tree checks without a pass, which run on the snapshot below and not on the files on disk.
@@ -262,7 +281,6 @@ if [ ${#fresh[@]} -gt 0 ]; then
   ran=$((ran + ${#fresh[@]}))
   "$home/scripts/verify/run-checks.sh" --commit HEAD --only "${delegated:1:${#delegated}-2}" || failed="$failed (the tree checks on HEAD above)"
 fi
-now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
 jobs="${PARENTODO_CHECK_JOBS:-}"
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || jobs=$(( $(sysctl -n hw.logicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2) / 2 ))
 [ "$jobs" -ge 1 ] || jobs=1
