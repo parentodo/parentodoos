@@ -100,6 +100,7 @@ PARENTODO_NIGHTLY_BRANCH                 dropped the nightly job's own setting; 
 PARENTODO_NIGHTLY_BUILDSLOT              dropped the same as PARENTODO_NIGHTLY_BRANCH
 PARENTODO_NIGHTLY_DIR                    dropped the same as PARENTODO_NIGHTLY_BRANCH
 PARENTODO_NIGHTLY_LATEST_DIR             dropped nightly-status.sh runs in gate-runner.js, not in a row
+PARENTODO_NIGHTLY_ORACLE_CMD             dropped the same as PARENTODO_NIGHTLY_BRANCH
 PARENTODO_NIGHTLY_STALE_SECONDS          dropped the same as PARENTODO_NIGHTLY_LATEST_DIR
 PARENTODO_NIGHTLY_WORKTREE               dropped the same as PARENTODO_NIGHTLY_BRANCH
 PARENTODO_PUSH_BASE                      dropped pre-push sets it for the checks of one pushed ref

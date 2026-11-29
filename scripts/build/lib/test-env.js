@@ -14,6 +14,8 @@ const SEALED = [
   "PARENTODO_BUILD_NO_SLOT",
   // run-checks.sh adds a "<check> <seconds>s" line per check, which a test that reads the runner output does not expect.
   "PARENTODO_CHECKS_TIMING",
+  // clean-env.sh's restart mark: a child that inherits it is refused as a second restart instead of being cleaned.
+  "PARENTODO_CLEAN_ENV_RESTARTED",
   "PARENTODO_CPU_ARCH",
   "PARENTODO_EMULATORS_ALLOW_STALE_LEASE",
   "PARENTODO_FELT_SCROLL",
