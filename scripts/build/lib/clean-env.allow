@@ -44,6 +44,7 @@ PARENTODO_EMULATOR_WARMUP_SECONDS        row    how long the trigger warm-up wai
 GIT_*                                    hook   git sets the repository, index, work tree and author of the command it runs a hook for; the hook checks what git acts on
 GITHEAD_*                                hook   git merge names each merged commit for pre-merge-commit; review-receipt.sh verify-merge reads them
 GIT_CONFIG_GLOBAL                        dropped another global git config runs its core.fsmonitor in each git call of a hook that refreshes the index
+GIT_CONFIG                              dropped git config then reads only that file, the same as GIT_CONFIG_GLOBAL; git never sets it for a hook
 GIT_CONFIG_SYSTEM                        dropped the same as GIT_CONFIG_GLOBAL
 GIT_CONFIG_COUNT                         dropped git config from the env (with GIT_CONFIG_KEY_n, GIT_CONFIG_VALUE_n): the same as GIT_CONFIG_GLOBAL
 GIT_CONFIG_KEY_*                         dropped the same as GIT_CONFIG_COUNT
