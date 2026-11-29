@@ -146,7 +146,8 @@ Contract for one check
   command "$?" is that command's status), "false", a block or subshell that holds one of those after plain commands only (a list, an if or a loop
   before it can end the block green first), a function of the same file whose body ends that way (refuse in
   run-checks.sh), and a saved status ("|| status=$?", "|| rc=1",
-  also as a statement of a block). Fail on the saved status: one that is saved and never read afterwards fails too, and so does
+  also as a statement of a block, unless an "exit 0", a "return 0" or a bare exit or return follows it in that block,
+  which throws it away again). Fail on the saved status: one that is saved and never read afterwards fails too, and so does
   one saved inside a subshell, a pipeline element ("cmd | while ...; do x || rc=1; done"), a command or process
   substitution or a background job and not read inside it, because the variable is gone when that part ends (feed the
   loop with "done < <(cmd)"). "! cmd" as a statement of its own fails: set -e never stops on it, so write
@@ -156,8 +157,8 @@ Contract for one check
   substitution, where it is data (x="$(cmd || echo dirty)"), and not when it prints a number: "$(grep -c x f || echo 0)"
   reads an error as a count. Inside the condition of an if, while or until, "a || b" joins two tests and passes, except
   for the forms that never test anything ("|| true", "|| :", "|| exit 0", "|| return 0", a print, a cleanup such as
-  "|| rm -f x", "|| x=..."). Write a
-  step that depends on a test as "if ! test; then step; fi", not as "test || step".
+  "|| rm -f x", "|| x=..."), also when braces or a subshell hold one of them ("|| { rm -f x; }", "|| (exit 0)").
+  Write a step that depends on a test as "if ! test; then step; fi", not as "test || step".
   When the exit, the "||", the "! cmd" or the "set +e" is right, end the line where it ends with
     # green-ok: <reason>
   and raise that file's count under its rule in scripts/verify/green-ok-counts.json in the same commit: the check
@@ -166,11 +167,22 @@ Contract for one check
   guards; that is select_staged's job. A marker on "set +e" silences every later line of that file, not one line: its
   reason must hold the words "every later line" and say how each status after it is still read, or it silences nothing. Known limit: one silenced site fixed and another silenced in one commit leaves
   the count unchanged, so only review of the two marker lines sees the swap.
-  Not seen by check 22 either: an early return inside a node script that a check execs; "return 0" in a checks.d
-  function; a sourced scripts/build/lib file; a result lost without "||" ("cmd && ...", "if ! cmd; then <no
-  failure>; fi", "local x=$(cmd)"); "if cmd || step; then", where the step is no test and no rm, rmdir, touch or kill; a status saved in a
-  function that is called from a pipeline or a subshell; "source" after an EXIT trap (next item).
-- Source every file before the first "trap ... EXIT". /bin/bash 3.2, the bash of macOS, ends a script whose "source"
+  Check 22 is a best-effort lint. It reads the common shell forms named above from the syntax tree and runs nothing,
+  so it does not prove that a script keeps every failure, and a pass is no such proof. The forms it does not see:
+  - an early return inside a node script that a check execs; "return 0" in a checks.d function; a sourced
+    scripts/build/lib file;
+  - a result lost without "||" ("cmd && ...", "if ! cmd; then <no failure>; fi", "local x=$(cmd)");
+  - "if cmd || step; then", where the step is no test and no rm, rmdir, touch or kill, and a no-op with arguments
+    there ("|| true ignore", "|| : \"${x:=1}\"", "|| command rm -f x");
+  - a status saved in a function that is called from a pipeline or a subshell;
+  - "source" after an EXIT trap (next item);
+  - "continue", "break" or "exec" before the failing exit of a block ("|| { continue; exit 1; }"), which leaves the
+    block before that exit runs;
+  - a call before the failing exit to a function that exits 0 ("ok() { exit 0; }; cmd || { ok; exit 1; }");
+  - an ending function that is defined a second time with a body that does not end ("refuse" is read by name);
+  - "exit 256", or any number that is 0 modulo 256, which bash turns into 0;
+  - an "exit 1" after "||" that ends only a command substitution, a process substitution or a background job
+    ("echo \"$(cmd || exit 1)\"", "done < <(cmd || exit 1)", "{ cmd || exit 1; } &"), where the script goes on.- Source every file before the first "trap ... EXIT". /bin/bash 3.2, the bash of macOS, ends a script whose "source"
   names a missing file with the status of its EXIT trap, which is 0 for a cleanup, and neither set -e nor
   "|| exit 1" changes that. 50-functions-tests.sh passed that way on a commit that deleted lib/select.sh.
 - Ship a node:test file next to the logic (scripts/**/<name>.test.js). It must fail on a fixture copied from the
@@ -179,7 +191,7 @@ Contract for one check
   no row, and a row with no check, fail 65-red-fixtures.sh and checks-red-fixtures.test.js by name. local(...) names a
   break of the tree as data (copy, edit with a text found exactly once, remove, write, link); the test runs the check
   itself on a clone, which must pass before the break and fail after it with the ID, "at <the broken file>:", "Fix:"
-  and a text only that break makes it print. delegated({ id, file, name, why }) names an existing script test instead, for
+  and a text only that break makes it print. delegated({ id, verdict, cites, file, name, why }) names an existing script test instead, for
   a check that needs a tool or a second repo: the proof (scripts/verify/lib/red-proof.js) runs that test, which must
   pass unskipped, and pass again when the check gets the line "if false; then exit 0; fi" before its first command and
   at its end, and again with "if false; then exit 1; fi", which change nothing it does. Then the same two lines go in
@@ -187,11 +199,17 @@ Contract for one check
   the check then ends before it judges, with exit 0 and with a silent exit 1. Last, the proof looks at what the check
   says and not only at whether the test passes: the unchanged check gets one line before its first command that
   copies its stdout and stderr to a file outside the clone (exec > >(tee -a <file>) 2> >(tee -a <file> >&2)), the
-  test must pass again, and the file must hold a line that starts with "<id>:" and holds " at " and "Fix:", the shape
-  of a finding. A row without id is refused. So the named test has to run the real check on an input it refuses and
+  test must pass again, and the file must hold a line that starts with "<id>:", holds " at " and "Fix:", the shape
+  of a finding, and matches the row's verdict: a RegExp with the words of the one finding the red case is about (for
+  43 the stale traces, for 50 the failing tests, for 74 the unstamped merge). The id alone is not enough, because a
+  check prints its usage error ("MERGE-GATE: unknown mode ...") and a refusal that it could not run ("FORMAL_TRACES:
+  ... could not run ..., so nothing was verified") in the same shape under the same id. Such a line never counts, and
+  a row whose verdict would match one, or any finding of the check, is refused, as is a row without id or verdict.
+  cites lists more patterns, each for a line the check must print too (50: the name of the failing test). So the
+  named test has to run the real check on an input it refuses and
   assert the finding it prints: a test that only reads the check's file or the last commit, only asserts a non-zero
-  exit, a usage line or the error of a tool, or pins the file's sha256, a fixed line of it or its last line is
-  refused. Known limits: a test that makes the check print a finding in one call and asserts something else in
+  exit, a usage line, a "could not run" refusal or the error of a tool, or pins the file's sha256, a fixed line of
+  it or its last line is refused. Known limits: a test that makes the check print a finding in one call and asserts something else in
   another passes; so does a test that reads the proof's own lines out of the check's file ("if true; then exit", the
   path after "tee -a"). Preflight's script tests prove every row; a commit proves the delegated rows whose check or
   test file it stages. That is by design also when the commit stages the proof itself (red-proof.js, the table,

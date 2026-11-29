@@ -72,7 +72,9 @@ function keeps(stmt, first, ending) {
     const plain = (inner) => !inner.negated && !inner.background && inner.cmd && inner.cmd.type === "CallExpr" && !["exit", "return"].includes(literal(inner.cmd.args[0] ?? { parts: [] }) ?? "");
     const end = each.findIndex((kept, i) => kept === "ends" && (i === last || !isFalse(cmd.stmts[i])));
     if (end !== -1 && cmd.stmts.slice(0, end).every(plain)) return "ends";
-    return cmd.type === "Block" && each.includes("saves") ? "saves" : null;
+    // A status saved in the block is gone again when an exit or return of 0 follows it there: a bare one is 0 after the assignment.
+    const saved = each.indexOf("saves");
+    return cmd.type === "Block" && saved !== -1 && !cmd.stmts.slice(saved + 1).some(endsGreen) ? "saves" : null;
   }
   if (cmd.type !== "CallExpr") return null;
   if (cmd.args.length === 0) return cmd.assigns.some(savesStatus) ? "saves" : null;
@@ -84,16 +86,24 @@ function keeps(stmt, first, ending) {
   if (KEPT.test(words[1] ?? "")) return "ends";
   return first && words[1] === null && wordShape(cmd.args[1]) === "$" && readsStatus(cmd.args[1]) ? "ends" : null;
 }
+function endsGreen(stmt) {
+  let green = false;
+  visit(stmt, (node) => {
+    if (node.type !== "CallExpr" || node.args.length === 0 || node.args.length > 2) return;
+    const words = node.args.map(literal);
+    if ((words[0] === "exit" || words[0] === "return") && (words.length === 1 || /^0+$/.test(words[1] ?? ""))) green = true;
+  });
+  return green;
+}
 const isFalse = (stmt) => !stmt.negated && stmt.cmd && stmt.cmd.type === "CallExpr" && stmt.cmd.args.length === 1 && literal(stmt.cmd.args[0]) === "false";
 
 // What a finding calls a right side that throws the failure away. known: a form that is never a test (a no-op, a
-// print, a cleanup, an assignment), which fails wherever it stands; any other command passes inside the condition
-// of an if, while or until, where "||" joins two tests.
+// print, a cleanup, an assignment, or a block or subshell that holds one), which fails wherever it stands; any other
+// command passes inside the condition of an if, while or until, where "||" joins two tests.
 function eraser(y) {
   const cmd = y.cmd;
   if (!cmd) return { what: "...", known: false };
-  if (cmd.type === "Block") return { what: "{ ...; }", known: false };
-  if (cmd.type === "Subshell") return { what: "( ... )", known: false };
+  if (cmd.type === "Block" || cmd.type === "Subshell") return { what: cmd.type === "Block" ? "{ ...; }" : "( ... )", known: cmd.stmts.some((inner) => eraser(inner).known) };
   if (cmd.type !== "CallExpr") return { what: ((cmd.type === "DeclClause" && cmd.variant && cmd.variant.value) || cmd.type.replace(/Clause$|Cmd$/, "").toLowerCase()) + " ...", known: false };
   if (cmd.args.length === 0) return { what: cmd.assigns.map((assign) => assign.name.value + "=" + (assign.value ? wordShape(assign.value) : "")).join(" "), known: true };
   const words = cmd.args.map(literal);
@@ -229,7 +239,7 @@ function findings(file, source, rules) {
       }
       const erased = eraser(node.y);
       if (!erased.known && inCondition(node)) return;
-      if (erased.known && PRINTS.has(nameOf(node.y.cmd)) && above(node, (up) => up.type === "CmdSubst" || up.type === "ProcSubst")) {
+      if (erased.known && node.y.cmd.type === "CallExpr" && PRINTS.has(nameOf(node.y.cmd)) && above(node, (up) => up.type === "CmdSubst" || up.type === "ProcSubst")) {
         const number = printedNumber(node.y.cmd);
         if (number !== null) hits.push({ rule: "SWALLOWED-RESULT", node, kind: "count", what: '"|| ' + nameOf(node.y.cmd) + " " + number + '"', of, number });
         return;
