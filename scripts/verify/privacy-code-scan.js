@@ -24,7 +24,7 @@
 // - UIBackgroundModes set through $(VAR): the --built scan.
 //   node scripts/verify/privacy-code-scan.js            scans the checkout (preflight check_privacy_code), with the
 //     xcodegen PREFLIGHT_XCODEGEN names, else the one on PATH
-//   node scripts/verify/privacy-code-scan.js --built APP  scans APP/Info.plist and every Mach-O file in APP
+//   node scripts/verify/privacy-code-scan.js --built APP  scans every Info.plist and every Mach-O file in APP
 //     (local-build.sh, after each app build). With MERGE_GATE=true a missing Info.plist or app binary fails; elsewhere
 //     it is a note. A file is skipped only when its sha256 equals a test support file of the installed Xcode (xcode-select
 //     -p with DEVELOPER_DIR unset, or PRIVACY_SCAN_DEVELOPER_DIR outside the merge gate only). With MERGE_GATE=true a
@@ -334,11 +334,26 @@ function scan(iosDir, { overrides = {}, xcodegen = "xcodegen" } = {}) {
   return { hits, files: inputs.length };
 }
 
-// The Info.plist of a built Parentodo.app, converted to XML first because Xcode writes it binary.
+// An Info.plist of a built Parentodo.app, converted to XML first because Xcode writes it binary.
 function scanBuilt(plist) {
   if (!fs.existsSync(plist)) return { missing: true, hits: [] };
   const xml = execFileSync("plutil", ["-convert", "xml1", "-o", "-", plist], { encoding: "utf8" });
   return { missing: false, hits: hitsIn("<built>" + plist, xml) };
+}
+
+// Every Info.plist in a built app below its own (each extension's and each framework's), so a usage key there is a hit.
+// One the check cannot read is a hit too.
+function nestedPlistHits(app) {
+  const hits = [];
+  for (const rel of listFiles(app).filter((name) => path.basename(name) === "Info.plist" && name !== "Info.plist")) {
+    const plist = path.join(app, rel);
+    try {
+      hits.push(...scanBuilt(plist).hits);
+    } catch (error) {
+      hits.push("<built>" + plist + ": cannot read it (" + String(error.stderr || error.message).trim() + "), so the check cannot tell what it asks for");
+    }
+  }
+  return hits;
 }
 
 // The built-product check: every Mach-O file in a built app, found by its first bytes. A hit is a link
@@ -524,7 +539,7 @@ function main(args) {
     }
     for (const line of product.skipped) console.log("privacy-code-scan: skipped " + line);
     for (const line of product.allowed) console.log("privacy-code-scan: allowed " + line + " (the Swift autolink that import AppIntents or Intents adds)");
-    const hits = [...built.hits, ...product.hits];
+    const hits = [...built.hits, ...nestedPlistHits(args[1]), ...product.hits];
     if (hits.length) {
       console.error("privacy-code-scan: the built app takes on tracking or location use:\n  " + hits.join("\n  ") + "\nFix: " + FIX);
       return 1;
