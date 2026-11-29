@@ -204,12 +204,25 @@ script_test_file_timeout_seconds() {
 # files at commit and on the whole tree (--all) at push.
 SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/
+  parentodo-ios/Parentodo/Sources/Models/DailyHabitScheduler.swift
+  parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift
+  parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift
+  parentodo-ios/Parentodo/Sources/Models/NotificationDescriptor.swift
+  parentodo-ios/Parentodo/Sources/Models/BriefingScheduler+Descriptors.swift
+  parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/
+  parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift
+  parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltPrewarm.swift
+  parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift
+  parentodo-ios/Parentodo/Sources/Views/Main/MainTabView.swift
+  parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift
   parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
   parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json
   parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/
   parentodo-ios/ParentodoTests/Fixtures/CivilMonth/vectors.json
   parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/shift/graph.json
   parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift
+  parentodo-ios/ParentodoTests/DSMetricTests.swift
+  parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift
 )
 
 script_tests_digest_inputs() {
