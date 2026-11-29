@@ -7,7 +7,7 @@
   {
     "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
     "line": "guard let enumerator = FileManager.default.enumerator(",
-    "reason": "lists the folder its callers pass: Parentodo/Sources and Sources/Views (MODULE_INPUTS), or a /tmp folder the test makes"
+    "reason": "lists the folder its callers pass: Parentodo/Sources and Sources/Views, inside the app (MODULE_INPUTS)"
   },
   {
     "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",

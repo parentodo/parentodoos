@@ -155,8 +155,9 @@ function scanSwift(text) {
 // at each brace depth is the one around it. A member holds the root when it uses #filePath or names a member that holds
 // it (bare, or after Self., self. or its type's name).
 // It hands the root out unless it or a type around it is private or fileprivate (private(set) is not), or it is a
-// func whose result carries no path: none, or a type that names no URL or FilePath and is not String or Substring (a
-// [String] or a dictionary of read data does not count). An init and a var or let with no written type count as
+// func or subscript whose result carries no path: none, or a type that names no URL or FilePath, is not String or
+// Substring, and is no type of this file that holds a URL, typealias of one, or Self (a [String] or a dictionary of
+// read data does not count). An init and a var or let with no written type count as
 // carrying one, and the root passes on only through a member that carries it.
 const PATH_TYPE = /\b(?:URL|NSURL|FilePath)\b|^\s*(?:String|Substring|NSString)\s*[?!]?\s*$/;
 function filePathEscapes(bare) {
@@ -167,11 +168,11 @@ function filePathEscapes(bare) {
     depth.push(level);
     if (c === "{") level += 1;
   }
-  const declarations = [...bare.matchAll(/\b(?:(func|var|let)\s+([A-Za-z_]\w*)|(init)[?!]?\s*[(<]|(?:struct|class|enum|actor|extension|protocol)\s+([A-Za-z_][\w.]*))/g)]
+  const declarations = [...bare.matchAll(/\b(?:(func|var|let)\s+([A-Za-z_]\w*)|(?<![.\w])(init)[?!]?\s*[(<]|(subscript)\s*[(<]|(?:struct|class|enum|actor|extension|protocol)\s+([A-Za-z_][\w.]*))/g)]
     .map((match) => {
       const statement = bare.slice(Math.max(bare.lastIndexOf("\n", match.index), bare.lastIndexOf(";", match.index)) + 1, match.index);
-      const kind = match[1] || match[3] || "type";
-      return { at: match.index, kind, name: match[2] || match[4] || null, nameAt: match.index + match[0].length - (match[2] || "").length, hidden: /\b(?:private|fileprivate)\b(?!\s*\(set\))/.test(statement) };
+      const kind = match[1] || match[3] || (match[4] && "func") || "type";
+      return { at: match.index, kind, name: match[2] || match[5] || null, nameAt: match.index + match[0].length - (match[2] || "").length, hidden: /\b(?:private|fileprivate)\b(?!\s*\(set\))/.test(statement) };
     });
   const around = (at) => {
     const chain = [];
@@ -197,12 +198,16 @@ function filePathEscapes(bare) {
         if (rest[at] === "(") open += 1;
         else if (rest[at] === ")" && --open === 0) break;
       }
-      const result = /^[^{\n]*?->\s*([^{\n]*)/.exec(rest.slice(at + 1));
-      return result !== null && PATH_TYPE.test(result[1]);
+      const result = /^[^{]*?->\s*([^{\n]*)/.exec(rest.slice(at + 1));
+      return result !== null && pathType(result[1]);
     }
     const written = /^\w+\s+\w+\s*:\s*([^={\n]*)/.exec(rest);
-    return written === null || PATH_TYPE.test(written[1]);
+    return written === null || pathType(written[1]);
   };
+  // A type of this file that holds a URL, a typealias of URL, Self, or Optional<String> carries a path too.
+  const local = new Set([...bare.matchAll(/\b(?:struct|class|enum|actor)\s+(\w+)[^{]*\{([^}]*)/g)].filter((m) => /\b(?:URL|FilePath)\b/.test(m[2])).map((m) => m[1])
+    .concat([...bare.matchAll(/\btypealias\s+(\w+)\s*=\s*(?:URL|NSURL|FilePath|String)\b/g)].map((m) => m[1]), "Self"));
+  const pathType = (type) => PATH_TYPE.test(type) || /^\s*Optional\s*<\s*(?:String|Substring)\s*>/.test(type) || [...local].some((name) => new RegExp("\\b" + name + "\\b").test(type));
   const holding = new Map();
   let uses = [...bare.matchAll(/#filePath\b/g)].map((match) => match.index);
   while (uses.length > 0) {
@@ -236,9 +241,10 @@ function filePathEscapes(bare) {
 //     that is no path itself;
 //   - .appendingPathExtension(, conformingTo:, .joined( whose separator could be part of a file name, and a folder
 //     listing (.enumerator(, .contentsOfDirectory(, .subpaths().
-// This is a bounded contract, not data flow. It does not follow a root a member passes as an argument to code in
-// another file, a root an exempted member hands out (its exemption gives the reason), a list of paths held as
-// [String], a path from an environment variable, FileManager.currentDirectoryPath, a path read from a file, a
+// This is a bounded contract, not data flow. It does not follow a root a member passes as an argument, a closure or
+// an inout parameter to other code, a root stored by assignment (a setUp() that fills a stored property), a private
+// root read through another instance (shared.base), a tuple-destructured let, a root an exempted member hands out
+// (its exemption gives the reason), a list of paths held as [String], a path from an environment variable, FileManager.currentDirectoryPath, a path read from a file, a
 // gitignored file, a multi-line string, or Swift source the scanner misreads (a regex literal holding a quote). The
 // train gate and the nightly run still run every replay without the cache.
 const PATH_TEXT = /^[A-Za-z0-9_.\/+-]+$/;

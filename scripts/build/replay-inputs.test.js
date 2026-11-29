@@ -234,6 +234,14 @@ test("a #filePath root that code outside its file can reach is a fault", (t) => 
     ["a private(set) root", "final class RepoRoot {\n    private(set) var url = URL(fileURLWithPath: #filePath) // root\n}\n"],
     ["an init that stores the root", "struct RepoRoot {\n    let url: URL\n    init(file: String = #filePath) { url = URL(fileURLWithPath: file) } // root\n}\n"],
     ["a stored root whose value holds a closure", "extension GraphDriver {\n    static let base = [1].map { // root\n        let unused = $0; return unused\n    }.isEmpty ? nil : URL(fileURLWithPath: #filePath)\n}\n"],
+    // Attack pass on fd91f794, findings S4-S6.
+    ["a root in a custom struct", "struct Paths {\n    let root: URL\n}\nfunc paths(_ file: String = #filePath) -> Paths { // root\n    Paths(root: URL(fileURLWithPath: file))\n}\n"],
+    ["a root behind a typealias", "typealias RepoURL = URL\nfunc repoRoot(_ file: String = #filePath) -> RepoURL { // root\n    URL(fileURLWithPath: file)\n}\n"],
+    ["a root as Optional<String>", "func repoRoot(_ file: String = #filePath) -> Optional<String> { // root\n    file\n}\n"],
+    ["a result type on the next line", "func repoRoot( // root\n    _ file: String = #filePath\n)\n    -> URL {\n    URL(fileURLWithPath: file)\n}\n"],
+    ["a factory that returns Self", "struct RepoRoot {\n    let url: URL\n    static func here(_ file: String = #filePath) -> Self { Self(url: URL(fileURLWithPath: file)) } // root\n}\n"],
+    ["a subscript", "struct Repo {\n    subscript(name: String, file: String = #filePath) -> URL { URL(fileURLWithPath: file) } // root\n}\n"],
+    ["a private base made with .init", "enum RepoRoot {\n    private static let base: URL = .init(fileURLWithPath: #filePath)\n    static var url: URL { base } // root\n}\n"],
     ["a root that follows another declaration on its line", "extension GraphDriver {\n    static let seed = 1; static let here = URL(fileURLWithPath: #filePath) // root\n}\n"],
   ]) {
     const line = DRIVER_NEXT_LINE + root.split("\n").findIndex((text) => text.endsWith("// root"));
