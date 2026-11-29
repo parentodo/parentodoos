@@ -3,9 +3,8 @@ import FirebaseFirestore
 import Testing
 @testable import Parentodo
 
-/// Characterises issue #108 at 07fa0805: a queued Todo create that Firestore Rules deny during the drain.
-/// The client classifies the raw PERMISSION_DENIED as `.network`, so the op stays queued, retries on every
-/// drain and blocks every op behind it. The fix for #108 flips these assertions.
+/// Characterises issue #108: a Todo create that Firestore Rules deny in the drain is classified `.network`,
+/// stays queued and blocks the ops behind it. The fix for #108 flips these assertions.
 @Suite("Issue #108: Rules-denied create in the drain", .serialized, .tags(.integration))
 struct CustomTodoRulesDeniedDrainEmulatorTests {
     init() async throws {
@@ -24,8 +23,8 @@ struct CustomTodoRulesDeniedDrainEmulatorTests {
         let fixture = try ProjectionFixtureSupport(familyId: familyId)
         let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
 
-        // The client accepts a receipt that expires after its pinned drain clock; Rules compare
-        // expires_at with request.time, so a receipt that expired in 2023 is the denial.
+        // The client checks expires_at against the pinned drain clock and Rules check it against request.time,
+        // so a 2023 expiry passes the client and fails Rules.
         let drainNow = Date(timeIntervalSince1970: 1_700_000_000)
         let expiredAt = Date(timeIntervalSince1970: 1_700_000_100)
         let liveUntil = Date(timeIntervalSince1970: 4_102_444_800)
@@ -64,7 +63,6 @@ struct CustomTodoRulesDeniedDrainEmulatorTests {
         }
         #expect(retryDelays.delays == [.seconds(1), .seconds(2), .seconds(4)])
 
-        // The same todo document written outside the drain proves the refusal is Rules PERMISSION_DENIED.
         let deniedPayload = try #require(denied.customTodoCreatePayload)
         let plan = try #require(CustomTodoDocumentBuilder.plans(
             operationId: denied.id, payload: deniedPayload, window: dayWindow
@@ -79,7 +77,6 @@ struct CustomTodoRulesDeniedDrainEmulatorTests {
         #expect(directWriteError?.domain == FirestoreErrorDomain)
         #expect(directWriteError?.code == FirestoreErrorCode.permissionDenied.rawValue)
 
-        // Control: with the receipt live again, the same two ops drain, so only the denial blocked them.
         try await fixture.merge("customTodoReceipts", deniedTodoId, ["expires_at": Timestamp(date: liveUntil)])
         await repo.drainOperations(familyId: familyId)
         #expect(try await fixture.read("operations", denied.id)["state"] as? String == TodoMutationState.acknowledged.rawValue)
