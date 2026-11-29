@@ -27,7 +27,8 @@
 //   node scripts/verify/privacy-code-scan.js --built APP  scans APP/Info.plist and every Mach-O file in APP
 //     (local-build.sh, after each app build). With MERGE_GATE=true a missing Info.plist or app binary fails; elsewhere
 //     it is a note. A file is skipped only when its sha256 equals a test support file of the installed Xcode (xcode-select
-//     -p, or PRIVACY_SCAN_DEVELOPER_DIR outside the merge gate only).
+//     -p with DEVELOPER_DIR unset, or PRIVACY_SCAN_DEVELOPER_DIR outside the merge gate only). With MERGE_GATE=true a
+//     DEVELOPER_DIR that names another Xcode fails.
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -364,8 +365,36 @@ function isMachO(file) {
   }
 }
 
+// One Xcode: the one xcode-select names with DEVELOPER_DIR unset. No environment variable picks which otool and nm run or
+// what counts as Xcode's copy; the merge gate pins DEVELOPER_DIR to that Xcode (local-build.sh) and refuses any other.
+const TOOL_ENV = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "DEVELOPER_DIR"));
+
 function tool(command, args) {
-  return execFileSync(command, args, { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
+  return execFileSync(command, args, { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"], env: TOOL_ENV });
+}
+
+function selectedXcode() {
+  try {
+    return tool("xcode-select", ["-p"]).trim();
+  } catch {
+    return null;
+  }
+}
+
+function realPath(dir) {
+  try {
+    return fs.realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+}
+
+function gateXcodeRefusal() {
+  const pinned = process.env.DEVELOPER_DIR;
+  const selected = selectedXcode();
+  if (!pinned || (selected && realPath(pinned) === realPath(selected))) return null;
+  return "DEVELOPER_DIR=" + pinned + " is not the Xcode the merge gate records (xcode-select -p with DEVELOPER_DIR unset: " +
+    selected + "). Fix: unset DEVELOPER_DIR or point xcode-select at that Xcode, then rerun the gate.";
 }
 
 function machOEvidence(file) {
@@ -419,17 +448,12 @@ function xcodeCopy(bySize, bytes) {
   return copy ? { copy, digest } : null;
 }
 
-// The merge gate always asks xcode-select, so no environment variable there decides what counts as Xcode's copy.
 function developerDirectory() {
   if (process.env.PRIVACY_SCAN_DEVELOPER_DIR && process.env.MERGE_GATE !== "true") {
     console.log("privacy-code-scan: PRIVACY_SCAN_DEVELOPER_DIR=" + process.env.PRIVACY_SCAN_DEVELOPER_DIR + " stands in for Xcode");
     return process.env.PRIVACY_SCAN_DEVELOPER_DIR;
   }
-  try {
-    return tool("xcode-select", ["-p"]).trim();
-  } catch {
-    return null;
-  }
+  return selectedXcode();
 }
 
 function scanProduct(app) {
@@ -470,6 +494,11 @@ function main(args) {
   if (args[0] === "--built") {
     if (!args[1]) throw new Error("--built needs the path of a built Parentodo.app");
     const gate = process.env.MERGE_GATE === "true";
+    const refusal = gate ? gateXcodeRefusal() : null;
+    if (refusal) {
+      console.error("privacy-code-scan: FAIL: " + refusal);
+      return 1;
+    }
     const plist = path.join(args[1], "Info.plist");
     const built = scanBuilt(plist);
     const product = scanProduct(args[1]);

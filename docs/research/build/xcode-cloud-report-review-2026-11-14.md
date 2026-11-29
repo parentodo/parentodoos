@@ -131,7 +131,7 @@ executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
 
 ### P3-2. iPhone 18 Pro 한 대는 코드가 강제하지 않는다
 
-최종 11행과 142행은 "iPhone 18 Pro 시뮬레이터 한 대"를 현재 조건처럼 적는다. 저장소를 보면 `scripts/build/local-build.sh:250-254`은 UDID 형식만 검사하고, `scripts/build/build-slot.sh:201-221`은 사용 가능한 iPhone 중 아무거나 고르며, `scripts/build/sim-guard.sh:30,158`는 동시에 2대까지 부팅을 허용한다. 원본 파이프라인 보고서도 이 제약이 운영 절차로만 지켜진다고 적었다. 최종 보고서가 요구사항을 서술하는 것은 맞지만, 코드가 보장한다고 읽히지 않게 "운영 절차"라고 밝히거나 device type 가드를 추가해야 한다.
+최종 11행과 142행은 "iPhone 18 Pro 시뮬레이터 한 대"를 현재 조건처럼 적는다. 저장소를 보면 `scripts/build/local-build.sh:256-260`은 UDID 형식만 검사하고, `scripts/build/build-slot.sh:201-221`은 사용 가능한 iPhone 중 아무거나 고르며, `scripts/build/sim-guard.sh:30,158`는 동시에 2대까지 부팅을 허용한다. 원본 파이프라인 보고서도 이 제약이 운영 절차로만 지켜진다고 적었다. 최종 보고서가 요구사항을 서술하는 것은 맞지만, 코드가 보장한다고 읽히지 않게 "운영 절차"라고 밝히거나 device type 가드를 추가해야 한다.
 
 ### P3-3. "녹화 파일"의 범위
 

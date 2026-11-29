@@ -113,6 +113,12 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+# The merge gate's one Xcode, recorded here and pinned for every step: the privacy check of the built app refuses another.
+if [ "$MERGE_GATE" = true ]; then
+  DEVELOPER_DIR="$(env -u DEVELOPER_DIR xcode-select -p)" || { echo "$LOG_PREFIX ERROR: xcode-select -p failed, so the gate has no Xcode. Fix: run xcode-select -s with an installed Xcode." >&2; exit 1; }
+  export DEVELOPER_DIR
+  echo "$LOG_PREFIX gate Xcode: $DEVELOPER_DIR"
+fi
 case "$GATE_ANCHOR_REPLAY_PASS" in
   on) ;;
   off) [ "$MERGE_GATE" != true ] || echo "$LOG_PREFIX ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh" ;;
