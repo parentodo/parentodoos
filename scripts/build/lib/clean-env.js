@@ -15,7 +15,9 @@ const entries = fs.readFileSync(TABLE, "utf8").split("\n").flatMap((line, i) => 
   if (!(fence ? fence.every((s) => FENCE_SCOPES.has(s)) : SCOPES.has(scope)) || !reason.length) {
     throw new Error(TABLE + ":" + (i + 1) + ": a line is <name> <all|row|hook|runner|dropped|machine|path> <reason> or <name> fence:<row|hook|runner>,... <value> <reason>, got: " + line);
   }
-  if (fence && words[0].endsWith("/")) throw new Error(TABLE + ":" + (i + 1) + ": a fence value never ends in /, since a link before that slash is followed, got: " + line);
+  if (fence && (!/^~?\//.test(words[0]) || path.posix.normalize(words[0]) !== words[0] || words[0].endsWith("/"))) {
+    throw new Error(TABLE + ":" + (i + 1) + ": a fence value is a normalized absolute path, with no ., .. or / at the end, since a link in it is followed, got: " + line);
+  }
   return [fence ? { name, scope: "fence", fence, value: words[0], reason: reason.join(" ") } : { name, scope, reason: reason.join(" ") }];
 });
 
