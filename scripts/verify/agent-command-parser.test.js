@@ -424,9 +424,11 @@ test("a $(( that is not pure arithmetic is a command substitution of a subshell,
       assert.equal(evaluate(command).allowed, false, command);
     }
   }
-  for (const command of ["echo $(( (1+2)*3 ))", "echo $(( (1) + (2) ))", "n=$(( $(wc -l < f) + 1 ))", "y=$(( (x+1) ))", "echo $((firebase deploy))", "echo $( (echo a); (echo b) )"]) {
+  for (const command of ["echo $(( (1+2)*3 ))", "echo $(( (1) + (2) ))", "n=$(( $(wc -l < f) + 1 ))", "y=$(( (x+1) ))", "echo $( (echo a); (echo b) )"]) {
     assert.equal(evaluate(command).allowed, true, command);
   }
+  // Both shells give a math error, but the dev/build reader refuses it, and the guard allows only what both readers allow.
+  assert.equal(evaluate("echo $((firebase deploy))").allowed, false);
 });
 
 test("a # right after a subshell ( inside $( ) is a comment, and the line after it is judged", () => {
