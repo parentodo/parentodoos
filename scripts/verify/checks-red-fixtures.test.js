@@ -94,12 +94,21 @@ test("a delegated row with no verdict, or with one that any finding of its check
     [/^MERGE-GATE: /, /^the delegated row of 74-merge-gate\.sh has the verdict \/\^MERGE-GATE: \/, which also matches /],
     ["no gate passed on this exact tree", noPattern],
     [/no gate passed on this exact tree/g, noPattern],
+    [/^MERGE-GATE: merge /, /^the delegated row of 74-merge-gate\.sh has the verdict \/\^MERGE-GATE: merge \/, which holds 1 literal word of three or more letters after its id \(merge\) and needs 3/],
+    [/^MERGE-GATE: [a-z]+ [a-z]+ /, /^the delegated row of 74-merge-gate\.sh has the verdict .*, which also matches /],
+    [/^MERGE-GATE: [a-z]+ [a-z]+ [a-z]+ /, /^the delegated row of 74-merge-gate\.sh has the verdict .*, which holds 0 literal words of three or more letters after its id and needs 3/],
+    [/^MERGE-GATE: merge \w+ into /, /, which holds 2 literal words of three or more letters after its id \(merge, into\) and needs 3/],
+    [/^MERGE-GATE: (merge|gate) (into|passed) (dev|tree)? ?changes? .* Fix: [a-z]{2}/, /, which holds 1 literal word of three or more letters after its id \(change\) and needs 3/],
+    [/^MERGE-GATE: merge into dev|^MERGE-GATE: /, /, which holds 0 literal words of three or more letters after its id and needs 3/],
+    [/^MERGE\-GATE: \S+ MERGE gate Fix fix /, /, which holds 1 literal word of three or more letters after its id \(gate\) and needs 3/],
   ];
   for (const [verdict, problem] of cases) {
     const problems = parity(repo, { ...RED, [row]: { ...RED[row], verdict } });
     assert.equal(problems.length, 1, JSON.stringify(problems));
     assert.match(problems[0].problem, problem);
   }
+  const fake = "43-formal-model.sh";
+  assert.deepEqual(parity(repo, { ...RED, [fake]: { ...RED[fake], verdict: /^FORMAL_TRACES: .*check-traces-current\.sh could not run \(/ } }), [], "the proof, not the parity, refuses the could-not-run fake of 43");
 });
 
 const CASE_VERDICT = /^COMMIT-MSG: the first line ".*" is not in the form /;
@@ -130,6 +139,7 @@ const FAKES = [
   ["a row that does not name the finding ID its check prints", { ...caseEntry("real: the check refuses a subject that is no Conventional Commit"), id: undefined }, /the red entry of 80-commit-subject\.sh has no id/],
   ["a row with no pattern for the verdict its check prints", { ...caseEntry("real: the check refuses a subject that is no Conventional Commit"), verdict: undefined }, /the red entry of 80-commit-subject\.sh has no verdict/],
   ["a row whose verdict is only its finding ID", { ...caseEntry("real: the check refuses a subject that is no Conventional Commit"), verdict: /^COMMIT-MSG: / }, /the red entry of 80-commit-subject\.sh has the verdict \/\^COMMIT-MSG: \/, which also matches /],
+  ["a row whose verdict holds one word of its finding", { ...caseEntry("real: the check refuses a subject that is no Conventional Commit"), verdict: /^COMMIT-MSG: the / }, /the red entry of 80-commit-subject\.sh has the verdict \/\^COMMIT-MSG: the \/, which holds 1 literal word of three or more letters after its id \(the\) and needs 3/],
   ["a row that cites a line its check does not print", { ...caseEntry("real: the check refuses a subject that is no Conventional Commit"), cites: [/^✖ no such line/] }, /makes 80-commit-subject\.sh print its verdict, but no line that matches \/\^✖ no such line\/, which the row cites/],
   ["a test that fails before the check is replaced", caseEntry("fails already: the check accepts the subject"), /fails on the unchanged 80-commit-subject\.sh/],
   ["a test file preflight's script tests do not run", caseEntry("anything", "functions/test/account-deletion-plan.test.js"), /is not a script test that preflight's check_script_tests runs/],

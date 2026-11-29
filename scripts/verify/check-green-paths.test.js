@@ -498,6 +498,11 @@ test("SWALLOWED-RESULT: braces or a subshell in a condition hide no eraser, and 
     ['bare() { local rc=0; node a.js || { rc=$?; return; }; return "$rc"; }', "|| { ...; }"],
     ['nested() { local rc=0; node a.js || { rc=$?; if [ -n "${QUIET:-}" ]; then return 0; fi; }; return "$rc"; }', "|| { ...; }"],
     ["node a.js || { status=$?; exit 0; }", "|| { ...; }"],
+    ['node a.js || { status=$?; echo "failed ($status)" >&2; exit $?; }', "|| { ...; }"],
+    ["node a.js || { status=$?; exit $?; }", "|| { ...; }"],
+    ['node a.js || { status=$?; echo failed >&2; exit "$?"; }', "|| { ...; }"],
+    ['after() { local rc=0; node a.js || { rc=$?; echo "failed: $rc" >&2; return $?; }; return "$rc"; }', "|| { ...; }"],
+    ['inIf() { local rc=0; node a.js || { rc=$?; if [ -n "${QUIET:-}" ]; then return $?; fi; }; return "$rc"; }', "|| { ...; }"],
   ];
   const tail = ['exit "$status"', ""];
   const script = ["#!/bin/bash", "set -euo pipefail", "status=0", ...erasers.map(([line]) => line), ...tail].join("\n");
@@ -516,6 +521,8 @@ test("SWALLOWED-RESULT: braces or a subshell in a condition hide no eraser, and 
     'kept() { local rc=0; node a.js || { rc=$?; echo failed >&2; }; return "$rc"; }',
     'passed() { local rc; node a.js || { rc=$?; return "$rc"; }; }',
     "node a.js || { status=$?; echo failed >&2; }",
+    "node a.js || { exit $?; }",
+    'node a.js || { status=$?; echo failed >&2; exit "$status"; }',
     'exit "$status"',
     "",
   ].join("\n");
