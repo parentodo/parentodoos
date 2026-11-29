@@ -148,6 +148,73 @@ test("check prints one line per fault and exits 1; a complete table exits 0", (t
   assert.equal(spawnSync("node", [SCRIPT], { encoding: "utf8" }).status, 2);
 });
 
+// A path a test builds at run time names no file the check can follow, so the check cannot say what the row must
+// list. In a file that reaches the repo through #filePath, each such form is a fault until the line names its file as
+// one literal or the exemption file says why it reads no repo file.
+const DRIVER = TESTS + "/GraphDriver.swift";
+const DRIVER_NEXT_LINE = FILES[DRIVER].split("\n").length;
+const RUN_TIME_FORMS = [
+  ["interpolation", 'let rules = dir.appendingPathComponent("\\(Self.stem).rules")'],
+  ["interpolation with a quote inside the hole", 'let f = dir.appendingPathComponent("\\(flag ? "a" : "b").json")'],
+  ["a raw string with interpolation", 'let f = dir.appendingPathComponent(#"\\#(name).json"#)'],
+  ["String(format:)", 'let f = dir.appendingPathComponent(String(format: "%@.json", name))'],
+  ["+", 'let f = dir.appendingPathComponent("guide-window-fixture" + ".json")'],
+  ["+=", 'name += ".json"'],
+  ["String.appending", 'let f = dir.appendingPathComponent(name.appending(".json"))'],
+  ["appendingPathExtension", 'let f = dir.appendingPathComponent("guide-window-fixture").appendingPathExtension("json")'],
+  ['joined(separator: ".")', 'let f = dir.appendingPathComponent(["guide-window-fixture", "json"].joined(separator: "."))'],
+  ["joined()", 'let f = dir.appendingPathComponent(["guide-window-fixture", ".json"].joined())'],
+  ["a #filePath helper that takes a name", 'func load(_ name: String, from testFile: String = #filePath) -> URL { URL(fileURLWithPath: testFile).appendingPathComponent(name) }'],
+];
+
+test("a path a #filePath file builds at run time is a fault, whatever form builds it", (t) => {
+  const silent = [];
+  for (const [form, line] of RUN_TIME_FORMS) {
+    const found = problems(makeRepo(t, { extra: { [DRIVER]: FILES[DRIVER] + line + "\n" } }));
+    const wanted = new RegExp("^" + DRIVER + ":" + DRIVER_NEXT_LINE + " builds a repo path at run time \\(.+\\), which the replay key cannot follow");
+    if (!found.some((fault) => wanted.test(fault))) silent.push(form + ": " + (found.join(" | ") || "no fault"));
+  }
+  assert.deepEqual(silent, []);
+});
+
+test("the fixed folder before a hole is a path the row must cover", (t) => {
+  const line = 'let f = URL(fileURLWithPath: #filePath).appendingPathComponent("../../functions/test/\\(name).json")\n';
+  const extra = { "functions/test/a.json": "{}\n", [DRIVER]: FILES[DRIVER] + line };
+  assert.match(problems(makeRepo(t, { extra })).join("\n"), /GraphDriver\.swift names functions\/test \(.*\), which the row does not cover/);
+  assert.deepEqual(problems(makeRepo(t, { extra, inputs: [...ROW_INPUTS, "functions/test"] })), []);
+  const inModule = 'let f = URL(fileURLWithPath: #filePath).appendingPathComponent("Fixtures/Graph/\\(name).json")\n';
+  assert.deepEqual(problems(makeRepo(t, { extra: { [DRIVER]: FILES[DRIVER] + inModule } })), []);
+});
+
+test("run-time strings that are no repo path, or sit in a file without #filePath, are no fault", (t) => {
+  const other = TESTS + "/OtherTests.swift";
+  for (const [where, file, line] of [
+    ["a Firestore path", other, 'let doc = "families/\\(id)/todos/\\(todo)"'],
+    ["an export name", other, 'let png = out.appendingPathComponent("\\(name).png")'],
+    ["+ without #filePath", other, 'let png = name + ".png"'],
+    ["joined without #filePath", other, 'let key = parts.joined(separator: "/")'],
+    ["appendingPathExtension without #filePath", other, 'let png = out.appendingPathComponent(name).appendingPathExtension("png")'],
+    ["an absolute path", DRIVER, 'let tmp = URL(fileURLWithPath: "/tmp/parentodo-\\(UUID().uuidString)/Sources")'],
+    ["a message", DRIVER, 'let why = "searched \\(dirs.count) folders: \\(dirs.joined(separator: ", "))"'],
+    ["a hex digest", DRIVER, 'let hex = bytes.map { String(format: "%02x", $0) }.joined(separator: "\\n")'],
+    ["a #filePath helper with no name parameter", DRIVER, 'func root(from testFile: String = #filePath, depth: Int) -> URL { URL(fileURLWithPath: testFile) }'],
+  ]) {
+    const found = problems(makeRepo(t, { extra: { [file]: FILES[file] + line + "\n" } }));
+    assert.deepEqual(found, [], where);
+  }
+});
+
+test("the exemption file silences the line it names, and an entry that silences nothing is a fault", (t) => {
+  const EXEMPT = "scripts/build/replay-not-repo-paths.json";
+  const line = 'try data.write(to: out.appendingPathComponent(name + ".json"))';
+  const entry = { file: DRIVER, line, reason: "a dump write under a temp folder, not a repo read" };
+  const extra = { [DRIVER]: FILES[DRIVER] + "    " + line + "\n", [EXEMPT]: JSON.stringify([entry]) };
+  assert.deepEqual(problems(makeRepo(t, { extra })), []);
+  const stale = problems(makeRepo(t, { extra: { ...extra, [DRIVER]: FILES[DRIVER] } }));
+  assert.equal(stale.length, 1, stale.join("\n"));
+  assert.match(stale[0], /^scripts\/build\/replay-not-repo-paths\.json: the entry for parentodo-ios\/ParentodoTests\/GraphDriver\.swift ".*" silences no fault/);
+});
+
 // lib/replay-table.sh reads the table for the build, in bash; this file's parser reads it for the check.
 test("the bash reader and the node reader agree on a table, its continuation lines and its faults", () => {
   const table = [

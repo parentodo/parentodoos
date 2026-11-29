@@ -13,12 +13,16 @@
 // in the repo from the Swift file's folder or any folder above it, as #filePath code builds it. A bare name counts too,
 // since a test can walk up the folders looking for "firestore.rules". A Bundle resource name that is no file of
 // ParentodoTests or Parentodo/Resources is a fault too: the test bundle then reads a resource from somewhere the key
-// may not hold.
+// may not hold. A file that reaches the repo through #filePath and builds a path at run time is a fault as well,
+// since the check cannot tell which file it reads (namedPaths lists the forms); scripts/build/replay-not-repo-paths.json
+// names each such line that reads no repo file, with the reason, and an entry that silences nothing is a fault.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const TABLE = "scripts/build/replay-suites.txt";
+// Lines that build a path at run time but read no repo file: [{file, line (the trimmed line), reason}].
+const EXEMPT = "scripts/build/replay-not-repo-paths.json";
 const IOS = "parentodo-ios";
 const TESTS = IOS + "/ParentodoTests";
 const RESOURCES = IOS + "/Parentodo/Resources";
@@ -76,39 +80,103 @@ function covers(spec, file) {
   return new RegExp("^" + pattern + "(/.*)?$").test(file);
 }
 
-// Splits Swift source into its code (comments blanked, strings kept) and its string literals.
+// Splits Swift source into its code (comments blanked, strings kept), the same code with string text blanked too (bare;
+// the code inside a \( ) hole stays), and its string literals. A literal is {text, start, end, line}: its text has NUL
+// for each \( ) hole, and start and end are its offsets with the quotes. Raw strings (#"..."#) and multi-line strings
+// are read whole, and a quote inside a hole does not end the literal around it.
 function scanSwift(text) {
-  let code = "";
+  const code = text.split("");
+  const bare = text.split("");
   const strings = [];
-  let i = 0;
-  while (i < text.length) {
-    if (text.startsWith("//", i)) {
-      const end = text.indexOf("\n", i);
-      i = end === -1 ? text.length : end;
-    } else if (text.startsWith("/*", i)) {
-      const end = text.indexOf("*/", i + 2);
-      code += text.slice(i, end === -1 ? text.length : end + 2).replace(/[^\n]/g, " ");
-      i = end === -1 ? text.length : end + 2;
-    } else if (text[i] === '"') {
-      const quote = text.startsWith('"""', i) ? '"""' : '"';
-      let end = i + quote.length;
-      while (end < text.length && !text.startsWith(quote, end)) end += text[end] === "\\" ? 2 : 1;
-      strings.push(text.slice(i + quote.length, end));
-      code += text.slice(i, end + quote.length);
-      i = end + quote.length;
-    } else {
-      code += text[i];
-      i += 1;
+  const blank = (from, to, view) => { for (let k = from; k < to; k += 1) if (view[k] !== "\n") view[k] = " "; };
+  const lineAt = (at) => text.slice(0, at).split("\n").length;
+
+  // Scans code from i to the end, or, inside a hole, to the ")" that closes it.
+  function scanCode(i, hole) {
+    let depth = 0;
+    while (i < text.length) {
+      if (text.startsWith("//", i)) {
+        const end = text.indexOf("\n", i) === -1 ? text.length : text.indexOf("\n", i);
+        blank(i, end, code); blank(i, end, bare);
+        i = end;
+      } else if (text.startsWith("/*", i)) {
+        const end = text.indexOf("*/", i + 2) === -1 ? text.length : text.indexOf("*/", i + 2) + 2;
+        blank(i, end, code); blank(i, end, bare);
+        i = end;
+      } else if (/^#*"/.test(text.slice(i, i + 8))) {
+        i = scanString(i);
+      } else {
+        if (hole && text[i] === "(") depth += 1;
+        if (hole && text[i] === ")" && depth-- === 0) return i;
+        i += 1;
+      }
     }
+    return i;
   }
-  return { code, strings };
+
+  function scanString(start) {
+    const hashes = /^#*/.exec(text.slice(start))[0];
+    let i = start + hashes.length;
+    const quote = (text.startsWith('"""', i) ? '"""' : '"') + hashes;
+    const escape = "\\" + hashes;
+    i += quote.length - hashes.length;
+    let value = "";
+    let from = start;
+    while (i < text.length && !text.startsWith(quote, i)) {
+      if (text.startsWith(escape + "(", i)) {
+        blank(from, i + escape.length + 1, bare);
+        i = scanCode(i + escape.length + 1, true);
+        from = i;
+        value += "\0";
+        i += 1;
+      } else if (text.startsWith(escape, i)) {
+        value += text.slice(i, i + escape.length + 1);
+        i += escape.length + 1;
+      } else {
+        value += text[i];
+        i += 1;
+      }
+    }
+    const end = Math.min(text.length, i + quote.length);
+    blank(from, end, bare);
+    strings.push({ text: value, start, end, line: lineAt(start) });
+    return end;
+  }
+
+  scanCode(0, false);
+  return { code: code.join(""), bare: bare.join(""), strings };
 }
 
-// The files outside MODULE_INPUTS that one Swift file names, each with how it names it; a null target is a resource
-// name the checker cannot find.
+// What one Swift file names outside MODULE_INPUTS: named maps each file or folder to how the file names it (a null
+// target is a resource name the checker cannot find), and built lists the lines that build a path at run time.
+//
+// A string is a path when it is one from the Swift file's folder or any folder above it, as #filePath code builds it. A test reaches a repo file outside its bundle only from #filePath, so in a file whose code holds
+// #filePath these forms build a path the check cannot follow, and each is a fault ("built"):
+//   - a path-like string with a \( ) hole or a String(format:) specifier, unless the text before the first hole ends in
+//     a folder that is a path (that folder is then named, so the row must cover all of it), or starts with "/";
+//   - a path-like string next to "+", "+=" or .appending( that is no path itself;
+//   - .appendingPathExtension(, and .joined( whose separator could be part of a file name;
+//   - a func or init with a "= #filePath" default and another String, Substring or URL parameter (a helper that joins
+//     a name its caller passes).
+// This is a bounded contract, not data flow. It does not follow a name built in a file without #filePath and handed
+// to a helper (the helper itself is a fault, or an exemption says why it is safe), a path from an environment variable,
+// FileManager.currentDirectoryPath, or a path read from a file. The train gate and the nightly run still run every
+// replay without the cache.
+const PATH_TEXT = /^[A-Za-z0-9_.\/+-]+$/;
+const EXTENSION = /\.[A-Za-z][A-Za-z0-9]*$/;
+const FORMAT = /%(?:\d+\$)?[-+ 0#]*\d*(?:\.\d+)?(?:hh|h|ll|l|q|L|z|t|j)?[@dDiuUxXoOfFeEgGcCsSpaA]/g;
+const pathLike = (text) => PATH_TEXT.test(text) && !/^[.\/]*$/.test(text) && (text.includes("/") || EXTENSION.test(text));
+
 function namedPaths(repo, files, known, file) {
-  const { code, strings } = scanSwift(fs.readFileSync(path.join(repo, file), "utf8"));
+  const source = fs.readFileSync(path.join(repo, file), "utf8");
+  const { code, bare, strings } = scanSwift(source);
+  const folders = [];
+  for (let folder = path.posix.dirname(file); folders.at(-1) !== "."; folder = path.posix.dirname(folder)) folders.push(folder);
+  const resolve = (literal) => folders
+    .map((base) => path.posix.normalize(path.posix.join(base, literal)).replace(/\/$/, ""))
+    .filter((target) => !target.startsWith("..") && target !== "." && known.has(target));
   const named = new Map();
+  const built = [];
 
   const resources = new Set();
   for (const listed of files) {
@@ -122,16 +190,49 @@ function namedPaths(repo, files, known, file) {
     if (!resources.has(resource)) named.set(null, 'forResource: "' + resource + '", which is no file or folder of ParentodoTests or Parentodo/Resources');
   }
 
-  const folders = [];
-  for (let folder = path.posix.dirname(file); folders.at(-1) !== "."; folder = path.posix.dirname(folder)) folders.push(folder);
+  for (const { text } of strings) {
+    if (!PATH_TEXT.test(text) || /^[.\/]*$/.test(text)) continue;
+    for (const target of resolve(text)) named.set(target, 'the string "' + text + '"');
+  }
+
+  if (!bare.includes("#filePath")) return { named, built };
+  const lineAt = (at) => source.slice(0, at).split("\n").length;
+  const build = (line, rule) => built.push({ file, line, text: source.split("\n")[line - 1].trim(), rule });
   for (const literal of strings) {
-    if (!/^[A-Za-z0-9_.\/+-]+$/.test(literal) || /^[.\/]*$/.test(literal)) continue;
-    for (const base of folders) {
-      const target = path.posix.normalize(path.posix.join(base, literal)).replace(/\/$/, "");
-      if (!target.startsWith("..") && target !== "." && known.has(target)) named.set(target, 'the string "' + literal + '"');
+    const holed = literal.text.replace(FORMAT, "\0");
+    const shown = holed.replace(/\0/g, "\\(…)");
+    if (holed.includes("\0")) {
+      const pieces = holed.split("\0");
+      const pathPieces = pieces.every((piece) => piece === "" || PATH_TEXT.test(piece));
+      if (holed.startsWith("/") || !pathPieces || !pieces.some((piece) => piece.includes("/") || EXTENSION.test(piece))) continue;
+      const folder = pieces[0].slice(0, pieces[0].lastIndexOf("/") + 1);
+      const targets = folder ? resolve(folder) : [];
+      for (const target of targets) named.set(target, 'the folder before the hole in "' + shown + '"');
+      if (targets.length === 0) build(literal.line, 'a hole in "' + shown + '"');
+    } else if (pathLike(literal.text) && resolve(literal.text).length === 0) {
+      const before = bare.slice(0, literal.start);
+      const after = bare.slice(literal.end);
+      if (/(?:\+=?|\.appending\()\s*$/.test(before) || /^\s*\+(?!=)/.test(after)) build(literal.line, '"+" or .appending next to "' + literal.text + '"');
     }
   }
-  return named;
+  for (const match of bare.matchAll(/\.appendingPathExtension\s*\(/g)) build(lineAt(match.index), ".appendingPathExtension");
+  for (const match of bare.matchAll(/\.joined\s*\(/g)) {
+    const open = match.index + match[0].length;
+    const separator = strings.find((literal) => /^\s*separator:\s*$/.test(bare.slice(open, literal.start)));
+    const safe = separator && /^\s*\)/.test(bare.slice(separator.end)) && separator.text !== "" && !PATH_TEXT.test(separator.text);
+    if (!safe) build(lineAt(match.index), ".joined with a separator a file name can hold");
+  }
+  for (const match of bare.matchAll(/\b(?:func\s+[A-Za-z_]\w*|init[?!]?)\s*(?:<[^>]*>)?\s*\(/g)) {
+    let depth = 1;
+    let end = match.index + match[0].length;
+    while (end < bare.length && depth > 0) depth += { "(": 1, ")": -1 }[bare[end++]] || 0;
+    const parameters = bare.slice(match.index + match[0].length, end - 1).split(",");
+    if (parameters.some((parameter) => /=\s*#filePath\b/.test(parameter)) &&
+      parameters.some((parameter) => !/#filePath/.test(parameter) && /:\s*[^=]*\b(?:String|Substring|URL)\b/.test(parameter))) {
+      build(lineAt(match.index), "a #filePath helper that takes a String or URL");
+    }
+  }
+  return { named, built };
 }
 
 // One line per fault; an empty list means every row lists its module inputs and every file outside them that a test
@@ -145,7 +246,8 @@ function problems(repo) {
   const swift = files.filter((file) => file.startsWith(TESTS + "/") && file.endsWith(".swift"));
   const scanned = new Map(swift.map((file) => [file, scanSwift(fs.readFileSync(path.join(repo, file), "utf8")).code]));
   const known = new Set(files.flatMap((file) => file.split("/").map((_, at, parts) => parts.slice(0, at + 1).join("/"))));
-  const named = new Map(swift.map((file) => [file, namedPaths(repo, files, known, file)]));
+  const scans = swift.map((file) => [file, namedPaths(repo, files, known, file)]);
+  const named = new Map(scans.map(([file, scan]) => [file, scan.named]));
   for (const row of rows) {
     const fault = (text) => found.push(row.id + ": " + text + ". Add an in=<path> column to its row in " + TABLE);
     const covered = (target) => under(target).every((file) => row.fields.in.some((spec) => covers(spec, file)));
@@ -165,6 +267,17 @@ function problems(repo) {
         else if (!covered(target)) fault(file + " names " + target + " (" + how + "), which the row does not cover");
       }
     }
+  }
+  const exempt = fs.existsSync(path.join(repo, EXEMPT)) ? JSON.parse(fs.readFileSync(path.join(repo, EXEMPT), "utf8")) : [];
+  const used = new Set();
+  for (const built of scans.flatMap(([, scan]) => scan.built)) {
+    const entry = exempt.find((other) => other.file === built.file && other.line === built.text);
+    if (entry) used.add(entry);
+    else found.push(built.file + ":" + built.line + " builds a repo path at run time (" + built.rule + "), which the replay key cannot follow. " +
+      "Name the file as one string literal, or add the line to " + EXEMPT + " with the reason it reads no repo file");
+  }
+  for (const entry of exempt) {
+    if (!used.has(entry)) found.push(EXEMPT + ": the entry for " + entry.file + ' "' + entry.line + '" silences no fault. Delete it');
   }
   return found;
 }

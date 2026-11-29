@@ -43,7 +43,8 @@ FormalStateGraphReplayTests seconds=684 \
 # 16th shard of each graph). 255 of 272 shards: 1080 s idle and 1963 s at load about 40 on the M4. The limit is the old
 # anchor pass's (lib/anchor-timeout.sh until this row): 13500 s on Apple silicon, 30000 s on Intel. The nightly tier
 # runs both selections, because it has no unit pass: nightly-env clears the gate value, and each nightly-part sets its
-# own (every16 is any value but rest).
+# own (every16 is any value but rest). It lists the same files outside the module as FormalStateGraphReplayTests: the
+# test binary is the same module.
 FormalAnchorGraphReplayRest suite=FormalAnchorGraphReplayTests unit=keep merge-gate=only seconds=1100 timeout=13500/30000 \
   env=TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest \
   nightly-env=TEST_RUNNER_PARENTODO_ANCHOR_REPLAY= \
@@ -53,6 +54,7 @@ FormalAnchorGraphReplayRest suite=FormalAnchorGraphReplayTests unit=keep merge-g
   in=parentodo-ios/Parentodo.xctestplan \
   in=parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
   in=parentodo-ios/GoogleService-Info-dev.plist in=parentodo-ios/GoogleService-Info-prod.plist \
+  in=parentodo-ios/firestore.rules in=parentodo-ios/ParentodoUITests \
   in=functions/test/fixtures/anchored-guide-shift.json \
   in=functions/test/fixtures/guide-window-fixture.json \
   in=functions/test/fixtures/restore-window.json \

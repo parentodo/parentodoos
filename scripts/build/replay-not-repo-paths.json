@@ -1,0 +1,27 @@
+[
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
+    "line": "static func fixtureURL(_ name: String, testFile: String = #filePath) -> URL {",
+    "reason": "joins name under Fixtures/CalendarOracle, which is inside the test module (MODULE_INPUTS); callers pass a bare fixture name"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
+    "line": "let actual = SHA256.hash(data: try Data(contentsOf: doc)).map { String(format: \"%02x\", $0) }.joined()",
+    "reason": "joins the hex bytes of a SHA-256 digest, not a path"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
+    "line": "hasher.finalize().map { String(format: \"%02x\", $0) }.joined().prefix(16).description",
+    "reason": "joins the hex bytes of a SHA-256 digest, not a path"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
+    "line": "try data.write(to: directory.appendingPathComponent(String(safe) + \".json\"))",
+    "reason": "a dump write under the CALENDAR_ORACLE_DUMP folder, not a repo read"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
+    "line": "private static func callSites(matching needle: String, from testFile: String = #filePath) throws -> [String: Int] {",
+    "reason": "needle is search text matched inside Parentodo/Sources lines, not a path"
+  }
+]
