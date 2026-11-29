@@ -301,8 +301,33 @@ test("pre-push trusts no tree and records none while the checks in the working c
   const before = fs.readFileSync(record, "utf8");
   const result = pushLane();
   assert.equal(result.status, 0, output(result));
-  assert.match(output(result), /every check on the whole tree, because scripts\/verify or scripts\/build\/git-hooks in your working copy differ/);
+  assert.match(output(result), /every check on the whole tree, because scripts\/verify, scripts\/build\/git-hooks or scripts\/build\/lib\/hook-slots\.sh in your working copy differ/);
   assert.equal(ranModes().at(-1), `--commit ${docs}`);
+  assert.equal(fs.readFileSync(record, "utf8"), before);
+});
+
+// The pre-push of a lane takes its check slot from scripts/build/lib/hook-slots.sh in the working copy, so a change to
+// that file spoils a trusted base the way a change to the checks does.
+test("pre-push trusts no tree while the working copy's check-slot script differs from the pushed commit", (t) => {
+  const { hooks, ranModes } = hookTree(t);
+  const { repo, git, ok, commit } = repoWithRemote(t);
+  const record = path.join(repo, ".git/parentodo-checked-trees");
+  const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "origin", "lane");
+  const slots = path.join(repo, "scripts/build/lib/hook-slots.sh");
+  ok("checkout", "-q", "-b", "lane");
+  commit("scripts/build/lib/hook-slots.sh", "#!/bin/bash\n# a slot stub\n", "build(hooks): a slot stub");
+  assert.equal(pushLane().status, 0);
+  const a = commit("docs/a.md", "a\n", "docs: a");
+  const ranged = pushLane();
+  assert.equal(ranged.status, 0, output(ranged));
+  assert.equal(ranModes().at(-1), `--range ${ok("rev-parse", "lane~1")} ${a}`);
+  const b = commit("docs/b.md", "b\n", "docs: b");
+  const before = fs.readFileSync(record, "utf8");
+  fs.appendFileSync(slots, "# a local edit\n");
+  const result = pushLane();
+  assert.equal(result.status, 0, output(result));
+  assert.match(output(result), /because scripts\/verify, scripts\/build\/git-hooks or scripts\/build\/lib\/hook-slots\.sh in your working copy differ/);
+  assert.equal(ranModes().at(-1), `--commit ${b}`);
   assert.equal(fs.readFileSync(record, "utf8"), before);
 });
 

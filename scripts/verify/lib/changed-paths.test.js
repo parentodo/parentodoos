@@ -137,6 +137,15 @@ test("the pin fixture passes as it is", (t) => {
   assert.deepEqual(pinProblems(pinRepo(t), FUNCTIONS_JUDGED), []);
 });
 
+// The lock forms the runner and the slots take pass (lockf -s -t 0 9, flock -n 9); a word after the descriptor is a
+// command of its own, and a trailing operand must not hide it.
+test("lockf and flock pass with their descriptor alone and fail with any command after it", (t) => {
+  for (const form of ["lockf -s -t 0 9", "flock -n 9"]) assert.deepEqual(pinProblems(pinRepo(t, { [PROBE]: append(form) }), FUNCTIONS_JUDGED), [], form);
+  for (const form of ['lockf -s -t 0 9 bash "$TARGET"', 'lockf -s -t 0 9 bash "$TARGET" 0', 'flock 9 bash "$TARGET" 0']) {
+    assert.ok(pinProblems(pinRepo(t, { [PROBE]: append(form) }), FUNCTIONS_JUDGED).some((p) => /\b(?:lockf|flock)\b/.test(p)), form);
+  }
+});
+
 test("a site whose file is not one string literal fails the pin test unless its check lists it on a dynamic line", (t) => {
   const js = "scripts/verify/probe.js";
   const DYNAMIC = /names no file the walk can read/;

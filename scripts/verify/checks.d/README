@@ -23,8 +23,9 @@ Who calls it, and on what content
   covered by that check's own --staged triggers. So a check judges a range with --staged only while it runs as it
   did when it judged the base, and the record keys on the tree alone. The record belongs to this clone and its hooks: never copy
   parentodo-checked-trees between clones or keep one written by older hooks.
-  A push whose working copy holds other scripts/verify or scripts/build/git-hooks files than the pushed commit (the
-  runner and the hooks run from the working copy) also gets every check, and records nothing. A remote tip can come from the GitHub editor, "Update branch", a clone
+  A push whose working copy holds other scripts/verify, scripts/build/git-hooks or scripts/build/lib/hook-slots.sh
+  files than the pushed commit (the runner, the hooks and their check slots run from the working copy) also gets every
+  check, and records nothing. A remote tip can come from the GitHub editor, "Update branch", a clone
   without hooks or --no-verify, and then no check saw it. Never a merge base either: that can be a commit no check saw
   (a cherry-pick runs no pre-commit). dev/build, main, prod/build, and a lane whose <base> is missing or not trusted:
   "run-checks.sh --commit <sha>", so a fresh clone pays one whole-tree run per lane. The list does not key on the
