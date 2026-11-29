@@ -192,6 +192,29 @@ describe("opti-run", opts, () => {
     } finally { cleanup(fx); }
   });
 
+  it("--wait on a log with no pid line keeps waiting and says so when pgrep fails on opti", async () => {
+    const fx = fixture();
+    try {
+      fs.writeFileSync(fx.jobLog("nopgrep"), "# opti-job nopgrep head=x\n# cmd: true\n# ended 2026-11-27T00:00:00Z\nexit=0\n");
+      const waiting = optiRun(fx, ["--wait", "nopgrep"], { FAKE_PGREP_FAIL: "1" });
+      await stillWaiting(fx, waiting, "pgrep fails");
+      process.kill(-fx.groups.at(-1), "SIGKILL");
+      assert.match((await waiting).stderr, /nopgrep.*pgrep failed on opti, so opti-run cannot tell if it still runs/);
+    } finally { cleanup(fx); }
+  });
+
+  it("start over a log with no pid line refuses and keeps the log when pgrep fails on opti", async () => {
+    const fx = fixture();
+    try {
+      fs.writeFileSync(fx.jobLog("nopgrep"), "# opti-job nopgrep head=x\n# cmd: true\n");
+      const r = await optiRun(fx, ["nopgrep", fx.sha, "--", "true"], { FAKE_PGREP_FAIL: "1" });
+      assert.equal(r.code, 3, r.stderr);
+      assert.match(r.stderr, /cannot tell if job nopgrep still runs on opti/);
+      assert.ok(fs.existsSync(fx.jobLog("nopgrep")), "the log is still there");
+      assert.ok(!fs.existsSync(path.join(fx.opti, "hc-names")), "no job was started");
+    } finally { cleanup(fx); }
+  });
+
   it("--wait keeps waiting on a running job whose output forges markers and an exit line", async () => {
     const fx = fixture();
     try {

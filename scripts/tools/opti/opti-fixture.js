@@ -14,7 +14,7 @@ const FAKE_HC = `#!/bin/bash
 # Test stand-in for hc: runs the remote command here with HOME=$FAKE_OPTI_HOME. FAKE_HC_DOWN_FILE holds how many
 # more calls (only those holding FAKE_HC_DOWN_MATCH, when set) fail as unreachable; FAKE_HC_RUN=fail|noop makes
 # "hc run" fail or return 0 without starting anything; FAKE_HC_CAP keeps only the first N bytes of exec output, as
-# hc does; FAKE_HC_BANNER prints a login banner first. Like hc, "run" refuses a --name a live job holds. Each call's
+# hc does; FAKE_HC_BANNER prints a login banner first; FAKE_PGREP_FAIL makes pgrep fail (exit 3) in the remote shell. Like hc, "run" refuses a --name a live job holds. Each call's
 # argv goes to $FAKE_OPTI_HOME/hc-argv.
 set -uo pipefail
 printf '%s\n' "$*" >> "$FAKE_OPTI_HOME/hc-argv"
@@ -92,6 +92,7 @@ function fixture() {
   fs.copyFileSync(path.join(TOOLS, "opti-job"), path.join(optiBin, "opti-job"));
   fs.chmodSync(path.join(optiBin, "opti-job"), 0o755);
   fs.writeFileSync(path.join(optiBin, "opti-job-run"), FAKE_JOB_RUN, { mode: 0o755 });
+  fs.writeFileSync(path.join(opti, ".zshenv"), '[ -z "${FAKE_PGREP_FAIL:-}" ] || pgrep() { return 3; }\n');
   fs.mkdirSync(path.join(opti, "old-bin"));
   fs.writeFileSync(path.join(opti, "old-bin", "opti-job"), OLD_JOB, { mode: 0o755 });
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
