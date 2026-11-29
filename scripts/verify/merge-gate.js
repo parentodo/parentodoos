@@ -41,11 +41,10 @@ function pulled(cwd, commit, base = "") {
   return [remote, base].some((on) => Boolean(on) && git(cwd, ["merge-base", "--is-ancestor", commit, on], true) !== null);
 }
 
-// A conflict resolved inside a merge commit on dev/build puts new content on dev/build that no lane gate saw.
+// A conflict resolved inside a merge commit on dev/build puts new content on dev/build that no lane gate saw. The Fix
+// prescribes the lane path, so no flow gates a dev/build checkout.
 const ON_INTEGRATION_EDIT =
-  " If a merge commit on dev/build itself resolved a conflict by keeping both sides' lines, run the gate on dev/build: " +
-  "scripts/verify/run-merge-gate.sh --base origin/dev/build on a clean dev/build checkout, then push again. " +
-  "Any other edit in that merge cannot stay on dev/build: undo the unpushed merge (git reset --keep HEAD^ when it is the last commit), " +
+  " Resolve the conflict in the lane: undo the unpushed merge (git reset --keep HEAD^ when it is the last commit), " +
   "run 'git merge dev/build' in the lane, resolve the conflict there, run the gate in the lane, then merge the lane again.";
 
 function verdict(cwd, label, files, tree, also = "") {
