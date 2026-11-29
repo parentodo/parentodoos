@@ -14,12 +14,19 @@ const SEALED = [
   "PARENTODO_BUILD_NO_SLOT",
   // run-checks.sh adds a "<check> <seconds>s" line per check, which a test that reads the runner output does not expect.
   "PARENTODO_CHECKS_TIMING",
+  // The hook check pool's size, like GATE_JOBS: a test child that inherits it runs a different number of check processes.
+  "PARENTODO_CHECK_JOBS",
   "PARENTODO_CPU_ARCH",
   "PARENTODO_EMULATORS_ALLOW_STALE_LEASE",
   "PARENTODO_FELT_SCROLL",
   "PARENTODO_FIGMA_NODE",
   "PARENTODO_GATE_JOBS",
   "PARENTODO_GATE_NO_CACHE",
+  // The hook slot pool: a caller's hook name, held slot or timing log path would reach the hook scripts a test starts,
+  // make a child believe it already holds a slot, or write into the caller's timing log.
+  "PARENTODO_HOOK",
+  "PARENTODO_HOOK_SLOT_HELD",
+  "PARENTODO_HOOK_TIMING_LOG",
   // The nightly job, its installer and its status line: a caller's command, folder or timing would reach the fakes a
   // test sets up, or point the status line at the caller's results.
   "PARENTODO_LAUNCHCTL",

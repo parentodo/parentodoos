@@ -102,6 +102,7 @@ const ALLOW = [
     "printf '%s\\n' \"$PARENTODO_SCRIPT_TESTS_STAMP\"",
     "input_stamp_path \"$root\" parentodo-script-tests.stamp",
   ], reason: "prints the stamp path; check_script_tests reads it under MERGE_GATE" },
+  { file: "scripts/verify/lib/changed-paths.js", scope: "(top)", line: '{ re: /^scripts\\/verify\\/check-stamps\\.js$/, why: "the pass store, whose hit skips a check" },', reason: "names the pass store in HARNESS, so a change to it runs every check; it reads no pass" },
   { file: "scripts/verify/run-checks.sh", scope: "has_stamp", lines: [
     "has_stamp() { [[ $'\\n'\"$stamps\" == *$'\\n'\"$1\"$'\\n'* ]]; }",
   ], reason: "reads the hit list lookup() builds; lookup() turns every hit into a run under MERGE_GATE=true" },

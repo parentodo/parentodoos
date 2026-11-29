@@ -9,12 +9,17 @@
 #    A lane ref is checked against a tree a push of this clone already checked (run-checks.sh --range <base> <tip>):
 #    each check looks only at what differs between the two trees, however many commits the push holds. <base> is the
 #    commit the remote ref has now (from stdin), or the remote dev/build for a new ref, and only when its tree is in
-#    <git-common-dir>/parentodo-checked-trees, and only when the range changes no file of the check harness; never a
-#    merge base, which can be a commit no check ever saw (a cherry-pick runs no pre-commit). Otherwise the whole tree is
-#    checked. Each passing run adds its tree to that list, unless the working copy runs other checks than it holds.
+#    <git-common-dir>/parentodo-checked-trees, and only when the range changes no file of the check harness (isHarness
+#    in scripts/verify/lib/changed-paths.js); never a merge base, which can be a commit no check ever saw (a cherry-pick
+#    runs no pre-commit). Otherwise the whole tree is checked.
+#    Each passing run adds its tree to that list, unless the working copy runs other checks than it holds.
 #    A commit pushed to several refs gets the strongest run any of them needs, once, judged by the remote refs. dev/build, main and prod/build always get every check on the whole tree (run-checks.sh --commit).
 #    Each run gets the remote ref it goes to (PARENTODO_PUSH_REF) and, for dev/build, the remote commit it replaces
 #    (PARENTODO_PUSH_BASE), so MERGE-GATE judges "git push origin HEAD:dev/build" from any worktree or a detached HEAD.
+# 3. Each run of the checks holds one of the check slots of the machine (scripts/build/lib/hook-slots.sh): a long slot
+#    for every check on the whole tree (--commit), a short one for a range. A run waits while every slot of its class
+#    is busy and says who holds them. The receipt gate above takes no slot. Each run logs its time and the seconds it
+#    waited (PARENTODO_HOOK, PARENTODO_HOOK_WAIT; run-checks.sh).
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -35,17 +40,19 @@ refuse() {
 # Trees on which a push of this clone ran every check, or ran the range checks against a tree already in this list.
 # Only a tree in it can be the base of a range: a remote tip can come from the GitHub editor, "Update branch", a clone
 # without hooks or --no-verify, and then no check saw it. One tree id per line, appended after a passing run. The
-# tree alone is the key: a range is run only when it changes no file of the check harness (below), so the checks that
-# judge it are the ones that judged its base.
+# tree alone is the key: a range is run only when it changes no file of the check harness (below), and run-checks.sh
+# --range runs --all every check whose own file or runner list the range changes, so a check that judges a range with
+# --staged runs as it did when it judged the base.
 checked_file="$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-checked-trees"
 checked_tree() {
   local tree
   tree="$(git rev-parse --verify --quiet "$1^{tree}")" || return 1
   [ -f "$checked_file" ] && grep -qxF "$tree" "$checked_file"
 }
-# The runner and this hook run from the working copy, the checks from the pushed commit. Only when the working copy
-# holds the same scripts/verify and scripts/build/git-hooks did the commit's own checks judge it.
-same_checks() { git diff --quiet "$1" -- scripts/verify scripts/build/git-hooks 2>/dev/null; }
+# The runner, this hook and the check slots it takes run from the working copy, the checks from the pushed commit. Only
+# when the working copy holds the same scripts/verify, scripts/build/git-hooks and scripts/build/lib/hook-slots.sh did
+# the commit's own checks judge it.
+same_checks() { git diff --quiet "$1" -- scripts/verify scripts/build/git-hooks scripts/build/lib/hook-slots.sh 2>/dev/null; }
 record_tree() {
   local tree
   tree="$(git rev-parse --verify --quiet "$1^{tree}")" || return 0
@@ -154,6 +161,29 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 done
 
+slots=""
+if [ ${#entries[@]} -gt 0 ]; then
+  if [ -f "$hooks_dir/../lib/hook-slots.sh" ]; then
+    source "$hooks_dir/../lib/hook-slots.sh"
+    slots=1
+  else
+    echo "pre-push: scripts/build/lib/hook-slots.sh is missing, so this push runs its checks without a check slot. Fix: git checkout dev/build -- scripts/build/lib/hook-slots.sh" >&2
+  fi
+fi
+# One run of the checks for $target, in a slot of the given class. Descriptor 8 holds the slot: it is closed for the
+# runner, so nothing a check starts can keep the slot.
+run_checks() {
+  local class="$1" status=0 waited=0
+  shift
+  if [ -n "$slots" ]; then
+    hook_slot_take "$class" "$(git rev-parse --show-toplevel 2>/dev/null || pwd) $target"
+    waited="$HOOK_SLOT_WAITED"
+  fi
+  PARENTODO_HOOK=pre-push PARENTODO_HOOK_WAIT="$waited" PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" "$@" 8>&- || status=$?
+  [ -z "$slots" ] || hook_slot_release
+  return "$status"
+}
+
 for entry in ${entries[@]+"${entries[@]}"}; do
   IFS=: read -r commit target base local_ref range whose <<<"$entry"
   case "$whose" in
@@ -163,9 +193,8 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     *) what="$remote/dev/build, for a new ref" ;;
   esac
   if [ -n "$range" ] && [ "$range" != - ]; then
-    # A change to the check harness (isHarness in that lister: every script but its tests, the hooks, package files,
-    # agent settings, functions tooling) is judged by the checks it changes, so it gets every check on the whole tree
-    # (review r6 of hooks-targeted). Through a variable, so a lister failure stops the push instead of reading as none.
+    # A change to the check harness gets every check on the whole tree (review r6 of hooks-targeted). Through a
+    # variable, so a lister failure stops the push instead of reading as none.
     harness="$(node "$lister" --from "$range" --to "$commit" --harness)" || exit 1
     [ -z "$harness" ] || whose=harness
   fi
@@ -173,7 +202,7 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     changed="$(node "$lister" --from "$range" --to "$commit")"
     printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy), once against the tree of %s (%s): %s changed files, and each check looks only at what they can affect.\n' \
       "$local_ref" "${commit:0:12}" "${range:0:12}" "$what" "$(printf '%s' "$changed" | grep -c . || true)" >&2
-    PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" --range "$range" "$commit" || exit 1
+    run_checks short --range "$range" "$commit" || exit 1
     record_tree "$commit"
     continue
   fi
@@ -182,13 +211,13 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     *) case "$whose" in
          tip-missing) why="every check on the whole tree, because this clone does not have the commit $target has on $remote now" ;;
          new-missing) why="every check on the whole tree, because this clone does not have $remote/dev/build" ;;
-         harness) why="every check on the whole tree, because ${harness%%$'\n'*} is part of the check harness (isHarness in scripts/verify/lib/changed-paths.js), and a targeted run cannot judge a change to the checks themselves" ;;
-         *-disk) why="every check on the whole tree, because scripts/verify or scripts/build/git-hooks in your working copy differ from the commit you push, and those files run the checks; this pass is not recorded" ;;
+         harness) why="every check on the whole tree, because ${harness%%$'\n'*} is part of the check harness (isHarness in scripts/verify/lib/changed-paths.js), which decides how every check runs" ;;
+         *-disk) why="every check on the whole tree, because scripts/verify, scripts/build/git-hooks or scripts/build/lib/hook-slots.sh in your working copy differ from the commit you push, and those files run the checks; this pass is not recorded" ;;
          tip-unchecked) why="every check on the whole tree, because no push of this clone checked the tree of the commit $target has on $remote now (the GitHub editor, \"Update branch\", a clone without hooks or --no-verify can put a commit there)" ;;
          *) why="every check on the whole tree, because no push of this clone checked the tree of $remote/dev/build" ;;
        esac ;;
   esac
   printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy): %s.\n' "$local_ref" "${commit:0:12}" "$why" >&2
-  PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" --commit "$commit" || exit 1
+  run_checks long --commit "$commit" || exit 1
   record_tree "$commit"
 done

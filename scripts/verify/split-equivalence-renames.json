@@ -399,6 +399,62 @@
     "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
   },
   {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: isHarness takes every script but the script tests, the hooks, package files, agent settings and functions tooling",
+    "to": "js: isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that contract. The title moved again in the change that set this \"to\".",
+    "commit": "e79292a7217cc56b6621c25d3ba2789f960525ce"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: every file a check runs, sources or requires is in the harness",
+    "to": "js: every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that contract. The title moved again in the change that set this \"to\".",
+    "commit": "e79292a7217cc56b6621c25d3ba2789f960525ce"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: isHarness takes every script but the script tests and scripts/tools, the hooks, package files, agent settings and functions tooling",
+    "to": "js: isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test now lists what isHarness takes and that check helpers, scripts/tools files, agent settings and functions/tools are outside it.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: every file a check, the runner, a hook or the agent settings run, source or require is in the harness",
+    "to": "js: every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The walk now starts at the push-range checks and the runner, and a walked file passes when it is on that check's runner list, in isHarness or judged by the check.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: a scripts/tools file that no check, hook or check helper names is not harness, and one that a check runs is",
+    "removed": true,
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. No scripts/tools file is harness now, so the rule this test pinned (a named scripts/tools file is harness) is gone; the isHarness test pins that scripts/tools files are outside it, and the walk pins that a tool a push-range check runs is on its runner list.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/run-checks.test.js",
+    "from": "js: --range: a range that changes only a scripts/tools file that no check names runs the push-range checks --staged",
+    "to": "js: --range: a range that changes only files on no push-range check's runner list runs those checks --staged",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that a tools-only range runs the push-range checks --staged, and now also an ordinary script (scripts/build/local-build.sh).",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/build/git-hooks.test.js",
+    "from": "js: pre-push records the tree alone, and a lane commit that changes a check or the agent settings gets every check",
+    "to": "js: pre-push records the tree alone, and sends a lane commit that changes a check, a check helper or the agent settings to the range run",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The pre-push hook now sends such a commit to run-checks.sh --range, which runs the changed check --all; the test still proves that the tree alone is recorded after each pass.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: closed world: each load or run form of attack 4 fails the pin test",
+    "to": "js: each load or run form of attack 4 fails the pin test",
+    "reason": "harness-scope r3fix3: the pin test is a bounded written contract (scripts/verify/checks.d/README), not a closed world, so the title no longer says so. The test still proves that each load or run form of attack 4 fails.",
+    "commit": "40b97a0101095b6ec61929c8d5926d983967fae8"
+  },
+  {
     "file": "scripts/verify/run-rules-suite.test.js",
     "from": "js: a run waits while every offset is leased, and gives up at its limit",
     "to": "js: a run waits while every offset is leased, reports its wait, and never starts firebase",
@@ -418,5 +474,19 @@
     "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
     "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
     "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
+  },
+  {
+    "file": "scripts/verify/run-checks.test.js",
+    "from": "js: a run leaves the index, the files on disk and the worktree list as they were, and no message names the temporary folder",
+    "to": "js: a run leaves the index and the files on disk as they were, adds only the kept check tree to the worktree list, and no message names that tree",
+    "reason": "run-checks.sh keeps one check tree per worktree (<git-dir>/parentodo-check-snapshot) instead of a temporary one per run, so the worktree list gains that one entry; the test still proves the index, the files on disk and the stash stay as they were and now pins the list to the checkout plus the kept tree.",
+    "commit": "64c1c6f31dec28c4da666aa1a3e0dac6509d0ffc"
+  },
+  {
+    "file": "scripts/build/lib/hook-slots.test.js",
+    "from": "js: the number of slots is PARENTODO_HOOK_SLOTS, or a quarter of the logical cpus and at least one",
+    "to": "js: long slots are PARENTODO_HOOK_SLOTS_LONG or an eighth of the logical cpus, short ones PARENTODO_HOOK_SLOTS_SHORT or a quarter, each at least one",
+    "reason": "The lead's amendment of 2026-11-29 splits the check slots into a long and a short class, each with its own count; the test proves the count of both classes and that another class name is refused.",
+    "commit": "365ce86626de5d24af20c826a71214c9527e5f51"
   }
 ]
