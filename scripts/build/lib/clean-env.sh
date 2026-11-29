@@ -30,11 +30,14 @@ clean_env_passes() {
 }
 
 # firebase-tools takes a login it finds in the XDG_CONFIG_HOME fence, and writes files of its own there.
+# A value that ends in / names what a link before the slash points at, so [ -L ] passes it and find empties that.
 clean_env_empty_fence() {
+  local left
+  case "$1" in */) return 1 ;; esac
   [ ! -L "$1" ] || return 1
   [ -e "$1" ] || return 0
   /usr/bin/find "$1" -mindepth 1 -delete || :
-  [ -d "$1" ] && [ -z "$(/bin/ls -A "$1")" ]
+  [ -d "$1" ] && left="$(/bin/ls -A "$1")" && [ -z "$left" ]
 }
 
 clean_env_refuse() {
@@ -87,7 +90,7 @@ clean_env() {
   [ -n "$path_ok" ] && [ -n "$home_ok" ] && [ "$fenced" -eq "${#fences[@]}" ] || dirty=1
   if [ -z "$dirty" ]; then
     for fence in ${fences[@]+"${fences[@]}"}; do
-      clean_env_empty_fence "${fence#*=}" || clean_env_refuse "the fence $fence still holds something after clean_env emptied it, or it is a link" "remove ${fence#*=} (rm -rf), then rerun; it must be missing or an empty folder"
+      clean_env_empty_fence "${fence#*=}" || clean_env_refuse "the fence $fence still holds something after clean_env emptied it, or it is a link or ends in /" "remove ${fence#*=}, with no / at the end (rm -rf), and drop a / at the end of its value in $clean_env_table, then rerun; it must be missing or an empty folder"
     done
     unset PARENTODO_CLEAN_ENV_RESTARTED
     return 0
