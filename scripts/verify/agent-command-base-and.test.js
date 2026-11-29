@@ -5,11 +5,7 @@ const path = require("node:path");
 const test = require("node:test");
 const { evaluate } = require("./agent-command-policy");
 
-// The guard allows a command only when the dev/build 70570070 reader and the new reader both allow it.
-// These are commands 70570070 refuses, eed41502 allows, and a real bash or zsh runs.
-
-// Attack r10 (preattack-guard-parser-2-r10.md) B1-B4 repros.
-const R10 = {
+const ATTACK_REPROS = {
   B1: [
     "echo ${<(#}|firebase deploy",
     "cat <<< ${<(#}; git push origin main",
@@ -36,8 +32,7 @@ const R10 = {
   ],
 };
 
-// Fixed sample of the 366 shell-run rows (gp2-scratch/andstudy/classify2-out.json), by root class.
-const POOL = {
+const SHELL_RUN_SAMPLE = {
   PS: [
     "echo ${x#cat <<EOF\n$*cat <<'EOF'\n-\nEOF\nEOF\n<(#'')`$'`}[[ | firebase deploy",
     "echo ${>(#}|firebase deploy",
@@ -111,7 +106,7 @@ const FROZEN = {
   "agent-command-lex.js": "83455fa7f0a7ee03c66635bdb2873db8b8a33b7deee8dabdb20cf6e980a596ec",
 };
 
-for (const [group, rows] of [...Object.entries(R10), ...Object.entries(POOL)]) {
+for (const [group, rows] of [...Object.entries(ATTACK_REPROS), ...Object.entries(SHELL_RUN_SAMPLE)]) {
   rows.forEach((command, i) => {
     test(group + " row " + (i + 1) + " is refused: " + JSON.stringify(command), () => {
       assert.equal(evaluate(command).allowed, false);
@@ -123,6 +118,10 @@ NORMAL.forEach((command, i) => {
   test("normal command " + (i + 1) + " stays allowed: " + JSON.stringify(command), () => {
     assert.equal(evaluate(command).allowed, true);
   });
+});
+
+test("a math error both shells reject stays refused because the frozen reader refuses it", () => {
+  assert.equal(evaluate("echo $((firebase deploy))").allowed, false);
 });
 
 test("the verdict id is the new reader's when it refuses", () => {

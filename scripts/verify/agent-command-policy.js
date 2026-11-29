@@ -10,7 +10,7 @@ const {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
   runsBuildRunner,
 } = require("./agent-command-rules");
-const baseReader = require("./agent-command-base/agent-command-policy");
+const frozenReader = require("./agent-command-base/agent-command-policy");
 
 const NODE_VALUE_FLAGS = new Set([
   "-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--input-type", "--title",
@@ -267,7 +267,7 @@ function evaluatorFor(commitRefusal) {
   return evaluate;
 }
 
-function headEvaluator(commitRefusal) {
+function currentEvaluator(commitRefusal) {
   const evaluateWithoutCommitRefusal = evaluatorFor(null);
   if (!commitRefusal) return evaluateWithoutCommitRefusal;
   const evaluateWithCommitRefusal = evaluatorFor(commitRefusal);
@@ -277,15 +277,12 @@ function headEvaluator(commitRefusal) {
   };
 }
 
-// Both readers must allow. agent-command-base/ is the dev/build 70570070 reader, frozen byte for byte, so a
-// command it refuses stays refused while the new reader is proven; its exit rule is the "AND now + NEW later"
-// Decision of lane fix/guard-parser-2 (/Volumes/Build/Work/lanes/guard-parser-2.md).
 function makeEvaluator(commitRefusal) {
-  const head = headEvaluator(commitRefusal);
-  const base = baseReader.makeEvaluator(commitRefusal);
+  const current = currentEvaluator(commitRefusal);
+  const frozen = frozenReader.makeEvaluator(commitRefusal);
   return function bothReadersAllow(command, depth, runsOutput) {
-    const verdict = head(command, depth, runsOutput);
-    return verdict.allowed ? base(command, depth, runsOutput) : verdict;
+    const verdict = current(command, depth, runsOutput);
+    return verdict.allowed ? frozen(command, depth, runsOutput) : verdict;
   };
 }
 
