@@ -1075,3 +1075,46 @@ test("--all: a stale number equal to one dev/build renumbered on another line fa
     if (red) assert.match(push.stdout, new RegExp(`DOC_LINE_DRIFT: .*src/a\\.js:13.*at docs/a\\.md:12\\.`), label);
   }
 });
+
+// The vouch and the old-cite rule match a doc line by its position through the diff, not by its text anywhere in the
+// doc: a stale line with the same text as a line of dev/build's doc is the lane's line (review r4 of 83eb9405,
+// finding 1: A9d, A9c and dup.sh, green at 07fa0805 and e853d6ba too).
+test("--all: a stale number on a line whose text a dev/build doc line also has fails", (t) => {
+  const P = proseLines;
+  const see = (n, words = "see") => `${words} src/a.js:${n}`;
+  for (const { label, fork, lane, dev, merged, post = null, stale = 0 } of [
+    { label: "A9d: the lane writes a line, dev/build renumbers its own line to the same text", fork: [...P, see(10)], lane: [...P, see(10), see(13)], dev: [...P, see(13)], merged: [...P, see(13), see(13)], stale: 12 },
+    { label: "A9d control, other text", fork: [...P, see(10)], lane: [...P, see(10), see(13, "look")], dev: [...P, see(13)], merged: [...P, see(13), see(13, "look")], stale: 12 },
+    { label: "A9d good twin", fork: [...P, see(10)], lane: [...P, see(10), see(13)], dev: [...P, see(13)], merged: [...P, see(13), see(16)] },
+    { label: "A9c: the lane drops line 1 and keeps line 2 stale, equal to dev/build's line 1", fork: [...P, "src/a.js:10", "src/a.js:13"], lane: [...P, "src/a.js:13", "lane prose"], dev: [...P, "src/a.js:13", "src/a.js:16"], merged: [...P, "src/a.js:13", "lane prose"], stale: 11 },
+    { label: "A9c control, other text", fork: [...P, "src/a.js:10", see(13, "and")], lane: [...P, see(13, "and"), "lane prose"], dev: [...P, "src/a.js:13", see(16, "and")], merged: [...P, see(13, "and"), "lane prose"], stale: 11 },
+    { label: "A9c good twin", fork: [...P, "src/a.js:10", "src/a.js:13"], lane: [...P, "src/a.js:13", "lane prose"], dev: [...P, "src/a.js:13", "src/a.js:16"], merged: [...P, "src/a.js:16", "lane prose"] },
+    { label: "dup pre: the reworded last line has the text of dev/build's first line", fork: [see(10), ...P, see(13, "and")], lane: [see(10), ...P, see(13)], dev: [see(13), ...P, see(16, "and")], merged: [see(13), ...P, see(13)], stale: 12 },
+    { label: "dup control, other text", fork: [see(10), ...P, see(13, "and")], lane: [see(10), ...P, see(13, "look")], dev: [see(13), ...P, see(16, "and")], merged: [see(13), ...P, see(13, "look")], stale: 12 },
+    { label: "dup good twin", fork: [see(10), ...P, see(13, "and")], lane: [see(10), ...P, see(13)], dev: [see(13), ...P, see(16, "and")], merged: [see(13), ...P, see(16)] },
+    { label: "dup post: the line is put back after the merge", fork: [see(10), ...P, see(13, "and")], lane: null, dev: [see(13), ...P, see(16, "and")], merged: [see(13), ...P, see(16, "and")], post: [see(13), ...P, see(13)], stale: 12 },
+  ]) {
+    const text = (rows) => `${rows.join("\n")}\n`;
+    const r = repo(t);
+    r.put("docs/a.md", text(fork));
+    r.commit("right cites land");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    if (lane) r.put("docs/a.md", text(lane));
+    else r.put("notes.txt", "lane\n");
+    r.commit("the lane's own commit");
+    r.sh("checkout", "-q", "-b", "next", "dev/build");
+    r.put("src/a.js", `// top 1\n// top 2\n// top 3\n${withHelper(10)}`);
+    r.put("docs/a.md", text(dev));
+    r.commit("dev/build inserts three lines and renumbers the cites");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "lane");
+    spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-commit", "--no-ff", "dev/build"], { cwd: r.dir, env });
+    r.put("docs/a.md", text(merged));
+    r.commit("merge dev/build");
+    if (post) { r.put("docs/a.md", text(post)); r.commit("the lane edits the doc"); }
+    const push = r.all();
+    assert.equal(push.status, stale ? 1 : 0, `${label}: ${push.stdout}${push.stderr}`);
+    if (stale) assert.match(push.stdout, new RegExp(`DOC_LINE_DRIFT: .*src/a\\.js:13.*at docs/a\\.md:${stale}\\.`), label);
+  }
+});
