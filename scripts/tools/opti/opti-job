@@ -19,6 +19,7 @@ rm -f $mark
 descendants() { local p; for p in $(pgrep -P $1); do descendants $p; done; echo $1; }
 alive() { local p; for p in "$@"; do [[ $(ps -o stat= -p $p 2>/dev/null) == [^Z]* ]] && return 0; done; return 1; }
 stop() {
+  trap '' HUP INT TERM
   local pids=($(for c in $(pgrep -P $$); do descendants $c; done)) i
   if (( $#pids )); then
     kill -TERM $pids 2>/dev/null

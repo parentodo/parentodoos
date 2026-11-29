@@ -2,7 +2,8 @@
 # opti-run: send a heavy Node/TLC job (functions suite, node --test, TLC) to opti; opti runs at most 2 at once (32 GB, 2026-11-28), more wait. No xcodebuild/simulator there.
 #   opti-run <name> <pushed-sha> -- <command run from the repo root>
 #   opti-run --wait <name>      poll until done (no timeout); log copied to /Volumes/Build/Work/lanes/opti-logs/<name>.log; exits with the job's code,
-#                               4 when opti has no job <name>, 5 when the job is gone with no exit= line
+#                               2 for a bad name or an unwritable log dir, 4 when opti has no job <name>, 5 when the job is
+#                               gone with no exit= line
 #   opti-run --log <name> [n]   tail the job log
 set -uo pipefail
 OUT=${OPTI_RUN_LOG_DIR:-/Volumes/Build/Work/lanes/opti-logs}
@@ -10,47 +11,64 @@ REPO=${OPTI_RUN_REPO:-/Users/jpark/parentodoos}
 POLL=${OPTI_RUN_POLL:-30}
 START_WAIT=${OPTI_RUN_START_WAIT:-300}
 START_POLL=${OPTI_RUN_START_POLL:-5}
-# Remote zsh lines that set state for job $1: nojob, running, gone (the "# pid=<pid> <lstart>" opti-job wrote is not a
-# live process; lstart rules out a reused pid) or unknown (a log from an opti-job that wrote no pid line).
+# Remote zsh lines that set state for job $1: nojob, running or gone (the "# pid=<pid> <lstart>" opti-job wrote is not a
+# live process; lstart rules out a reused pid). A log with no pid line comes from an older opti-job: oldlive while an
+# "opti-job <name> <sha>" process runs on opti, oldgone when none does, unknown when pgrep fails.
 remote_state() {
-  printf 'f=~/opti-jobs/%s.log\n' "$1"
+  printf 'n=%s\nf=~/opti-jobs/%s.log\n' "$1" "$1"
   cat <<'EOF'
 state=nojob
 if [ -f $f ]; then
   h=$(sed -n 's/^# pid=//p' $f | head -1); state=gone
-  if [ -z "$h" ]; then state=unknown; elif [ "$(LC_ALL=C TZ=UTC ps -o lstart= -p ${h%% *} 2>/dev/null)" = "${h#* }" ]; then state=running; fi
+  if [ -z "$h" ]; then
+    s=$(sed -n "s/^# opti-job $n head=//p" $f | head -1)
+    pgrep -f "[o]pti-job $n $s" >/dev/null
+    case $? in 0) state=oldlive;; 1) state=oldgone;; *) state=unknown;; esac
+  elif [ "$(LC_ALL=C TZ=UTC ps -o lstart= -p ${h%% *} 2>/dev/null)" = "${h#* }" ]; then state=running; fi
 fi
 EOF
 }
-marker() { awk -v k="OPTI-RUN-$1=" 'index($0, k) == 1 && v == "" { v = substr($0, length(k) + 1) } END { print v }'; }
+# The --wait read: the state, then the exit code of a job that is gone (only when the log ends with "# ended" and an
+# exit= line, as opti-job writes them), then a delimiter and the log, so hc's output cap cuts only the log and nothing
+# the job prints can pass for a marker.
+remote_wait() {
+  remote_state "$1"
+  cat <<'EOF'
+echo OPTI-RUN-STATE=$state
+case $state in gone|oldgone) awk '{ p2 = p1; p1 = $0 } END { if (p2 ~ /^# ended / && p1 ~ /^exit=[0-9]+$/) print "OPTI-RUN-" p1 }' $f;; esac
+echo OPTI-RUN-LOG-FOLLOWS
+[ $state = nojob ] || cat $f
+EOF
+}
+marker() { awk -v k="OPTI-RUN-$1=" '$0 == "OPTI-RUN-LOG-FOLLOWS" { d = 1 } !d && index($0, k) == 1 && v == "" { v = substr($0, length(k) + 1) } END { print v }'; }
+valid_name() { [[ $1 =~ ^[a-z0-9][a-z0-9-]{0,22}$ ]] || { echo "opti-run: name must be a-z0-9- (max 23)" >&2; exit 2; }; }
 case ${1:-} in
-  --wait) name=$2; mkdir -p $OUT
-    # State first, then the job's exit code (only an exit= line right after "# ended", which opti-job writes), then
-    # the log, so hc's output cap can cut only the log. A job that ends between the reads shows its exit code.
-    status="$(remote_state $name)
-echo OPTI-RUN-STATE=\$state
-[ \$state = nojob ] || awk '/^# ended /{e=1;next} e&&/^exit=[0-9]+\$/{x=\$0} {e=0} END{if(x!=\"\")print \"OPTI-RUN-\"x}' \$f
-[ \$state = nojob ] || cat \$f"
+  --wait) name=${2:-}; valid_name "$name"
+    mkdir -p "$OUT" 2>/dev/null && [ -w "$OUT" ] || { echo "opti-run: cannot write the log dir $OUT" >&2; exit 2; }
+    status=$(remote_wait $name)
     while :; do
-      out=$(hc exec --on opti /bin/zsh -lc "$status" 2>$OUT/.$name.hc-err); hrc=$?
+      out=$(hc exec --on opti /bin/zsh -lc "$status" 2>"$OUT/.$name.hc-err"); hrc=$?
       if [ $hrc -ne 0 ]; then
-        echo "opti-run: cannot reach opti (hc exit $hrc: $(tail -1 $OUT/.$name.hc-err)); still waiting for $name" >&2
+        echo "opti-run: cannot reach opti (hc exit $hrc: $(tail -1 "$OUT/.$name.hc-err")); still waiting for $name" >&2
         sleep $POLL; continue
       fi
       state=$(printf '%s\n' "$out" | marker STATE)
       [ "$state" != nojob ] || { echo "opti-run: no job $name on opti (no ~/opti-jobs/$name.log)" >&2; exit 4; }
-      printf '%s\n' "$out" | awk 's == 2 { print; next } s == 0 { if (index($0, "OPTI-RUN-STATE=") == 1) s = 1; next } { s = 2; if (index($0, "OPTI-RUN-exit=") != 1) print }' > $OUT/$name.log # early-exit-ok: awk reads all input; "exit=" sits in a string
-      rc=$(printf '%s\n' "$out" | marker exit)
-      if [ -n "$rc" ]; then echo "log $OUT/$name.log exit=$rc"; exit $rc; fi
+      printf '%s\n' "$out" | awk 's { print } $0 == "OPTI-RUN-LOG-FOLLOWS" { s = 1 }' > "$OUT/$name.log"
       case $state in
+        gone|oldgone)
+          rc=$(printf '%s\n' "$out" | marker exit)
+          if [ -n "$rc" ]; then echo "log $OUT/$name.log exit=$rc"; exit $rc; fi
+          [ $state = gone ] || echo "opti-run: the log of $name has no pid line (an older opti-job) and no opti-job $name process runs on opti" >&2
+          echo "opti-run: job $name on opti is gone with no exit= line; log $OUT/$name.log" >&2; exit 5;;
         running) ;;
-        gone) echo "opti-run: job $name on opti is gone with no exit= line; log $OUT/$name.log" >&2; exit 5;;
-        unknown) echo "opti-run: the log of $name has no pid line (an older opti-job), so opti-run cannot tell if it still runs; still waiting" >&2;;
+        oldlive) echo "opti-run: $name runs under an older opti-job (no pid line in its log); still waiting" >&2;;
+        unknown) echo "opti-run: the log of $name has no pid line and pgrep failed on opti, so opti-run cannot tell if it still runs; still waiting" >&2;;
         *) echo "opti-run: no job state in opti's reply for $name (cut or garbled); still waiting" >&2;;
       esac
       sleep $POLL
     done;;
-  --log) hc exec --on opti /bin/zsh -lc "tail -${3:-40} ~/opti-jobs/$2.log"; exit;;
+  --log) valid_name "${2:-}"; hc exec --on opti /bin/zsh -lc "tail -${3:-40} ~/opti-jobs/$2.log"; exit;;
   ''|-h|--help) sed -n 2,6p "$0"; exit 2;;
 esac
 name=$1 sha=$2; shift 2; [ "${1:-}" = "--" ] && shift
@@ -58,18 +76,20 @@ name=$1 sha=$2; shift 2; [ "${1:-}" = "--" ] && shift
 cmd="$1"
 case "$cmd" in bash\ -c*|sh\ -c*|zsh\ -c*|*' -c '*) echo "opti-run: no 'sh -c' wrappers; pass the command itself as one string" >&2; exit 2;; esac
 case "$cmd" in *printenv*|*' env'|env|env\ *|*' set'|set|*'export -p'*|*declare\ -x*) echo "opti-run: refused (prints the environment)" >&2; exit 2;; esac
-[[ $name =~ ^[a-z0-9][a-z0-9-]{0,22}$ ]] || { echo "opti-run: name must be a-z0-9- (max 23)" >&2; exit 2; }
+valid_name "$name"
 [ -n "$cmd" ] || { echo "opti-run: no command" >&2; exit 2; }
 case "$cmd" in *xcodebuild*|*simctl*|*buildslot*|*simpool*|*deploy*|*gcloud*|*fastlane*) echo "opti-run: refused (opti runs Node/TLC only, never deploy)" >&2; exit 2;; esac
 full=$(git -C $REPO rev-parse --verify "$sha^{commit}" 2>/dev/null) || { echo "opti-run: unknown commit $sha" >&2; exit 2; }
 [ -n "$(git -C $REPO branch -r --contains $full 2>/dev/null)" ] || { echo "opti-run: push $sha to origin first" >&2; exit 2; }
 q=$(printf '%q' "$cmd")
-# A job of this name that still runs keeps its log. Otherwise the old log goes, so the start check reads only the new one.
+# A job of this name that still runs, or may run, keeps its log. Otherwise the old log goes, so the start check reads
+# only the new one.
 clear="$(remote_state $name)
-if [ \$state = running ]; then echo OPTI-RUN-CLEAR=running; else rm -f \$f && echo OPTI-RUN-CLEAR=done; fi"
+case \$state in running|oldlive|unknown) echo OPTI-RUN-CLEAR=\$state;; *) rm -f \$f && echo OPTI-RUN-CLEAR=done;; esac"
 case $(hc exec --on opti /bin/zsh -lc "$clear" 2>/dev/null | marker CLEAR) in
   done) ;;
-  running) echo "opti-run: job $name is still running on opti; wait for it (opti-run --wait $name) or use another name" >&2; exit 3;;
+  unknown) echo "opti-run: cannot tell if job $name still runs on opti (its log has no pid line and pgrep failed); not started" >&2; exit 3;;
+  running|oldlive) echo "opti-run: job $name is still running on opti; wait for it (opti-run --wait $name) or use another name" >&2; exit 3;;
   *) echo "opti-run: cannot reach opti; job $name not started" >&2; exit 3;;
 esac
 # Without --outlive-parent hc ends the job when the caller's terminal program ends, though opti-run has already returned.

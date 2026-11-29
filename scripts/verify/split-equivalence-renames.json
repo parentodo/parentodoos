@@ -319,6 +319,6 @@
     "from": "js: --wait on a log with no pid line (an older opti-job) says it cannot tell",
     "to": "js: --wait on a log with no pid line and no opti-job process for it fails as gone",
     "reason": "The old test pinned the hang (a 20 s negative wait on an older opti-job log). opti-run now checks on opti for a live opti-job process in that state, so a log with no pid line and no process fails as gone; the live case has its own test.",
-    "commit": "0000000"
+    "commit": "5a468ee00cc9fb80f132d01e65fe4a2fdfdd9e13"
   }
 ]
