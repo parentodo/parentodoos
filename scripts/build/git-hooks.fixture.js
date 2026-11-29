@@ -76,10 +76,15 @@ function hookTree(t) {
   return { hooks: path.join(tree, "scripts/build/git-hooks"), ranModes: () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []) };
 }
 
+// git reads no config of the caller: HOME is an empty folder, and the caller's GIT_CONFIG_* go. push-std.sh refuses
+// every GIT_CONFIG_* name, and git hands GIT_CONFIG_PARAMETERS to the hooks of a git -c push, so a test run there
+// would inherit it.
+const gitHome = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hook-test-home-"));
+process.on("exit", () => fs.rmSync(gitHome, { recursive: true, force: true }));
 const env = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_CONFIG"))),
+  HOME: gitHome,
+  XDG_CONFIG_HOME: gitHome,
   GIT_AUTHOR_NAME: "Hook Test",
   GIT_AUTHOR_EMAIL: "hook@example.test",
   GIT_COMMITTER_NAME: "Hook Test",

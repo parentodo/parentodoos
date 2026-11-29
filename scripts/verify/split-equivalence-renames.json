@@ -425,5 +425,12 @@
     "removed": true,
     "reason": "Round 12 of fix/fast-path-lock, lead decision: a job counts as older than a gate by the since line of the holder record alone, because the kernel start time of the holder pid stopped a job that started while the gate waited for the lock. A rewritten lock file is the known open floor (A10 to A12), and the Bash guard keeps commands off the file (DEV-LOCK-TAMPER).",
     "commit": "f72692a38d38e21584a9bd62616222e4709ef42f"
+  },
+  {
+    "file": "scripts/build/push-std.test.js",
+    "from": "js: git config in the environment of push-std.sh does not move the hooks folder: every push runs the hooks the clone names",
+    "to": "js: push-std.sh refuses git config that comes in its environment, set or empty, before it takes the lock",
+    "reason": "Lead ruling of 2026-11-29 on F-N2: GIT_CONFIG_COUNT alone gave a push a remote and its helper (remote.<name>.vcs) that the config file of the clone does not name, which the core.hooksPath pin does not cover, and the Bash guard sees agent commands only. push-std.sh refuses every GIT_CONFIG_* name again; the test proves rc 2, the message and no push for each name, set or empty.",
+    "commit": "0000000"
   }
 ]

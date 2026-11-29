@@ -175,29 +175,44 @@ test("git config --local --get core.hooksPath reads the config file of the clone
   for (const name of ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"]) assert.equal(read(EVIL_CONFIG[name](folder, file)).stdout, folder + "\n", "control, " + name + ": git itself uses the folder from the environment");
 });
 
-test("git config in the environment of push-std.sh does not move the hooks folder: every push runs the hooks the clone names", (t) => {
-  const { repo, lane, ok, ranModes } = armed(t);
+// Lead ruling of 2026-11-29 (F-N2): git config in the environment names more than the hooks folder, a remote and the
+// helper that sends it included, and the Bash guard sees agent commands only. So push-std.sh refuses it, set or empty.
+const ENV_REFUSED = (name) => new RegExp("^push-std: " + name + " is set in the environment, and git takes the repository, the worktree or the config of this push from it, at scripts/build/push-std\\.sh:\\d+\\. Fix: unset " + name + ", cd into the worktree you push from, then push again\\.\n$");
+
+test("push-std.sh refuses git config that comes in its environment, set or empty, before it takes the lock", (t) => {
+  const { repo, onRemote, ranModes } = armed(t);
   const { folder, file } = evilConfig(repo);
-  const tip = (branch) => ok("ls-remote", "fixture", "refs/heads/" + branch).split(/\s/)[0];
-  const before = ranModes().length;
-  const pushes = Object.entries(EVIL_CONFIG).map(([name, set], at) => [name, spawnSync("bash", [PUSH_STD, "fixture", "lane:refs/heads/env" + at], { cwd: repo, encoding: "utf8", env: { ...lockEnv, ...set(folder, file) } })]);
-  pushes.push(["bash -k", spawnSync("bash", ["-kc", '"$0" fixture lane:refs/heads/keyword GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$1"', PUSH_STD, folder], { cwd: repo, encoding: "utf8", env: lockEnv })]);
-  pushes.forEach(([name, r], at) => {
-    assert.equal(r.status, 0, name + ": " + output(r));
-    assert.ok(ranModes().length >= before + at + 1, name + ": pre-push ran no check");
-  });
-  assert.equal(ranModes().length, before + pushes.length, "a push went out and pre-push did not run its checks");
-  assert.equal(tip("keyword"), lane);
+  const rows = [];
+  for (const name of ["GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_KEY_7", "GIT_CONFIG_VALUE_7", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"]) {
+    for (const value of ["1", ""]) rows.push([name + "=" + value, name, { [name]: value }]);
+  }
+  for (const [label, set] of Object.entries(EVIL_CONFIG)) rows.push([label, "GIT_CONFIG_[A-Z0-9_]+", set(folder, file)]);
+  for (const [label, name, extra] of rows) {
+    const r = spawnSync("bash", [PUSH_STD, "fixture", "lane"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, ...extra } });
+    assert.equal(r.status, 2, label + ": " + output(r));
+    assert.match(r.stderr, ENV_REFUSED(name), label);
+  }
+  const keyword = spawnSync("bash", ["-kc", '"$0" fixture lane GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$1"', PUSH_STD, folder], { cwd: repo, encoding: "utf8", env: lockEnv });
+  assert.equal(keyword.status, 2, "bash -k: " + output(keyword));
+  assert.match(keyword.stderr, ENV_REFUSED("GIT_CONFIG_COUNT"), "bash -k");
+  assert.equal(onRemote(), "", "a push went out");
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+  assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
 });
 
 test("push-std.sh refuses a clone whose config names no hooks folder, before it takes the lock, and takes none from the environment", (t) => {
   const { repo, ok, onRemote } = armed(t);
   const { folder, file } = evilConfig(repo);
   ok("config", "--unset", "core.hooksPath");
-  for (const [name, extra] of Object.entries({ "no git config in the environment": {}, GIT_CONFIG_GLOBAL: EVIL_CONFIG.GIT_CONFIG_GLOBAL(folder, file), GIT_CONFIG_COUNT: EVIL_CONFIG["GIT_CONFIG_COUNT, KEY and VALUE"](folder, file) })) {
+  const rows = [
+    ["no git config in the environment", {}, /^push-std: the config file of this clone names no hooks folder \(core\.hooksPath\), so the push would run no check, at scripts\/build\/push-std\.sh:\d+\. Fix: scripts\/install-git-hooks\.sh, then push again\.\n$/],
+    ["GIT_CONFIG_GLOBAL", EVIL_CONFIG.GIT_CONFIG_GLOBAL(folder, file), ENV_REFUSED("GIT_CONFIG_GLOBAL")],
+    ["GIT_CONFIG_COUNT", EVIL_CONFIG["GIT_CONFIG_COUNT, KEY and VALUE"](folder, file), ENV_REFUSED("GIT_CONFIG_COUNT")],
+  ];
+  for (const [name, extra, says] of rows) {
     const r = spawnSync("bash", [PUSH_STD, "fixture", "lane"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, ...extra } });
     assert.equal(r.status, 2, name + ": " + output(r));
-    assert.match(r.stderr, /^push-std: the config file of this clone names no hooks folder \(core\.hooksPath\), so the push would run no check, at scripts\/build\/push-std\.sh:\d+\. Fix: scripts\/install-git-hooks\.sh, then push again\.\n$/, name);
+    assert.match(r.stderr, says, name);
   }
   assert.equal(onRemote(), "");
   assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
@@ -209,7 +224,7 @@ test("push-std.sh refuses GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR and GIT_CONFIG 
     for (const set of [value, ""]) {
       const r = spawnSync("bash", [PUSH_STD, "fixture", "lane"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, [name]: set } });
       assert.equal(r.status, 2, name + "=" + set + ": " + output(r));
-      assert.match(r.stderr, new RegExp("^push-std: " + name + " is set in the environment, and it names the clone or the config file that this push would take its hooks folder from, at scripts/build/push-std\\.sh:\\d+\\. Fix: unset " + name + ", cd into the worktree you push from, then push again\\.\n$"), name);
+      assert.match(r.stderr, ENV_REFUSED(name), name);
     }
   }
   assert.equal(onRemote(), "");
@@ -489,7 +504,7 @@ test("pre-push refuses a push whose git process or remote names the command that
   refused("dev/build through the remote named fixture", byHand(["push", "--receive-pack=" + into(path.join(dir, "landing.git")), "fixture", "lane:refs/heads/dev/build"]));
   ok("remote", "set-url", "fixture", origin);
   refused("git -c remote.decoy.receivepack", byHand(["-c", "remote.decoy.receivepack=" + into(origin), "push", "decoy", "lane"]));
-  refused("remote.decoy.receivepack in the environment", spawnSync("bash", [PUSH_STD, "decoy", "lane"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "remote.decoy.receivepack", GIT_CONFIG_VALUE_0: into(origin) } }));
+  refused("remote.decoy.receivepack in the environment", byHand(["push", "decoy", "lane"], { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "remote.decoy.receivepack", GIT_CONFIG_VALUE_0: into(origin) }));
   ok("config", "alias.sneak", 'push --receive-pack="' + into(origin) + '"');
   refused("an alias that holds the option", byHand(["sneak", "decoy", "lane"]));
   ok("config", "remote.decoy.receivepack", into(origin));
