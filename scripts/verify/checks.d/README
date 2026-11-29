@@ -41,6 +41,10 @@ The tree under check
 - The tree is a real git checkout. For --staged its index holds the staged content and its HEAD is the HEAD of the
   commit in progress, so "node scripts/verify/lib/changed-paths.js --staged" lists the staged files. For --commit its HEAD is that commit
   and nothing is staged. Branches and remote refs are those of the clone.
+  During a merge of trusted dev/build (MERGE_HEAD is one commit that refs/heads/dev/build, origin/dev/build or
+  local/dev-build holds), HEAD is instead a commit with both parents whose tree is their automatic merge, with HEAD's
+  side for each conflicted path: what dev/build brought was judged where it landed, so a check sees only what the merge
+  adds beyond both parents, and each conflict resolution in full against the lane's side. Any other merge keeps HEAD.
 - For --range a check gets one of two trees. By default: --all, HEAD is the pushed commit and nothing is staged, the
   same as --commit. With "# run-checks: push-range" (see below): --staged, HEAD is <base> and the content of the
   pushed commit is staged, so "node scripts/verify/lib/changed-paths.js --staged" lists every file the push changes.
