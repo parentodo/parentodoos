@@ -1,5 +1,5 @@
 #!/bin/bash
-# Rebuilds the Mach-O fixtures of privacy-code.test.js. Each one carries one kind of evidence of CoreLocation or
+# Rebuilds the Mach-O fixtures of privacy-product.test.js. Each one carries one kind of evidence of CoreLocation or
 # AppTrackingTransparency, so a test fails when the built-product check ignores that kind. The Swift ones need Xcode.
 set -euo pipefail
 cd "$(dirname "$0")"
