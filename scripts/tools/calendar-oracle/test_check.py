@@ -29,6 +29,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 _spec = importlib.util.spec_from_file_location("calendar_oracle_cli", os.path.join(HERE, "calendar-oracle.py"))
+ORACLE = os.path.basename(_spec.origin)
 CLI = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(CLI)
 
@@ -313,6 +314,11 @@ def edit_file(path, old, new):
 
 
 CORE_CYCLE_LINE = 'CORE_CYCLE = [s for s in FULL if "2020-01-01" <= s <= "2047-12-31"]'
+TOP = 'GENERATOR = "calendar-oracle 1"\n'
+MAIN = "    rules_list = ops.bundle_rules(ROOT)\n"
+FILTER = "    ops.CORE_CYCLE[:] = [s for s in ops.CORE_CYCLE if s >= FIRST]\n"
+ROWS = ("--rows", "O8", "r00|2020s|m1")
+GUIDES = os.path.join("parentodo-ios", "Parentodo", "Resources", "guides")
 
 
 @case("an environment variable a generator module reads cannot change the rows: --rows with it set is the committed chunk")
@@ -329,50 +335,182 @@ def _():
     return code == 0 and "same as the committed" in err or (code, err[-400:])
 
 
-def data_file_landing(read):
-    """A row-neutral landing whose main() reads a sidecar anchors.json through read(path), with
-    the headers restamped; then only the data file changes. Returns the --check-quick run."""
-    d = tempfile.mkdtemp(prefix="calendar-oracle-data-")
+
+def write_first(path, first):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write('{"first": "%s"}\n' % first)
+
+
+def landing(top="", main="", data=None, change=None, setup=None, env=None):
+    """A landing that leaves every row as it is: the generator module gets top (after its GENERATOR
+    line) and main (after rules_list in main(), then FILTER, which keeps the anchors from FIRST on),
+    data (a path under the scratch root) holds first 2020-01-01, and the headers are restamped. Then
+    only an input changes: data gets 2021-01-01 and change(tool, root) runs. Returns the
+    --check-quick run and, when it exits 0, the --rows run of the O8 chunk FIRST shifts."""
+    d = tempfile.mkdtemp(prefix="calendar-oracle-landing-")
     try:
         tool = scratch_root(d)
-        data = os.path.join(tool, "anchors.json")
-        with open(data, "w", encoding="utf-8") as fh:
-            fh.write('{"first": "2020-01-01"}\n')
-        edit_file(os.path.join(tool, "calendar-oracle.py"), "    rules_list = ops.bundle_rules(ROOT)\n",
-                  "    rules_list = ops.bundle_rules(ROOT)\n"
-                  "    first = json.loads(%s)[\"first\"]\n"
-                  "    ops.CORE_CYCLE[:] = [s for s in ops.CORE_CYCLE if s >= first]\n" % read)
+        root = os.path.normpath(os.path.join(tool, "..", "..", ".."))
+        if data:
+            write_first(os.path.join(root, data), "2020-01-01")
+        if setup:
+            setup(tool, root)
+        cli = os.path.join(tool, ORACLE)
+        if top:
+            edit_file(cli, TOP, TOP + top)
+        if main:
+            edit_file(cli, MAIN, MAIN + main + FILTER)
         restamp(tool)
-        with open(data, "w", encoding="utf-8") as fh:
-            fh.write('{"first": "2021-01-01"}\n')
-        code, out, err = run_script(tool, "--check-quick")
-        rows = run_script(tool, "--rows", "O8", "r00|2020s|m1")[2] if code == 0 else ""
+        if data:
+            write_first(os.path.join(root, data), "2021-01-01")
+        if change:
+            change(tool, root)
+        env = {k: v.replace("@ROOT@", root) for k, v in (env or {}).items()}
+        quick = run_script(tool, "--check-quick", env=env)
+        rows = run_script(tool, *ROWS, env=env) if quick[0] == 0 else (None, "", "")
     finally:
         shutil.rmtree(d, ignore_errors=True)
-    return code == 1 and "calendar-oracle/anchors.json, which no header digest covers" in err or (code, out[-300:], err[-400:], rows[-200:])
+    return quick, rows
 
 
-@case("--check-quick refuses a data file the generator reads that no header digest covers (anchors.json through load_dir)")
+def not_silent(quick, rows, cause=None):
+    """Passes unless the landing is a silent green: --check-quick exits 0 while --rows DIFFERS from
+    the committed chunk. A run that fails must fail for its own cause (cause in its stderr)."""
+    if quick[0] == 0:
+        return "same as the committed" in rows[2] or ("silent green", rows[2][-300:])
+    return cause is not None and cause in quick[2] or ("fails for another reason", quick[0], quick[2][-500:])
+
+
+DATA = os.path.join("scripts", "tools", "calendar-oracle", "anchors.json")
+READ_DATA = '    FIRST = json.load(open(os.path.join(HERE, "anchors.json")))["first"]\n'
+ATTACKS = (
+    ("A1 an environment variable read at the generator module's top",
+     dict(top='FIRST = os.environ.get("ORACLE_ANCHOR_FIRST", "2020-01-01")\n', main="    pass\n",
+          env={"ORACLE_ANCHOR_FIRST": "2021-01-01"}), None),
+    ("A2 a data file read at the generator module's top",
+     dict(top='with open(os.path.join(HERE, "anchors.json")) as _fh:\n    FIRST = json.load(_fh)["first"]\n',
+          main="    pass\n", data=DATA), "anchors.json"),
+    ("A3 PYTHONTZPATH naming the repo root, a data file read in main",
+     dict(main=READ_DATA, data=DATA, env={"PYTHONTZPATH": "/usr/share/zoneinfo:@ROOT@"}), "anchors.json"),
+    ("A4 the create-if-missing idiom open(path, 'x'), then a read",
+     dict(main='    _p = os.path.join(HERE, "anchors.json")\n    try:\n        open(_p, "x").close()\n'
+               '    except FileExistsError:\n        pass\n    FIRST = json.load(open(_p))["first"]\n', data=DATA),
+     "anchors.json"),
+    ("A4b the lock-file idiom os.open(O_CREAT | O_EXCL), then a read",
+     dict(main='    _p = os.path.join(HERE, "anchors.json")\n    try:\n'
+               '        os.close(os.open(_p, os.O_CREAT | os.O_EXCL | os.O_WRONLY))\n    except FileExistsError:\n'
+               '        pass\n    FIRST = json.load(open(_p))["first"]\n', data=DATA), "anchors.json"),
+    ("A5 a child process that reads the data file",
+     dict(main='    import subprocess\n    FIRST = subprocess.run([sys.executable, "-I", "-c", "import json, sys;'
+               ' print(json.load(open(sys.argv[1]))[\'first\'])", os.path.join(HERE, "anchors.json")],'
+               ' capture_output=True, text=True).stdout.strip()\n', data=DATA), "subprocess.Popen"),
+    ("A6 a file in the Guides folder that is not a Guide",
+     dict(main='    FIRST = json.load(open(os.path.join(ROOT, GUIDES_REL, "oracle-anchors.txt")))["first"]\n',
+          data=os.path.join(GUIDES, "oracle-anchors.txt")), "oracle-anchors.txt"),
+    ("A7 os.open with O_RDONLY | O_EXCL",
+     dict(main='    _fd = os.open(os.path.join(HERE, "anchors.json"), os.O_RDONLY | os.O_EXCL)\n'
+               '    FIRST = json.loads(os.read(_fd, 4096))["first"]\n', data=DATA), "anchors.json"),
+    ("A8 a failed open(HERE, 'w') before the read",
+     dict(main='    try:\n        open(HERE, "w")\n    except OSError:\n        pass\n' + READ_DATA, data=DATA),
+     "refuses the open audit event"),
+    ("B1 libc open and read through ctypes",
+     dict(main='    import ctypes\n    _libc = ctypes.CDLL(None)\n'
+               '    _fd = _libc.open(os.path.join(HERE, "anchors.json").encode(), 0)\n'
+               '    _b = ctypes.create_string_buffer(4096)\n    _n = _libc.read(_fd, _b, 4096)\n'
+               '    FIRST = json.loads(_b.raw[:_n])["first"]\n', data=DATA), "ctypes.dlopen"),
+    ("B6 os.link of the data file into a mkdtemp folder, then a read",
+     dict(main='    import shutil as _sh, tempfile as _tf\n    _t = _tf.mkdtemp()\n'
+               '    os.link(os.path.join(HERE, "anchors.json"), os.path.join(_t, "a"))\n'
+               '    FIRST = json.load(open(os.path.join(_t, "a")))["first"]\n    _sh.rmtree(_t)\n', data=DATA),
+     "audit event"),
+    ("C2 the existence of a flag file",
+     dict(main='    FIRST = "2021-01-01" if os.path.exists(os.path.join(HERE, "fast.flag")) else "2020-01-01"\n',
+          change=lambda tool, root: open(os.path.join(tool, "fast.flag"), "w").close()), None),
+    ("M1 a data file read in a+ mode",
+     dict(main='    _fh = open(os.path.join(HERE, "anchors.json"), "a+")\n    _fh.seek(0)\n'
+               '    FIRST = json.load(_fh)["first"]\n', data=DATA), "anchors.json"),
+    ("M4 a data file in a subfolder of the Guides folder",
+     dict(main='    FIRST = json.load(open(os.path.join(ROOT, GUIDES_REL, "oracle", "anchors.json")))["first"]\n',
+          data=os.path.join(GUIDES, "oracle", "anchors.json")), "anchors.json"),
+    ("a data file read through load_dir in main",
+     dict(main='    FIRST = load_dir(HERE, ("anchors.json",))["anchors.json"]["first"]\n', data=DATA), "anchors.json"),
+    ("a data file read in r+ mode",
+     dict(main='    FIRST = json.load(open(os.path.join(HERE, "anchors.json"), "r+"))["first"]\n', data=DATA),
+     "anchors.json"),
+    ("a listing of a repo folder",
+     dict(main='    FIRST = "2021-01-01" if "verify" in os.listdir(os.path.join(ROOT, "scripts")) else "2020-01-01"\n',
+          change=lambda tool, root: os.makedirs(os.path.join(root, "scripts", "verify"))), "scripts"),
+)
+
+
+def attack_case(desc, kw, cause):
+    @case("%s cannot give a silent green: --check-quick fails naming it, or the rows stay the committed ones" % desc)
+    def _():
+        return not_silent(*landing(**kw), cause)
+
+
+for _attack in ATTACKS:
+    attack_case(*_attack)
+
+
+@case("a package that shadows a generator module (ops/__init__.py beside ops.py) cannot change the rows")
 def _():
-    return data_file_landing('json.dumps(load_dir(HERE, ("anchors.json",))["anchors.json"])')
+    def setup(tool, root):
+        os.makedirs(os.path.join(tool, "ops"))
+        with open(os.path.join(tool, "ops.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        with open(os.path.join(tool, "ops", "__init__.py"), "w", encoding="utf-8") as fh:
+            fh.write(src.replace(CORE_CYCLE_LINE, CORE_CYCLE_LINE.replace('"2020-01-01"', '"2021-01-01"')))
+    return not_silent(*landing(setup=setup), os.path.join("ops", "__init__.py"))
 
 
-@case("--check-quick refuses a data file the generator reads in r+ mode (an open that can write is still a read)")
+@case("a read outside the run's inputs by absolute path is refused, naming the path")
 def _():
-    return data_file_landing('open(os.path.join(HERE, "anchors.json"), "r+").read()')
+    outside = tempfile.mkdtemp(prefix="calendar-oracle-outside-")
+    try:
+        data = os.path.join(os.path.realpath(outside), "anchors.json")
+        write_first(data, "2020-01-01")
+        quick, rows = landing(main='    FIRST = json.load(open(%r))["first"]\n' % data,
+                              change=lambda tool, root: write_first(data, "2021-01-01"))
+    finally:
+        shutil.rmtree(outside, ignore_errors=True)
+    return quick[0] != 0 and data in quick[2] or (quick[0], quick[2][-400:], rows[2][-200:])
 
 
-@case("--check-quick refuses a package that shadows a generator module (ops/__init__.py beside ops.py)")
+@case("a parent started without -I and with PYTHONPATH (a sitecustomize that edits ops) cannot change the rows")
 def _():
-    d = tempfile.mkdtemp(prefix="calendar-oracle-shadow-")
+    d = tempfile.mkdtemp(prefix="calendar-oracle-site-")
     try:
         tool = scratch_root(d)
-        os.makedirs(os.path.join(tool, "ops"))
-        shutil.copy(os.path.join(tool, "ops.py"), os.path.join(tool, "ops", "__init__.py"))
+        site = os.path.join(d, "site")
+        os.makedirs(site)
+        with open(os.path.join(site, "sitecustomize.py"), "w", encoding="utf-8") as fh:
+            fh.write("import builtins\n_o = builtins.__import__\n\n\ndef _i(name, *a, **k):\n    m = _o(name, *a, **k)\n"
+                     "    if name == 'ops' and not hasattr(m, '_p'):\n        m._p = 1\n"
+                     "        m.CORE_CYCLE[:] = [s for s in m.CORE_CYCLE if s >= '2021-01-01']\n    return m\n\n\n"
+                     "builtins.__import__ = _i\n")
+        r = subprocess.run([sys.executable, os.path.join(tool, "calendar-oracle.py"), *ROWS], capture_output=True,
+                           text=True, timeout=600, env=dict(os.environ, PYTHONPATH=site))
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return r.returncode != 0 or "same as the committed" in r.stderr or (r.returncode, r.stderr[-300:])
+
+
+@case("--check-quick compares bytes: goldens.json re-dumped with another indent, equal as JSON, exits 1 naming it")
+def _():
+    d = tempfile.mkdtemp(prefix="calendar-oracle-bytes-")
+    try:
+        tool = scratch_root(d)
+        path = os.path.join(d, CLI.OUT_REL, "goldens.json")
+        with open(path, encoding="utf-8") as fh:
+            obj = json.load(fh)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
         code, out, err = run_script(tool, "--check-quick")
     finally:
         shutil.rmtree(d, ignore_errors=True)
-    return code == 1 and os.path.join("ops", "__init__.py") in err or (code, out[-300:], err[-400:])
+    return code == 1 and "goldens.json" in out or (code, out[-300:], err[-300:])
 
 
 @case("--check-quick refuses an extension module in the tool folder (loaded without an open of its bytes)")
@@ -396,7 +534,7 @@ def _():
     return code == 1 and "calendar-oracle/%s, which no header digest covers" % so in err or (code, out[-300:], err[-400:])
 
 
-@case("a populated __pycache__ beside the generator modules is no uncovered read: --check-quick exits 0")
+@case("a populated __pycache__ beside the generator modules changes nothing: --check-quick exits 0")
 def _():
     d = tempfile.mkdtemp(prefix="calendar-oracle-pyc-")
     try:
@@ -411,20 +549,6 @@ def _():
     return code == 0 and "check: same, 0 differences" in err or (code, out[-300:], err[-400:])
 
 
-@case("--check-quick refuses a directory listing in the repo that no header digest covers")
-def _():
-    d = tempfile.mkdtemp(prefix="calendar-oracle-list-")
-    try:
-        tool = scratch_root(d)
-        edit_file(os.path.join(tool, "ops.py"), "import hashlib\n",
-                  "import hashlib\nimport os as _os\n_TOOLS = _os.listdir(_os.path.join(_os.path.dirname(__file__), '..'))\n")
-        restamp(tool)
-        code, out, err = run_script(tool, "--check-quick")
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
-    return code == 1 and "reads scripts/tools, which no header digest covers" in err or (code, out[-300:], err[-400:])
-
-
 # What a hashed module runs at import, harmless when nothing refuses it, and the audit event confine() names.
 ESCAPES = (
     ("subprocess.run", "import subprocess as _sp\n_sp.run(['/usr/bin/true'])\n", "subprocess.Popen"),
@@ -436,7 +560,7 @@ ESCAPES = (
     ("ctypes.CDLL", "import ctypes as _c\n_c.CDLL(None)\n", "ctypes.dlopen"),
     ("_ctypes.dlsym", "import _ctypes as _c\n_c.dlsym(-2, 'getpid')\n", "ctypes.dlsym/handle"),
     ("a socket connect", "import socket as _s\ntry:\n    _s.socket(_s.AF_UNIX).connect('/nonexistent-oracle-socket')\n"
-                         "except OSError:\n    pass\n", "socket.connect"),
+                         "except OSError:\n    pass\n", "socket.__new__"),
 )
 
 
@@ -466,7 +590,7 @@ def write_trimmed(change=None):
     d = tempfile.mkdtemp(prefix="calendar-oracle-pool-")
     try:
         tool = scratch_root(d)
-        edit_file(os.path.join(tool, "calendar-oracle.py"), TASK_LIST_END, TASK_LIST_END.replace("return t\n", "return t[:6]\n"))
+        edit_file(os.path.join(tool, ORACLE), TASK_LIST_END, TASK_LIST_END.replace("return t\n", "return t[:6]\n"))
         if change:
             change(tool)
         return run_script(tool)
@@ -474,21 +598,30 @@ def write_trimmed(change=None):
         shutil.rmtree(d, ignore_errors=True)
 
 
-@case("the generator's own shard workers still run under confine: a 6-task writing run exits 0")
+@case("the generator's own shard workers run: a 6-task writing run exits 0")
 def _():
     code, out, err = write_trimmed()
     return code == 0 and "6 tasks on" in err or (code, out[-300:], err[-600:])
 
 
-@case("a shard worker is confined too: an uncovered read inside run_task fails the writing run")
+@case("a shard worker is confined too: a read outside the run's inputs inside run_task fails the writing run")
 def _():
-    def change(tool):
-        with open(os.path.join(tool, "anchors.json"), "w", encoding="utf-8") as fh:
-            fh.write("{}\n")
-        edit_file(os.path.join(tool, "calendar-oracle.py"), "    name, args = task\n",
-                  "    name, args = task\n    open(os.path.join(HERE, 'anchors.json')).read()\n")
-    code, out, err = write_trimmed(change)
-    return code == 1 and "calendar-oracle/anchors.json, which no header digest covers" in err or (code, out[-300:], err[-600:])
+    outside = os.path.realpath(tempfile.mkdtemp(prefix="calendar-oracle-outside-"))
+    data = os.path.join(outside, "anchors.json")
+    try:
+        write_first(data, "2020-01-01")
+        code, out, err = write_trimmed(lambda tool: edit_file(os.path.join(tool, ORACLE), "    name, args = task\n",
+                                                              "    name, args = task\n    open(%r).read()\n" % data))
+    finally:
+        shutil.rmtree(outside, ignore_errors=True)
+    return code == 1 and data in err or (code, out[-300:], err[-600:])
+
+
+@case("M3 the writing mode cannot read a committed fixture: a writing run that reads goldens.json fails naming it")
+def _():
+    code, out, err = write_trimmed(lambda tool: edit_file(
+        os.path.join(tool, ORACLE), MAIN, MAIN + '    json.load(open(os.path.join(ROOT, OUT_REL, "goldens.json")))\n'))
+    return code == 1 and "goldens.json" in err or (code, out[-300:], err[-600:])
 
 
 @case("a planted __pycache__ rules.pyc with the source's mtime and size is never read: --rows gives the committed chunk")
