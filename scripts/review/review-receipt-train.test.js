@@ -159,8 +159,11 @@ test("range mode refuses a lane cut at the range start that merges a dev/build a
     assert.equal(sh(repo, ...HOOKLESS, "merge", "-q", "-s", "ours", "-m", "merge dev/build into docs-lane", "dev/build").status, 0, how);
     const merge = git(repo, "rev-parse", "HEAD");
     assert.match(git(repo, "diff", "--name-only", reviewed, merge), /functions\/src\/c\.js/, `${how}: pushing docs-lane to dev/build reverts code-lane`);
-    const checked = checkRange(repo, `${start}..docs-lane`);
-    if (checked.status === 0 || !outputOf(checked).includes(short(merge))) problems.push(`${how}: exit ${checked.status}: ${outputOf(checked).trim()}`);
+    for (const [when, devBuild] of Object.entries({ "dev/build ahead of origin": git(repo, "rev-parse", "dev/build"), "dev/build at origin": start, "dev/build at the merge": merge })) {
+      git(repo, "update-ref", "refs/heads/dev/build", devBuild);
+      const checked = checkRange(repo, `${start}..docs-lane`);
+      if (checked.status === 0 || !outputOf(checked).includes(short(merge))) problems.push(`${how}, ${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
+    }
   }
   assert.deepEqual(problems, []);
 });
@@ -169,18 +172,29 @@ test("range mode refuses a lane cut at the range start that merges a dev/build a
 // holds the old train.
 test("range mode accepts a train rebuilt on origin's tip while local dev/build holds the old train", (t) => {
   const repo = integrationRepo(t, "dev/build");
-  const start = commitFiles(repo, "setup", { "functions/src/c.js": "module.exports = 1;\n" });
-  git(repo, "checkout", "-q", "-b", "code-lane");
-  const reviewed = commitFiles(repo, "code-lane", { "functions/src/c.js": "module.exports = 2;\n" });
-  assert.equal(record(repo, `${start}..${reviewed}`).status, 0);
+  const start = commitFiles(repo, "setup", { "functions/src/c.js": "module.exports = 1;\n", "docs/d.md": "d\n" });
+  for (const [name, files] of [["code-lane", { "functions/src/c.js": "module.exports = 2;\n", "docs/d.md": "d from code-lane\n" }], ["docs-lane", { "docs/d.md": "d from docs-lane\n" }]]) {
+    git(repo, "checkout", "-q", "-b", name, start);
+    const head = commitFiles(repo, name, files);
+    assert.equal(record(repo, `${start}..${head}`).status, 0);
+  }
+  // The second merge conflicts on docs/d.md and keeps both lanes' lines.
+  const landBoth = () => {
+    land(repo, "code-lane");
+    assert.notEqual(sh(repo, ...HOOKLESS, "merge", "--no-ff", "-m", "merge docs-lane", "docs-lane").status, 0, "docs-lane conflicts");
+    fs.writeFileSync(path.join(repo, "docs/d.md"), "d from code-lane\nd from docs-lane\n");
+    git(repo, "add", "docs/d.md");
+    assert.equal(sh(repo, ...HOOKLESS, "commit", "--no-edit").status, 0);
+    return git(repo, "rev-parse", "HEAD");
+  };
   git(repo, "checkout", "-q", "-b", "integ/old", start);
-  const old = land(repo, "code-lane");
+  const old = landBoth();
   git(repo, "checkout", "-q", "-b", "origin-tip", start);
   const tip = commitFiles(repo, "bot: weekly", { "docs/bot.md": "bot\n" });
   assert.equal(recordSelf(repo, `${start}..${tip}`).status, 0);
   git(repo, "update-ref", "refs/remotes/origin/dev/build", tip);
   git(repo, "checkout", "-q", "-b", "integ/new", tip);
-  const rebuilt = land(repo, "code-lane");
+  const rebuilt = landBoth();
   for (const [when, devBuild] of Object.entries({ "dev/build at the old train": old, "dev/build at the rebuilt train": rebuilt })) {
     git(repo, "update-ref", "refs/heads/dev/build", devBuild);
     const checked = checkRange(repo, `${tip}..integ/new`);
