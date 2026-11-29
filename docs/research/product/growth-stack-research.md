@@ -71,7 +71,7 @@ protocol GeoLocationService { func getLocation(ip: String) -> Location }
                         └─ 시도 2: 온보딩에서 6자리 초대 코드 입력 → 합류 ✅
 ```
 
-> `UIPasteboard`/클립보드 읽기는 App Store Required Reasons API 리스크 때문에 현재 정책상 제외한다. iOS `Sources/` 내 `UIPasteboard` 참조는 `ForbiddenAPIsTests.noPasteboardReferencesInSources`가 차단한다.
+> `UIPasteboard`/클립보드 읽기는 App Store Required Reasons API 리스크 때문에 현재 정책상 제외한다. iOS `Sources/` 내 `UIPasteboard` 참조는 커밋 훅 검사 `scripts/verify/check-ios-source-scans.js`의 `PASTEBOARD` 규칙이 차단한다.
 
 **핑거프린트 매칭이 여기서 괜찮은 이유:**
 - 광고 어트리뷰션(Apple이 싫어하는 것)이 아닌, **사용자가 의도적으로 클릭한 초대의 컨텍스트 복원**
