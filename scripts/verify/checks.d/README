@@ -182,9 +182,10 @@ Contract for one check
   - an ending function that is defined a second time with a body that does not end ("refuse" is read by name);
   - "exit 256", or any number that is 0 modulo 256, which bash turns into 0;
   - an "exit 1" after "||" that ends only a command substitution, a process substitution or a background job
-    ("echo \"$(cmd || exit 1)\"", "done < <(cmd || exit 1)", "{ cmd || exit 1; } &"), where the script goes on.- Source every file before the first "trap ... EXIT". /bin/bash 3.2, the bash of macOS, ends a script whose "source"
+    ("echo \"$(cmd || exit 1)\"", "done < <(cmd || exit 1)", "{ cmd || exit 1; } &"), where the script goes on.
+- Source every file before the first "trap ... EXIT". /bin/bash 3.2, the bash of macOS, ends a script whose "source"
   names a missing file with the status of its EXIT trap, which is 0 for a cleanup, and neither set -e nor
-  "|| exit 1" changes that. 50-functions-tests.sh passed that way on a commit that deleted lib/select.sh.
+  "|| exit 1" changes that.
 - Ship a node:test file next to the logic (scripts/**/<name>.test.js). It must fail on a fixture copied from the
   commit that made the mistake (cite the sha) and pass on today's tree.
 - Red entry: add one row for the check to RED in scripts/verify/red-fixtures.js, keyed by its file name. A check with

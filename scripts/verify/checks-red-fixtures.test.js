@@ -31,8 +31,6 @@ function plantCases(dir) {
   assert.doesNotMatch(cases, /"@[^"\n]*@"/, "every pin of the cases file is filled in");
   fs.writeFileSync(path.join(dir, CASES), cases);
 }
-// The two fakes of the fifth attack (2026-11-28), planted in the tests of the real rows as the attacker planted them.
-// 74 prints its usage error, and 43 its "could not run" refusal, in the shape of a finding under the row's id.
 const USAGE_74 = "usage fake: the check refuses an unknown mode";
 const COULD_NOT_RUN_43 = [
   ['const stale = runHook({ STUB_STATUS: "1" });', 'const stale = runHook({ STUB_STATUS: "2", STUB_SAY: "ERROR: java not found (set JAVA)" });'],

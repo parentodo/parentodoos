@@ -540,7 +540,6 @@ test("50-functions-tests fails when the installed copy cannot be moved into the 
   }, FUNCTIONS_COPIES);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
-  // npm installs into the stage folder <cache>.tmp.<pid>; this one also leaves files at <cache>, so the rename fails.
   fs.writeFileSync(path.join(bin, "npm"), '#!/usr/bin/env bash\nmkdir -p node_modules/firebase-admin && echo "{}" > node_modules/firebase-admin/package.json && echo "{}" > node_modules/.package-lock.json\nmkdir -p "${PWD%.tmp.*}/left-by-a-broken-run"\n', { mode: 0o755 });
   fs.mkdirSync(path.join(repo, "volume"));
   const result = run("--all", { PATH: `${bin}:${process.env.PATH}`, PARENTODO_BUILD_VOLUME_ROOT: path.join(repo, "volume") });

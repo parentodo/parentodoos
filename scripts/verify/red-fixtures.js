@@ -283,7 +283,6 @@ function parity(root, table = RED) {
   return problems;
 }
 
-// The repo paths a break edits, removes or overwrites.
 function brokenPaths(table = RED) {
   const steps = Object.values(table).flatMap((entry) => (entry.reds || []).flatMap((red) => [...(red.given || []), ...red.breaks]));
   return [...new Set(steps.map((step) => step.edit || step.remove || step.to).filter(Boolean))].sort();

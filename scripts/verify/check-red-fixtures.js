@@ -7,10 +7,7 @@
 //   --staged   the same, when the commit stages a check, the table, a delegated row's test file or this checker and
 //              what it loads (OWN). For each delegated
 //              row whose check script or test file is staged it also runs the proof of scripts/verify/lib/red-proof.js
-//              in a lane clone of the staged tree: the named test passes unskipped, passes again with a line that never runs added to the check (before its first command and at its end), fails once
-//              that line runs and ends the check, with exit 0 and with a silent exit 1, and makes the unchanged check print a finding that matches the row's verdict, which a usage error or a "could not run" refusal never does.
-//              A commit that stages only the proof (OWN, the table) proves no row: one proof takes minutes, and
-//              preflight's script tests (checks-red-fixtures.test.js) prove every row before a merge.
+//              in a lane clone of the staged tree.
 const fs = require("node:fs");
 const path = require("node:path");
 const { RED, parity } = require("./red-fixtures");

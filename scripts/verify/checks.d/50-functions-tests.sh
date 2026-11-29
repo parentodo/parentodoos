@@ -23,7 +23,7 @@ mode="${1:---all}"
 case "$mode" in --staged|--all|--warm|--link) ;; *) echo "usage: $0 --staged|--all|--warm|--link" >&2; exit 2 ;; esac
 deps="$root/scripts/verify/functions-test-deps.js"
 # Every "source" comes before the first EXIT trap: /bin/bash 3.2 ends a script whose "source" names a missing file
-# with the status of its EXIT trap, which is 0, so a commit that deleted a sourced file passed.
+# with the status of its EXIT trap, which is 0.
 source "$root/scripts/build/lib/functions-deps.sh"
 # Set by an outer node --test (a script test that commits): with it, the node --test below runs no test and exits 0.
 unset NODE_TEST_CONTEXT
@@ -49,8 +49,6 @@ if [ "$mode" = "--staged" ]; then
   # A selector that cannot answer (missing, crashed, unknown answer) means the full set, never no test.
   answer="$(node "$deps" --select < "$work/changed" 2> "$work/why")" || answer=""  # green-ok: an empty answer is the broken plan below, which runs the full set
   plan="${answer%%$'\n'*}"
-  # The commit stages one of this check's own paths, so it changes how the check runs: the full set, whatever the
-  # selector answered.
   if [ "$SELECT_SCOPE" = all ] && [ "$plan" != full ]; then plan=own; fi
   case "$plan" in
     own) say "FUNCTIONS: full set: the commit changes a script this check runs, sources or loads, or deletes the test beside one" ;;

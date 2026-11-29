@@ -58,17 +58,12 @@ const readsStatus = (node) => {
 };
 const savesStatus = (assign) => Boolean(assign.value) && (readsStatus(assign.value) || KEPT.test(literal(assign.value) ?? ""));
 
-// How the statement on the right of "||" keeps the failure on its left: "ends" (the script or the function ends
-// there with a failure), "saves" (in a variable, which must be read later), or null (it throws the failure away).
-// first: no command has run since the failure, so "$?" and a bare exit or return still hold it. After any other
-// command only a status written as a number is one. ending: the names of the file's functions whose body ends so after plain commands only.
 function keeps(stmt, first, ending) {
   if (stmt.negated || stmt.background || !stmt.cmd) return null;
   const cmd = stmt.cmd;
   if (cmd.type === "Block" || cmd.type === "Subshell") {
     const last = cmd.stmts.length - 1;
     const each = cmd.stmts.map((inner, i) => keeps(inner, first && i === 0, ending));
-    // Only plain commands may stand before the statement that ends it: a list, an if or a loop there can end it green.
     const plain = (inner) => !inner.negated && !inner.background && inner.cmd && inner.cmd.type === "CallExpr" && !["exit", "return"].includes(literal(inner.cmd.args[0] ?? { parts: [] }) ?? "");
     const end = each.findIndex((kept, i) => kept === "ends" && (i === last || !isFalse(cmd.stmts[i])));
     if (end !== -1 && cmd.stmts.slice(0, end).every(plain)) return "ends";
@@ -97,9 +92,6 @@ function endsGreen(stmt) {
 }
 const isFalse = (stmt) => !stmt.negated && stmt.cmd && stmt.cmd.type === "CallExpr" && stmt.cmd.args.length === 1 && literal(stmt.cmd.args[0]) === "false";
 
-// What a finding calls a right side that throws the failure away. known: a form that is never a test (a no-op, a
-// print, a cleanup, an assignment, or a block or subshell that holds one), which fails wherever it stands; any other
-// command passes inside the condition of an if, while or until, where "||" joins two tests.
 function eraser(y) {
   const cmd = y.cmd;
   if (!cmd) return { what: "...", known: false };
@@ -203,7 +195,6 @@ function findings(file, source, rules) {
     }
     return false;
   };
-  // A function of this file whose body always ends the script or the function with a failure, as refuse() does.
   const ending = new Set();
   visit(tree, (node) => {
     if (node.type === "FuncDecl" && node.name && node.body && keeps(node.body, false, new Set()) === "ends") ending.add(node.name.value);
