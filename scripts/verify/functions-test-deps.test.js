@@ -15,7 +15,7 @@ const TESTS = deps.unitTests();
 const T = (name) => "functions/test/" + name;
 const picked = (...changed) => deps.select(changed, REAL, TESTS);
 // The tests below name fixture paths as the recorded list has them and read none of those files, so the fixtures are
-// no input of this file (preflight-doctor.test.js asks that for every path a script test reads from the checkout).
+// no input of this file (preflight-doctor-digest-inputs.test.js asks that for every path a script test reads from the checkout).
 const FIXTURES = ["parentodo-ios", "ParentodoTests", "Fixtures"].join("/") + "/";
 
 // --- the recorded list of this repo ---

@@ -193,10 +193,11 @@ script_test_file_timeout_seconds() {
 # it needs.
 #
 # A pass stamps a digest of the checkout, and the next run skips while the
-# digest matches. The app test trees stay out of the digest because script
+# digest matches. The app test trees stay out of the digest because most script
 # tests build their own fixtures; the entries below are the paths a test reads
-# from the real checkout. preflight-doctor.test.js fails when a test names one
-# that is missing here. All of Sources is in, because verify-skill-ids.test.js
+# from the real checkout. preflight-doctor-digest-inputs.test.js fails when a
+# test names one that is missing here, but it reads only literal paths and
+# path.join calls on a root bound from __dirname. All of Sources is in, because verify-skill-ids.test.js
 # and swiftlint-rules.test.js scan every Sources file.
 SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/
@@ -253,7 +254,7 @@ script_tests_stamp_path() {
 # 트리(`parentodo-ios/ParentodoTests/`,
 # `parentodo-ios/ParentodoUITests/`)를 뺀 모든 추적·미추적 파일의 이름과 내용을 덮는다. 스크립트 테스트나 그 테스트가 부르는 스크립트가 실제
 # 체크아웃에서 읽는 이 트리의 파일은 `checks-scripts.sh`의 `SCRIPT_TESTS_DIGEST_REINCLUDE`에 적는다. 테스트가 그런 파일을 이름으로
-# 읽는데 목록에 없으면 `preflight-doctor.test.js`가 실패한다. 새 테스트는 목록 등록 없이 자동으로 돈다. 실제 인프라(빌드 슬롯 임대, 시뮬레이터
+# 읽는데 목록에 없으면 `preflight-doctor-digest-inputs.test.js`가 실패한다. 새 테스트는 목록 등록 없이 자동으로 돈다. 실제 인프라(빌드 슬롯 임대, 시뮬레이터
 # 부팅, 에뮬레이터 기동)가 필요한 suite만 `scripts/verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다.
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
