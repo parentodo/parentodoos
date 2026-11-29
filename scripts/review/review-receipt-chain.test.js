@@ -2,9 +2,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const { spawnSync } = require("node:child_process");
 const {
   REVIEWER, AUTHOR, git, run, commit, commitFiles, forgeSelf, mergeThroughHook, checkRange, outputOf, integrationRepo, sh,
-  laneReport, receiptDir, hooksPath, jsTests,
+  laneReport, receiptDir, hooksPath, jsTests, gitEnv,
 } = require("./review-receipt.fixture.js");
 
 const ok = (r) => assert.equal(r.status, 0, outputOf(r));
@@ -458,6 +459,101 @@ test("N17b an octopus merge does not land a stale code pick through a self chain
   const range = checkRange(repo, `${before}..HEAD`);
   assert.notEqual(range.status, 0, outputOf(range));
   assert.match(outputOf(range), /functions\/src\/z\.js/);
+});
+
+// Merge lane into dev/build through the hook after pick rewrites the index, then commit it without the hook and run
+// range mode on it: both must refuse for reason.
+function pickRefusedEverywhere(repo, branch, pick, reason) {
+  const before = git(repo, "rev-parse", "HEAD");
+  git(repo, "config", "core.hooksPath", hooksPath);
+  sh(repo, "merge", "--no-commit", "--no-ff", branch);
+  pick(repo);
+  const hook = sh(repo, "commit", "-m", `merge ${branch}`);
+  assert.notEqual(hook.status, 0, outputOf(hook));
+  assert.match(outputOf(hook), reason);
+  ok(sh(repo, "commit", "--no-verify", "-m", `merge ${branch}`));
+  const range = checkRange(repo, `${before}..HEAD`);
+  assert.notEqual(range.status, 0, outputOf(range));
+  assert.match(outputOf(range), reason);
+}
+
+const nohook = (repo, ...args) => ok(sh(repo, "-c", "core.hooksPath=/dev/null", ...args));
+const bashIn = (repo, script) => ok(spawnSync("bash", ["-c", script], { cwd: repo, encoding: "utf8", env: gitEnv() }));
+// functions/src/<prefix><byte>.js, a name that is not UTF-8.
+function rawWrite(repo, prefix, byte, content) {
+  fs.mkdirSync(path.join(repo, path.dirname(`${prefix}x`)), { recursive: true });
+  fs.writeFileSync(Buffer.concat([Buffer.from(path.join(repo, prefix)), Buffer.from([byte]), Buffer.from(".js")]), content);
+}
+const octal = (byte) => `\\${byte.toString(8)}`;
+
+// Review r2 F-A: the lane synced dev/build after its commit a, and dev/build took a later, so dev/build and the lane
+// have two merge bases. z changed only in a, which has landed, whichever base git prints first.
+for (const d1Newer of [true, false]) {
+  test(`N18 a criss-cross history does not make a landed change look unlanded (${d1Newer ? "D1" : "a"} printed first)`, (t) => {
+    const repo = integrationRepo(t, "dev/build");
+    commitFiles(repo, "z", { "functions/src/z.js": "v0\n" });
+    const d0 = git(repo, "rev-parse", "HEAD");
+    const stamp = (s) => { process.env.GIT_COMMITTER_DATE = `${s} +0000`; process.env.GIT_AUTHOR_DATE = `${s} +0000`; };
+    t.after(() => { delete process.env.GIT_COMMITTER_DATE; delete process.env.GIT_AUTHOR_DATE; });
+    git(repo, "checkout", "-q", "-b", "lane");
+    stamp(d1Newer ? "1700000100" : "1700000300");
+    const a = commitFiles(repo, "A code", { "functions/src/z.js": "v1\n" });
+    git(repo, "checkout", "-q", "dev/build");
+    stamp(d1Newer ? "1700000200" : "1700000100");
+    commitFiles(repo, "D1 docs", { "docs/d1.md": "# d1\n" });
+    git(repo, "checkout", "-q", "lane");
+    stamp("1700000400");
+    nohook(repo, "merge", "--no-ff", "-m", "sync dev/build", "dev/build");
+    const a2 = commitFiles(repo, "A2 code", { "functions/src/a2.js": "1\n" });
+    ok(link(repo, `${d0}..${a2}`));
+    commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+    ok(link(repo, `${a2}..HEAD`, { self: true }));
+    git(repo, "checkout", "-q", "dev/build");
+    stamp("1700000500");
+    nohook(repo, "merge", "--no-ff", "-m", "merge a", a);
+    commitFiles(repo, "dev/build fixes z", { "functions/src/z.js": "v2\n" });
+    assert.equal(git(repo, "merge-base", "--all", "HEAD", a2).split("\n").length, 2);
+    pickRefusedEverywhere(repo, "lane", (r) => git(r, "checkout", "lane", "--", "functions/src/z.js"), /not docs or tests:\n\s*functions\/src\/z\.js/);
+  });
+}
+
+// Review r2 F-B: names that are not UTF-8 are compared as git's bytes, so they cannot collide or slip past the self check.
+test("N19 a code file whose name is not UTF-8 is still judged (N16 shape)", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  rawWrite(repo, "functions/src/z", 0xff, "v0\n");
+  commitFiles(repo, "z", {});
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  rawWrite(repo, "functions/src/z", 0xff, "v1\n");
+  const a = commitFiles(repo, "A code", {});
+  const a2 = commitFiles(repo, "A2 code", { "functions/src/a2.js": "1\n" });
+  ok(link(repo, `${d0}..${a2}`));
+  commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${a2}..HEAD`, { self: true }));
+  git(repo, "checkout", "-q", "dev/build");
+  nohook(repo, "merge", "--no-ff", "-m", "merge a", a);
+  rawWrite(repo, "functions/src/z", 0xff, "v2\n");
+  commitFiles(repo, "dev/build fixes z", {});
+  pickRefusedEverywhere(repo, "lane", (r) => bashIn(r, `git checkout lane -- "$(printf 'functions/src/z${octal(0xff)}.js')"`),
+    /not docs or tests:\n\s*functions\/src\/z/);
+});
+
+test("N19b a stale pick whose name is not UTF-8 does not collide with another such name a link changed (N9 shape)", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  rawWrite(repo, "functions/src/", 0xff, "old\n");
+  commitFiles(repo, "ff", {});
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  rawWrite(repo, "functions/src/", 0xfe, "harmless\n");
+  const a = commitFiles(repo, "A code", {});
+  ok(link(repo, `${d0}..${a}`));
+  commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${a}..HEAD`, { self: true }));
+  git(repo, "checkout", "-q", "dev/build");
+  rawWrite(repo, "functions/src/", 0xff, "new\n");
+  commitFiles(repo, "dev/build fixes ff", {});
+  pickRefusedEverywhere(repo, "lane", (r) => bashIn(r, `git checkout lane -- "$(printf 'functions/src/${octal(0xff)}.js')"`),
+    /the merge lands paths no chain link changed \(a stale copy from the lane\):\n\s*.*functions\/src\//);
 });
 
 test("N12 a link file whose name is not its head", (t) => {

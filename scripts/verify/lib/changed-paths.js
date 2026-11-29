@@ -10,6 +10,7 @@
 //     side        "all" (default, deleted paths too), "present" (paths the new side still has, for a check that
 //                 reads them) or "deleted"
 //     paths       git pathspecs that limit the list
+//     encoding    how names are decoded: "utf8" (default), or "latin1" to keep every byte of a name that is not UTF-8
 // isHarness(path): whether a path belongs to the check harness, the code that decides how the checks run rather than
 // what they judge. A change to any of it makes a targeted run (run-checks.sh --range, a lane pre-push) unsafe: the
 // checks that would judge the change are the ones it changes, and the per-check trigger lists cannot name every helper
@@ -70,13 +71,13 @@ function symlinkProblems(root = process.cwd()) {
 
 const FILTERS = { all: [], present: ["--diff-filter=d"], deleted: ["--diff-filter=D"] };
 
-function changedPaths({ root = process.cwd(), staged = false, from, to, side = "all", paths = [] } = {}) {
+function changedPaths({ root = process.cwd(), staged = false, from, to, side = "all", paths = [], encoding = "utf8" } = {}) {
   if (!FILTERS[side]) throw new Error(`changedPaths: side is all, present or deleted, not ${side}`);
   if (staged === Boolean(from) || (to && !from)) throw new Error("changedPaths: give staged, or from (and to)");
   const args = ["diff", "--name-only", "-z", "--no-renames", ...FILTERS[side]];
   if (staged) args.push("--cached");
   else args.push(from, ...(to ? [to] : []));
-  const out = execFileSync("git", [...args, "--", ...paths], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const out = execFileSync("git", [...args, "--", ...paths], { cwd: root, encoding, maxBuffer: 256 * 1024 * 1024 });
   return out.split("\0").filter(Boolean);
 }
 

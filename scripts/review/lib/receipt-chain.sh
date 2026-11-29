@@ -79,22 +79,23 @@ receipt_chain() {
 # <from>. A path no independent link changed in its part not yet under <from> was read by no reviewer, so it must be
 # one a self receipt may cover, judged on from..to as a single self receipt is (lib/chain-landing.js lists both).
 chain_landing_ok() {
-  local from="$1" to="$2" root f p end="" list=""
-  local -a spec=() paths=()
+  local from="$1" to="$2" root f p key end="" list="" only=$'\n'
+  local -a spec=()
   root="$(git rev-parse --show-toplevel)" || { CHAIN_REASON="cannot find the worktree root to list what lands"; return 1; }
   for f in "${CHAIN_LINKS[@]}"; do
     if is_self_receipt "$f"; then spec+=(self); else spec+=(independent); fi
     spec+=("$(field baseSha "$f")" "$(field headSha "$f")")
   done
   while IFS= read -r -d '' p; do
-    case "$end$p" in END-STALE|END-SELF) end="$p" ;; END-*) end=BAD ;; *) paths+=("$p"); list="$list  $p"$'\n' ;; esac
+    printf -v key '%q' "$p"
+    case "$end$p" in END-STALE|END-SELF) end="$p" ;; END-*) end=BAD ;; *) only="$only$key"$'\n'; list="$list  $key"$'\n' ;; esac
   done < <(cd "$root" && node "$SCRIPT_DIR/lib/chain-landing.js" "$from" "$to" "${spec[@]}")
   case "$end" in
     END-STALE) CHAIN_REASON="the merge lands paths no chain link changed (a stale copy from the lane):"$'\n'"$list"; return 1 ;;
     END-SELF) ;;
     *) CHAIN_REASON="cannot list what lands on ${from:0:12}..${to:0:12} (scripts/review/lib/chain-landing.js failed)"; return 1 ;;
   esac
-  [ "${#paths[@]}" -eq 0 ] || self_eligible "$from" "$to" "${paths[@]/#/:(literal)}" || { CHAIN_REASON="$SELF_REASON"; return 1; }
+  [ -z "$list" ] || self_eligible "$from" "$to" "$only" || { CHAIN_REASON="$SELF_REASON"; return 1; }
 }
 
 # chain_cover <anchor> <want> <landing to> <label>: a chain covers want..anchor and what lands on want..<landing to>
