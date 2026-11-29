@@ -172,6 +172,22 @@ test("a job that starts after the gate took the lock does not start, whatever it
   assertRefused(spawnSync("bash", [script(s.dir, "scripts/verify/run-checks.sh", 'bash "$1"'), CHECK], { env: { ...s.env, MERGE_GATE: "true" }, encoding: "utf8" }), GATE, s.dir);
 });
 
+// Lead decision of round 12: a gate that waits for the lock holds nothing yet, and a job that runs is never stopped.
+test("a job that started while the gate waited for the lock keeps starting its own steps", async (t) => {
+  const s = scratch(t);
+  const push = await hold(t, s, "push", "git push origin lane");
+  const gate = hold(t, { ...s, env: { ...s.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "300" } }, "gate", GATE);
+  await nextSecond();
+  const waitedOut = await job(t, s);
+  assert.equal(waitedOut.status, 0, "beside the push, with the gate waiting");
+  await nextSecond();
+  push.kill("SIGKILL");
+  await gate;
+  const step = await waitedOut.again();
+  assert.equal(step.status, 0, step.stderr);
+  assertRefused(spawnSync("bash", [script(s.dir, "scripts/build/local-build.sh", 'bash "$1"'), CHECK], { env: s.env, encoding: "utf8" }), GATE, s.dir);
+});
+
 test("a since line rewritten into the future admits no job that started after the gate", async (t) => {
   const s = scratch(t);
   const lock = s.env.PARENTODO_DEV_LOCK_PATH;
