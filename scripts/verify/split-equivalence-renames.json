@@ -319,6 +319,6 @@
     "from": "js: --all: a written cite is followed through non-doc paths, and a new doc at a reused path is judged alone",
     "to": "js: --all: a written cite is followed through non-doc paths, and a doc at a reused path is read as the old one",
     "reason": "Round 2 review finding 1: a doc restored at its old path must be read as the same doc, so a new doc at a path an older doc left by a rename is read as that doc too; the test still proves the non-doc paths and the train merge, and now proves the reused path stays red with the by-hand message.",
-    "commit": "0000000"
+    "commit": "1472117b0b57c986d333d146a82ab044bcd08279"
   }
 ]
