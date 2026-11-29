@@ -404,5 +404,12 @@
     "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
     "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
     "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a merge of two re-synced branches is not drift, but a hand edit to a covered file inside the merge is",
+    "to": "js: a merge that joins covered changes from both sides is drift until a later commit re-syncs; a hand edit inside the merge is drift",
+    "reason": "Review tombstone-m silent green 1: a clean merge of two re-synced sides is now drift until a later re-sync. The test keeps both of its old setups and its hand-edit case, and now asserts the clean merge fails and a re-sync to the merge passes.",
+    "commit": "263d4a667f196c701fd41366374847a3deb28f74"
   }
 ]

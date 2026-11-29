@@ -60,6 +60,14 @@ const isAncestor = (root, a, b) => {
     return false;
   }
 };
+const differs = (root, a, b, files) => {
+  try {
+    git(["diff", "--quiet", a, b, "--", ...files], root);
+    return false;
+  } catch {
+    return true;
+  }
+};
 const syncAt = (text) => (text === null ? null : parseCoverage(text).sync);
 const show = (root, spec) => {
   try {
@@ -91,7 +99,7 @@ function driftCommits(root, sync, files, coverageRel) {
   // conflict was edited by hand. The model was checked against neither result, so a later commit must re-sync to it.
   for (const m of git(["log", "--full-history", "--merges", "--format=%H%x00%P%x00%s", `${sync}..HEAD`, "--", ...files], root).split("\n").filter(Boolean)) {
     const [sha, parentList, subject] = m.split("\0");
-    if (parentList.split(" ").every((p) => git(["diff", "--name-only", p, sha, "--", ...files], root).trim())) lines.push(`${sha} ${subject}`);
+    if (parentList.split(" ").every((p) => differs(root, p, sha, files))) lines.push(`${sha} ${subject}`);
   }
   if (!coverageRel) return lines;
   return lines.filter((l) => {
