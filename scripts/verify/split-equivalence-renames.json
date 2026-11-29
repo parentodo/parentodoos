@@ -196,6 +196,90 @@
     "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
   },
   {
+    "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
+    "from": "rawSignOutIsConfined",
+    "removed": true,
+    "reason": "A pure text scan, ported to RAW_SIGN_OUT in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
+    "from": "sessionSignOutCallersAreListed",
+    "removed": true,
+    "reason": "A pure text scan, ported to SESSION_SIGN_OUT_CALLERS in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "from": "noPasteboardReferencesInSources",
+    "removed": true,
+    "reason": "A pure text scan, ported to PASTEBOARD in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "from": "uiTestsUseAccessibilityIdentifiersForAppElements",
+    "removed": true,
+    "reason": "A pure text scan, ported to UI_TEST_VISIBLE_COPY in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "from": "identifierClassifier",
+    "removed": true,
+    "reason": "A pure text scan, ported to UI_TEST_VISIBLE_COPY (its classifier cases) in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "presentedDestinationsAreTracked",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_SCREEN in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "allowlistMatchesReality",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_ALLOWLIST in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "collectionFollowsTheEmulatorFlag",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_COLLECTION in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "noRawValueConstruction",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_RAW_VALUE in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "relativePathAcrossSymlinkedRoot",
+    "removed": true,
+    "reason": "A pure text scan, ported to the symlinked-root case in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AccountDeletionContractTests.swift",
+    "from": "googleRestoreIsNeverCalled",
+    "removed": true,
+    "reason": "A pure text scan, ported to GOOGLE_SILENT_RESTORE in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/FirestoreFactoryTests.swift",
+    "from": "onlyTheFactoryCallsTheSDK",
+    "removed": true,
+    "reason": "A pure text scan, ported to FIRESTORE_FACTORY in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
     "file": "scripts/build/local-build.test.js",
     "from": "js: --gate adds an anchor pass after the unit pass; without it there is no anchor pass",
     "to": "js: --gate runs the merge-gate=only replay row of the anchor shards; without it that row does not run",
@@ -327,5 +411,12 @@
     "to": "js: on a loaded machine a run waits while every offset is leased, reports its wait, and never starts firebase",
     "reason": "Review of fix/emulator-port-lease d438a840: the case asserted the progress line before a 3 s give-up, a wall-clock bound a loaded machine breaks. It now waits for the progress line under an 18000 s budget and kills the run; the give-up moved to the new wait-of-0 case.",
     "commit": "8c0229810ab737e376e78cd663f8daeb344573d4"
+  },
+  {
+    "file": "scripts/verify/agent-command-policy.test.js",
+    "from": "js: the .claude hook names the missing file and the git checkout fix when any of the three policy files is gone",
+    "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
+    "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
+    "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
   }
 ]

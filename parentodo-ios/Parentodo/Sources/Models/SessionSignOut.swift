@@ -33,4 +33,14 @@ protocol SessionSigningOut: AnyObject {
 }
 
 /// r4 N7: data of a different owner could not be erased, so the new uid must not sign in on top of it.
-struct RetainedDataEraseFailed: Error {}
+struct RetainedDataEraseFailed: LocalizedError {
+    static var message: String {
+        AppStrings.auth(
+            "auth.sign_in.previous_data_not_erased",
+            defaultValue: "This device still holds another account's data and couldn't remove it. "
+                + "Try signing in again, or sign in with the account that used this device before."
+        )
+    }
+
+    var errorDescription: String? { Self.message }
+}
