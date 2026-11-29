@@ -45,16 +45,16 @@ function sandbox(t, skill) {
   fs.writeFileSync(javaLog, "");
   const dir = path.join(root, ".agents", "skills", skill);
   const runner = path.join(dir, "mutations.sh");
-  const usesOut = /--out/.test(fs.readFileSync(runner, "utf8").split("\n").find((line) => line.includes("mutations.sh [")) || "");
   const out = path.join(root, "out");
-  const env = sealedEnv({ PATH: bin + ":" + process.env.PATH, JAVA: path.join(bin, "java"), JAVA_LOG: javaLog, TLA2TOOLS: jar, TMPDIR: root });
+  const env = sealedEnv({ PATH: bin + ":" + process.env.PATH, JAVA: path.join(bin, "java"), JAVA_LOG: javaLog, TLA2TOOLS: jar });
+  // A caller's parse-only switch or anchor library would change what a runner judges.
+  delete env.MUTATIONS_PARSE_ONLY;
+  delete env.ANCHOR_LIBRARY;
   const run = (ids) => {
-    const args = usesOut ? ["--out", out, ...ids] : [out, ...ids];
-    const r = spawnSync("bash", [runner, ...args], { env, encoding: "utf8", timeout: 600000 });
+    const r = spawnSync("bash", [runner, out, ...ids], { env, encoding: "utf8", timeout: 600000 });
     return { status: r.status, signal: r.signal, output: r.stdout + r.stderr, java: fs.readFileSync(javaLog, "utf8") };
   };
-  const firstId = (fs.readFileSync(path.join(dir, "mutations.txt"), "utf8").match(/^## (\S+)/m) || [null, "1"])[1];
-  return { dir, run, firstId };
+  return { dir, run };
 }
 
 function assertJudgedNothing(r, cause, what) {
@@ -65,12 +65,12 @@ function assertJudgedNothing(r, cause, what) {
   assert.match(r.output, cause, what + " did not name its cause:\n" + r.output);
 }
 
-const FILTER = /no mutant numbered|no block/;
+const FILTER = /no mutant numbered/;
 
 for (const skill of RUNNERS) {
   test(skill + ": an id filter that selects no mutant fails before any model check", { timeout: 600000 }, (t) => {
     const s = sandbox(t, skill);
-    for (const ids of [["99"], ["01"], [s.firstId, "99"]]) {
+    for (const ids of [["99"], ["01"], ["1", "99"]]) {
       assertJudgedNothing(s.run(ids), FILTER, skill + " with ids " + ids.join(" "));
     }
   });
@@ -83,12 +83,10 @@ for (const skill of RUNNERS) {
 
   test(skill + ": a judged mutant that no check catches still fails the run", { timeout: 600000 }, (t) => {
     const s = sandbox(t, skill);
-    const r = s.run([s.firstId]);
-    assert.notEqual(r.status, 0, skill + " exited 0 on a mutant the stub did not kill:\n" + r.output);
-    if (r.status === 1) {
-      assert.match(r.output, /^MUTATIONS: judged 1 of \d+ mutants$/m, skill + " did not print its judged count:\n" + r.output);
-      assert.doesNotMatch(r.output, /^MUTATIONS: all /m, skill + " printed the success line:\n" + r.output);
-    }
+    const r = s.run(["1"]);
+    assert.equal(r.status, 1, skill + " on a mutant the stub does not kill:\n" + r.output);
+    assert.match(r.output, /^MUTATIONS: judged 1 of \d+ mutants$/m, skill + " did not print its judged count:\n" + r.output);
+    assert.doesNotMatch(r.output, /^MUTATIONS: all /m, skill + " printed the success line:\n" + r.output);
   });
 
   test(skill + ": an unreadable mutations.txt fails", { timeout: 600000 }, (t) => {
