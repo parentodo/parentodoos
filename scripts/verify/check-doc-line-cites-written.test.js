@@ -1118,3 +1118,47 @@ test("--all: a stale number on a line whose text a dev/build doc line also has f
     if (stale) assert.match(push.stdout, new RegExp(`DOC_LINE_DRIFT: .*src/a\\.js:13.*at docs/a\\.md:${stale}\\.`), label);
   }
 });
+
+// The vouch takes a doc line only when the diff keeps it as it is, from dev/build's doc and from the older doc: an edited
+// line at the same place is not dev/build's line (review r5 of f7198890, finding 1: a reword that keeps a number equal
+// to dev/build's renumber, red at 83eb9405), and dev/build moving its own cite lines is not the lane's line (finding 2,
+// right numbers red at f7198890 only).
+test("--all: a doc line counts as dev/build's only when the diff keeps it as it is", (t) => {
+  const P = proseLines;
+  const P5 = P.map((line, i) => (i === 5 ? `${line} edited by the lane` : line));
+  const see = (n, words = "see") => `${words} src/a.js:${n}`;
+  for (const { label, fork, lane, dev, merged, stale = 0 } of [
+    { label: "R5 control: the lane re-points its line with other text, dev/build renumbers to the same number", fork: [...P, "src/a.js:10", see(13, "and")], lane: [...P, see(13, "now"), see(13, "and")], dev: [...P, "src/a.js:13", see(16, "and")], merged: [...P, see(13, "now"), see(16, "and")], stale: 11 },
+    { label: "R5 control good twin", fork: [...P, "src/a.js:10", see(13, "and")], lane: [...P, see(13, "now"), see(13, "and")], dev: [...P, "src/a.js:13", see(16, "and")], merged: [...P, see(16, "now"), see(16, "and")] },
+    { label: "R1 top: the lane rewords the line and its number", fork: [see(10), ...P], lane: [see(13, "use"), ...P], dev: [see(13), ...P], merged: [see(13, "use"), ...P], stale: 1 },
+    { label: "R1 top good twin", fork: [see(10), ...P], lane: [see(13, "use"), ...P], dev: [see(13), ...P], merged: [see(16, "use"), ...P] },
+    { label: "R1 end", fork: [...P, see(10)], lane: [...P, see(13, "use")], dev: [...P, see(13)], merged: [...P, see(13, "use")], stale: 11 },
+    { label: "R1 end good twin", fork: [...P, see(10)], lane: [...P, see(13, "use")], dev: [...P, see(13)], merged: [...P, see(16, "use")] },
+    { label: "M3: dev/build swaps its two cite lines and renumbers, the lane edits prose", fork: [see(10), see(13, "and"), ...P], lane: [see(10), see(13, "and"), ...P5], dev: [see(16, "and"), see(13), ...P], merged: [see(16, "and"), see(13), ...P5] },
+    { label: "M1: dev/build moves line 1 down and renumbers both, the lane edits prose", fork: [see(10), ...P, see(13, "and")], lane: [see(10), ...P5, see(13, "and")], dev: [...P, see(13), see(16, "and")], merged: [...P5, see(13), see(16, "and")] },
+    { label: "M1 stale: the merge keeps the old number on the and line", fork: [see(10), ...P, see(13, "and")], lane: [see(10), ...P5, see(13, "and")], dev: [...P, see(13), see(16, "and")], merged: [...P5, see(13), see(13, "and")], stale: 12 },
+    { label: "M2: dev/build deletes one cite line and moves and renumbers the other", fork: [see(10), ...P, see(13, "and")], lane: [see(10), ...P5, see(13, "and")], dev: [...P, see(13)], merged: [...P5, see(13)] },
+    { label: "b5 good twin: the merge moves both lines to the end", fork: [see(10), ...P], lane: [see(10), ...P, see(13)], dev: [see(13), ...P], merged: [...P, see(13), see(16)] },
+  ]) {
+    const text = (rows) => `${rows.join("\n")}\n`;
+    const r = repo(t);
+    r.put("docs/a.md", text(fork));
+    r.commit("right cites land");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("docs/a.md", text(lane));
+    r.commit("the lane's own commit");
+    r.sh("checkout", "-q", "-b", "next", "dev/build");
+    r.put("src/a.js", `// top 1\n// top 2\n// top 3\n${withHelper(10)}`);
+    r.put("docs/a.md", text(dev));
+    r.commit("dev/build inserts three lines and renumbers the cites");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "lane");
+    spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-commit", "--no-ff", "dev/build"], { cwd: r.dir, env });
+    r.put("docs/a.md", text(merged));
+    r.commit("merge dev/build");
+    const push = r.all();
+    assert.equal(push.status, stale ? 1 : 0, `${label}: ${push.stdout}${push.stderr}`);
+    if (stale) assert.match(push.stdout, new RegExp(`DOC_LINE_DRIFT: .*src/a\\.js:13.*at docs/a\\.md:${stale}\\.`), label);
+  }
+});
