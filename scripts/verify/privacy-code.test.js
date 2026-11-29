@@ -268,7 +268,7 @@ test("the scan reads a local package whole, at any depth", (t) => {
 test("the scan follows a local package's own local package dependencies", (t) => {
   const dir = iosFixture(t, "name: Parentodo\npackages:\n  Geo:\n    path: Packages/Geo\ntargets:\n" + APP_TARGET, {
     ...WIDGET,
-    "Packages/Geo/Package.swift": GEO_PACKAGE(", dependencies: [.package(url: \"https://example.com/r.git\", from: \"1.0.0\"), .package(path: \"../../../Vendor/Loc\")]"),
+    "Packages/Geo/Package.swift": GEO_PACKAGE(", dependencies: [.package(url: \"https://example.com/r.git\", from: \"1.0.0\"), .package(name: \"R\", url: \"https://example.com/r2.git\", .upToNextMajor(from: \"1.0.0\")), .package(path: \"../../../Vendor/Loc\")]"),
     "Packages/Geo/Code/Geo.swift": "",
     "../Vendor/Loc/Package.swift": "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Loc\", dependencies: [.package(name: \"Deep\", path: \"../Deep\")])\n",
     "../Vendor/Loc/Sources/Loc/L.swift": "let url = URL(string: \"https://freeipapi.com/api/json\")\n",

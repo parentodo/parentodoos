@@ -1,12 +1,16 @@
 // Finds every place the iOS app could take on App Tracking Transparency or location use.
 // A usage description enters the app through project.yml INFOPLIST_KEY_* settings (any target, config or settings group),
 // an Info.plist or InfoPlist.strings file, an xcconfig file or the generated pbxproj; an API enters through any Swift,
-// Objective-C or header file a shipping target compiles. Config files are scanned across parentodo-ios. Source files are
-// the source paths of every target that is not a test bundle, as xcodegen dump resolves project.yml, and every local
-// Swift package folder, so a new source folder is scanned once it compiles. Not read: remote packages, binary
-// frameworks, Swift a build script writes, and projectReferences. Every file is scanned for the same tokens,
-// case-insensitively, so no place can be forgotten.
-//   node scripts/verify/privacy-code-scan.js            scans the checkout (preflight check_privacy_code)
+// Objective-C or header file a shipping target compiles. Config files are scanned across parentodo-ios, and so is the
+// spec xcodegen dump resolves, so a setting or Info.plist property from an include file anywhere is read. Source files
+// are the source paths of every target that is not a test bundle, as xcodegen dump resolves project.yml, every local
+// Swift package folder and every local package those Package.swift files name with .package(path:), so a new source
+// folder is scanned once it compiles. xcodegen runs with --no-env, and a spec that an environment variable decides is a
+// hit. Not read: remote packages, binary frameworks, Swift a build script writes, and projectReferences. Every file is
+// scanned for the same tokens, case-insensitively, so no place can be forgotten. It needs xcodegen, so it runs on macOS
+// only.
+//   node scripts/verify/privacy-code-scan.js            scans the checkout (preflight check_privacy_code), with the
+//     xcodegen PREFLIGHT_XCODEGEN names, else the one on PATH
 //   node scripts/verify/privacy-code-scan.js --built APP  scans APP/Info.plist (local-build.sh, after each app build).
 //     With MERGE_GATE=true a missing Info.plist fails; elsewhere it is a note.
 const fs = require("node:fs");
@@ -63,23 +67,101 @@ function isFolder(file) {
   }
 }
 
-// project.yml as XcodeGen resolves it: include files, targetTemplates and any YAML layout.
-function resolvedSpec(iosDir, xcodegen) {
+// project.yml as XcodeGen resolves it, with no environment expansion: type "json" is the spec with every include file
+// merged in, as written; "parsed-json" also resolves targetTemplates and any YAML layout.
+function dumpSpec(iosDir, xcodegen, type) {
   try {
-    const json = execFileSync(xcodegen, ["dump", "--type", "parsed-json", "--no-env", "--spec", path.join(iosDir, "project.yml")],
+    const text = execFileSync(xcodegen, ["dump", "--type", type, "--no-env", "--spec", path.join(iosDir, "project.yml")],
       { cwd: iosDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
-    return JSON.parse(json);
+    return { text, spec: JSON.parse(text) };
   } catch (error) {
     const said = [error.stdout, error.stderr].filter(Boolean).join(" ").trim() || error.message;
-    throw new Error("xcodegen dump failed, so the compiled sources are unknown: " + said +
-      ". Fix: install xcodegen (scripts/setup.sh), or fix project.yml until xcodegen dump runs");
+    throw new Error("xcodegen dump failed (" + xcodegen + "), so the compiled sources are unknown: " + said +
+      ". Fix: brew install xcodegen (macOS; scripts/setup.sh does it), or fix project.yml until xcodegen dump runs." +
+      " The privacy scan and its tests need xcodegen, so they run on macOS only");
   }
+}
+
+// The text inside the parentheses that open at text[open], skipping string literals.
+function callArguments(text, open) {
+  let depth = 0;
+  let quoted = false;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === "\\") i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return text.slice(open + 1, i);
+  }
+  return text.slice(open + 1);
+}
+
+// The local packages a Package.swift names with .package(path:), relative to iosDir. A remote one (url: or id:) is
+// not read. Any other .package( call throws, because the scan cannot tell where its sources are.
+function packagePathDependencies(iosDir, packageRel) {
+  const manifest = path.join(iosDir, packageRel, "Package.swift");
+  if (!fs.existsSync(manifest)) return [];
+  const text = fs.readFileSync(manifest, "utf8");
+  const where = path.join(packageRel, "Package.swift");
+  const found = [];
+  for (const call of text.matchAll(/\.package\s*\(/g)) {
+    const args = callArguments(text, call.index + call[0].length - 1);
+    if (/(?:^|,)\s*(?:url|id)\s*:/.test(args)) continue;
+    const literal = /^\s*(?:name\s*:\s*"[^"\\]*"\s*,\s*)?path\s*:\s*"([^"\\]*)"\s*$/.exec(args);
+    if (!literal) {
+      throw new Error(where + ": the scan cannot read the dependency .package(" + args.trim() + ")" +
+        ", so it cannot tell which sources it compiles. Fix: write a local package as .package(path: \"<one string literal>\")");
+    }
+    const rel = path.relative(iosDir, path.resolve(iosDir, packageRel, literal[1]));
+    if (!fs.existsSync(path.join(iosDir, rel))) throw new Error(where + " lists the package path " + literal[1] + ", which does not exist");
+    found.push(rel);
+  }
+  return found;
+}
+
+// The local packages project.yml lists and every local package they reach through .package(path:).
+function localPackages(iosDir, listed) {
+  const seen = new Set();
+  const queue = [...listed];
+  const out = [];
+  while (queue.length) {
+    const rel = queue.shift();
+    const real = fs.realpathSync(path.join(iosDir, rel));
+    if (seen.has(real)) continue;
+    seen.add(real);
+    out.push(rel);
+    queue.push(...packagePathDependencies(iosDir, rel));
+  }
+  return out;
+}
+
+// Where each ${NAME} that --no-env left sits in the spec. A build script's text is left out: XcodeGen copies it as
+// written and the script's shell expands it at build time.
+function variablePlaces(value, at = []) {
+  if (typeof value === "string") return /\$\{[^}]*\}/.test(value) ? [at.join(".") + " = " + value] : [];
+  if (!value || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, inner]) => {
+    if (key === "script" && typeof inner === "string") return [];
+    return [...variablePlaces(key, at), ...variablePlaces(inner, [...at, key])];
+  });
+}
+
+// The spec with every include merged in, as text, so a setting or Info.plist property is read whatever file it came
+// from. Any other ${NAME} is a hit: an environment variable could add or drop a target or source (an include's
+// enable:, a source path), and the scan cannot tell which.
+function specHits(iosDir, xcodegen) {
+  const { text, spec } = dumpSpec(iosDir, xcodegen, "json");
+  const hits = variablePlaces(spec).map((place) => "project.yml: an environment variable decides " + place +
+    ", so the scan, which reads the spec with --no-env, cannot tell which targets and sources ship. Fix: write the value out");
+  return [...hits, ...hitsIn("<project.yml with its include files>", text)];
 }
 
 // Every source path of every target that is not a test bundle, and every local Swift package folder, relative to
 // iosDir. Throws when it cannot tell, so a project.yml change can never turn into an empty scan.
 function appSourceRoots(iosDir, xcodegen) {
-  const spec = resolvedSpec(iosDir, xcodegen);
+  const { spec } = dumpSpec(iosDir, xcodegen, "parsed-json");
   const shipping = Object.values(spec.targets || {}).filter((target) => !TEST_TYPES.has(target.type));
   const sources = shipping.flatMap((target) => target.sources || []);
   if (sources.length === 0) throw new Error("project.yml lists no source path for any target that is not a test bundle");
@@ -91,7 +173,7 @@ function appSourceRoots(iosDir, xcodegen) {
   }
   const existing = (list) => [...new Set(list.map((s) => path.relative(iosDir, path.resolve(iosDir, s.path))))]
     .filter((rel) => fs.existsSync(path.join(iosDir, rel)));
-  return { sources: existing(sources), packages: existing(packages) };
+  return { sources: existing(sources), packages: localPackages(iosDir, existing(packages)) };
 }
 
 function sourceFiles(iosDir, xcodegen) {
@@ -126,18 +208,29 @@ function hitsIn(rel, text) {
   return hits;
 }
 
-// overrides: relative path -> text, replacing or adding a file. A project.yml the scan cannot read is a hit.
+// overrides: relative path -> text, replacing or adding a file. A project.yml the scan cannot read is a hit, and so is a
+// file it cannot read, such as a broken link.
 function scan(iosDir, { overrides = {}, xcodegen = "xcodegen" } = {}) {
   const texts = new Map();
+  const hits = [];
   let inputs;
   try {
     inputs = scanInputs(iosDir, xcodegen);
+    hits.push(...specHits(iosDir, xcodegen));
   } catch (error) {
     return { hits: ["project.yml: " + error.message], files: 0 };
   }
-  for (const rel of inputs) texts.set(rel, fs.readFileSync(path.join(iosDir, rel), "utf8"));
+  for (const rel of inputs) {
+    try {
+      texts.set(rel, fs.readFileSync(path.join(iosDir, rel), "utf8"));
+    } catch (error) {
+      hits.push(rel + ": cannot read it (" + (error.code || error.message) + "), so the scan cannot tell what it holds." +
+        " Fix: remove the broken link or restore what it points at");
+    }
+  }
   for (const [rel, text] of Object.entries(overrides)) texts.set(rel, text);
-  return { hits: [...texts].flatMap(([rel, text]) => hitsIn(rel, text)), files: inputs.length };
+  hits.push(...[...texts].flatMap(([rel, text]) => hitsIn(rel, text)));
+  return { hits, files: inputs.length };
 }
 
 // The Info.plist of a built Parentodo.app, converted to XML first because Xcode writes it binary.
@@ -170,7 +263,7 @@ function main(args) {
     return 0;
   }
   const iosDir = path.resolve(__dirname, "../../parentodo-ios");
-  const { hits, files } = scan(iosDir);
+  const { hits, files } = scan(iosDir, { xcodegen: process.env.PREFLIGHT_XCODEGEN || "xcodegen" });
   if (hits.length) {
     console.error("privacy-code-scan: tracking or location use found:\n  " + hits.join("\n  ") + "\nFix: " + FIX);
     return 1;
