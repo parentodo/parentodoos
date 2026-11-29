@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-const { git, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, checkRange, outputOf, landCopiesRule } = require("./review-receipt.fixture.js");
+const { hooksPath, git, sh, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, checkRange, outputOf, landCopiesRule } = require("./review-receipt.fixture.js");
 
 const readReceipt = (repo, head) => JSON.parse(fs.readFileSync(path.join(receiptDir(repo), head + ".json"), "utf8"));
 const writeReceipt = (repo, head, receipt) => fs.writeFileSync(path.join(receiptDir(repo), head + ".json"), JSON.stringify(receipt, null, 2));
@@ -58,7 +58,7 @@ test("verify --report and check-review-receipts take the landed lane's own recei
   fs.rmSync(selfFile);
   const missing = run(repo, ["verify", "--report", "--base", base, landing]);
   assert.notEqual(missing.status, 0, "only lane B's copyless receipt is left");
-  assert.match(missing.stderr, /REPORT-COPY: .* has no reportSha256/);
+  assert.match(missing.stderr, /no APPROVE receipt names/);
   assert.notEqual(checkRange(repo, base + ".." + landing).status, 0);
 });
 
@@ -140,4 +140,172 @@ test("verify --report refuses a landing whose own independent receipt has an edi
   const lanes = landedUnderOthers(t, { a: "independent", b: true });
   editCopy(lanes.repo, path.join(receiptDir(lanes.repo), lanes.a + ".json"));
   assertRangeModeRefuses(lanes, /REPORT-COPY: the store copy .* no longer has sha256/);
+});
+
+// The rejection of lane a is the only receipt named for its head; lane b's valid receipt still covers the landing.
+function rejectedHeadWithReceipt(t, replace) {
+  const lanes = landedUnderOthers(t, { a: "reject", b: true });
+  const rejection = path.join(receiptDir(lanes.repo), lanes.a + ".json");
+  replace(rejection);
+  return lanes;
+}
+
+test("verify --report and check-review-receipts refuse a landing whose rejected lane head lost its receipt file", (t) => {
+  assertRangeModeRefuses(rejectedHeadWithReceipt(t, (rejection) => fs.rmSync(rejection)), /no APPROVE receipt names/);
+});
+
+test("verify --report and check-review-receipts refuse a landing whose rejected lane head has a directory in place of its receipt", (t) => {
+  assertRangeModeRefuses(rejectedHeadWithReceipt(t, (rejection) => { fs.rmSync(rejection); fs.mkdirSync(rejection); }), /no APPROVE receipt names/);
+});
+
+test("verify --report and check-review-receipts refuse a landing whose rejected lane head has a dangling link in place of its receipt", (t) => {
+  const lanes = rejectedHeadWithReceipt(t, (rejection) => { fs.rmSync(rejection); fs.symlinkSync(path.join(path.dirname(rejection), "nowhere.json"), rejection); });
+  assertRangeModeRefuses(lanes, /no APPROVE receipt names/);
+});
+
+test("verify --report and check-review-receipts refuse a landing whose rejected lane head has an unreadable receipt", (t) => {
+  const lanes = rejectedHeadWithReceipt(t, (rejection) => fs.chmodSync(rejection, 0));
+  assertRangeModeRefuses(lanes, /no APPROVE receipt names/);
+});
+
+// Lane c holds a merge of lanes a and z at once. Each of the three heads has a valid independent receipt.
+function laneWithOctopus(t) {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  const heads = {};
+  for (const lane of ["a", "z", "c"]) {
+    git(repo, "checkout", "-q", "-b", "lane-" + lane, "dev/build");
+    heads[lane] = commitFiles(repo, "lane " + lane + " docs", { ["docs/" + lane + ".md"]: "# " + lane + "\n" });
+    if (lane !== "c") assert.equal(record(repo, base + ".." + heads[lane]).status, 0);
+  }
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge lanes a and z", "lane-a", "lane-z");
+  const octopus = git(repo, "rev-parse", "HEAD");
+  assert.equal(git(repo, "rev-list", "--parents", "-n", "1", octopus).split(" ").length, 4, "three parents");
+  const head = commitFiles(repo, "lane c more docs", { "docs/c2.md": "# c2\n" });
+  assert.equal(record(repo, base + ".." + head).status, 0);
+  return { repo, base, first: heads.c, octopus, head };
+}
+
+test("check-review-receipts and verify --report refuse a merge of more than two parents inside a fast-forwarded lane", (t) => {
+  const { repo, base, first, octopus, head } = laneWithOctopus(t);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--ff-only", "lane-c");
+  const verified = run(repo, ["verify", "--report", "--base", first, octopus]);
+  assert.notEqual(verified.status, 0, "verify --report passed an octopus merge: " + outputOf(verified));
+  assert.match(verified.stderr, /OCTOPUS: commit [0-9a-f]{40} has more than two parents.* Fix: /);
+  const checked = checkRange(repo, base + ".." + head);
+  assert.notEqual(checked.status, 0, "check-review-receipts passed a range with an octopus merge: " + outputOf(checked));
+  assert.match(outputOf(checked), /OCTOPUS: /);
+});
+
+test("check-review-receipts refuses a lane landed with a two-parent merge when the lane holds a merge of more than two parents", (t) => {
+  const { repo, base, octopus } = laneWithOctopus(t);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge lane c", "lane-c");
+  const landing = git(repo, "rev-parse", "HEAD");
+  const checked = checkRange(repo, base + ".." + landing);
+  assert.notEqual(checked.status, 0, "check-review-receipts passed a lane that holds an octopus merge: " + outputOf(checked));
+  assert.ok(outputOf(checked).includes("OCTOPUS: commit " + octopus), outputOf(checked));
+});
+
+// Lanes a and z have valid independent receipts; lane c merges both at once, with the hooks on.
+function twoReceiptedLanes(t) {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  for (const lane of ["a", "z"]) {
+    git(repo, "checkout", "-q", "-b", "lane-" + lane, "dev/build");
+    assert.equal(record(repo, base + ".." + commitFiles(repo, "lane " + lane + " docs", { ["docs/" + lane + ".md"]: "# " + lane + "\n" })).status, 0);
+  }
+  git(repo, "checkout", "-q", "-b", "lane-c", "dev/build");
+  commitFiles(repo, "lane c docs", { "docs/c.md": "# c\n" });
+  git(repo, "config", "core.hooksPath", hooksPath);
+  return repo;
+}
+
+test("the pre-merge-commit hook refuses a merge of two receipted lanes at once", (t) => {
+  const repo = twoReceiptedLanes(t);
+  const before = git(repo, "rev-parse", "HEAD");
+  const merged = sh(repo, "merge", "--no-ff", "-m", "merge lanes a and z", "lane-a", "lane-z");
+  assert.notEqual(merged.status, 0, "the hook passed an octopus merge: " + outputOf(merged));
+  assert.match(outputOf(merged), /OCTOPUS: the merge in progress has more than two parents.* Fix: /);
+  assert.equal(git(repo, "rev-parse", "HEAD"), before, "no merge commit was made");
+});
+
+test("a git commit that ends a merge of two receipted lanes left in progress is refused", (t) => {
+  const repo = twoReceiptedLanes(t);
+  const before = git(repo, "rev-parse", "HEAD");
+  const staged = sh(repo, "merge", "--no-ff", "--no-commit", "lane-a", "lane-z");
+  assert.equal(staged.status, 0, outputOf(staged));
+  const committed = sh(repo, "commit", "-m", "merge lanes a and z");
+  assert.notEqual(committed.status, 0, "the hook passed a commit that ends an octopus merge: " + outputOf(committed));
+  assert.match(outputOf(committed), /OCTOPUS: the merge in progress has more than two parents/);
+  assert.equal(git(repo, "rev-parse", "HEAD"), before, "no merge commit was made");
+});
+
+// A code lane merges dev/build into itself while the dev/build tip is a commit with no receipt named for it (a direct
+// docs commit), then gets an independent receipt over its whole range.
+function laneThatMergedDevBuild(t) {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane-c");
+  commitFiles(repo, "lane c code", { "functions/src/c.js": "module.exports = 1;\n" });
+  git(repo, "checkout", "-q", "dev/build");
+  const tip = commitFiles(repo, "direct docs commit", { "docs/d.md": "# d\n" });
+  git(repo, "checkout", "-q", "lane-c");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge dev/build into lane c", "dev/build");
+  const head = commitFiles(repo, "lane c docs", { "docs/c2.md": "# c2\n" });
+  assert.equal(record(repo, base + ".." + head).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  return { repo, tip, head };
+}
+
+test("check-review-receipts refuses a lane that merged dev/build into itself and is then fast-forwarded onto dev/build", (t) => {
+  const { repo, tip, head } = laneThatMergedDevBuild(t);
+  git(repo, "merge", "-q", "--ff-only", "lane-c");
+  const checked = checkRange(repo, tip + ".." + head);
+  assert.notEqual(checked.status, 0, outputOf(checked));
+  assert.ok(outputOf(checked).includes("no APPROVE receipt names " + tip), outputOf(checked));
+});
+
+test("check-review-receipts passes a lane that merged dev/build into itself and is landed with a --no-ff merge", (t) => {
+  const { repo, tip } = laneThatMergedDevBuild(t);
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge lane c", "lane-c");
+  const checked = checkRange(repo, tip + ".." + git(repo, "rev-parse", "HEAD"));
+  assert.equal(checked.status, 0, outputOf(checked));
+  assert.match(checked.stdout, /all 1 landings in .* are covered/);
+});
+
+// A two-commit code lane: an old independent REQUEST_CHANGES at the first commit, an APPROVE over the whole lane at the head.
+function laneWithOldRejection(t) {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane-a");
+  const rejected = commitFiles(repo, "lane a code", { "functions/src/a.js": "module.exports = 1;\n" });
+  assert.equal(record(repo, base + ".." + rejected, "REQUEST_CHANGES").status, 0);
+  const head = commitFiles(repo, "lane a fix", { "functions/src/a.js": "module.exports = 2;\n" });
+  assert.equal(record(repo, base + ".." + head).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  return { repo, base, rejected, head };
+}
+
+test("check-review-receipts refuses a fast-forwarded lane whose middle commit has an independent REQUEST_CHANGES", (t) => {
+  const { repo, base, rejected, head } = laneWithOldRejection(t);
+  git(repo, "merge", "-q", "--ff-only", "lane-a");
+  const verified = run(repo, ["verify", "--report", "--base", base, rejected]);
+  assert.notEqual(verified.status, 0, outputOf(verified));
+  assert.ok(verified.stderr.includes("no APPROVE receipt names " + rejected), verified.stderr);
+  const checked = checkRange(repo, base + ".." + head);
+  assert.notEqual(checked.status, 0, outputOf(checked));
+  assert.match(outputOf(checked), /1 of 2 landings have no covering APPROVE receipt/);
+});
+
+test("check-review-receipts passes a lane whose middle commit has an independent REQUEST_CHANGES when it is landed with a --no-ff merge", (t) => {
+  const { repo, base } = laneWithOldRejection(t);
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge lane a", "lane-a");
+  const checked = checkRange(repo, base + ".." + git(repo, "rev-parse", "HEAD"));
+  assert.equal(checked.status, 0, outputOf(checked));
 });
