@@ -5,7 +5,7 @@
 # ArchitectureRules source check ([ARCH:*] rules) on parentodo-ios/Parentodo/Sources.
 # The checker binary is cached under <derived-data-root>/architecture-check/<key>, where the key hashes what the binary
 # is built from (Package.swift, Package.resolved and Sources/, an untracked file there included, never the rule tests,
-# which verify-arch.sh keys its swift test pass on) and the toolchain. Every worktree with the same key shares one
+# which arch-rule-tests.sh keys its swift test pass on) and the toolchain. Every worktree with the same key shares one
 # build. A new key builds once (about 5 minutes on the M4, 7 on an Intel Mac), in a scratch path of its own that is
 # removed after, so two lanes never wait on one build lock or copy each other's binary; the check says so on the
 # terminal before it starts. Each use touches the key's folder. A build first removes the key folders unused for 30
@@ -13,12 +13,18 @@
 # cached binary, since its own user can write that file like a pass: it builds in its scratch path, runs that build,
 # and still puts it in the cache for lane runs.
 # --warm (make setup) only builds that cached checker, so the first commit does not wait for it. --key prints the key.
+# --staged also runs the rule tests (scripts/verify/arch-rule-tests.sh, the same pass stamp as verify-arch.sh) after the
+# checker passes, when a file under parentodo-ios/ArchitectureRules is staged: a rule change is judged by its own tests.
+# --all, --warm and --key never run swift test (check 32 and the hook e2e tests call --all, and a script test may not
+# start a build). The tests build in a scratch path under the cache that every snapshot tree shares.
 set -euo pipefail
+rules_staged=""
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in
   --staged)
-    git diff --cached --quiet -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' scripts/verify/checks.d/11-architecture.sh && exit 0 ;;
+    git diff --cached --quiet -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' scripts/verify/checks.d/11-architecture.sh && exit 0
+    rules_staged="$(node scripts/verify/lib/changed-paths.js --staged -- parentodo-ios/ArchitectureRules)" ;;
   --all|--warm|--key) ;;
   *) echo "usage: 11-architecture.sh --staged|--all|--warm|--key" >&2; exit 2 ;;
 esac
@@ -67,7 +73,16 @@ fi
 [ "${1:-}" != --warm ] || exit 0
 status=0
 output="$("$binary" parentodo-ios/Parentodo/Sources 2>&1)" || status=$?
-[ "$status" -ne 0 ] || exit 0
+if [ "$status" -eq 0 ]; then
+  [ -n "$rules_staged" ] || exit 0
+  tests_scratch="$cache/tests-build"
+  [ "${MERGE_GATE:-false}" != true ] || tests_scratch=""
+  output="$(ARCH_TESTS_SCRATCH_PATH="$tests_scratch" scripts/verify/arch-rule-tests.sh 2>&1)" || status=$?
+  [ "$status" -ne 0 ] || exit 0
+  printf '%s\n' "$output"
+  echo "ARCH: the architecture rule tests fail, so a staged rule change breaks what the rules promise, at $package/Tests:1. Fix: run scripts/verify/arch-rule-tests.sh (or swift test -c release --package-path $package), repair the rule or its test at the file:line printed above, and stage again."
+  exit 1
+fi
 printf '%s\n' "$output"
 echo "ARCH: the Swift sources break an architecture rule at the file:line of each [ARCH:...] error above. Fix: apply the Fix text of each error. Do not edit the rules to make it pass."
 exit 1

@@ -47,7 +47,7 @@ const STUBS = {
 for (const [name, body] of Object.entries(STUBS)) fs.writeFileSync(path.join(BIN, name), body, { mode: 0o755 });
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
-const REAL = ["scripts/verify/verify-arch.sh", "scripts/verify/run-checks.sh", "scripts/verify/check-stamps.js", "scripts/verify/checks.d/10-swiftlint.sh", "scripts/verify/checks.d/11-architecture.sh", "scripts/build/build-paths.sh", "scripts/build/lib/input-digest.sh"];
+const REAL = ["scripts/verify/verify-arch.sh", "scripts/verify/arch-rule-tests.sh", "scripts/verify/run-checks.sh", "scripts/verify/check-stamps.js", "scripts/verify/checks.d/10-swiftlint.sh", "scripts/verify/checks.d/11-architecture.sh", "scripts/build/build-paths.sh", "scripts/build/lib/input-digest.sh"];
 
 function makeWorktree(t, volume) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-verify-arch-")));
@@ -269,6 +269,6 @@ test("the rule tests read no file outside the package but the ratchet baseline a
   const allowed = /^(Parentodo\/Sources|(\.\.\/)+scripts\/verify\/arch-ratchet-baseline\.json)$/;
   assert.ok(outside.length >= 2, "found no #filePath read; the pattern in this test no longer matches the rule tests");
   assert.deepEqual(outside.filter((p) => !allowed.test(p)), [],
-    "a rule test reads a file outside the package: add it to test_inputs in scripts/verify/verify-arch.sh");
-  assert.match(fs.readFileSync(path.join(REPO, "scripts/verify/verify-arch.sh"), "utf8"), /^test_inputs=\(.*arch-ratchet-baseline\.json\)$/m);
+    "a rule test reads a file outside the package: add it to test_inputs in scripts/verify/arch-rule-tests.sh");
+  assert.match(fs.readFileSync(path.join(REPO, "scripts/verify/arch-rule-tests.sh"), "utf8"), /^test_inputs=\(.*arch-ratchet-baseline\.json\)$/m);
 });

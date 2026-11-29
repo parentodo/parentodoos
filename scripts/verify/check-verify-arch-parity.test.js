@@ -41,7 +41,8 @@ test("the 531a63e8 verify-arch.sh fails on both flag drift and the stale checker
 });
 
 test("a verify-arch.sh that runs neither check 10 nor 11 fails", () => {
-  const problems = check(...today({ 1: VERIFY_ARCH_531A63E8 }));
+  // The rule tests call is added so that only the missing run-checks.sh call is under test here.
+  const problems = check(...today({ 1: VERIFY_ARCH_531A63E8 + '"$SCRIPT_DIR/arch-rule-tests.sh" || status=1\n' }));
   assert.strictEqual(problems.length, 1, problems.join("\n"));
   assert.match(problems[0], /^VERIFY_ARCH_PARITY: verify-arch\.sh does not run 10-swiftlint and 11-architecture through run-checks\.sh.* at scripts\/verify\/verify-arch\.sh:1\. Fix: /);
 });
@@ -104,4 +105,19 @@ test("a verify-arch.sh whose run-checks.sh call ignores the result or is comment
     assert.strictEqual(problems.length, 1, broken + "\n" + problems.join("\n"));
     assert.match(problems[0], /does not run 10-swiftlint and 11-architecture through run-checks\.sh/, broken);
   }
+});
+
+// No past instance: the rule tests moved out of verify-arch.sh into a script that two callers share; a caller that
+// drops the call would leave the rules untested at the gate or at the commit.
+test("a verify-arch.sh or check 11 that stops calling the shared rule tests fails", () => {
+  const noTests = VERIFY_ARCH.replace('"$SCRIPT_DIR/arch-rule-tests.sh" || status=1', "");
+  assert.notStrictEqual(noTests, VERIFY_ARCH);
+  const gate = check(...today({ 1: noTests }));
+  assert.strictEqual(gate.length, 1, gate.join("\n"));
+  assert.match(gate[0], /^VERIFY_ARCH_PARITY: verify-arch\.sh does not run the architecture rule tests.* at scripts\/verify\/verify-arch\.sh:1\. Fix: /);
+  const noHook = ARCHITECTURE.replace(/^ {2}output="\$\(ARCH_TESTS_SCRATCH_PATH=.*$/m, "");
+  assert.notStrictEqual(noHook, ARCHITECTURE);
+  const hook = check(...today({ 3: noHook }));
+  assert.strictEqual(hook.length, 1, hook.join("\n"));
+  assert.match(hook[0], /^VERIFY_ARCH_PARITY: check 11 --staged does not run scripts\/verify\/arch-rule-tests\.sh.* at scripts\/verify\/checks\.d\/11-architecture\.sh:1\. Fix: /);
 });

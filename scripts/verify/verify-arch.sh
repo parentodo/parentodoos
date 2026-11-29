@@ -7,40 +7,8 @@ status=0
 
 cd "$IOS_DIR"
 
-# shellcheck source=../build/lib/input-digest.sh
-source "$SCRIPT_DIR/../build/lib/input-digest.sh"
-cache="$("$SCRIPT_DIR/../build/build-paths.sh" derived-data-root)/architecture-check"
-toolchain="$(swift --version 2>&1; xcode-select -p 2>&1; uname -m)"
-
-# Digest of the files on disk (an untracked rule file compiles in too) plus the toolchain. Empty when any input cannot
-# be read: the caller then runs the step, never skips it.
-arch_digest() {
-  local kind="$1" files
-  shift
-  files="$(find "$@" -type f ! -name .DS_Store | LC_ALL=C sort)" || return 0
-  printf '%s\n' "$files" | input_digest "$IOS_DIR" "verify-arch $kind
-$toolchain" || true
-}
-# The tests also read ../scripts/verify/arch-ratchet-baseline.json and, in testAppSourcesPassEveryRule, Parentodo/Sources.
-# That one test runs the same check as git-hook check 11 below (ArchitectureChecker plus the default baseline, as
-# main.swift does), which runs on every call or stands on a pass recorded for this tree, so the app sources are left out
-# of this key.
-test_inputs=(ArchitectureRules/Package.swift ArchitectureRules/Package.resolved ArchitectureRules/Sources ArchitectureRules/Tests ../scripts/verify/arch-ratchet-baseline.json)
-
-# A pass of swift test is a function of its inputs, so a pass recorded for the same digest on this Mac stands, except
-# in the merge gate (MERGE_GATE=true reads no pass). .build is per worktree, about 5 minutes cold. A failure records nothing.
-test_digest="$(arch_digest tests "${test_inputs[@]}")"
-test_stamp="$cache/tests/$test_digest.pass"
-if [ -n "$test_digest" ] && [ -f "$test_stamp" ] && [ "${MERGE_GATE:-false}" != true ]; then
-  echo "architecture tests: cache hit ${test_digest:0:12} (swift test passed on these inputs)"
-else
-  swift test -c release --package-path ArchitectureRules 2>&1 | tail -4
-  if [ "${PIPESTATUS[0]}" -ne 0 ]; then
-    status=1
-  elif [ -n "$test_digest" ] && [ "$(arch_digest tests "${test_inputs[@]}")" = "$test_digest" ]; then
-    mkdir -p "$cache/tests" && : > "$test_stamp"
-  fi
-fi
+# The rule tests (a swift test pass kept per digest of its inputs) are shared with git-hook check 11: arch-rule-tests.sh.
+"$SCRIPT_DIR/arch-rule-tests.sh" || status=1
 
 # SwiftLint with the Xcode build's flags and the architecture checker are git-hook checks 10 and 11, which own them
 # (check-verify-arch-parity.js keeps check 10's flags equal to the "[Lint] SwiftLint" phase in project.yml). Check 11

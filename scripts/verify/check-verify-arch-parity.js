@@ -2,7 +2,8 @@
 // VERIFY_ARCH_PARITY: scripts/verify/verify-arch.sh must check what the Xcode build checks.
 // verify-arch.sh runs SwiftLint and the architecture checker as git-hook checks 10 and 11 (run-checks.sh --only), so
 // this fails when check 10's SwiftLint flags differ from the "[Lint] SwiftLint" phase in project.yml, when
-// verify-arch.sh no longer runs both checks, or when check 11 runs the checker without building it first (a stale
+// verify-arch.sh no longer runs both checks, when verify-arch.sh or check 11 --staged stops calling the shared rule tests
+// (scripts/verify/arch-rule-tests.sh), or when check 11 runs the checker without building it first (a stale
 // binary gave 38 false violations on 2026-11-17).
 // Git hooks run it through scripts/verify/checks.d/30-verify-arch-parity.sh.
 "use strict";
@@ -17,6 +18,7 @@ const SWIFTLINT_CHECK = "scripts/verify/checks.d/10-swiftlint.sh";
 const ARCHITECTURE_CHECK = "scripts/verify/checks.d/11-architecture.sh";
 const ROUTED = ["10-swiftlint", "11-architecture"];
 const PROJECT_YML = "parentodo-ios/project.yml";
+const RULE_TESTS = "scripts/verify/arch-rule-tests.sh";
 
 function lineOf(text, index) {
   return text.slice(0, index).split("\n").length;
@@ -61,6 +63,13 @@ function check(projectYml, verifyArch, swiftlintCheck, architectureCheck) {
   const missing = ROUTED.filter((id) => !(routed && routed[1].split(",").includes(id)));
   if (missing.length) {
     problems.push(`VERIFY_ARCH_PARITY: verify-arch.sh does not run ${missing.join(" and ")} through run-checks.sh, so the merge gate would skip what ${missing.length > 1 ? "they check" : "it checks"}, at ${VERIFY_ARCH}:1. Fix: keep the line "$SCRIPT_DIR/run-checks.sh" --all --only ${ROUTED.join(",")} || status=1 in verify-arch.sh.`);
+  }
+
+  if (!/^"\$SCRIPT_DIR\/arch-rule-tests\.sh" \|\| status=1$/m.test(verifyArch)) {
+    problems.push(`VERIFY_ARCH_PARITY: verify-arch.sh does not run the architecture rule tests, so a broken rule would pass the merge gate, at ${VERIFY_ARCH}:1. Fix: keep the line "$SCRIPT_DIR/arch-rule-tests.sh" || status=1 in verify-arch.sh.`);
+  }
+  if (!/^ {2}output="\$\(ARCH_TESTS_SCRATCH_PATH="[^"]*" scripts\/verify\/arch-rule-tests\.sh 2>&1\)" \|\| status=\$\?$/m.test(architectureCheck)) {
+    problems.push(`VERIFY_ARCH_PARITY: check 11 --staged does not run ${RULE_TESTS}, so a staged rule change is not judged by its tests, at ${ARCHITECTURE_CHECK}:1. Fix: run it after the checker passes when a file under parentodo-ios/ArchitectureRules is staged, as output="$(ARCH_TESTS_SCRATCH_PATH=... ${RULE_TESTS} 2>&1)" || status=$?.`);
   }
 
   const run = architectureCheck.search(/"\$binary" parentodo-ios\/Parentodo\/Sources/);
