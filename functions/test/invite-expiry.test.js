@@ -11,8 +11,12 @@ const ago = (days) => new Date(NOW.getTime() - days * DAY);
 const later = (days) => new Date(NOW.getTime() + days * DAY);
 
 function fakeDb(seed) {
-  const docs = new Map(Object.entries(seed));
-  const commits = { count: 0, failNext: false };
+  const docs = new Map();
+  const versions = new Map();
+  let clock = 0;
+  const put = (path, data) => { docs.set(path, data); versions.set(path, (clock += 1)); };
+  Object.entries(seed).forEach(([path, data]) => put(path, data));
+  const commits = { count: 0, attempts: 0, failNext: false, failAt: null, beforeCommit: null };
   const ref = (path) => ({
     path,
     id: path.split("/").pop(),
@@ -20,7 +24,8 @@ function fakeDb(seed) {
   });
   const snap = (r) => {
     const data = docs.get(r.path);
-    return { id: r.id, ref: r, exists: data !== undefined, data: () => data };
+    const updateTime = data === undefined ? undefined : { version: versions.get(r.path) };
+    return { id: r.id, ref: r, exists: data !== undefined, data: () => data, updateTime };
   };
   const query = (prefix, filters, order, limit, after) => ({
     where: (field, op, value) => {
@@ -51,17 +56,22 @@ function fakeDb(seed) {
     batch() {
       const deletes = [];
       return {
-        delete: (r) => { deletes.push(r.path); },
+        delete: (r, precondition) => { deletes.push({ path: r.path, precondition }); },
         commit: async () => {
           assert.ok(deletes.length <= 500, "a batch holds at most 500 writes");
-          if (commits.failNext) { commits.failNext = false; throw new Error("commit_failed"); }
+          commits.attempts += 1;
+          if (commits.beforeCommit) { const hook = commits.beforeCommit; commits.beforeCommit = null; hook(); }
+          if (commits.failNext || commits.attempts === commits.failAt) { commits.failNext = false; throw new Error("commit_failed"); }
+          const stale = deletes.find(({ path, precondition }) => precondition?.lastUpdateTime
+            && (!docs.has(path) || versions.get(path) !== precondition.lastUpdateTime.version));
+          if (stale) throw Object.assign(new Error("FAILED_PRECONDITION: " + stale.path), { code: 9 });
           commits.count += 1;
-          deletes.forEach((path) => docs.delete(path));
+          deletes.forEach(({ path }) => docs.delete(path));
         },
       };
     },
   };
-  return { db, docs, commits };
+  return { db, docs, commits, put };
 }
 
 const invite = (familyId, token, code, expiresAt, extra = {}) => ({
@@ -153,4 +163,58 @@ test("a failed commit leaves the pair whole, and the next run deletes it", async
   assert.ok(docs.has("family/f1/invites/old") && docs.has("inviteShortCodes/111111"), "no code is left without its invite");
   await purgeExpiredInvitesInDb(db, NOW);
   assert.ok(!docs.has("family/f1/invites/old") && !docs.has("inviteShortCodes/111111"));
+});
+
+test("one page is one commit, so a commit failing after the first cannot split a pair", async () => {
+  const { db, docs, commits } = fakeDb(seedExpiredAndLive());
+  commits.failAt = 2;
+  await purgeExpiredInvitesInDb(db, NOW);
+  assert.equal(commits.count, 1, "a single-page run commits once");
+  assert.ok(!docs.has("family/f1/invites/old") && !docs.has("inviteShortCodes/111111"));
+});
+
+test("a code freed by account deletion and reused for a live invite before the commit is not deleted, and later pages still run", async () => {
+  const { db, docs, commits, put } = fakeDb({
+    ...invite("f1", "old", "777777", ago(1)), ...shortCode("777777", "f1", "old", ago(9)),
+    ...invite("f1", "old2", "888888", ago(1)), ...shortCode("888888", "f1", "old2", ago(8)),
+  });
+  commits.beforeCommit = () => {
+    docs.delete("inviteShortCodes/777777");
+    docs.delete("family/f1/invites/old");
+    Object.entries({ ...invite("f2", "new", "777777", later(7)), ...shortCode("777777", "f2", "new", NOW) })
+      .forEach(([path, data]) => put(path, data));
+  };
+  const result = await purgeExpiredInvitesInDb(db, NOW, { pageSize: 1 });
+  assert.equal(result.racedPageCount, 1);
+  assert.ok(docs.has("inviteShortCodes/777777"), "the live invite's code stays");
+  assert.ok(docs.has("family/f2/invites/new"));
+  assert.ok(!docs.has("family/f1/invites/old2") && !docs.has("inviteShortCodes/888888"), "the next page is purged");
+});
+
+test("an orphan code re-created for a live invite before the commit is not deleted", async () => {
+  const { db, docs, commits, put } = fakeDb({ ...shortCode("555555", "f1", "gone", ago(10)) });
+  commits.beforeCommit = () => Object.entries({ ...invite("f2", "new", "555555", later(7)), ...shortCode("555555", "f2", "new", NOW) })
+    .forEach(([path, data]) => put(path, data));
+  await purgeExpiredInvitesInDb(db, NOW);
+  assert.ok(docs.has("inviteShortCodes/555555"), "the re-created code stays");
+});
+
+test("a pair deleted by account deletion before the commit fails only its page, and later pages still run", async () => {
+  const { db, docs, commits } = fakeDb({
+    ...invite("f1", "old", "777777", ago(1)), ...shortCode("777777", "f1", "old", ago(9)),
+    ...invite("f1", "old2", "888888", ago(1)), ...shortCode("888888", "f1", "old2", ago(8)),
+  });
+  commits.beforeCommit = () => { docs.delete("inviteShortCodes/777777"); docs.delete("family/f1/invites/old"); };
+  const result = await purgeExpiredInvitesInDb(db, NOW, { pageSize: 1 });
+  assert.equal(result.racedPageCount, 1);
+  assert.equal(result.deletedCodeCount, 1);
+  assert.ok(!docs.has("family/f1/invites/old2") && !docs.has("inviteShortCodes/888888"), "the next page is purged");
+});
+
+test("an invite whose expires_at is extended before the commit is not deleted", async () => {
+  const { db, docs, commits, put } = fakeDb(seedExpiredAndLive());
+  commits.beforeCommit = () => put("family/f1/invites/old", { ...docs.get("family/f1/invites/old"), expires_at: later(7) });
+  await purgeExpiredInvitesInDb(db, NOW);
+  assert.ok(docs.has("family/f1/invites/old"), "the extended invite stays");
+  assert.ok(docs.has("inviteShortCodes/111111"), "its code stays with it");
 });

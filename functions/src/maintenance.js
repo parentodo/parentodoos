@@ -104,11 +104,14 @@ const INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 // query that needs no composite index, and deletes each code with the invite it points at once that invite's
 // expires_at has passed, used or not, in the same batch. A code whose invite is gone is deleted alone. An invite with
 // no expires_at is kept, because acceptJoinFamily still accepts it. Kept codes are paged past, so they never starve
-// the codes behind them.
+// the codes behind them. Each delete carries the read's updateTime: between read and commit, account deletion can free
+// a code and createFamilyInvite can reuse it, or an invite's expires_at can move. Such a page fails whole and is left
+// for the next daily run.
 async function purgeExpiredInvitesInDb(db, now, { pageSize = 200, maxPages = 25 } = {}) {
   const cutoff = new Date(now.getTime() - INVITE_LIFETIME_MS);
   let deletedInviteCount = 0;
   let deletedCodeCount = 0;
+  let racedPageCount = 0;
   let cursor = null;
   for (let page = 0; page < maxPages; page += 1) {
     let query = db.collection("inviteShortCodes").where("created_at", "<=", cutoff).orderBy("created_at").limit(pageSize);
@@ -125,25 +128,33 @@ async function purgeExpiredInvitesInDb(db, now, { pageSize = 200, maxPages = 25 
     const inviteSnaps = present.length ? await db.getAll(...present) : [];
     const invitesByPath = new Map(inviteSnaps.map((snap) => [snap.ref.path, snap]));
     const batch = db.batch();
-    let writes = 0;
+    let pageInvites = 0;
+    let pageCodes = 0;
     codes.docs.forEach((code, index) => {
       const invite = inviteRefs[index] && invitesByPath.get(inviteRefs[index].path);
       if (invite?.exists) {
         const expiresAt = normalizeDate(invite.data()?.expires_at);
         if (!expiresAt || expiresAt > now) return;
-        batch.delete(invite.ref);
-        deletedInviteCount += 1;
-        writes += 1;
+        batch.delete(invite.ref, { lastUpdateTime: invite.updateTime });
+        pageInvites += 1;
       }
-      batch.delete(code.ref);
-      deletedCodeCount += 1;
-      writes += 1;
+      batch.delete(code.ref, { lastUpdateTime: code.updateTime });
+      pageCodes += 1;
     });
-    if (writes) await batch.commit();
+    if (pageCodes) {
+      try {
+        await batch.commit();
+        deletedInviteCount += pageInvites;
+        deletedCodeCount += pageCodes;
+      } catch (error) {
+        if (error?.code !== 9) throw error;
+        racedPageCount += 1;
+      }
+    }
     if (codes.size < pageSize) break;
     cursor = codes.docs[codes.docs.length - 1];
   }
-  return { deletedInviteCount, deletedCodeCount, cutoff: cutoff.toISOString() };
+  return { deletedInviteCount, deletedCodeCount, racedPageCount, cutoff: cutoff.toISOString() };
 }
 
 async function purgeExpiredInvites(databaseId, now = new Date()) {
