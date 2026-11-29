@@ -42,3 +42,20 @@ test("after a stamped script-test pass, a Sources-only tracking change skips the
   assert.match(second.stdout, /record: privacy_code refuse false false/, "the privacy check rode the script-test stamp: " + second.stdout);
   assert.equal(second.status, 2, second.stdout + second.stderr);
 });
+
+test("check_privacy_code runs the xcodegen PREFLIGHT_XCODEGEN names, as check_xcodegen_sources does", (t) => {
+  const root = gitRepo(t, "parentodo-privacy-xcodegen-");
+  writeFile(root, "scripts/verify/privacy-code-scan.js", fs.readFileSync(path.join(__dirname, "..", "privacy-code-scan.js"), "utf8"));
+  writeFile(root, "parentodo-ios/project.yml", "name: Parentodo\ntargets:\n  Parentodo:\n    type: application\n    platform: iOS\n    sources:\n      - path: Parentodo/Sources\n");
+  writeFile(root, "parentodo-ios/Parentodo/Sources/App/Clean.swift", "struct Clean {}\n");
+  const run = spawnSync("bash", ["-c", [
+    'ok() { echo "ok: $*"; }',
+    'err() { echo "err: $*"; }',
+    'record() { echo "record: $*"; }',
+    `source "${path.join(__dirname, "checks-privacy.sh")}"`,
+    "check_privacy_code",
+  ].join("\n")], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, PREFLIGHT_XCODEGEN: path.join(root, "no-such-xcodegen") }) });
+  assert.match(run.stdout, /record: privacy_code refuse false false/, "the scan ran the xcodegen on PATH, not the one PREFLIGHT_XCODEGEN names: " + run.stdout + run.stderr);
+  assert.match(run.stderr, /no-such-xcodegen/, run.stderr);
+  assert.match(run.stderr, /brew install xcodegen/, run.stderr);
+});

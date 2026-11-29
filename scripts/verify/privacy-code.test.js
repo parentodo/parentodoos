@@ -54,16 +54,21 @@ test("app Sources write no ATT consent, no login location and call no IP geoloca
 });
 
 // A fake parentodo-ios on disk, so these cases prove which files the scan reads (an override skips that choice).
-// links: relative path -> symlink target.
+// It sits in a fresh folder, so a path starting ../ is a file outside parentodo-ios. links: relative path -> symlink target.
 function iosFixture(t, projectYml, files, links = {}) {
-  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "privacy-ios-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "privacy-ios-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "parentodo-ios");
+  fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, "project.yml"), projectYml);
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), text);
   }
-  for (const [rel, target] of Object.entries(links)) fs.symlinkSync(target, path.join(dir, rel));
+  for (const [rel, target] of Object.entries(links)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.symlinkSync(target, path.join(dir, rel));
+  }
   return dir;
 }
 
@@ -89,6 +94,10 @@ const PROJECT_YML = [
   "    type: app-extension",
   "    platform: iOS",
   "    sources: [Widget]",
+  "  Kit:",
+  "    type: framework",
+  "    platform: iOS",
+  "    sources: [Kit]",
   "  ParentodoTests:",
   "    type: bundle.unit-test",
   "    platform: iOS",
@@ -105,10 +114,11 @@ test("the scan reads every source file a shipping target compiles, as project.ym
     "Parentodo/Sources/node_modules/N.swift": "import CoreLocation\n",
     "Parentodo/Sources/Bridge/Geo.mm": "NSString *city = user.lastLoginCity;\n",
     "Widget/Where.swift": "let m = CLLocationManager()\n",
+    "Kit/Where.swift": "let m = CLLocationManager()\n",
     "ParentodoTests/Probe.swift": "import CoreLocation\n",
   });
   const files = scan(dir).hits.map((hit) => hit.split(": ")[0]).sort();
-  assert.deepEqual(files, ["Parentodo/Resources/T.swift", "Parentodo/Sources/Bridge/Geo.mm", "Parentodo/Sources/build/W.swift", "Parentodo/Sources/node_modules/N.swift", "Widget/Where.swift"],
+  assert.deepEqual(files, ["Kit/Where.swift", "Parentodo/Resources/T.swift", "Parentodo/Sources/Bridge/Geo.mm", "Parentodo/Sources/build/W.swift", "Parentodo/Sources/node_modules/N.swift", "Widget/Where.swift"],
     "the scan must read every source path of every target that is not a test bundle, and only those");
 });
 
@@ -120,9 +130,10 @@ test("a project.yml the scan cannot read is a hit, never an empty scan", (t) => 
     "a listed source path that does not exist": [PROJECT_YML.replace("sources: [Widget]", "sources: [Gone]"), /Gone, which does not exist/],
     "a listed source path that does not exist, not marked optional": [PROJECT_YML.replace("      - path: Parentodo/Resources\n", "      - path: Gone\n"), /Gone, which does not exist/],
     "a target XcodeGen cannot parse": [PROJECT_YML.replace("    type: app-extension\n    platform: iOS\n", "    type: app-extension\n"), /xcodegen dump failed/],
+    "a local package path that does not exist": [PROJECT_YML.replace("targets:\n", "packages:\n  Geo:\n    path: Packages/Gone\ntargets:\n"), /Gone, which does not exist/],
   };
   for (const [name, [yml, reason]] of Object.entries(cases)) {
-    const dir = iosFixture(t, yml, { "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n", "Parentodo/Resources/Info.plist": "<dict/>", "Widget/W.swift": "" });
+    const dir = iosFixture(t, yml, { "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n", "Parentodo/Resources/Info.plist": "<dict/>", "Widget/W.swift": "", "Kit/K.swift": "" });
     const { hits } = scan(dir);
     assert.ok(hits.some((hit) => /^project\.yml: /.test(hit) && reason.test(hit)), name + ": " + JSON.stringify(hits));
   }
@@ -132,6 +143,7 @@ test("with no xcodegen the scan is a hit, never an empty scan", (t) => {
   const dir = iosFixture(t, PROJECT_YML, { "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n", "Parentodo/Resources/Info.plist": "<dict/>", "Widget/W.swift": "" });
   const { hits } = scan(dir, { xcodegen: path.join(dir, "no-such-xcodegen") });
   assert.ok(hits.some((hit) => /^project\.yml: xcodegen dump failed/.test(hit)), JSON.stringify(hits));
+  assert.ok(hits.some((hit) => /brew install xcodegen/.test(hit) && /macOS only/.test(hit)), "the failure must name the fix and say the scan is macOS-only: " + JSON.stringify(hits));
 });
 
 // The command line, with a stand-in xcodegen first on PATH, as preflight check_privacy_code runs it.
@@ -170,6 +182,9 @@ const LAYOUTS = {
   "a symlinked folder inside a source folder (M5)": [
     "name: Parentodo\ntargets:\n" + APP_TARGET, { ...WIDGET, "Shared/Geo.swift": "let city = user.lastLoginCity\n" },
     { "Parentodo/Sources/Linked": "../../Shared" }, "Parentodo/Sources/Linked/Geo.swift: lastLoginCity"],
+  "a symlinked folder deeper inside a source folder": [
+    "name: Parentodo\ntargets:\n" + APP_TARGET, { ...WIDGET, "Shared/Geo.swift": "let city = user.lastLoginCity\n" },
+    { "Parentodo/Sources/App/Linked": "../../../Shared" }, "Parentodo/Sources/App/Linked/Geo.swift: lastLoginCity"],
   "a local Swift package (M3)": [
     "name: Parentodo\npackages:\n  Geo:\n    path: Packages/Geo\ntargets:\n" + APP_TARGET + "    dependencies:\n      - package: Geo\n",
     { ...WIDGET, "Packages/Geo/Package.swift": "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Geo\", targets: [.target(name: \"Geo\")])\n",
@@ -177,9 +192,103 @@ const LAYOUTS = {
 };
 
 test("a symlink cycle inside a source folder ends, and its files are read once", (t) => {
-  const dir = iosFixture(t, "name: Parentodo\ntargets:\n" + APP_TARGET, { "Parentodo/Sources/App/Geo.swift": "let city = user.lastLoginCity\n" },
-    { "Parentodo/Sources/App/Loop": ".." });
-  assert.deepEqual(scan(dir).hits, ["Parentodo/Sources/App/Geo.swift: lastLoginCity"]);
+  const dir = iosFixture(t, "name: Parentodo\ntargets:\n" + APP_TARGET,
+    { "Parentodo/Sources/App/Geo.swift": "let city = user.lastLoginCity\n", "Parentodo/Sources/Root.swift": "let country = user.lastLoginCountry\n" },
+    { "Parentodo/Sources/App/Loop": "..", "Parentodo/Sources/Self": "." });
+  assert.deepEqual(scan(dir).hits.sort(), ["Parentodo/Sources/App/Geo.swift: lastLoginCity", "Parentodo/Sources/Root.swift: lastLoginCountry"]);
+});
+
+test("a broken source file link is a hit naming its path, not a crash", (t) => {
+  const dir = iosFixture(t, "name: Parentodo\ntargets:\n" + APP_TARGET, { "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n" },
+    { "Parentodo/Sources/App/Gone.swift": "../Nowhere.swift" });
+  let hits;
+  assert.doesNotThrow(() => ({ hits } = scan(dir)));
+  assert.ok(hits.some((hit) => hit.startsWith("Parentodo/Sources/App/Gone.swift: ")), JSON.stringify(hits));
+});
+
+// The scan runs xcodegen with --no-env, so the caller's environment cannot hide a target. A spec that an environment
+// variable decides is a hit whatever the variable says.
+test("a spec an environment variable decides is a hit, whatever the variable says", (t) => {
+  const saved = { WITH_WIDGET: process.env.WITH_WIDGET, EXTRA_SRC: process.env.EXTRA_SRC };
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  process.env.WITH_WIDGET = "false";
+  process.env.EXTRA_SRC = "Clean";
+  const widget = { ...WIDGET, "widget.yml": "targets:\n  Widget:\n    type: app-extension\n    platform: iOS\n    sources: [Widget]\n", "Clean/C.swift": "" };
+  const cases = {
+    "an include switched by a variable": ["name: Parentodo\ninclude:\n  - path: widget.yml\n    enable: ${WITH_WIDGET}\ntargets:\n" + APP_TARGET, widget, /\$\{WITH_WIDGET\}/],
+    "an include switched by a variable in an included file": ["name: Parentodo\ninclude: [outer.yml]\ntargets:\n" + APP_TARGET,
+      { ...widget, "outer.yml": "include:\n  - path: widget.yml\n    enable: ${WITH_WIDGET}\n" }, /\$\{WITH_WIDGET\}/],
+    "an optional source path named by a variable": ["name: Parentodo\ntargets:\n" + APP_TARGET + "      - path: ${EXTRA_SRC}\n        optional: true\n", WIDGET, /\$\{EXTRA_SRC\}/],
+  };
+  for (const [name, [yml, files, reason]] of Object.entries(cases)) {
+    const { hits } = scan(iosFixture(t, yml, files));
+    assert.ok(hits.some((hit) => /^project\.yml: /.test(hit) && reason.test(hit)), name + ": " + JSON.stringify(hits));
+  }
+});
+
+// A setting or Info.plist property can come from an include file anywhere, YAML or JSON, inside parentodo-ios or not.
+test("a usage key from an include file is found wherever the file sits", (t) => {
+  const cases = {
+    "a YAML include outside parentodo-ios, build setting": ["../shared/extra.yml",
+      "targets:\n  Parentodo:\n    settings:\n      base:\n        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Where\n", /NSLocationWhenInUseUsageDescription/],
+    "a JSON include, Info.plist property": ["extra.json",
+      JSON.stringify({ targets: { Parentodo: { info: { path: "Parentodo/Info.plist", properties: { NSUserTrackingUsageDescription: "ads" } } } } }), /NSUserTrackingUsageDescription/],
+    "a YAML include outside parentodo-ios, Info.plist property": ["../shared/info.yml",
+      "targets:\n  Parentodo:\n    info:\n      path: ../shared/Info.plist\n      properties:\n        NSLocationAlwaysAndWhenInUseUsageDescription: x\n", /NSLocationAlwaysAndWhenInUseUsageDescription/],
+    "a YAML include outside parentodo-ios, background location": ["../shared/modes.yml",
+      "targets:\n  Parentodo:\n    info:\n      path: Parentodo/Info.plist\n      properties:\n        UIBackgroundModes: [location]\n", /UIBackgroundModes location/],
+  };
+  for (const [name, [include, text, reason]] of Object.entries(cases)) {
+    const { hits } = scan(iosFixture(t, "name: Parentodo\ninclude: [" + include + "]\ntargets:\n" + APP_TARGET, { ...WIDGET, [include]: text }));
+    assert.ok(hits.some((hit) => reason.test(hit)), name + ": " + JSON.stringify(hits));
+  }
+});
+
+const GEO_PACKAGE = (deps) => "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Geo\"" + deps + ", targets: [.target(name: \"Geo\", path: \"Code\")])\n";
+
+test("the scan reads a local package whole, at any depth", (t) => {
+  const dir = iosFixture(t, "name: Parentodo\npackages:\n  Geo:\n    path: Packages/Geo\ntargets:\n" + APP_TARGET, {
+    ...WIDGET,
+    "Packages/Geo/Package.swift": GEO_PACKAGE(""),
+    "Packages/Geo/Code/Geo.swift": "let city = user.lastLoginCity\n",
+    "Packages/Geo/Code/.build/Cache.swift": "let city = user.lastLoginCity\n",
+    "Packages/Geo/Tests/GeoTests/T.swift": "let city = user.lastLoginCity\n",
+    "Packages/Geo/.build/checkouts/X.swift": "let city = user.lastLoginCity\n",
+  });
+  assert.deepEqual(scan(dir).hits.map((hit) => hit.split(": ")[0]).sort(),
+    ["Packages/Geo/Code/.build/Cache.swift", "Packages/Geo/Code/Geo.swift", "Packages/Geo/Tests/GeoTests/T.swift"],
+    "every folder of a local package is compiled or tested, and only the package's own .build output is left out");
+});
+
+test("the scan follows a local package's own local package dependencies", (t) => {
+  const dir = iosFixture(t, "name: Parentodo\npackages:\n  Geo:\n    path: Packages/Geo\ntargets:\n" + APP_TARGET, {
+    ...WIDGET,
+    "Packages/Geo/Package.swift": GEO_PACKAGE(", dependencies: [.package(url: \"https://example.com/r.git\", from: \"1.0.0\"), .package(path: \"../../../Vendor/Loc\")]"),
+    "Packages/Geo/Code/Geo.swift": "",
+    "../Vendor/Loc/Package.swift": "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Loc\", dependencies: [.package(name: \"Deep\", path: \"../Deep\")])\n",
+    "../Vendor/Loc/Sources/Loc/L.swift": "let url = URL(string: \"https://freeipapi.com/api/json\")\n",
+    "../Vendor/Deep/Package.swift": "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Deep\", dependencies: [.package(path: \"../Loc\")])\n",
+    "../Vendor/Deep/Sources/Deep/D.swift": "import CoreLocation\n",
+  });
+  assert.deepEqual(scan(dir).hits.sort(), ["../Vendor/Deep/Sources/Deep/D.swift: CoreLocation", "../Vendor/Loc/Sources/Loc/L.swift: freeipapi"]);
+});
+
+test("a local package dependency the scan cannot read is a hit, never a skip", (t) => {
+  const cases = {
+    "a path that is not a string literal": [".package(path: root + \"/Loc\")", /cannot read/],
+    "a path that does not exist": [".package(path: \"../Gone\")", /Gone, which does not exist/],
+  };
+  for (const [name, [dep, reason]] of Object.entries(cases)) {
+    const dir = iosFixture(t, "name: Parentodo\npackages:\n  Geo:\n    path: Packages/Geo\ntargets:\n" + APP_TARGET,
+      { ...WIDGET, "Packages/Geo/Package.swift": GEO_PACKAGE(", dependencies: [" + dep + "]"), "Packages/Geo/Code/Geo.swift": "" });
+    const { hits } = scan(dir);
+    assert.ok(hits.some((hit) => /Package\.swift/.test(hit) && reason.test(hit)), name + ": " + JSON.stringify(hits));
+  }
 });
 
 for (const [layout, [yml, files, links, hit]] of Object.entries(LAYOUTS)) {
