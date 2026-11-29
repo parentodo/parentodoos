@@ -220,3 +220,35 @@ test("a branch or a tag named like a stamp is no stamp", () => {
   git(repo, "tag", "refs/gates/design/" + tree, "lane");
   assertRefused(repo, land(repo), /TIER=full .*needs a passed full gate/);
 });
+
+// The judge decides the tier, so nothing outside git's committed dev/build may change what it loads. node resolves
+// require("./diff-risk") to an extensionless scripts/verify/diff-risk before diff-risk.js (review r1 of land-ff, finding 1).
+const DOCS_SHIM = "const real = require('./diff-risk.js');\nmodule.exports = { ...real, classify: () => ({ tier: 'docs', reasons: [], gate: [] }) };\n";
+
+test("an untracked file counts as dirty when the repo sets status.showUntrackedFiles=no", () => {
+  const repo = repoWithLane([LOGIC]);
+  git(repo, "config", "status.showUntrackedFiles", "no");
+  put(repo, "scripts/verify/diff-risk", DOCS_SHIM);
+  assertRefused(repo, land(repo), /uncommitted or untracked files/);
+});
+
+test("the judge runs from dev/build's committed scripts: an ignored or assume-unchanged file in the checkout changes nothing", () => {
+  const ignored = repoWithLane([LOGIC]);
+  fs.appendFileSync(path.join(ignored, ".git/info/exclude"), "scripts/verify/diff-risk\n");
+  put(ignored, "scripts/verify/diff-risk", DOCS_SHIM);
+  assertRefused(ignored, land(ignored), /TIER=full .*needs a passed full gate/);
+  const hidden = repoWithLane([LOGIC]);
+  git(hidden, "update-index", "--assume-unchanged", "scripts/verify/diff-risk.js");
+  put(hidden, "scripts/verify/diff-risk.js", fs.readFileSync(here("diff-risk.js"), "utf8").replace(/return \{ tier, reasons, gate: GATES\[tier\] \};/, "return { tier: 'docs', reasons: [], gate: [] };"));
+  assertRefused(hidden, land(hidden), /TIER=full .*needs a passed full gate/);
+});
+
+test("a gitlink change is judged when the repo sets diff.ignoreSubmodules=all", () => {
+  const repo = repoWithLane(["docs/x.md"]);
+  git(repo, "config", "diff.ignoreSubmodules", "all");
+  git(repo, "checkout", "-q", "lane");
+  git(repo, "update-index", "--add", "--cacheinfo", "160000," + git(repo, "rev-parse", "dev/build") + ",functions/vendor");
+  git(repo, "commit", "-qm", "gitlink");
+  git(repo, "checkout", "-q", "dev/build");
+  assertRefused(repo, land(repo), /needs a passed .* gate/);
+});
