@@ -2,71 +2,10 @@ import Foundation
 import Testing
 @testable import Parentodo
 
+/// The text rules on presented screens, the allowlist, the collection switch and raw screen names live in
+/// scripts/verify/check-ios-source-scans.js (commit hook). This test stays here because it reads AnalyticsScreen.allCases.
 @Suite("AnalyticsCoverage")
 struct AnalyticsCoverageTests {
-
-    // Alerts are notifications, not destinations, so they are deliberately excluded.
-    private static let presentationMarkers = [
-        ".sheet(", ".fullScreenCover(", ".popover(",
-        "navigationDestination(", "NavigationLink {", "NavigationLink(destination:"
-    ]
-
-    private static let untrackedPresentationAllowlist: [String: String] = [
-        "Views/Onboarding/ChildProfileView.swift":
-            "the date picker is a control inside the form, not a screen",
-        "Views/Onboarding/TodoSetSelectionView.swift":
-            "the preview uses an inline conditional, so no presentation is tracked",
-        "Views/Setting/SettingPresentationModifiers.swift":
-            "the share sheet is a system activity sheet, not a screen"
-    ]
-
-    @Test("every presented destination declares a screen")
-    func presentedDestinationsAreTracked() throws {
-        let sources = try Self.sourcesRoot()
-        let views = sources.appendingPathComponent("Views")
-        var offenders: [String] = []
-
-        for url in try Self.files(under: views) {
-            let relativePath = Self.relative(url, to: sources)
-            let code = Self.strippingCommentsAndStrings(try String(contentsOf: url, encoding: .utf8))
-            let presentations = Self.presentationMarkers.reduce(0) { total, marker in
-                total + code.components(separatedBy: marker).count - 1
-            }
-            guard presentations > 0 else { continue }
-            if Self.untrackedPresentationAllowlist[relativePath] != nil { continue }
-
-            let declared = code.components(separatedBy: ".analyticsScreen(").count - 1
-            if declared < presentations {
-                offenders.append("\(relativePath) presents \(presentations), declares \(declared)")
-            }
-        }
-
-        #expect(
-            offenders.isEmpty,
-            "A view presents a destination without declaring its screen. Offenders: \(offenders.sorted())"
-        )
-    }
-
-    @Test("the allowlist stays honest")
-    func allowlistMatchesReality() throws {
-        let sources = try Self.sourcesRoot()
-        var stale: [String] = []
-
-        for (path, _) in Self.untrackedPresentationAllowlist {
-            let url = sources.appendingPathComponent(path)
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else {
-                stale.append("\(path): file is gone")
-                continue
-            }
-            let code = Self.strippingCommentsAndStrings(text)
-            let presents = Self.presentationMarkers.contains { code.contains($0) }
-            if !presents {
-                stale.append("\(path): no presentation left, so the exception is stale")
-            }
-        }
-
-        #expect(stale.isEmpty, "Exceptions that no longer apply must be removed: \(stale.sorted())")
-    }
 
     @Test("every screen case is emitted by some code path")
     func noDeadScreenCases() throws {
@@ -82,53 +21,6 @@ struct AnalyticsCoverageTests {
             .filter { !code.contains(".\($0)") }
 
         #expect(dead.isEmpty, "Screens declared but never emitted, so they can never appear in reports: \(dead)")
-    }
-
-    @Test("analytics collection is disabled only for emulator runs")
-    func collectionFollowsTheEmulatorFlag() throws {
-        let sources = try Self.sourcesRoot()
-        let url = sources.appendingPathComponent("App/ParentodoApp.swift")
-        let code = Self.strippingCommentsAndStrings(try String(contentsOf: url, encoding: .utf8))
-
-        let disableSites = code.components(separatedBy: "disableCollection()").count - 1
-        #expect(disableSites == 1, "Collection must be switched off in exactly one place, found \(disableSites)")
-
-        let gated = code.range(
-            of: "if UserRepository\\.useEmulators \\{\\s*FirebaseAnalyticsRepository\\.disableCollection\\(\\)",
-            options: .regularExpression
-        )
-        #expect(
-            gated != nil,
-            "Disabling collection must sit behind UserRepository.useEmulators, or every dev TestFlight build collects nothing"
-        )
-        #expect(
-            code.contains("FirebaseAnalyticsRepository.enableCollection()"),
-            "A build that previously ran against the emulator leaves collection off on that device, so the app must re-enable it"
-        )
-    }
-
-    @Test("screen identity is never built from a raw string")
-    func noRawValueConstruction() throws {
-        let sources = try Self.sourcesRoot()
-        let offenders = try Self.files(under: sources)
-            .filter { Self.strippingCommentsAndStrings(try String(contentsOf: $0, encoding: .utf8))
-                .contains("AnalyticsScreen(rawValue:") }
-            .map { Self.relative($0, to: sources) }
-
-        #expect(offenders.isEmpty, "AnalyticsScreen(rawValue:) bypasses the typed vocabulary: \(offenders.sorted())")
-    }
-
-    @Test("a checkout reached through a symlink still yields Sources-relative paths")
-    func relativePathAcrossSymlinkedRoot() throws {
-        let real = URL(fileURLWithPath: "/private/tmp/parentodo-coverage-\(UUID().uuidString)")
-        let views = real.appendingPathComponent("Sources/Views")
-        try FileManager.default.createDirectory(at: views, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: real) }
-        let file = views.appendingPathComponent("A.swift")
-        try Data().write(to: file)
-        let symlinkedRoot = URL(fileURLWithPath: "/tmp/\(real.lastPathComponent)/Sources")
-
-        #expect(Self.relative(file, to: symlinkedRoot) == "Views/A.swift")
     }
 
     private static func strippingCommentsAndStrings(_ text: String) -> String {
@@ -169,11 +61,6 @@ struct AnalyticsCoverageTests {
             urls.append(url)
         }
         return urls
-    }
-
-    private static func relative(_ url: URL, to root: URL) -> String {
-        url.resolvingSymlinksInPath().path
-            .replacingOccurrences(of: root.resolvingSymlinksInPath().path + "/", with: "")
     }
 
     private enum CoverageError: Error {

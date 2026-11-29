@@ -1,8 +1,22 @@
 # Files the AccountDeletion model describes. Read by scripts/verify/check-formal-sync.js.
 # sync = the commit at which the model was last checked against these files (its parent, for a commit that
 # changes both). TLC runs on opti; results in SKILL.md. r1 (2026-11-26): the code moved to the model.
-# parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits").
-sync 60bbf465
+# parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits") and the tombstone
+# guard in validFamilyCreate (ForgedRecreate), which scripts/verify/rules-test-account-deletion.js pins instead.
+# r7 (2026-11-27): step 6 logs deleted_user_dangling_family before it deletes a user linked to a missing family. A log
+# line only: no state or step order the model holds changes.
+# fix/op-identity-mismatch: member-cascade.js now drives an existing epoch archive operation instead of throwing
+# operation_identity_mismatch, and ensureMemberArchiveCascade lost its catch for it. The model keeps one Todo per
+# family and uid and writes a cascade atomically (TriggerWrite, StepCascadeWrite); the throw was one TriggerFail.
+# The fix takes away TriggerFail runs and adds none, so no model action changes. TLC was not rerun for this change.
+# #116: a drive whose operation the purge removed now ends skipped; in the model that is TriggerFail, as the throw was.
+# fix/restore-replay-123: members.js names the member-restore operation by the Member and its archived revision, not
+# the Member alone. The model does not model restoreMember (SKILL.md, "Limits"), so no model action changes. TLC was
+# not rerun for this change.
+# Merge 3ffddfb4 (dev/build into fix/family-id-tombstone): the tombstone and log changes touch family-purge.js,
+# account-deletion-steps.js and the rules; the dev/build changes touch member-cascade.js and members.js. No covered
+# function is in both, and each side's note above holds for the merged code, so no model action changes.
+sync 3ffddfb4
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js
