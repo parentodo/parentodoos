@@ -266,3 +266,23 @@ try { require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran"); proces
     assert.equal(out.status, 1, `${where}: ${out.stdout}${out.stderr}`);
   }
 });
+
+// Review r1 of 3e8526cd (N2, a forged or raced ref): the --no-ff merge path counts only when the stamped commit has the
+// merge's tree, as an honest gate's ref does.
+test("a dev/build push: a stamp of the merge's tree that points at a commit with another tree is not used", (t) => {
+  const r = repo(t, "see src/a.js:10 (line7)\n");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("notes.txt", "lane\n");
+  const lane = r.commit("the lane commit");
+  r.sh("checkout", "-q", "dev/build");
+  r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-commit", "lane");
+  r.put("src/a.js", code(10));
+  r.commit("the merge resolution moves the code and leaves the cite stale");
+  const tree = r.sh("rev-parse", "HEAD^{tree}");
+  r.sh("update-ref", `refs/gates/full/${tree}`, lane);
+  r.sh("update-ref", `refs/gates/base/full/${tree}`, r.base);
+  r.put("notes.txt", "next\n");
+  r.commit("next");
+  const out = r.push();
+  assert.equal(out.status, 1, out.stdout + out.stderr);
+});
