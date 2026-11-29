@@ -49,8 +49,8 @@ fi
 # Check 14 (only two symlink shapes) runs here because the tier cannot follow every link: a changed middle link of a
 # chain, or a changed folder or gitlink above a link's target, gets the tier of its own path (review r3 of
 # fix/ios-scan-checks). Every new link outside docs/** makes a design or full change, so it meets check 14 here, which
-# refuses every link but the two allowed shapes. A name spelled in another case than its link target (agents.md behind
-# CLAUDE.md -> AGENTS.md) is a known gap of the tier: see issue #137 (https://github.com/parentodo/parentodoos/issues/137).
+# refuses every link but the two allowed shapes. Policy names compare without case in the tier (issue #137), so agents.md
+# behind CLAUDE.md -> AGENTS.md is full.
 # Through run-checks.sh a pass on this tree from a hook is not run again, except in the merge gate.
 "$SCRIPT_DIR/run-checks.sh" --all --only 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans || status=1
 

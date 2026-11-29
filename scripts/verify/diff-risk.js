@@ -6,10 +6,12 @@
 //   full    anything else (logic, server, rules, config, scripts, policy)
 // A symlink shows its target under the link's own path (the app build compiles a .swift link under Sources as app
 // source), so with --range a changed file also counts at the path of each link that points at it or at a folder
-// holding it. Names compare exactly, and a changed middle link of a chain or a changed folder or gitlink above a link's
+// holding it. Link names compare exactly, and a changed middle link of a chain or a changed folder or gitlink above a link's
 // target maps to no link, so it keeps the tier of its own path. Check 14 (14-symlinks.sh), which verify-arch.sh runs in
-// the design and full gates, refuses every link but the two allowed shapes. A name spelled in another case than its
-// link target (agents.md behind CLAUDE.md -> AGENTS.md) is a known gap: see issue #137 (https://github.com/parentodo/parentodoos/issues/137).
+// the design and full gates, refuses every link but the two allowed shapes. The Macs' disks ignore case and Unicode
+// form, so a policy name is matched without case (agents.md is AGENTS.md there, also behind CLAUDE.md -> AGENTS.md),
+// and a path with a letter outside ASCII, CJK and Hangul is full, as one may fold onto an ASCII letter (issue #137).
+// Only the deny side folds: docs/ and the design paths compare exactly, so Docs/x.md is full.
 // --paths classifies the list alone.
 // CLI:
 //   node scripts/verify/diff-risk.js --range <base>..<head>   print tier, reasons and gate
@@ -28,7 +30,9 @@ const DESIGN = [
   [/^parentodo-ios\/ParentodoTests\/(DS[A-Za-z]*|DesignSystem[A-Za-z]*|DesignToken[A-Za-z]*)Tests\.swift$/, "design system metric tests"],
   [/^docs\/figma-(sync|screenshot)\//, "Figma notes and screenshots"],
 ];
-const POLICY_DOCS = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$/;
+const POLICY_DOCS = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$/i;
+// U+3000-U+D7FF holds CJK, kana and Hangul, none of which folds onto ASCII; self-eligible.sh allows the same range.
+const FOLDABLE = /[^\x00-\x7F\u3000-\uD7FF]/;
 const RANK = { docs: 0, design: 1, full: 2 };
 
 // --gate adds the merge-gate=only replay row FormalAnchorGraphReplayRest (the anchor graph shards the unit pass leaves
@@ -80,6 +84,7 @@ function afterFor(tier, gates = GATES, after = AFTER) {
 
 function tierOf(file) {
   if (POLICY_DOCS.test(file)) return { tier: "full", why: "policy or agent configuration" };
+  if (FOLDABLE.test(file)) return { tier: "full", why: "a letter outside ASCII, CJK and Hangul, which a Mac may read as another name" };
   const design = DESIGN.find(([pattern]) => pattern.test(file));
   if (design) return { tier: "design", why: design[1] };
   if (file.startsWith("docs/")) return { tier: "docs", why: "documentation" };

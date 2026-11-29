@@ -57,6 +57,18 @@ test("self receipt refused: a script that is not a test", (t) => {
 });
 
 
+// Issue #137: the Macs' disks ignore case, so docs/y/agents.md is docs/y/AGENTS.md there. A letter outside ASCII, CJK
+// and Hangul may fold onto an ASCII one (the Kelvin sign is k), so such a name is not self-eligible either.
+test("self receipt refused: a policy name in another case, or a letter outside ASCII, CJK and Hangul (issue #137)", (t) => {
+  for (const file of ["docs/y/agents.md", "docs/y/Claude.md", "docs/Agents/x.md", "docs/x/Skills/a.md", "docs/x/.Claude/a.md", "docs/x/s\u212Aills/a.md", "docs/x/caf\u00E9.md", "Docs/x.md"]) {
+    assertSelfRefused(scenario(t, null, { [file]: "# x\n" }), file);
+  }
+});
+
+test("self receipt: docs names that only contain a policy word, or Hangul up to U+D7A3, are accepted", (t) => {
+  assertSelfAccepted(scenario(t, null, { "docs/plans/agents-notes.md": "# x\n", "docs/plans/hooks-notes.md": "# y\n", "docs/\uD798/\uD7A3.md": "# z\n" }));
+});
+
 test("self receipt refused: a .md inside the app bundle sources", (t) => {
   assertSelfRefused(scenario(t, null, { "parentodo-ios/Parentodo/Sources/NOTES.md": "n\n" }), "Sources/NOTES.md");
 });

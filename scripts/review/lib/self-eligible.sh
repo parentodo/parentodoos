@@ -12,13 +12,21 @@ is_test_path() {
 # AGENTS.md and CLAUDE.md define this gate and agent behavior wherever they sit, so no lane approves them itself.
 # docs/ is an allowlist with carve-outs: agent skill configuration (docs/agents), editor config (docs/.obsidian),
 # and anything named skills/ or hooks/, which Claude Code can run.
+# The Macs' disks ignore case and Unicode form (issue #137), so the carve-outs compare without case, and a path with a
+# letter outside ASCII, CJK and Hangul (UTF-8 lead bytes e3-ec, or ed below the surrogates; diff-risk.js FOLDABLE) is
+# never self, as one may fold onto an ASCII letter. The allow side (docs/*, is_test_path) stays exact.
 is_self_path() {
-  case "${1##*/}" in AGENTS.md|CLAUDE.md) return 1 ;; esac
+  local LC_ALL=C lower rest
+  lower="$(printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]')" || return 1
+  rest="${lower//[$'\xe3'-$'\xec'][$'\x80'-$'\xbf'][$'\x80'-$'\xbf']/}"
+  rest="${rest//$'\xed'[$'\x80'-$'\x9f'][$'\x80'-$'\xbf']/}"
+  case "$rest" in *[$'\x80'-$'\xff']*) return 1 ;; esac
+  case "${lower##*/}" in agents.md|claude.md) return 1 ;; esac
   is_test_path "$1" && return 0
-  case "$1" in
+  case "$lower" in
     docs/.obsidian/*|docs/agents/*|*/skills/*|*/hooks/*|*/.claude/*|*/.agents/*) return 1 ;;
-    docs/*) return 0 ;;
   esac
+  case "$1" in docs/*) return 0 ;; esac
   return 1
 }
 

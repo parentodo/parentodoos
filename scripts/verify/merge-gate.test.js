@@ -83,6 +83,19 @@ test("policy, server and config never count as design or docs", () => {
   assert.equal(classify(["docs/plans/x.md"]).tier, "docs");
 });
 
+// Issue #137: the Macs' disks ignore case, so docs/y/agents.md is read as docs/y/AGENTS.md. The deny side compares
+// without case and a letter the Mac may fold onto an ASCII one (the Kelvin sign is k, the long s is s) is full; the
+// allow side (docs/, the design paths) stays exact, so Docs/x.md is full too.
+test("a policy name spelled in another case, or with a letter outside ASCII, CJK and Hangul, is full (issue #137)", () => {
+  for (const file of ["docs/y/agents.md", "docs/y/Claude.md", "docs/Agents/x.md", "docs/x/Skills/a.md", "docs/x/HOOKS/a.md", "docs/x/.Claude/a.md", "docs/.Obsidian/a.json", "parentodo-ios/Parentodo/Sources/Views/agents.md", "docs/x/s\u212Aills/a.md", "docs/x/\u017Fkills/a.md", "docs/x/caf\u00E9.md", "docs/x/\uFF21GENTS.md", "Docs/x.md"]) {
+    assert.equal(classify([file]).tier, "full", file);
+  }
+  for (const file of ["docs/plans/agents-notes.md", "docs/plans/hooks-notes.md", "docs/\uB274\uC2A4\uB808\uD130/2026-11-15 \uB9AC\uD3EC\uD2B8.md", "docs/\u65E5\u672C/\u30E1\u30E2.md", "docs/\uD798/\uD7A3.md"]) {
+    assert.equal(classify([file]).tier, "docs", file);
+  }
+  assert.equal(classify(["docs/x/agents.md"], [{ rel: "docs/x/CLAUDE.md", target: "AGENTS.md" }]).tier, "full", "the issue's link shape");
+});
+
 // Review r2 of 09ace64d: Sources/Views/Z.swift -> docs/research/z.md makes z.md app source, so an edit of z.md needs
 // the gate of the link's path. Without the links, the same edit is docs.
 const VIEWS_LINK = { rel: "parentodo-ios/Parentodo/Sources/Views/Z.swift", target: "../../../../docs/research/z.md" };
