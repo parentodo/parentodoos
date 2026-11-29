@@ -26,11 +26,12 @@
 //     xcodegen PREFLIGHT_XCODEGEN names, else the one on PATH
 //   node scripts/verify/privacy-code-scan.js --built APP  scans APP/Info.plist and every Mach-O file in APP
 //     (local-build.sh, after each app build). With MERGE_GATE=true a missing Info.plist or app binary fails; elsewhere
-//     it is a note. PRIVACY_SCAN_DEVELOPER_DIR replaces xcode-select -p as the Xcode whose test support copies are skipped,
-//     outside the merge gate only.
+//     it is a note. A file is skipped only when its sha256 equals a test support file of the installed Xcode (xcode-select
+//     -p, or PRIVACY_SCAN_DEVELOPER_DIR outside the merge gate only).
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const crypto = require("node:crypto");
 
 const KEY_TOKENS = [
   "NSUserTrackingUsageDescription",
@@ -384,20 +385,38 @@ function machOEvidence(file) {
 }
 
 // xcodebuild test copies XCTest and its frameworks into the test host app, and XCTestCore links CoreLocation. Such a
-// file is skipped only when its bytes equal Xcode's own copy, found by the path below its Frameworks folder.
-function xcodeCopy(developerDir, rel, bytes) {
-  const parts = rel.split(path.sep);
-  if (!developerDir || !parts.includes("Frameworks")) return null;
-  const tail = parts.slice(parts.indexOf("Frameworks") + 1).join(path.sep);
-  const platforms = path.join(developerDir, "Platforms");
-  if (!fs.existsSync(platforms)) return null;
+// file is skipped only when its sha256 equals that of a file in the installed Xcode's test support folders, wherever it
+// sits and whatever its name. Files are indexed by size, so only a same-size file is hashed.
+function sha256(bytes) {
+  return crypto.createHash("sha256").update(bytes).digest("hex");
+}
+
+function xcodeFilesBySize(developerDir) {
+  const bySize = new Map();
+  const platforms = developerDir ? path.join(developerDir, "Platforms") : null;
+  if (!platforms || !fs.existsSync(platforms)) return bySize;
   for (const platform of fs.readdirSync(platforms)) {
     for (const folder of ["Library/Frameworks", "Library/PrivateFrameworks", "usr/lib"]) {
-      const candidate = path.join(platforms, platform, "Developer", folder, tail);
-      if (fs.existsSync(candidate) && fs.readFileSync(candidate).equals(bytes)) return candidate;
+      const root = path.join(platforms, platform, "Developer", folder);
+      if (!isFolder(root)) continue;
+      for (const rel of listFiles(root)) {
+        const file = path.join(root, rel);
+        const size = fs.statSync(file, { throwIfNoEntry: false })?.size;
+        if (size === undefined) continue;
+        if (!bySize.has(size)) bySize.set(size, []);
+        bySize.get(size).push(file);
+      }
     }
   }
-  return null;
+  return bySize;
+}
+
+function xcodeCopy(bySize, bytes) {
+  const candidates = bySize.get(bytes.length) || [];
+  if (!candidates.length) return null;
+  const digest = sha256(bytes);
+  const copy = candidates.find((file) => sha256(fs.readFileSync(file)) === digest);
+  return copy ? { copy, digest } : null;
 }
 
 // The merge gate always asks xcode-select, so no environment variable there decides what counts as Xcode's copy.
@@ -413,13 +432,14 @@ function developerDirectory() {
   }
 }
 
-function scanProduct(app, { developerDir = developerDirectory() } = {}) {
+function scanProduct(app) {
   const executable = path.join(app, path.basename(app, ".app"));
   if (!fs.existsSync(executable)) return { missing: true, executable, machos: 0, skipped: [], allowed: [], hits: [] };
   const hits = [];
   const skipped = [];
   const allowed = [];
   let machos = 0;
+  let xcodeFiles = null;
   if (!isMachO(executable)) hits.push("<built>" + executable + ": the app executable is not a Mach-O file, so the check cannot read it");
   for (const rel of listFiles(app)) {
     const file = path.join(app, rel);
@@ -429,17 +449,15 @@ function scanProduct(app, { developerDir = developerDirectory() } = {}) {
       hits.push("<built>" + file + ": cannot read it (" + (error.code || error.message) + "), so the check cannot tell what it holds");
       continue;
     }
-    const parts = rel.split(path.sep);
-    if (parts.length > 2 && parts[0] === "PlugIns" && parts[1].endsWith(".xctest")) {
-      skipped.push("<built>" + file + " (a test bundle xcodebuild test puts in the app)");
-      continue;
-    }
     machos += 1;
     const evidence = machOEvidence(file);
-    const copy = evidence.length ? xcodeCopy(developerDir, rel, fs.readFileSync(file)) : null;
-    if (copy) {
-      skipped.push("<built>" + file + " (identical to Xcode's " + copy + ")");
-      continue;
+    if (evidence.length) {
+      xcodeFiles ??= xcodeFilesBySize(developerDirectory());
+      const match = xcodeCopy(xcodeFiles, fs.readFileSync(file));
+      if (match) {
+        skipped.push("<built>" + file + " (sha256 " + match.digest + " of Xcode's " + match.copy + ")");
+        continue;
+      }
     }
     for (const line of evidence) (AUTOLINK.some((rule) => rule.test(line)) ? allowed : hits).push("<built>" + file + ": " + line);
   }
