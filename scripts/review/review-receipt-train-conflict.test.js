@@ -18,7 +18,7 @@ const { git, commitFiles, record, sh, checkerPath, gitEnv, outputOf, integration
 // Range mode on a lane cut at the range start that merges a local dev/build ahead of origin and resolves the conflict.
 const HOOKLESS = ["-c", "core.hooksPath=/dev/null"];
 const short = (sha) => sha.slice(0, 12);
-const checkRange = (repo, range) => childProcess.spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv() });
+const checkRange = (repo, range, env = {}) => childProcess.spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv(env) });
 
 // code-lane changes one file (a, b and c by default) and lands on local dev/build by a fast-forward; the lane, cut at
 // the range start, changes a too (or deletes the file), merges dev/build and resolves the conflict by hand, or merges it
@@ -90,6 +90,8 @@ const ONE_SIDE_ROWS = {
   "dev/build's side of the block only": [THREE(2, 2, 2), {}],
   "a modify/delete conflict resolved with dev/build's copy": [THREE(2, 2, 2), { lane: null }],
   "a modify/delete conflict resolved by the lane's delete": [null, { lane: null }],
+  "-s ours over dev/build's delete of the line the lane changes": [THREE(3, 1, 1), { codeLane: THREE(1, 1, 1).replace("const a = 1;\n", ""), ours: true }],
+  "the lane's line kept over dev/build's delete of it": [THREE(3, 1, 1), { codeLane: THREE(1, 1, 1).replace("const a = 1;\n", "") }],
 };
 
 test("range mode refuses a lane merge of dev/build that keeps one side of a conflict, or a conflict with no conflict block", (t) => {
@@ -135,6 +137,54 @@ test("range mode refuses a lane merge of dev/build with a hand edit in the confl
   const problems = [];
   for (const [when, checked, merge] of laneResolvesDevBuildConflict(t, "functions/src/c.js", THREE(4, 2, 2))) {
     if (checked.status === 0 || !outputOf(checked).includes(short(merge))) problems.push(`${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+// No single receipt covers the lane: d0..a and a..c only cover it together, as a chain of receipts would. The keep-both
+// rule must refuse the merge before any receipt lookup, so no cover path can land a merge that drops dev/build's fix.
+test("range mode refuses a dev/build merge that drops a dev/build fix with the keep-both reason when no single receipt covers the lane", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = commitFiles(repo, "setup", { "functions/src/z.js": THREE(1, 1, 1) });
+  git(repo, "checkout", "-q", "-b", "lane");
+  const a = commitFiles(repo, "lane a", { "functions/src/z.js": THREE(2, 1, 1) });
+  assert.equal(record(repo, `${d0}..${a}`, "APPROVE", ["--allow-non-head"]).status, 0);
+  const c = commitFiles(repo, "lane c", { "functions/src/z.js": THREE(2, 1, 2) });
+  assert.equal(record(repo, `${a}..${c}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  const fix = commitFiles(repo, "dev/build fixes b", { "functions/src/z.js": THREE(1, 3, 1) });
+  assert.equal(sh(repo, ...HOOKLESS, "merge", "--no-ff", "--no-commit", "lane").status, 0, "the lane merges cleanly");
+  git(repo, "checkout", "lane", "--", "functions/src/z.js");
+  assert.equal(sh(repo, ...HOOKLESS, "commit", "--no-edit").status, 0);
+  const merge = git(repo, "rev-parse", "HEAD");
+  const checked = checkRange(repo, `${fix}..dev/build`);
+  assert.notEqual(checked.status, 0, outputOf(checked));
+  assert.match(outputOf(checked), keepBothRefusal(merge));
+});
+
+// macOS sed and grep under a UTF-8 locale stop at a byte that is not UTF-8, so a path name with one must not hide a
+// side the merge drops. APFS refuses such a name, so the commits are built from trees.
+test("range mode refuses a lane merge of dev/build that drops a change to a path name that is not UTF-8, under a UTF-8 locale", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  git(repo, "checkout", "-q", "--detach");
+  const plumb = (script) => {
+    const result = childProcess.spawnSync("bash", ["-c", `tree() { { printf '100644 blob %s\\t%s\\n' "$(printf "$1" | git hash-object -w --stdin)" $'z\\xff.js'; [ -z "\${2:-}" ] || printf '100644 blob %s\\tb.md\\n' "$(printf "$2" | git hash-object -w --stdin)"; } | git mktree; }; ${script}`], { cwd: repo, encoding: "utf8", env: gitEnv() });
+    assert.equal(result.status, 0, `${script}: ${result.stderr}`);
+    return result.stdout.trim();
+  };
+  const start = plumb(`git commit-tree "$(tree 'v1\\n')" -p HEAD -m setup`);
+  const reviewed = plumb(`git commit-tree "$(tree 'v2\\n')" -p ${start} -m code-lane`);
+  const own = plumb(`git commit-tree "$(tree 'v1\\n' 'b\\n')" -p ${start} -m lane`);
+  const merge = plumb(`git commit-tree "$(tree 'v1\\n' 'b\\n')" -p ${own} -p ${reviewed} -m 'merge -s ours dev/build into lane'`);
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", start);
+  git(repo, "update-ref", "refs/heads/lane", merge);
+  assert.equal(record(repo, `${start}..${reviewed}`, "APPROVE", ["--allow-non-head"]).status, 0);
+  assert.equal(record(repo, `${start}..${own}`, "APPROVE", ["--allow-non-head"]).status, 0);
+  const problems = [];
+  for (const [when, devBuild] of Object.entries({ "dev/build ahead of origin": reviewed, "dev/build at origin": start, "dev/build at the merge": merge })) {
+    git(repo, "update-ref", "refs/heads/dev/build", devBuild);
+    const checked = checkRange(repo, `${start}..lane`, { LC_ALL: "en_US.UTF-8" });
+    if (checked.status === 0 || !keepBothRefusal(merge).test(outputOf(checked))) problems.push(`${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
   }
   assert.deepEqual(problems, []);
 });
