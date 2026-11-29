@@ -44,6 +44,22 @@ test("sealedEnv drops every sealed switch, keeps context, lets extra set any of 
   assert.equal(process.env.PARENTODO_RENDER_NO_SKIP, "1", "sealedEnv changed the caller's own environment");
 });
 
+// Pre-review attack FN2-N2: push-std.sh refuses every GIT_CONFIG_* name, so a caller's GIT_CONFIG_NOSYSTEM=1 turned the
+// --push row of run-merge-gate.test.js red.
+test("sealedEnv drops every git config variable of the caller and lets extra set one", (t) => {
+  const saved = { ...process.env };
+  t.after(() => { for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name]; Object.assign(process.env, saved); });
+  const names = ["GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_KEY_12", "GIT_CONFIG_VALUE_12",
+    "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"];
+  for (const name of names) process.env[name] = "1";
+  process.env.GIT_CONFIG_EMPTY = "";
+
+  const env = sealedEnv({ GIT_CONFIG_GLOBAL: "/dev/null" });
+  assert.deepEqual(Object.keys(env).filter((name) => name.startsWith("GIT_CONFIG")), ["GIT_CONFIG_GLOBAL"]);
+  assert.equal(env.GIT_CONFIG_GLOBAL, "/dev/null");
+  assert.equal(process.env.GIT_CONFIG_NOSYSTEM, "1", "sealedEnv changed the caller's own environment");
+});
+
 test("every PARENTODO_ variable a script reads is either sealed from test children or named as context", () => {
   const files = execFileSync("git", ["ls-files", "scripts", "parentodo-ios/scripts"], { cwd: REPO, encoding: "utf8" }).split("\n")
     .filter((file) => file && !/\.(test|fixture)\.js$/.test(file) && !file.includes("/fixtures/") && fs.existsSync(path.join(REPO, file)));
