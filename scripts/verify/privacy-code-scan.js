@@ -110,7 +110,8 @@ function dumpSpec(iosDir, xcodegen, type) {
 
 // A Package.swift as two texts of its own length: code, with every comment blanked, and masked, with each string
 // literal's contents blanked too, so a label, call or parenthesis is found only where Swift reads one. Swift block
-// comments nest. A raw string, an interpolation or an unclosed string or comment throws, because the scan does not read them.
+// comments nest. A raw string, a regex literal (#/.../# or, in Swift 6 mode, /.../; any other / in code too), an
+// interpolation or an unclosed string or comment throws, because the scan does not read them.
 function swiftText(text, where) {
   const code = [...text];
   const masked = [...text];
@@ -145,6 +146,7 @@ function swiftText(text, where) {
       blank(i, end, masked);
       i = end;
     } else if (/^#+"/.test(text.slice(i, i + 8))) refuse("a raw string");
+    else if (/^#+\//.test(text.slice(i, i + 8)) || text[i] === "/") refuse("a regex literal (or a / outside a string or comment)");
     else if (text[i] === '"') {
       let end = i + 1;
       while (text[end] !== '"') {
