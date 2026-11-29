@@ -455,6 +455,20 @@
     "commit": "40b97a0101095b6ec61929c8d5926d983967fae8"
   },
   {
+    "file": "scripts/verify/run-rules-suite.test.js",
+    "from": "js: a run waits while every offset is leased, and gives up at its limit",
+    "to": "js: a run waits while every offset is leased, reports its wait, and never starts firebase",
+    "reason": "Review of fix/emulator-port-lease d438a840: the case asserted the progress line before a 3 s give-up, a wall-clock bound a loaded machine breaks. It now waits for the progress line under an 18000 s budget and kills the run; the give-up moved to the new wait-of-0 case.",
+    "commit": "8c0229810ab737e376e78cd663f8daeb344573d4"
+  },
+  {
+    "file": "scripts/verify/run-rules-suite.test.js",
+    "from": "js: on a loaded machine a pass over leased offsets still reports its wait before it gives up",
+    "to": "js: on a loaded machine a run waits while every offset is leased, reports its wait, and never starts firebase",
+    "reason": "Review of fix/emulator-port-lease d438a840: the case asserted the progress line before a 3 s give-up, a wall-clock bound a loaded machine breaks. It now waits for the progress line under an 18000 s budget and kills the run; the give-up moved to the new wait-of-0 case.",
+    "commit": "8c0229810ab737e376e78cd663f8daeb344573d4"
+  },
+  {
     "file": "scripts/verify/agent-command-policy.test.js",
     "from": "js: the .claude hook names the missing file and the git checkout fix when any of the three policy files is gone",
     "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",

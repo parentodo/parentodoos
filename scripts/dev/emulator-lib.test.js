@@ -23,6 +23,8 @@ function makeFixture(t, statusJson) {
   }
   fs.mkdirSync(path.join(buildDir, "lib"));
   fs.copyFileSync(path.join(__dirname, "..", "build", "lib", "functions-deps.sh"), path.join(buildDir, "lib", "functions-deps.sh"));
+  fs.mkdirSync(path.join(root, "scripts", "verify", "lib"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "..", "verify", "lib", "emulator-lease.sh"), path.join(root, "scripts", "verify", "lib", "emulator-lease.sh"));
 
   const fakeSlot = path.join(buildDir, "build-slot.sh");
   fs.writeFileSync(
