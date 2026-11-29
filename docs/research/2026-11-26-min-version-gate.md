@@ -56,7 +56,7 @@
 근거:
 
 - 오류 코드 분류는 `operationErrorCode` 한 곳이다. `TodoLifecycleAPIError`가 아닌 오류는 모두 `.network`다: `guard let lifecycleError = error as? TodoLifecycleAPIError else { return .network }`(`TodoMutationOperationFailure.swift:81-82`).
-- Firestore 오류 코드를 `TodoLifecycleAPIError`로 바꾸는 `clientLifecycleError`는 두 곳에서만 불린다. `TodoRepositoryClientLifecycle.swift:88`과 `TodoRepositoryCustomTodoEdit.swift:90`이다. 두 Todo 생성 drain은 `syncStorage.runTransaction`이 던진 오류를 그대로 올린다(`FirestoreTodoSyncStorage.swift:47-60`, `TodoMutationQueueRepository.swift:181-190`).
+- Firestore 오류 코드를 `TodoLifecycleAPIError`로 바꾸는 `clientLifecycleError`는 두 곳에서만 불린다. `TodoRepositoryClientLifecycle.swift:88`과 `TodoRepositoryCustomTodoEdit.swift:92`이다. 두 Todo 생성 drain은 `syncStorage.runTransaction`이 던진 오류를 그대로 올린다(`FirestoreTodoSyncStorage.swift:47-60`, `TodoMutationQueueRepository.swift:181-190`).
 - `network`는 재시도 대상이다(`TodoMutationOperation.swift:29-34`). `TodoMutationTerminalMapper`는 `.remainQueued`를 고르고(`:42-45`), `persistOperationFailure`가 `attempt_count + 1`로 `queued`를 다시 쓴다(`TodoMutationOperationFailure.swift:5-23, 66-68`).
 - 재시도 횟수에 상한이 없다. 지연만 최대 16초로 묶인다: `min(... + 1, 5)`, `Duration.seconds(1 << (attempt - 1))`(`TodoOperationDrainState.swift:30-34`). 재시도마다 Rules 평가와 문서 읽기가 다시 일어난다(비용 미측정).
 - **머리 막힘(head-of-line blocking).** drain은 확인되지 않은 첫 작업에서 멈추고 나머지를 처리하지 않는다(`TodoMutationQueueRepository.swift:153-158`). 그래서 거부된 Todo 생성 하나가 같은 사용자의 뒤 작업(완료, 수정, 삭제)을 모두 막는다.

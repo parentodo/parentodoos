@@ -651,7 +651,7 @@
 - **규칙**: 편집 화면에서 window를 바꾸면 `shift_intent`를 같은 window의 pinned로 다시 쓰고, precision이 `day`가 아니면 `due_at`을 `null`로 비운다.
 - **예외**: 결정(Q-01)으로 편집도 SR-074를 따른다. 저장된 window를 그대로 다시 쓰는 편집(제목·메모만 바꾼 편집)은 검사하지 않으므로, 이미 지난 Todo도 제목을 고칠 수 있다.
 - **코드 반영 (2026-11-25, 레인 fix/q01-client)**: 폼(`NewEditViewModel.pastWindowError`)은 바뀐 window의 끝이 오늘 이전이면 저장하지 않고 `todo.lifecycle_api.error.schedule_in_past`("옮기지 않았다") 문구를 보인다. 저장소(`TodoRepository.refusesPastWindow`, `TodoRepositoryCustomTodoEdit.swift`)는 트랜잭션에서 읽은 저장 window와 다를 때만 같은 규칙으로 검사해 `windowEndsBeforeToday` → `TodoLifecycleAPIError.scheduleInPast`로 거부한다. 비교하는 today는 폼이 검사한 civil date(`TodoDetailsWindow.today`)다. 편집 화면은 prefill이 저장 window와 맞도록 연 날의 today를 유지하지만, 과거 검사·구간 칩·날짜 선택기는 store 시계(`NewEditViewModel.pastCheckDay`)를 쓰므로 자정을 넘겨 열어 둔 화면도 어제 끝난 window를 쓰지 않는다.
-- **코드 미반영**: Rules(`parentodo-ios/firestore.rules:630`)는 아직 끝이 오늘 이전인 window로 바꾸는 편집을 거부하지 않는다(SR-074).
+- **코드 미반영**: Rules(`parentodo-ios/firestore.rules:646`)는 아직 끝이 오늘 이전인 window로 바꾸는 편집을 거부하지 않는다(SR-074).
 - **출처**: `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift`(`todoDetailsFields`, `refusesPastWindow`).
 - **TLA 모델**: no.
 - **Node 테스트**: no(클라이언트 트랜잭션).
@@ -670,7 +670,7 @@
   - **남은 것(SR-074, Q-01 범위)**: 같은 함수가 today·tomorrow·날짜 선택을 저장된 그날로 다시 고정할 때 그날이 오늘 이전이면 iOS는 미리 거부하지 않는다. 서버는 이제 그 요청을 `window_end_before_today`로 거부한다(SR-074 서버 resolver).
   - **에뮬레이터 확인**: `parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift` › unresolvableWeekCreateDoesNotBlockTheQueue는 거부되고 다음 operation이 배출된다. 그 테스트의 week(2026-07-06, 월요일 시작)는 `firstWeekday` 1(일요일)과 맞지 않아 `invalid_pinned_window`로 거부된다(에뮬레이터 로그). `window_end_before_today` 경로는 endedPickedWeekIsRejectedAsPast(2026-07-05 일요일 시작)가 본다.
   - **거부 문구 (2026-11-23, 리뷰 N-4)**: `window_end_before_today`는 `invalid-argument`로 와도 iOS가 `scheduleInPast`로 분류한다(`TodoLifecycleAPIErrorMapping.swift`). 그 operation은 `schedule_in_past`로 거부되고, Custom Todo 생성의 거부 문구는 "옮기지 않았다"가 아니라 "일정이 이미 지나서 할 일을 추가하지 않았다"(`store.custom_todo.error.schedule_in_past`, `FamilyDataStore.terminalOperationKey`)다.
-- **출처**: `~/fuzzy-date-thermo-review-2026-11-15.md` F4, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift:136`(`stabilizedCustomTodoPayload`), `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift:170`.
+- **출처**: `~/fuzzy-date-thermo-review-2026-11-15.md` F4, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift:136`(`stabilizedCustomTodoPayload`), `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift:163`.
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/lifecycle-selection.test.js` › "invalid today is rejected". `functions/test/custom-todos.test.js` › "a late-drained week create keeps the picked week as a pinned window", "a pinned week that has already ended is refused", "a pinned window must be one week with a current today".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/CustomTodoWeekDrainTests.swift` › weekDrainAfterMidnightKeepsPickedDay, weekDrainTwoDaysLateIsRejected(이름은 결정 전 동작이다. 본문은 이제 pinned 주로 보내는지 본다. 이름을 바꾸지 않는 규칙 때문에 그대로 두었다). `parentodo-ios/ParentodoTests/CustomTodoPinnedWeekRequestTests.swift` › pinnedWeekRequestSendsTheWindow. `parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift` › unresolvableWeekCreateDoesNotBlockTheQueue, endedPickedWeekIsRejectedAsPast. `parentodo-ios/ParentodoTests/ScheduleInPastRejectionTests.swift` › createRefusedAsPastIsNotInvalidRequest, rejectedCreateHasItsOwnWording.
@@ -684,8 +684,8 @@
 - **코드 반영 상태**:
   - 클라이언트 폼: 코드 반영(2026-11-25, 레인 fix/q01-client). 규칙은 한 곳(`DateSelection.endsBeforeToday`, `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift`)에 있고 생성·편집 저장, 편집 저장소, 월 칩(SR-032)이 함께 쓴다. `NewEditViewModel.pastWindowError`(`NewEditViewModel+Saving.swift`)는 끝이 오늘 이전인 새 window를 저장하지 않는다. 생성은 `store.custom_todo.error.schedule_in_past`("추가하지 않았다"), 편집은 `todo.lifecycle_api.error.schedule_in_past`("옮기지 않았다") 문구다. 폼이 검사한 today(`NewEditViewModel.todayCivil`)를 생성 요청의 `today`로 그대로 보내므로 폼과 서버 resolver가 같은 날짜로 판정한다.
   - Siri 생성(`CaptureFuzzyTodoIntent`, `CaptureExactTodoToolIntent`)은 폼을 거치지 않아 클라이언트 검사가 없다. 지난 window는 서버 resolver가 배출 때 거부한다.
-  - 서버 resolver: 코드 반영(2026-11-24, 레인 fix/q01-past-window). `planCustomTodoResolution`(`functions/src/custom-todos.js:68`)은 selection·pinned 주 어느 쪽이든 계산한 window의 끝이 요청 `today`(두 분기가 이미 서버 UTC 날짜 ±2일로 확인한 값)보다 앞이면 `window_end_before_today`로 거부한다(`functions/src/custom-todos.js:85`). 이 오류는 이미 `invalid-argument`로 매핑되어 있다(`functions/src/index-todos.js:105`). `resolveCustomWindow`(`functions/src/lifecycle-selection.js`)는 바꾸지 않았다.
-  - Rules: `validCustomTodoScheduleFields`(`parentodo-ios/firestore.rules:630`)는 `start <= end`만 본다. 생성과 window를 바꾸는 수정에서 끝이 오늘 이전이면 거부해야 한다. Rules에는 `request.time`뿐이므로 기기 today를 막지 않도록 가장 이른 civil date(UTC−12) 기준으로 비교한다.
+  - 서버 resolver: 코드 반영(2026-11-24, 레인 fix/q01-past-window). `planCustomTodoResolution`(`functions/src/custom-todos.js:68`)은 selection·pinned 주 어느 쪽이든 계산한 window의 끝이 요청 `today`(두 분기가 이미 서버 UTC 날짜 ±2일로 확인한 값)보다 앞이면 `window_end_before_today`로 거부한다(`functions/src/custom-todos.js:85`). 이 오류는 이미 `invalid-argument`로 매핑되어 있다(`functions/src/index-todos.js:109`). `resolveCustomWindow`(`functions/src/lifecycle-selection.js`)는 바꾸지 않았다.
+  - Rules: `validCustomTodoScheduleFields`(`parentodo-ios/firestore.rules:646`)는 `start <= end`만 본다. 생성과 window를 바꾸는 수정에서 끝이 오늘 이전이면 거부해야 한다. Rules에는 `request.time`뿐이므로 기기 today를 막지 않도록 가장 이른 civil date(UTC−12) 기준으로 비교한다.
   - 편집: SR-072. 배출: SR-073.
 - **출처**: 소유자 결정 2026-11-22(Q-01), GitHub issue #97, 위 코드 경로.
 - **TLA 모델**: no(Custom Todo, today 없음).
@@ -1031,7 +1031,7 @@
 - **결정**: 1. 생성·편집 모두 오늘 이전에 끝나는 window를 막는다(클라이언트 폼, 서버 resolver, Rules).
 - **기각**: 2(과거 Custom Todo를 기록용으로 허용), 3(완료 상태로 만들 때만 과거 허용).
 - **적용 규칙**: SR-074(새 규칙), SR-032, SR-072, SR-073, SR-080.
-- **코드**: 미반영. `parentodo-ios/Parentodo/Sources/ViewModels/NewEditViewModel+Saving.swift:125`, `functions/src/lifecycle-selection.js:64`, `functions/src/custom-todos.js:68`, `parentodo-ios/firestore.rules:646`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift:110`, `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift:108`.
+- **코드**: 미반영. `parentodo-ios/Parentodo/Sources/ViewModels/NewEditViewModel+Saving.swift:137`, `functions/src/lifecycle-selection.js:64`, `functions/src/custom-todos.js:68`, `parentodo-ios/firestore.rules:646`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift:112`, `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift:151`.
 
 ### Q-02 기한 지난 Todo를 조금만 미는 이동은 거부한다
 
