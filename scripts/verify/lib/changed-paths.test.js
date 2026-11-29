@@ -400,6 +400,38 @@ test("attack 6: date, ls, tee, wait, chmod, seq, npm ci, a built-in test reporte
   assert.deepEqual(failed, []);
 });
 
+// Pre-review attack 7 of harness-scope: node --test with no file ran every test file under its folder, a file that a
+// node --test site of the check runs was never walked, and plain df, du, pgrep, plutil and id were refused.
+const PEEK_TEST = { "functions/src/peek.test.js": 'require("../../scripts/verify/peek-new");\n' };
+test("attack 7: node --test with no file and a file that a node --test site runs fail the pin test, and perl -ne still fails", (t) => {
+  const js = "scripts/verify/probe.js", helper = "scripts/verify/lib/helper.sh";
+  const AT = (key, text) => new RegExp("^" + PROBE + ": " + key.replace(/[.]/g, "\\.") + " " + text);
+  const cases = [
+    ["A1: node --test with no file", { [PROBE]: append("node --test >/dev/null") }, AT(PROBE + ":8", "node --test runs every test file under its folder")],
+    ["A1b: node --test with a name pattern and no file", { [PROBE]: append("node --test --test-name-pattern=x") }, AT(PROBE + ":8", "node --test runs every test file under its folder")],
+    ["A1c: a spawn of node --test with no file", { [js]: append('spawnSync(process.execPath, ["--test"]);') }, AT(js + ":5", "node --test runs every test file under its folder")],
+    ["B: a file that a node --test site runs requires a file outside its entry", { [PROBE]: append("node --test functions/src/peek.test.js"), ...PEEK_TEST }, new RegExp("^" + PROBE + ": scripts/verify/peek-new\\.js \\(named by functions/src/peek\\.test\\.js\\) is on no list")],
+    ["perl -ne", { [helper]: append("printf 'x\\n' | perl -ne 'print if -f $_'") }, AT(helper + ":2", "perl perl is perl in a form that can run a file or code")],
+  ];
+  const missed = cases.filter(([, edits, expected]) => !pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED).some((p) => expected.test(p))).map(([name]) => name);
+  assert.deepEqual(missed, []);
+});
+
+test("attack 7: plain df, du, pgrep, plutil and id pass the pin test, and a node --test file of an opaque entry is not walked", (t) => {
+  const helper = "scripts/verify/lib/helper.sh";
+  const opaque = { judged: { [PROBE]: [{ ...FUNCTIONS_JUDGED.judged[PROBE][0], opaque: "the probe check judges what its tests load" }] } };
+  const cases = [
+    ["df", { [helper]: append('df -k "$root" >/dev/null') }],
+    ["du", { [helper]: append("du -sk functions >/dev/null") }],
+    ["pgrep", { [helper]: append("pgrep -f run-merge-gate >/dev/null || true") }],
+    ["plutil", { [helper]: append('plutil -lint "$root/parentodo-ios/Parentodo/Info.plist" >/dev/null') }],
+    ["id", { [helper]: append('me="$(id -un)"') }],
+    ["node --test of a file in an opaque entry", { [PROBE]: append("node --test functions/src/peek.test.js"), ...PEEK_TEST }, opaque],
+  ];
+  const failed = cases.map(([name, edits, opts]) => [name, pinProblems(pinRepo(t, edits), opts || FUNCTIONS_JUDGED)]).filter(([, problems]) => problems.length);
+  assert.deepEqual(failed, []);
+});
+
 // Review r7 of hooks-targeted: a Sources .swift file that is a symlink passed --range when only its target changed (the
 // link's own entry did not), while --commit failed check 10. The repo holds symlinks of two shapes only; any other is
 // refused, so no check has to follow a link to see a change.
