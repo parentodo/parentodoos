@@ -220,3 +220,95 @@ test("the gate set reads what each row runs: verify-arch.sh, local-build's funct
     assert.ok(!gateSet(without).includes("55-repo-guards"), "GATES." + tier + " reaches check 55 without a run-checks.sh row");
   }
 });
+
+// The kept tree: one checkout per worktree, at <git-dir>/parentodo-check-snapshot, brought to the content under check.
+const WHERE = 'echo "$1 $PARENTODO_CHECK_ROOT" >> "$RAN"';
+const keptOf = (git) => path.join(fs.realpathSync(git("rev-parse", "--absolute-git-dir")), "parentodo-check-snapshot");
+
+test("--staged, --commit-msg, --commit and --range check in one kept tree of the worktree, which outlives the run", (t) => {
+  const { root, repo, git, run, lines } = sandbox(t, { "10-where.sh": "# run-checks: commit-msg\n" + WHERE });
+  const kept = keptOf(git);
+  fs.writeFileSync(path.join(repo, "msg.txt"), "feat: a\n");
+  for (const args of [["--staged"], ["--commit-msg", "msg.txt"], ["--commit", "HEAD"], ["--range", "HEAD", "HEAD"]]) {
+    const result = run(args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /temporary copy/);
+  }
+  assert.deepEqual(lines(), ["--staged", "--commit-msg", "--all", "--all"].map((arg) => arg + " " + kept));
+  assert.equal(fs.existsSync(path.join(kept, "data.txt")), true, "the kept tree is gone after the run");
+  assert.deepEqual(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")), ["worktree " + repo, "worktree " + kept]);
+
+  const other = path.join(root, "other");
+  git("worktree", "add", "-q", "-b", "other", other);
+  const inOther = spawnSync("bash", ["scripts/verify/run-checks.sh", "--staged"], { cwd: other, encoding: "utf8", env: { ...env, RAN: path.join(root, "ran.txt") } });
+  assert.equal(inOther.status, 0, inOther.stderr);
+  assert.equal(lines()[4], "--staged " + path.join(fs.realpathSync(path.join(repo, ".git/worktrees/other")), "parentodo-check-snapshot"));
+});
+
+// A check may leave a file, an ignored file, a folder or an edit behind (check 50 links node_modules into the tree).
+// The next run must see the staged content alone, and never the working tree.
+test("the kept tree holds the staged content alone: nothing a check left behind stays, and a fix that is only in the working tree does not count", (t) => {
+  const litter = 'ls -A "$PARENTODO_CHECK_ROOT" | tr "\\n" " " >> "$RAN"; echo >> "$RAN"\ncd "$PARENTODO_CHECK_ROOT" && echo junk > junk.txt && echo x > ignored.log && mkdir -p node_modules/m && echo edited > data.txt && rm more.txt';
+  const { repo, git, run, lines } = sandbox(t, { "10-content.sh": CONTENT_CHECK + "\n" + litter }, { ".gitignore": "*.log\nnode_modules/\n", "more.txt": "more\n" });
+  const first = run(["--staged"]);
+  assert.equal(first.status, 0, first.stderr);
+  fs.writeFileSync(path.join(repo, "data.txt"), "FORBIDDEN\n");
+  git("add", "data.txt");
+  fs.writeFileSync(path.join(repo, "data.txt"), "clean\n");
+  const refused = run(["--staged"]);
+  assert.equal(refused.status, 1, "a staged violation passed: " + refused.stdout);
+  assert.match(refused.stderr, /DEMO: forbidden text at data\.txt:1/);
+  fs.writeFileSync(path.join(repo, "data.txt"), "clean again\n");
+  git("add", "data.txt");
+  fs.writeFileSync(path.join(repo, "data.txt"), "FORBIDDEN\n");
+  const taken = run(["--staged"]);
+  assert.equal(taken.status, 0, taken.stderr);
+  assert.deepEqual(lines(), [".git .gitignore data.txt more.txt scripts ", ".git .gitignore data.txt more.txt scripts "]);
+  assert.equal(fs.existsSync(path.join(keptOf(git), "scripts/verify/run-checks.sh")), true);
+});
+
+test("a kept tree that is gone, or is no checkout any more, is made again", (t) => {
+  const { git, run, lines } = sandbox(t, { "10-where.sh": WHERE });
+  const kept = keptOf(git);
+  const breaks = [
+    () => fs.rmSync(kept, { recursive: true }),
+    () => fs.writeFileSync(path.join(kept, ".git"), "gitdir: /no/such/place\n"),
+    () => { fs.rmSync(kept, { recursive: true }); fs.writeFileSync(kept, "a file\n"); },
+    () => { fs.rmSync(path.join(kept, ".git")); fs.writeFileSync(path.join(kept, "stray.txt"), "x\n"); },
+  ];
+  assert.equal(run(["--staged"]).status, 0);
+  for (const [i, damage] of breaks.entries()) {
+    damage();
+    const result = run(["--staged"]);
+    assert.equal(result.status, 0, "break " + i + ": " + result.stderr);
+    assert.equal(lines().pop(), "--staged " + kept, "break " + i);
+    assert.deepEqual(fs.readdirSync(kept).sort(), [".git", "data.txt", "scripts"], "break " + i);
+  }
+  assert.equal(git("worktree", "prune", "--dry-run", "-v"), "");
+});
+
+test("a second run in the worktree while one holds the kept tree checks a temporary copy and says so", async (t) => {
+  const { root, git, run, lines } = sandbox(t, { "10-where.sh": WHERE + '\n[ -z "$HOLD" ] || until [ -e "$HOLD" ]; do sleep 0.2; done' });
+  const kept = keptOf(git);
+  const hold = path.join(root, "release");
+  let seen;
+  const started = new Promise((resolve) => { seen = resolve; });
+  const watcher = fs.watch(root, () => lines().filter(Boolean).length && seen(true));
+  t.after(() => watcher.close());
+  const first = require("node:child_process").spawn("bash", ["scripts/verify/run-checks.sh", "--staged"], { cwd: path.join(root, "repo"), env: { ...env, RAN: path.join(root, "ran.txt"), HOLD: hold }, stdio: "ignore", detached: true });
+  const ended = new Promise((resolve) => first.on("close", resolve));
+  // The whole group: a bash that waits for its check acts on a signal only after the check ends.
+  t.after(() => { try { process.kill(-first.pid, "SIGKILL"); } catch {} });
+  first.on("close", () => seen(false));
+  assert.equal(await started, true, "the first run ended before its check ran");
+  const second = run(["--staged"]);
+  fs.writeFileSync(hold, "");
+  assert.equal(second.status, 0, second.stderr);
+  assert.match(second.stderr, /^run-checks: the kept snapshot of this worktree is in use by another run, so this run checks a temporary copy\.$/m);
+  const temporary = lines()[1].replace("--staged ", "");
+  assert.notEqual(temporary, kept);
+  assert.equal(fs.existsSync(temporary), false, "the temporary copy is left behind");
+  assert.equal(await ended, 0);
+  assert.equal(lines()[0], "--staged " + kept);
+  assert.equal(fs.existsSync(kept), true);
+});
