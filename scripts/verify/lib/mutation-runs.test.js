@@ -45,7 +45,7 @@ function sandbox(t, skill) {
   const dir = path.join(root, ".agents", "skills", skill);
   const runner = path.join(dir, "mutations.sh");
   const out = path.join(root, "out");
-  const env = sealedEnv({ PATH: bin + ":" + process.env.PATH, JAVA: path.join(bin, "java"), JAVA_LOG: javaLog, TLA2TOOLS: jar });
+  const env = sealedEnv({ PATH: bin + ":" + process.env.PATH, JAVA: path.join(bin, "java"), JAVA_LOG: javaLog, TLA2TOOLS: jar, TMPDIR: root });
   // A caller's parse-only switch or anchor library would change what a runner judges.
   delete env.MUTATIONS_PARSE_ONLY;
   delete env.ANCHOR_LIBRARY;
@@ -57,8 +57,8 @@ function sandbox(t, skill) {
 }
 
 function assertJudgedNothing(r, cause, what) {
-  assert.notEqual(r.status, 0, what + " exited 0 (signal " + r.signal + "):\n" + r.output);
   assert.notEqual(r.status, null, what + " did not finish (signal " + r.signal + "):\n" + r.output);
+  assert.notEqual(r.status, 0, what + " exited 0:\n" + r.output);
   assert.doesNotMatch(r.output, /^MUTATIONS: (all|every)/m, what + " printed the success line");
   assert.doesNotMatch(r.java, /tlc2\.TLC|tla2sany/, what + " started a model check:\n" + r.java);
   assert.match(r.output, cause, what + " did not name its cause:\n" + r.output);
