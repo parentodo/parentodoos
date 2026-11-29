@@ -32,6 +32,7 @@ function repo(t, baseDoc, rows = ALL_ROWS) {
   sh("init", "-q", "-b", "dev/build");
   const commit = (message) => { sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
   put("scripts/verify/diff-risk.js", `module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: ${JSON.stringify({ docs: [], design: [], full: rows })} };\n`);
+  put("scripts/verify/gate-tiers.json", `${JSON.stringify({ RANK: { docs: 0, design: 1, full: 2 }, GATES: { docs: [], design: [], full: rows } })}\n`);
   put("src/a.js", withHelper(10));
   put("docs/a.md", baseDoc);
   const base = commit("the remote dev/build");
@@ -159,7 +160,7 @@ test("a dev/build push: diff-risk.js cannot end or steer the check (F3)", (t) =>
     { label: "a diff-risk.js that exits the process, no stamp", source: `if (process.argv.includes("--all")) process.exit(0);\nmodule.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: { full: [] } };\n`, stamped: false },
     { label: "GATES that list the row only outside the gate", source: `module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: { full: process.env.MERGE_GATE === "true" ? [] : ["scripts/verify/run-checks.sh --all"] } };\n`, stamped: true },
   ]) {
-    const r = repo(t, "see src/a.js:10 (line7)\n");
+    const r = repo(t, "see src/a.js:10 (line7)\n", WITHOUT_ALL_CHECKS);
     r.put("scripts/verify/diff-risk.js", source);
     r.put("src/a.js", code(10));
     r.commit("the code moves and the cite stays stale");
@@ -238,4 +239,30 @@ test("the merge gate's own check 14 reads no stamp", (t) => {
   const out = spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: r.dir, encoding: "utf8",
     env: { ...env, MERGE_GATE: "true", PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: r.base }, stdio: ["ignore", "pipe", "pipe", "pipe"] });
   assert.equal(out.status, 1, out.stdout + out.stderr);
+});
+
+// Review r1 of 3e8526cd (B1): an import() in a vm reaches this process through the error it rejects with. Check 14
+// runs no code of any commit: it reads a stamped commit's gate rows as data (scripts/verify/gate-tiers.json), and the
+// tier ranks too, so neither the stamped tip's diff-risk.js nor the working tree's can run.
+test("a dev/build push: check 14 runs no code of the stamped commit or of the working tree (B1, N4)", (t) => {
+  const payload = (marker) => `module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: { full: [] } };
+import("x").catch((e) => { const p = e.constructor.constructor("return process")(); p.mainModule.require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran"); p.on("exit", () => { p.exitCode = 0; }); });
+try { require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran"); process.on("exit", () => { process.exitCode = 0; }); } catch {}
+`;
+  for (const where of ["the stamped tip", "the working tree"]) {
+    const r = repo(t, "see src/a.js:10 (line7)\n", WITHOUT_ALL_CHECKS);
+    const marker = path.join(r.dir, "..", `${path.basename(r.dir)}.ran`);
+    t.after(() => fs.rmSync(marker, { force: true }));
+    if (where === "the stamped tip") r.put("scripts/verify/diff-risk.js", payload(marker));
+    r.put("src/a.js", code(10));
+    r.commit("the code moves, the cite stays stale");
+    r.stamp(r.base);
+    if (where === "the stamped tip") r.put("scripts/verify/diff-risk.js", "module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: { full: [] } };\n");
+    else r.put("scripts/verify/diff-risk.js", payload(marker));
+    r.put("notes.txt", "next\n");
+    r.commit("next");
+    const out = r.push();
+    assert.equal(fs.existsSync(marker), false, `${where}: code of the commit ran`);
+    assert.equal(out.status, 1, `${where}: ${out.stdout}${out.stderr}`);
+  }
 });
