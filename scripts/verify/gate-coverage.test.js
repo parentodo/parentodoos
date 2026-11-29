@@ -227,3 +227,12 @@ test("an order entry whose row is in no tier, or whose awaited row is missing fr
   assert.throws(() => afterFor("full", gates, { b: "c" }), /'b' waits for 'c', which GATES\.full lacks/);
   assert.throws(() => afterFor("full", gates, { a: "b" }), /'a' waits for 'b', which GATES\.design lacks/);
 });
+
+// A tier ranked above full (calendar) gates what full gates plus its own rows, so a calendar-only train still runs
+// every full row, the run-checks --all row among them, or check 14 would never run on it.
+test("every tier ranked at or above full runs every full row", () => {
+  const { RANK } = require("./diff-risk");
+  for (const [tier, rank] of Object.entries(RANK)) {
+    if (rank >= RANK.full) assert.deepEqual(GATES.full.filter((row) => !GATES[tier].includes(row)), [], tier + " lacks these full rows");
+  }
+});
