@@ -29,7 +29,7 @@ if (( avail < 20 )) && [ -d /Volumes/USB128_B ] && [ -w /Volumes/USB128_B ]; the
 fi
 # Scrubbed environment: no tokens or credentials reach the job (2026-11-26: a job printed GH_TOKEN/FIGMA_TOKEN).
 P="$R/bin:$(dirname "$(command -v node)"):$HOME/.local/java/Contents/Home/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-nice -n 5 env -i HOME="$HOME" USER="$USER" LANG=en_US.UTF-8 TMPDIR="$T" PATH="$P" CLOUDSDK_CONFIG="$R/gcloud" XDG_CONFIG_HOME="$R/xdg" GOOGLE_APPLICATION_CREDENTIALS=/nonexistent JAVA_HOME="$HOME/.local/java/Contents/Home" /bin/zsh -f -c "$cmd"
+nice -n 5 env -i HOME="$HOME" USER="$USER" LANG=en_US.UTF-8 TMPDIR="$T" PATH="$P" CLOUDSDK_CONFIG="$R/gcloud" XDG_CONFIG_HOME="$R/xdg" GOOGLE_APPLICATION_CREDENTIALS=/nonexistent JAVA_HOME="$HOME/.local/java/Contents/Home" /bin/zsh -f -o pipefail -c "$cmd"
 rc=$?
 cd $J; git -C $HOME/review-clone worktree remove -f $W 2>/dev/null
 case $T in /Volumes/USB128_B/opti-cold/tmp/*) rm -rf $T;; esac

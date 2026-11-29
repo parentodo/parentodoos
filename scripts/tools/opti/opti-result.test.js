@@ -18,14 +18,14 @@ describe("opti-run job ids", opts, () => {
     try {
       const a = await optiRun(fx, ["shared", fx.sha, "--", "true"], { FAKE_JOB: "held" });
       assert.equal(a.code, 0, a.stderr);
-      const idA = jobId(a, "shared");
+      const idA = jobId(a);
       const waiting = optiRun(fx, ["--wait", idA], { OPTI_RUN_POLL: "120" });
       await until(() => fs.existsSync(path.join(fx.logs, `${idA}.log`)), 300_000, "A's --wait polled once");
       fs.writeFileSync(path.join(fx.opti, "release-held"), "");
       await until(() => /^exit=7$/m.test(read(fx.jobLog(idA))), 300_000, "A's job failed");
       const b = await optiRun(fx, ["shared", fx.sha, "--", "true"], { FAKE_JOB: "ok" });
       assert.equal(b.code, 0, b.stderr);
-      const idB = jobId(b, "shared");
+      const idB = jobId(b);
       await until(() => /^exit=0$/m.test(read(fx.jobLog(idB))), 300_000, "B's job passed");
       const r = await waiting;
       assert.equal(r.code, 7, `A's own code: ${r.stdout} ${r.stderr}`);
@@ -38,10 +38,10 @@ describe("opti-run job ids", opts, () => {
     const fx = fixture();
     try {
       const a = await optiRun(fx, ["shared", fx.sha, "--", "true"], { FAKE_JOB: "fail" });
-      const idA = jobId(a, "shared");
+      const idA = jobId(a);
       await until(() => /^exit=7$/m.test(read(fx.jobLog(idA))), 300_000, "A's job failed");
       const b = await optiRun(fx, ["shared", fx.sha, "--", "true"], { FAKE_JOB: "ok" });
-      const idB = jobId(b, "shared");
+      const idB = jobId(b);
       await until(() => /^exit=0$/m.test(read(fx.jobLog(idB))), 300_000, "B's job passed");
       const r = await optiRun(fx, ["--wait", idA]);
       assert.equal(r.code, 7, `A's own code: ${r.stdout} ${r.stderr}`);
@@ -66,7 +66,7 @@ describe("opti-run job ids", opts, () => {
       const r = await optiRun(fx, ["named", fx.sha, "--", "true"]);
       assert.equal(r.code, 0, r.stderr);
       assert.match(r.stdout, /^id=named-[0-9a-f]{6}\n/, "the first stdout line is the id");
-      const id = jobId(r, "named");
+      const id = jobId(r);
       assert.match(read(path.join(fx.opti, "hc-argv")), new RegExp(`^run .*--name opti-job-${id} `, "m"));
       assert.ok(fs.existsSync(fx.jobLog(id)), "the log is named by the id");
     } finally { cleanup(fx); }
@@ -103,8 +103,8 @@ describe("opti-run results", opts, () => {
       const env = { OPTI_JOB_RUN: path.join(TOOLS, "opti-job-run"), USER: "opti" };
       const s = await optiRun(fx, ["piped", fx.sha, "--", "false | echo piped-ran"], env);
       assert.equal(s.code, 0, s.stderr);
-      const r = await optiRun(fx, ["--wait", jobId(s, "piped")]);
-      assert.match(read(path.join(fx.logs, `${jobId(s, "piped")}.log`)), /^piped-ran$/m, "the real opti-job-run ran the command");
+      const r = await optiRun(fx, ["--wait", jobId(s)]);
+      assert.match(read(path.join(fx.logs, `${jobId(s)}.log`)), /^piped-ran$/m, "the real opti-job-run ran the command");
       assert.equal(r.code, 1, r.stdout);
     } finally { cleanup(fx); }
   });
@@ -115,11 +115,11 @@ describe("opti-run results", opts, () => {
       installOldJob(fx);
       const s = await optiRun(fx, ["mixed", fx.sha, "--", "true"]);
       assert.equal(s.code, 0, s.stderr);
-      const waiting = optiRun(fx, ["--wait", jobId(s, "mixed")]);
+      const waiting = optiRun(fx, ["--wait", jobId(s)]);
       await stillWaiting(fx, waiting, "the old opti-job runs");
       fs.writeFileSync(path.join(fx.opti, "old-release"), "");
       const r = await waiting;
-      assert.match(read(fx.jobLog(jobId(s, "mixed"))), /^exit=0$/m, "fixture: the old opti-job ended exit=0");
+      assert.match(read(fx.jobLog(jobId(s))), /^exit=0$/m, "fixture: the old opti-job ended exit=0");
       assert.equal(r.code, 6, r.stderr);
       assert.match(r.stderr, /ran under an older opti-job.*cannot be trusted/);
     } finally { cleanup(fx); }
@@ -136,6 +136,19 @@ describe("opti-run results", opts, () => {
       const r = await optiRun(fx, ["--wait", "forgekill-0a0b0c"]);
       assert.equal(r.code, 5, r.stderr);
       assert.match(r.stderr, /gone with no exit file/);
+    } finally { cleanup(fx); }
+  });
+
+  it("a stale exit file from before the start never gives a result for a killed job", async () => {
+    const fx = fixture();
+    try {
+      fs.writeFileSync(exitFile(fx, "stale-0a0b0c"), "0\n");
+      const { job, exited } = startJob(fx, "stale-0a0b0c", "sleep");
+      await until(() => hasSleepPid(fx), 300_000, "the job started its sleep child");
+      process.kill(job.pid, "SIGKILL");
+      await exited;
+      const r = await optiRun(fx, ["--wait", "stale-0a0b0c"]);
+      assert.equal(r.code, 5, r.stderr);
     } finally { cleanup(fx); }
   });
 

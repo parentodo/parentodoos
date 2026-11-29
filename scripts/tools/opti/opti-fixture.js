@@ -200,8 +200,12 @@ const hasSleepPid = (fx) => {
 const startOldJob = (fx, name) => startJob(fx, name, "", {}, path.join(fx.opti, "old-bin", "opti-job"));
 const installOldJob = (fx) => fs.copyFileSync(path.join(fx.opti, "old-bin", "opti-job"), path.join(fx.optiBin, "opti-job"));
 
-// The job id a start printed (id=<id>); the bare name when it printed none (dd5850f7 had no ids).
-const jobId = (r, name) => (r.stdout.match(/^id=(\S+)$/m) || [null, name])[1];
+// The job id a start printed (id=<id>).
+function jobId(r) {
+  const m = r.stdout.match(/^id=(\S+)$/m);
+  assert.ok(m, `the start printed id=<id>: ${r.stdout} ${r.stderr}`);
+  return m[1];
+}
 
 // A finished job's log and exit file as opti-job writes them. A pid whose start time differs reads as gone.
 function finishedLog(fx, id, code, { body = "", pid = 1 } = {}) {

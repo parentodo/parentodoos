@@ -1,5 +1,5 @@
 #!/bin/zsh
-# opti-job <name> <sha> <command>: heavy Node/TLC jobs on opti, at most OPTI_SLOTS (2) at a time.
+# opti-job <id> <sha> <command>: heavy Node/TLC jobs on opti, at most OPTI_SLOTS (2) at a time.
 # 2026-11-26 owner: one job; 2026-11-28 owner: opti has 32 GB RAM (4 cores / 8 threads), use at discretion -> 2 slots.
 # Waits for a free slot (no timeout), runs in a detached worktree of ~/review-clone, in the reviewer sandbox env.
 set -u
@@ -7,8 +7,12 @@ name=$1 sha=$2 cmd=$3
 J=$HOME/opti-jobs; mkdir -p $J
 SLOTS=${OPTI_SLOTS:-2}
 RUN=${OPTI_JOB_RUN:-$HOME/.local/bin/opti-job-run}
+# The result opti-run trusts: the code in $X, written only once the child tree is gone. The log ending is for reading.
+X=$J/.$name.exit
+rm -f $X
 exec > $J/$name.log 2>&1
 echo "# opti-job $name head=$sha"
+echo "# version=2"
 echo "# pid=$$ $(LC_ALL=C TZ=UTC ps -o lstart= -p $$)"
 echo "# cmd: $cmd"
 echo "# queued $(date -u +%FT%TZ) (waits for one of $SLOTS opti job slots, no timeout)"
@@ -18,9 +22,7 @@ rm -f $mark
 # On HUP, TERM or INT the trap stops the whole child tree and still ends the log with "exit=<128+signal>".
 descendants() { local p; for p in $(pgrep -P $1); do descendants $p; done; echo $1; }
 alive() { local p; for p in "$@"; do [[ $(ps -o stat= -p $p 2>/dev/null) == [^Z]* ]] && return 0; done; return 1; }
-# The ending opti-run reads: "# ended <date> pid=<pid>", then "exit=<code>". One write, so output from a child the job
-# left behind cannot land between the two lines.
-ending() { printf '# ended %s pid=%s%s\nexit=%s\n' "$(date -u +%FT%TZ)" $$ "${2:+ (signal $2)}" $1; }
+ending() { printf '# ended %s%s\nexit=%s\n' "$(date -u +%FT%TZ)" "${2:+ (signal $2)}" $1; print $1 > $X; }
 stop() {
   trap '' HUP INT TERM
   local pids=($(for c in $(pgrep -P $$); do descendants $c; done)) i

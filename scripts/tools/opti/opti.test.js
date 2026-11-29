@@ -76,7 +76,7 @@ describe("opti-run", opts, () => {
       const r = await optiRun(fx, ["nolog", fx.sha, "--", "true"], { FAKE_HC_RUN: "noop", OPTI_RUN_START_WAIT: "3" }); // bound-ok: drives the no-start path
       assert.notEqual(r.code, 0);
       assert.match(r.stderr, /nolog.*did not start/);
-      assert.ok(r.stderr.includes(`opti-run --log ${jobId(r, "nolog")}`), `the message names the job id: ${r.stderr}`);
+      assert.ok(r.stderr.includes(`opti-run --log ${jobId(r)}`), `the message names the job id: ${r.stderr}`);
       assert.doesNotMatch(r.stdout, /started/);
     } finally { cleanup(fx); }
   });
@@ -87,7 +87,7 @@ describe("opti-run", opts, () => {
       const s = await optiRun(fx, ["okjob", fx.sha, "--", "true"], { FAKE_JOB: "fail" });
       assert.equal(s.code, 0, s.stderr);
       assert.match(s.stdout, /started opti-job-okjob/);
-      const w = await optiRun(fx, ["--wait", jobId(s, "okjob")]);
+      const w = await optiRun(fx, ["--wait", jobId(s)]);
       assert.equal(w.code, 7, "the stub job exits 7");
     } finally { cleanup(fx); }
   });
