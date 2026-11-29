@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // MERGE-GATE: a merge into dev/build needs a passing gate for its exact tree, sized by
-// diff-risk.js: design-only changes need the design gate, anything else the full gate.
+// diff-risk.js: design-only changes need the design gate, calendar code the calendar gate (the full gate and calendar
+// oracle tier B), anything else the full gate.
 // run-merge-gate.sh runs the gate and records refs/gates/<tier>/<tree>; this file checks it.
 //   node scripts/verify/merge-gate.js --staged       a merge being committed on dev/build
 //   node scripts/verify/merge-gate.js --all          the commits a push adds to dev/build (pre-push sets
@@ -13,7 +14,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { classify, afterFor, GATES, RANK } = require("./diff-risk");
+const { classify, tierOf, afterFor, GATES, RANK } = require("./diff-risk");
 const { changedPaths, symlinks } = require("./lib/changed-paths");
 
 const INTEGRATION = "dev/build";
@@ -50,8 +51,10 @@ const ON_INTEGRATION_EDIT =
 function verdict(cwd, label, files, tree, also = "") {
   const { tier, reasons } = classify(files, symlinks(cwd, tree));
   if (tier === "docs" || stamped(cwd, tier, tree)) return null;
-  const where = (reasons[0] || files[0] || "MERGE_HEAD").split(":")[0];
-  const what = tier === "full" ? "changes " + (reasons[0] ? reasons[0].split(": ")[1] : "logic") + " (" + where + ")" : "changes only design files";
+  const shownAt = (r) => (r.match(/ \(read as (.+) through a symlink\)$/) || [, r.split(": ")[0]])[1];
+  const reason = reasons.find((r) => tierOf(shownAt(r)).tier === tier) || reasons[0];
+  const where = (reason || files[0] || "MERGE_HEAD").split(":")[0];
+  const what = RANK[tier] >= RANK.full ? "changes " + (reason ? reason.split(": ")[1] : "logic") + " (" + where + ")" : "changes only design files";
   return "MERGE-GATE: " + label + " " + what + ", and no " + tier + " gate passed on this exact tree " + tree.slice(0, 12) + " at " + where + ":1. " +
     "Fix: in the lane worktree, after 'git merge dev/build', run scripts/verify/run-merge-gate.sh (" + GATES[tier].length + " steps: " + GATES[tier].join("; ") + "), then merge or push again. " +
     "If the gate ran on another Mac, run it there with --push and here run: git fetch origin 'refs/gates/*:refs/gates/*'." + also;
@@ -201,7 +204,7 @@ if (require.main === module) {
     git(cwd, ["update-ref", "refs/gates/" + arg + "/" + tree, "HEAD"]);
     console.log("refs/gates/" + arg + "/" + tree);
   } else {
-    console.error("usage: merge-gate.js --staged | --all | --plan [base] | --record <docs|design|full>");
+    console.error("usage: merge-gate.js --staged | --all | --plan [base] | --record <docs|design|full|calendar>");
     process.exit(2);
   }
 }
