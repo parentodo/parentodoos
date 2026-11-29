@@ -11,8 +11,6 @@
 #   - a step of a job that ran before the holder did, because a job that runs is never stopped: an ancestor of the
 #     asker is an entry point (bash running scripts/build/build-slot.sh, local-build.sh or xcodebuild-test.sh, or
 #     scripts/verify/run-checks.sh) that started before the holder took the lock (the since line of its record).
-# The holder record is text in the lock file. Who rewrites that file forges the pid or the since line, so the Bash
-# guard keeps commands off it (DEV-LOCK-TAMPER).
 set -euo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/flock-unit.sh"

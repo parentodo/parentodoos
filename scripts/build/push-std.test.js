@@ -55,7 +55,7 @@ test("push-std.sh pushes through pre-push and frees the lock when git push has e
   assert.equal(lockHolder(repo).status, 1, "the lock is still held after the push");
 });
 
-// A lane pushes from a linked worktree, where git gives the hook a GIT_DIR and a GIT_EXEC_PATH.
+// In a linked worktree git exports GIT_DIR to the hook; from the main checkout it does not.
 test("push-std.sh pushes from a linked worktree through pre-push", (t) => {
   const { repo, ok, lane, onRemote, ranModes } = armed(t);
   const wt = path.join(path.dirname(repo), "wt");
