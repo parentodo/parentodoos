@@ -420,11 +420,10 @@ function changesByTreePair(raw) {
   let change = null;
   for (let i = 0; i < fields.length; i += 1) {
     let field = fields[i];
-    const header = /^([0-9a-f]{40,64} [0-9a-f]{40,64})\n/.exec(field);
-    if (header) {
+    // A pair of equal trees prints a bare header, so the next pair's header follows it in the same field.
+    for (let header; (header = /^([0-9a-f]{40,64} [0-9a-f]{40,64})\n/.exec(field)); field = field.slice(header[0].length)) {
       change = { wrote: new Map(), gone: new Map() };
       byPair.set(header[1], change);
-      field = field.slice(header[0].length);
     }
     if (!field.startsWith(":") || !change) continue;
     const status = field.split(" ")[4][0];
