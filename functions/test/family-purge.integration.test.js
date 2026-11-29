@@ -13,9 +13,10 @@ const {
   cascadeMemberArchive, cascadeMemberHardDelete, ensureMemberArchiveCascade, archiveCascadeOperationId,
 } = require("../src/member-cascade");
 const { createLifecycleOperation, permanentlyFailLifecycleOperation } = require("../src/lifecycle-operations-store");
-const { targetOrdinal } = require("../src/lifecycle-operations");
+const { operationManifest, targetRows, targetOrdinal } = require("../src/lifecycle-operations");
 const { purgeExpiredDeletedFamilies } = require("../src/maintenance");
 const { memberUpdatedHandler, memberDeletedHandler } = require("../src/member-triggers");
+const { archiveMember, restoreMember } = require("../src/members");
 const deletionHooks = require("../src/deletion-hooks");
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
@@ -163,6 +164,12 @@ test("S0b: ensureMemberArchiveCascade resumes an operation killed mid-chunk", as
   assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
 });
 
+// The target row set an operation reads, wherever its creator wrote it.
+async function operationTargets(familyRef, operationId) {
+  const operation = (await familyRef.collection("lifecycleOperations").doc(operationId).get()).data();
+  return familyRef.collection("lifecycleOperationTargets").doc(operation.target_rows_id);
+}
+
 // N2: a purge that lands between createLifecycleOperation's target write and its operation create leaves an
 // operation whose targets are gone. Each chunk then read no targets and moved no cursor, so the trigger ran
 // until the emulator killed it after 60 s and step 1b never returned (train A gate, row 4).
@@ -172,7 +179,7 @@ test("N2: an archive operation whose targets are gone fails permanently, and its
   const todoIds = (await familyRef.collection("todos").get()).docs.map((doc) => `todo:${doc.id}`);
   const stranded = await createLifecycleOperation(DATABASE, familyId, "member-archive-cascade", todoIds, {}, NOW,
     { subject: archiveCascadeOperationId.subject("parent", epoch) });
-  await db.recursiveDelete(familyRef.collection("lifecycleOperationTargets").doc(stranded.operationId));
+  await db.recursiveDelete(await operationTargets(familyRef, stranded.operationId));
   let chunks = 0;
   deletionHooks.set({
     afterStep(name, context) {
@@ -196,7 +203,7 @@ test("N2: an archive operation missing one of its three targets fails permanentl
   assert.equal(todoIds.length, 3);
   const stranded = await createLifecycleOperation(DATABASE, familyId, "member-archive-cascade", todoIds, {}, NOW,
     { subject: archiveCascadeOperationId.subject("parent", epoch) });
-  const items = familyRef.collection("lifecycleOperationTargets").doc(stranded.operationId).collection("items");
+  const items = (await operationTargets(familyRef, stranded.operationId)).collection("items");
   await items.doc(targetOrdinal(0)).delete();
   assert.equal((await items.get()).size, 2, "two of the three targets remain");
   let chunks = 0;
@@ -228,6 +235,132 @@ test("D3: a parent restored and archived again gets a new epoch operation", asyn
   assert.notEqual(result.operationId, old.operationId);
   assert.equal(result.operationId, archiveCascadeOperationId(familyId, "parent", NOW.getTime(), 0));
   assert.equal((await familyRef.collection("todos").doc("after-restore").get()).data().status, "archived");
+});
+
+function archiveEvent(uid, familyId) {
+  const member = parentMember({ uid, now: NOW });
+  return memberEvent(familyId, "parent", member, { ...member, archived_at: ts(NOW), archived_by: uid });
+}
+
+test("D3: the archive trigger that runs after step 1b archived the Todos drives step 1b's operation", async () => {
+  const { uid, familyId, familyRef } = await archivedParentFamily("d3-trigger-late");
+  const stepOneB = await ensureMemberArchiveCascade(DATABASE, familyId, "parent", NOW);
+  assert.equal(stepOneB.state, "completed");
+
+  const { cascade } = await memberUpdatedHandler(DATABASE)(archiveEvent(uid, familyId));
+  assert.equal(cascade.operationId, stepOneB.operationId, "the trigger acts on the operation step 1b created");
+  assert.equal(cascade.state, "completed");
+  assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
+});
+
+test("D3: a second delivery of the archive trigger finishes the operation the first delivery left mid-chunk", async () => {
+  const { uid, familyId, familyRef } = await archivedParentFamily("d3-trigger-redelivered", 400);
+  const event = archiveEvent(uid, familyId);
+  deletionHooks.set({ afterStep(name) { if (name === "archiveCascadeChunk") throw new Error("killed"); } });
+  await assert.rejects(memberUpdatedHandler(DATABASE)(event), /killed/);
+  deletionHooks.set({});
+  assert.deepEqual(await todoStatuses(familyRef), ["archived", "pending"], "the kill left part of the Todos pending");
+
+  const { cascade } = await memberUpdatedHandler(DATABASE)(event);
+  assert.equal(cascade.operationId, archiveCascadeOperationId(familyId, "parent", NOW.getTime(), 0));
+  assert.equal(cascade.state, "completed");
+  assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
+});
+
+test("D3: an archive operation id held by another operation type still fails with operation_identity_mismatch", async () => {
+  const { familyId, familyRef } = await archivedParentFamily("d3-foreign-id");
+  const operationId = archiveCascadeOperationId(familyId, "parent", NOW.getTime(), 0);
+  await familyRef.collection("lifecycleOperations").doc(operationId)
+    .set({ operationId, type: "member-cascade", state: "completed", targetCount: 1, manifestDigest: "foreign", payloadHash: null });
+  await assert.rejects(cascadeMemberArchive(DATABASE, familyId, "parent", NOW, false, { epoch: NOW.getTime() }), /operation_identity_mismatch/);
+  assert.deepEqual(await todoStatuses(familyRef), ["pending"], "nothing ran under the foreign operation");
+});
+
+test("an operation created before target_rows_id existed still reads its rows under the operation id", async () => {
+  const { familyId, familyRef } = await archivedParentFamily("legacy-rows");
+  const operationId = archiveCascadeOperationId(familyId, "parent", NOW.getTime(), 0);
+  const targets = (await familyRef.collection("todos").get()).docs.map((doc) => `todo:${doc.id}`);
+  const items = familyRef.collection("lifecycleOperationTargets").doc(operationId).collection("items");
+  for (const row of targetRows({ operationId, targets })) await items.doc(targetOrdinal(row.ordinal)).set(row);
+  await familyRef.collection("lifecycleOperations").doc(operationId)
+    .set({ ...operationManifest({ operationId, type: "member-archive-cascade", targets, createdAt: NOW }), state: "prepared" });
+
+  const result = await ensureMemberArchiveCascade(DATABASE, familyId, "parent", NOW);
+  assert.equal(result.operationId, operationId);
+  assert.equal(result.state, "completed");
+  assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
+});
+
+test("D3: an archive cascade without an epoch still fails on a completed operation for other Todos", async () => {
+  const { familyId, familyRef } = await archivedParentFamily("d3-no-epoch");
+  assert.equal((await cascadeMemberArchive(DATABASE, familyId, "parent", NOW)).state, "completed");
+  await familyRef.collection("todos").doc("after-restore").set(pendingTodo({ subject: "parent", now: NOW }));
+  await assert.rejects(cascadeMemberArchive(DATABASE, familyId, "parent", NOW), /operation_identity_mismatch/);
+});
+
+// Two creators of one archive operation: A read 3 pending Todos, B read 2 after one was completed.
+async function racingCreators(label) {
+  const { familyId, familyRef } = await archivedParentFamily(label);
+  const ids = (await familyRef.collection("todos").get()).docs.map((doc) => doc.id).sort();
+  await familyRef.collection("todos").doc(ids[0]).update({ status: "done" });
+  const subject = archiveCascadeOperationId.subject("parent", NOW.getTime());
+  const create = (targetIds) => createLifecycleOperation(DATABASE, familyId, "member-archive-cascade", targetIds, {}, NOW, { subject });
+  return { familyId, familyRef, ids, createA: () => create(ids.map((id) => `todo:${id}`)), createB: () => create(ids.slice(1).map((id) => `todo:${id}`)) };
+}
+
+function gate() {
+  let open;
+  const opened = new Promise((resolve) => { open = resolve; });
+  return { open, opened };
+}
+
+async function assertBothPendingArchived(familyId, familyRef, ids) {
+  const result = await ensureMemberArchiveCascade(DATABASE, familyId, "parent", NOW);
+  assert.equal(result.state, "completed");
+  const statuses = Object.fromEntries((await familyRef.collection("todos").get()).docs.map((doc) => [doc.id, doc.data().status]));
+  assert.deepEqual([statuses[ids[1]], statuses[ids[2]]], ["archived", "archived"], "every Todo pending at both reads is archived");
+}
+
+test("D3: rows a losing creator writes after the winner's operation commit do not change the winner's targets", async () => {
+  const { familyId, familyRef, ids, createA, createB } = await racingCreators("d3-rows-after-commit");
+  const aChecked = gate(); const bCommitted = gate();
+  deletionHooks.set({ async afterStep(name, context) {
+    if (name === "lifecycleOperationChecked" && context.targetCount === 3) { aChecked.open(); await bCommitted.opened; }
+  } });
+  try {
+    const a = createA();
+    await aChecked.opened;
+    await createB();
+    bCommitted.open();
+    await assert.rejects(a, /operation_identity_mismatch/);
+  } finally {
+    bCommitted.open();
+    deletionHooks.set({});
+  }
+  await assertBothPendingArchived(familyId, familyRef, ids);
+});
+
+test("D3: rows a losing creator writes between the winner's rows and its commit do not change the winner's targets", async () => {
+  const { familyId, familyRef, ids, createA, createB } = await racingCreators("d3-rows-before-commit");
+  const bRows = gate(); const aRows = gate(); const bCommitted = gate();
+  deletionHooks.set({ async afterStep(name, context) {
+    if (name !== "lifecycleTargetsWritten") return;
+    if (context.targetCount === 2) { bRows.open(); await aRows.opened; }
+    if (context.targetCount === 3) { aRows.open(); await bCommitted.opened; }
+  } });
+  try {
+    const b = createB();
+    await bRows.opened;
+    const a = createA();
+    await b;
+    bCommitted.open();
+    await assert.rejects(a, /operation_identity_mismatch/);
+  } finally {
+    aRows.open();
+    bCommitted.open();
+    deletionHooks.set({});
+  }
+  await assertBothPendingArchived(familyId, familyRef, ids);
 });
 
 async function failedOperation(familyId, retry) {
@@ -353,4 +486,115 @@ test("r2 B3: a purge that dies after its marker is not swept by the re-check; th
 
   await purgeExpiredDeletedFamilies(DATABASE, new Date(NOW.getTime() + DAY + MINUTE), 500);
   assert.deepEqual(await underFamily(familyRef), [], "the next daily purge finishes the family");
+});
+
+async function childTodoFamily(label, todoCount) {
+  const { uid, familyId, familyRef } = await seedFamily({ label, todoCount: 0 });
+  const ids = [];
+  for (let index = 0; index < todoCount; index += 1) ids.push(await addChildTodo(familyRef, index));
+  return { uid, familyId, familyRef, ids, memberRef: familyRef.collection("members").doc("child") };
+}
+
+async function addChildTodo(familyRef, index) {
+  const id = `child-todo-${index}`;
+  await familyRef.collection("todos").doc(id).set(pendingTodo({ subject: "child", now: NOW }));
+  return id;
+}
+
+async function archiveChild({ uid, familyId }, at) {
+  const archived = await archiveMember(DATABASE, uid, familyId, "parent", "child", "test", at);
+  await cascadeMemberArchive(DATABASE, familyId, "child", at, false, { epoch: at.getTime() });
+  return archived;
+}
+
+const restoreChild = ({ uid, familyId }, expectedRevision, at) => restoreMember(DATABASE, uid, familyId, "parent", "child", true, expectedRevision, at);
+
+async function childStatuses(familyRef, ids) {
+  return Promise.all(ids.map(async (id) => (await familyRef.collection("todos").doc(id).get()).data().status));
+}
+
+const minutes = (count) => new Date(NOW.getTime() + count * MINUTE);
+
+test("#123: a second archive then restore of one Member restores the Member and the Todos the second archive took", async () => {
+  const family = await childTodoFamily("restore-twice", 2);
+  const first = await archiveChild(family, minutes(1));
+  assert.equal((await restoreChild(family, first.revision, minutes(2))).state, "completed");
+  assert.deepEqual(await childStatuses(family.familyRef, family.ids), ["pending", "pending"], "the first restore brings the Todos back");
+  const ids = [...family.ids, await addChildTodo(family.familyRef, 2)];
+
+  const second = await archiveChild(family, minutes(3));
+  assert.deepEqual(await childStatuses(family.familyRef, ids), ["archived", "archived", "archived"], "the second archive takes all three Todos");
+  const restored = await restoreChild(family, second.revision, minutes(4));
+  assert.equal(restored.replayed, false, "the second restore is a new restore, not a replay of the first");
+  assert.equal(restored.state, "completed");
+  assert.deepEqual(restored.restoredTodoIds, [...ids].sort());
+  const member = (await family.memberRef.get()).data();
+  assert.equal(member.archived_at, null, "the Member is restored");
+  assert.equal(member.revision, second.revision + 1);
+  assert.deepEqual(await childStatuses(family.familyRef, ids), ["pending", "pending", "pending"], "the second restore brings every Todo back");
+});
+
+test("#123: a retry of a completed restore, sent later, replays it and leaves the Member restored", async () => {
+  const family = await childTodoFamily("restore-retry", 2);
+  const archived = await archiveChild(family, minutes(1));
+  const restored = await restoreChild(family, archived.revision, minutes(2));
+  assert.equal(restored.replayed, false);
+  const retry = await restoreChild(family, archived.revision, minutes(30));
+  assert.equal(retry.replayed, true, "the retry is a replay");
+  assert.equal(retry.state, "completed");
+  assert.equal(retry.operationId, restored.operationId, "the retry names the operation the restore ran");
+  assert.equal(retry.revision, restored.revision, "the retry reports the revision the restore wrote");
+  assert.equal((await family.memberRef.get()).data().revision, archived.revision + 1, "the retry writes no new revision");
+  assert.deepEqual(await childStatuses(family.familyRef, family.ids), ["pending", "pending"]);
+});
+
+test("#123: a late retry of the first restore after the second archive replays and leaves the Member archived", async () => {
+  const family = await childTodoFamily("restore-late-retry", 2);
+  const first = await archiveChild(family, minutes(1));
+  const restored = await restoreChild(family, first.revision, minutes(2));
+  const second = await archiveChild(family, minutes(3));
+  const late = await restoreChild(family, first.revision, minutes(4));
+  assert.equal(late.replayed, true, "the late retry replays the first restore");
+  assert.equal(late.operationId, restored.operationId);
+  const member = (await family.memberRef.get()).data();
+  assert.notEqual(member.archived_at, null, "the late retry does not undo the second archive");
+  assert.equal(member.revision, second.revision);
+  assert.deepEqual(await childStatuses(family.familyRef, family.ids), ["archived", "archived"]);
+});
+
+test("#123: a restore sent with the revision before the archive and retries naming either revision share one operation", async () => {
+  const family = await childTodoFamily("restore-revision-tolerance", 1);
+  const archived = await archiveChild(family, minutes(1));
+  const restored = await restoreChild(family, archived.revision - 1, minutes(2));
+  assert.equal(restored.replayed, false);
+  assert.equal(restored.state, "completed");
+  for (const [expected, at] of [[archived.revision - 1, 3], [archived.revision, 4]]) {
+    const retry = await restoreChild(family, expected, minutes(at));
+    assert.equal(retry.replayed, true, `a retry naming revision ${expected} replays the restore`);
+    assert.equal(retry.operationId, restored.operationId);
+  }
+});
+
+test("#123: a restore of the second archive that names the revision before it is a new restore, not a replay of the first", async () => {
+  const family = await childTodoFamily("restore-second-stale-by-one", 2);
+  const first = await archiveChild(family, minutes(1));
+  const restored = await restoreChild(family, first.revision, minutes(2));
+  const second = await archiveChild(family, minutes(3));
+  const again = await restoreChild(family, second.revision - 1, minutes(4));
+  assert.equal(again.replayed, false, "the revision before the second archive does not replay the first restore");
+  assert.notEqual(again.operationId, restored.operationId);
+  assert.equal((await family.memberRef.get()).data().archived_at, null, "the Member is restored");
+  assert.deepEqual(await childStatuses(family.familyRef, family.ids), ["pending", "pending"]);
+});
+
+test("#123: a retry of a restore cut off after its operation was prepared resumes that operation and restores the Member", async () => {
+  const family = await childTodoFamily("restore-cut-off", 2);
+  const archived = await archiveChild(family, minutes(1));
+  const prepared = await createLifecycleOperation(DATABASE, family.familyId, "member-restore", family.ids.map((id) => `todo:${id}`), {}, minutes(2), { subject: `child:archived-revision:${archived.revision}`, revision: archived.revision });
+  const retry = await restoreChild(family, archived.revision - 1, minutes(3));
+  assert.equal(retry.replayed, false, "a prepared operation is not a replay");
+  assert.equal(retry.operationId, prepared.operationId, "the retry resumes the cut-off operation");
+  assert.equal((await family.familyRef.collection("lifecycleOperations").doc(prepared.operationId).get()).data().state, "completed");
+  assert.equal((await family.memberRef.get()).data().archived_at, null, "the Member is restored");
+  assert.deepEqual(await childStatuses(family.familyRef, family.ids), ["pending", "pending"]);
 });

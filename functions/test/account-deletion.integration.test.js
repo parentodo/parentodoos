@@ -15,6 +15,7 @@ const { STEP_NAMES } = require("../src/account-deletion-steps");
 const { acceptJoinFamily, consumeInviteLookupQuota } = require("../src/invites");
 const { restoreMember } = require("../src/members");
 const deletionHooks = require("../src/deletion-hooks");
+const { createLifecycleOperation } = require("../src/lifecycle-operations-store");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 for (const name of ["FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST", "FUNCTIONS_EMULATOR_HOST"]) {
@@ -146,6 +147,8 @@ async function sweepUntilCompleted(uid, clock, extra = {}) {
 // were STALL_CHUNKS times in a row, or a step a run replays STALL_STEPS times, is a stall. The hook throws
 // and records it, and afterEach fails the test with the state even when the run swallowed the throw.
 const stalls = [];
+// createLifecycleOperation's pause points carry no uid and run once per create; they are not deletion steps.
+const CREATE_PAUSE_POINTS = new Set(["lifecycleOperationChecked", "lifecycleTargetsWritten"]);
 function stallHooks(dbFor = () => db) {
   const chunks = new Map();
   const steps = new Map();
@@ -161,7 +164,7 @@ function stallHooks(dbFor = () => db) {
         chunks.set(context.operationId, { key, count });
         if (count >= STALL_CHUNKS) {
           const items = await database.collection("family").doc(context.familyId).collection("lifecycleOperationTargets")
-            .doc(context.operationId).collection("items").get();
+            .doc(operation?.target_rows_id ?? context.operationId).collection("items").get();
           const family = (await database.collection("family").doc(context.familyId).get()).data() ?? null;
           const stall = { kind: "archiveCascadeChunk", count, context, operation, itemCount: items.size, family };
           stalls.push(plain(stall));
@@ -169,6 +172,7 @@ function stallHooks(dbFor = () => db) {
         }
         return;
       }
+      if (CREATE_PAUSE_POINTS.has(name)) return;
       const key = `${context.uid}/${name}`;
       const count = (steps.get(key) || 0) + 1;
       steps.set(key, count);
@@ -558,6 +562,30 @@ test("D1: a dev-database family is deleted through the prod record, with its map
   assert.deepEqual((await dev.collection("accountDeletions").doc(uid).get()).data().families, {});
   assert.deepEqual(await underPath(familyRef), []);
   assert.equal((await dev.collection("users").doc(uid).get()).exists, false);
+});
+
+test("stall check: more than STALL_STEPS lifecycle operation creates in one test are not a stalled step", async () => {
+  const familyId = uniqueId("stall-creates");
+  for (let index = 0; index <= STALL_STEPS; index += 1) {
+    await createLifecycleOperation("(default)", familyId, "member-archive-cascade", [`todo:${index}`], {}, NOW, { subject: `parent-${index}` });
+  }
+  const control = stallHooks();
+  const uid = uniqueId("stall-control");
+  for (let count = 1; count < STALL_STEPS; count += 1) await control.afterStep(STEP_NAMES[0], { uid });
+  await assert.rejects(control.afterStep(STEP_NAMES[0], { uid }), /stall:/, "a deletion step replayed STALL_STEPS times is still a stall");
+  stalls.length = 0;
+});
+
+test("stall check: a stalled archive chunk reports the rows under the operation's target_rows_id", async () => {
+  const familyId = uniqueId("stall-rows");
+  const { operationId } = await createLifecycleOperation("(default)", familyId, "member-archive-cascade", ["todo:a", "todo:b", "todo:c"], {}, NOW, { subject: "parent-rows" });
+  const probe = stallHooks();
+  const context = { databaseId: "(default)", familyId, operationId };
+  for (let count = 1; count < STALL_CHUNKS; count += 1) await probe.afterStep("archiveCascadeChunk", context);
+  await assert.rejects(probe.afterStep("archiveCascadeChunk", context), /stall:/);
+  assert.equal(stalls.length, 1);
+  assert.equal(stalls[0].itemCount, 3, "the stall report counts the operation's three target rows");
+  stalls.length = 0;
 });
 
 const FUNCTIONS_BASE = `http://${process.env.FUNCTIONS_EMULATOR_HOST}/${PROJECT_ID}/us-central1`;
