@@ -425,5 +425,12 @@
     "to": "js: a run leaves the index and the files on disk as they were, adds only the kept check tree to the worktree list, and no message names that tree",
     "reason": "run-checks.sh keeps one check tree per worktree (<git-dir>/parentodo-check-snapshot) instead of a temporary one per run, so the worktree list gains that one entry; the test still proves the index, the files on disk and the stash stay as they were and now pins the list to the checkout plus the kept tree.",
     "commit": "e8af16928e2961ac5a282456ea14d16c6a76cc50"
+  },
+  {
+    "file": "scripts/build/lib/hook-slots.test.js",
+    "from": "js: the number of slots is PARENTODO_HOOK_SLOTS, or a quarter of the logical cpus and at least one",
+    "to": "js: long slots are PARENTODO_HOOK_SLOTS_LONG or an eighth of the logical cpus, short ones PARENTODO_HOOK_SLOTS_SHORT or a quarter, each at least one",
+    "reason": "The lead's amendment of 2026-11-29 splits the check slots into a long and a short class, each with its own count; the test proves the count of both classes and that another class name is refused.",
+    "commit": "0000000"
   }
 ]

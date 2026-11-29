@@ -126,6 +126,29 @@ test("pre-push checks a lane branch once, against the tree its remote ref or the
   assert.deepEqual(pushes(), [`--range ${ok("rev-parse", "lane~1")} ${second}`, `--range ${devBuild} ${ok("rev-parse", "solo")}`, `--range ${second} ${ok("rev-parse", "lane~1")}`]);
 });
 
+// The interim M4 rule: whole-tree work in one lock, small ranges in another. The hook picks the class per run.
+test("pre-push runs a range in a short check slot and every check on the whole tree in a long one", (t) => {
+  const { hooks } = hookTree(t);
+  const { repo, git, ok, commit } = repoWithRemote(t);
+  const remoteTip = ok("rev-parse", "dev/build");
+  markChecked(repo, git, "dev/build");
+  const head = commit("docs/a.md", "a\n", "docs: a");
+  const pool = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-classes-"));
+  t.after(() => fs.rmSync(pool, { recursive: true, force: true }));
+  const run = (input) => spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], { cwd: repo, encoding: "utf8", env: { ...env, PARENTODO_HOOK_SLOT_DIR: pool }, input });
+  const held = () => fs.readdirSync(pool).filter((name) => name.endsWith(".holder")).sort();
+  const lane = run("refs/heads/lane " + head + " refs/heads/chore/x " + remoteTip + "\n");
+  assert.equal(lane.status, 0, output(lane));
+  assert.match(output(lane), /once against the tree of/);
+  assert.deepEqual(held(), ["short-slot0.holder"]);
+  assert.match(fs.readFileSync(path.join(pool, "short-slot0.holder"), "utf8"), new RegExp("^\\d+ " + repo + " refs/heads/chore/x since "));
+  const next = commit("scripts/build/build-paths.sh", "#!/usr/bin/env bash\n", "fix(build): a harness file");
+  const whole = run("refs/heads/lane " + next + " refs/heads/chore/x " + head + "\n");
+  assert.equal(whole.status, 0, output(whole));
+  assert.match(output(whole), /every check on the whole tree/);
+  assert.deepEqual(held(), ["long-slot0.holder", "short-slot0.holder"]);
+});
+
 // Review r2 of hooks-targeted: X adds functions/src/package.json {"type":"module"} (a cherry-pick runs no pre-commit), T1
 // removes it and is pushed, then the lane is reset to X and pushed again as Y. The merge base X..Y showed 1 docs file and
 // no functions test ran; the tree the remote held, T1, differs from Y by that package.json.
@@ -626,7 +649,7 @@ test("git push holds a check slot for its checks: a second push waits, names the
   inWt("add", "-A");
   const committed = spawnSync("git", ["commit", "-q", "-m", "feat: hold"], { cwd: wt, encoding: "utf8", env: { ...env, RAN: path.join(slots, "commit.txt") } });
   assert.equal(committed.status, 0, output(committed));
-  const pushEnv = { ...env, PARENTODO_HOOK_SLOTS: "1", PARENTODO_HOOK_SLOT_DIR: path.join(slots, "pool"), RAN: ran };
+  const pushEnv = { ...env, PARENTODO_HOOK_SLOTS_LONG: "1", PARENTODO_HOOK_SLOT_DIR: path.join(slots, "pool"), RAN: ran };
   const start = (ref, extra) => {
     const child = spawn("git", ["push", "origin", "lane:refs/heads/" + ref], { cwd: wt, env: { ...pushEnv, ...extra }, stdio: ["ignore", "ignore", "pipe"], detached: true });
     // The whole group: git, the hook, the runner and a check that still waits for $HOLD.
@@ -643,8 +666,8 @@ test("git push holds a check slot for its checks: a second push waits, names the
   const first = start("lane", { HOLD: hold });
   assert.equal(await first.saw(/pre-push: checking refs\/heads\/lane/), true, first.state.err);
   const second = start("other", {});
-  assert.equal(await second.saw(new RegExp("pre-push: waiting for a check slot \\(1 of 1 busy\\): slot 0 held by \\d+ " + wt + " refs/heads/lane since ")), true, second.state.err);
-  assert.doesNotMatch(second.state.err, /pre-push: checking/, "the second push started its checks while the first held the only slot");
+  assert.equal(await second.saw(new RegExp("pre-push: waiting for a long check slot \\(1 of 1 busy\\): slot 0 held by \\d+ " + wt + " refs/heads/lane since ")), true, second.state.err);
+  assert.doesNotMatch(fs.existsSync(ran) ? fs.readFileSync(ran, "utf8") : "", /other/, "the second push ran its checks while the first held the only slot");
   fs.writeFileSync(hold, "");
   assert.equal(await first.ended, 0, first.state.err);
   assert.equal(await second.ended, 0, second.state.err);
