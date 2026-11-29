@@ -167,10 +167,10 @@
 # 2026-11-29 (formal/sync-join, opti): TLC passed at 79c89057 (check.sh: all 72 runs; mutations.sh: 41 of 41 caught).
 # The commits after it change no covered file (docs, calendar fixtures, ParentodoTests), so the sync line moves to
 # 5a765e6d, their head.
-# 2026-11-29 (formal/sync-join round 2, opti): review fixes B1 and M1 to M3, attack 5. TLC passed at 0b12c28c
-# (check.sh: all 74 runs; mutations.sh: 42 of 42 caught). Deactivate-codetoday now sets LC5s and LC5g as the code does.
-# No covered file changed after 5a765e6d, so the sync line moves to 0b12c28c.
-sync 0b12c28ce8e9ca335d13c64558222a0a22382976
+# 2026-11-29 (formal/sync-join round 2, opti): review fixes B1 and M1 to M3, attack 5. TLC passed at 07b16775
+# (check.sh: all 75 runs; mutations.sh: 42 of 42 caught). Deactivate-codetoday now sets LC5s and LC5g as the code does.
+# No covered file changed after 5a765e6d, so the sync line moves to 07b16775.
+sync 07b167752e6d9f22c6a269217e5b06e5289b9896
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
 functions/src/chain-shift.js
@@ -200,4 +200,4 @@ functions/src/departed-operations.js
 functions/src/member-triggers.js
 functions/src/todo-lifecycle.js
 functions/src/invites.js
-# 2026-11-27 sync join: Deactivate-live split into two halves for the N1 masking (LC5s and LC5e each rescue N1): Deactivate-noLC5e-live and Deactivate-noLC5s-live, same properties; mutants 25, 26 and 31 move there, 35 and 36 added. TLC-checked on opti at 79c89057 and again at 0b12c28c: both halves no error.
+# 2026-11-27 sync join: Deactivate-live split into two halves for the N1 masking (LC5s and LC5e each rescue N1): Deactivate-noLC5e-live and Deactivate-noLC5s-live, same properties; mutants 25, 26 and 31 move there, 35 and 36 added. TLC-checked on opti at 79c89057 and again at 07b16775: both halves no error.

@@ -92,7 +92,7 @@ The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert
 | MissedShiftFaults (decided only) | as MissedShift | loss 1, ack 1, day 1 | 3,107,463, 314 | - |
 | CreateDenied | d1: create (a Guide), complete t1; another parent may archive the create's child | none | 1,008, 3 | N1 and QueueDrainsBut108 (liveness; N1's trace is #108, QueueDrainsBut108's is D4, so N1 fails here for D4 too; #108 alone is pinned by CreateDenied-strict and CreateDenied-live) |
 
-The decided numbers without a commit are from check.sh on opti at 79c89057 (2026-11-29). opti was heavily loaded, so the seconds are not comparable with older runs. Round 2 of the sync join ran check.sh at 0b12c28c (all 74 runs passed; the decided counts are unchanged) and mutations.sh (42 of 42 caught).
+The decided numbers without a commit are from check.sh on opti at 79c89057 (2026-11-29). opti was heavily loaded, so the seconds are not comparable with older runs. Round 2 of the sync join ran check.sh at 07b16775 (all 75 runs passed; the decided counts are unchanged) and mutations.sh (42 of 42 caught).
 
 "Dead end" is `DeadEndIsQuiet`: today an op doc can stay queued with nothing left to drain it (D2 and D4 shapes) until some later launch or reconnect schedules a drain.
 
