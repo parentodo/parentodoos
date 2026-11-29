@@ -208,6 +208,8 @@ const PAIRS = {
   conflict: { origin: "two\nthree\nfour\nfive\n", local: "one local\ntwo\nthree\nfour\nfive\n" },
 };
 const UNION_BY_ENV = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "merge.default", GIT_CONFIG_VALUE_0: "union" };
+const UNION_CONFIG = "[merge]\n\tdefault = union\n";
+const REAL_GIT = childProcess.execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
 
 test("range mode refuses a pull that local merge config makes drop origin's change", (t) => {
   const infoAttributes = (repo, line) => fs.appendFileSync(path.join(repo, ".git/info/attributes"), `${line}\n`);
@@ -218,6 +220,20 @@ test("range mode refuses a pull that local merge config makes drop origin's chan
     fs.writeFileSync(path.join(dir, file), content);
     return dir;
   };
+  const unionFile = (repo, name, content) => {
+    const file = path.join(`${repo}-env`, name);
+    t.after(() => fs.rmSync(`${repo}-env`, { recursive: true, force: true }));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content, { mode: 0o755 });
+    return file;
+  };
+  // /etc/gitattributes needs root, so a git on PATH stands in for one with "* merge=union" that GIT_ATTR_NOSYSTEM hides.
+  const systemAttributesGit = (repo) => path.dirname(unionFile(repo, "bin/git", [
+    "#!/bin/sh",
+    'case " $* " in *" merge-tree "*) [ "${GIT_ATTR_NOSYSTEM:-}" = 1 ] || set -- -c merge.default=union "$@" ;; esac',
+    `exec ${REAL_GIT} "$@"`,
+    "",
+  ].join("\n")));
   const unionAttributesTree = (repo) => {
     const blob = childProcess.spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, input: "docs/a.md merge=union\n", encoding: "utf8", env: gitEnv() });
     return childProcess.spawnSync("git", ["mktree"], { cwd: repo, input: `100644 blob ${blob.stdout.trim()}\t.gitattributes\n`, encoding: "utf8", env: gitEnv() }).stdout.trim();
@@ -235,6 +251,10 @@ test("range mode refuses a pull that local merge config makes drop origin's chan
     "merge=union from a GIT_ATTR_SOURCE tree": ["conflict", (repo) => ({ GIT_ATTR_SOURCE: unionAttributesTree(repo) })],
     "merge=union in GIT_TEMPLATE_DIR info/attributes": ["conflict", (repo) => ({ ...UNION_BY_ENV, GIT_TEMPLATE_DIR: initDir(repo, "info/attributes", "* merge=union\n") })],
     "merge.default=union in a GIT_TEMPLATE_DIR config": ["conflict", (repo) => ({ ...UNION_BY_ENV, GIT_TEMPLATE_DIR: initDir(repo, "config", "[merge]\n\tdefault = union\n") })],
+    "merge.default=union in GIT_CONFIG_GLOBAL": ["conflict", (repo) => ({ GIT_CONFIG_GLOBAL: unionFile(repo, "global", UNION_CONFIG) })],
+    "merge.default=union in GIT_CONFIG_SYSTEM": ["conflict", (repo) => ({ GIT_CONFIG_SYSTEM: unionFile(repo, "system", UNION_CONFIG), GIT_CONFIG_NOSYSTEM: "" })],
+    "merge=union in XDG_CONFIG_HOME/git/attributes": ["conflict", (repo) => ({ XDG_CONFIG_HOME: path.dirname(path.dirname(unionFile(repo, "xdg/git/attributes", "* merge=union\n"))) })],
+    "merge=union in the system gitattributes": ["conflict", (repo) => ({ ...UNION_BY_ENV, PATH: `${systemAttributesGit(repo)}:${process.env.PATH}` })],
   };
   const problems = [];
   for (const [how, [pair, configure]] of Object.entries(shapes)) {
@@ -291,10 +311,10 @@ test("range mode refuses a pull whose merged parent is only a local branch or ta
 
 test("range mode refuses a pull whose origin tip no receipt covers", (t) => {
   const { repo, tip } = pullRepo(t, { origin: { "functions/src/c.js": "module.exports = 2;\n" }, originReceipt: null });
-  // Another lane's receipt, so the store is not empty and the merge reaches the receipt rules.
+  // Another lane's independent receipt, so the store is not empty and only the merged-parent cover rule refuses.
   git(repo, "checkout", "-q", "-b", "other-lane", `${tip}~1`);
   const other = commitFiles(repo, "other-lane", { "docs/o.md": "o\n" });
-  assert.equal(recordSelf(repo, `${tip}~1..${other}`).status, 0);
+  assert.equal(record(repo, `${tip}~1..${other}`).status, 0);
   git(repo, "checkout", "-q", "dev/build");
   const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
   for (const [when, checked] of checkPull(repo, tip, merge)) {
