@@ -444,3 +444,24 @@ test("--all: the writer of a cite is found through merges, beside another branch
     if (cite === "10") assert.match(push.stdout, stale("a"), "back");
   }
 });
+
+// A root commit inside the push (an unrelated history merged in) has no parent to diff against (attack on the walk,
+// "orphan merge": exit 2).
+test("--all: a push that merges an unrelated history still judges a written cite", (t) => {
+  const r = repo(t);
+  r.sh("checkout", "-q", "--orphan", "unrelated");
+  r.sh("rm", "-rq", "--cached", ".");
+  for (const file of fs.readdirSync(r.dir)) if (file !== ".git") fs.rmSync(path.join(r.dir, file), { recursive: true });
+  r.put("other.txt", "another history\n");
+  r.commit("an unrelated root");
+  r.sh("checkout", "-q", "-f", "-b", "lane", "dev/build");
+  r.put("docs/a.md", "see src/a.js:10\n");
+  r.commit("the lane writes a right cite");
+  r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--allow-unrelated-histories", "-m", "merge unrelated", "unrelated");
+  r.put("src/a.js", code(10));
+  r.sh("mv", "docs/a.md", "docs/b.md");
+  r.commit("the code moves and the doc is renamed");
+  const push = r.all();
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  assert.match(push.stdout, /DOC_LINE_DRIFT: this change moves the text that docs\/b\.md cites as src\/a\.js:10 to line 7 of src\/a\.js, at docs\/b\.md:1\./);
+});
