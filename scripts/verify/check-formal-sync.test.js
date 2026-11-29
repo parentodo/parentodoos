@@ -200,6 +200,8 @@ test("a sync commit that is not an ancestor of HEAD fails", () => {
   g(root, "commit", "-qam", "planner v2, no re-sync");
   const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
   g(root, "checkout", "-q", "-b", "side");
+  // the side commit holds code HEAD never had; a side commit with HEAD's code would attest to it (see the rebase tests)
+  fs.writeFileSync(path.join(root, "src/planner.js"), "side\n");
   fs.writeFileSync(path.join(root, "README.md"), "side\n");
   g(root, "add", "-A");
   g(root, "commit", "-qm", "side");
@@ -259,7 +261,8 @@ test("a re-sync names exactly the parent commit, in both modes", () => {
     fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
     g(root, "commit", "-qam", "planner v2 with re-sync");
     const synced = g(root, "rev-parse", "--short", "HEAD~1");
-    write(pick === "moved back, then forward" ? `sync ${sync}` : `sync ${synced.toUpperCase()}`);
+    // "z" is never hex, so the line always changes and never parses (an upper-case copy of an all-digit sha did not change)
+    write(pick === "moved back, then forward" ? `sync ${sync}` : `sync ${synced}z`);
     g(root, "commit", "-qam", "undo the sync line");
     fs.writeFileSync(path.join(root, "src/planner.js"), "v3\n");
     write(`sync ${synced}`);
@@ -353,6 +356,76 @@ test("a re-synced commit rebased onto a base with no covered change passes; onto
     g(root, "rebase", "-q", main);
     if (covered) assert.match(checkAll(root)[0] || "", /lane edits the planner/);
     else assert.deepEqual(checkAll(root), []);
+  }
+});
+
+// Review formal-sync-sg finding 1: a lane whose covered commit re-syncs to an earlier lane commit, as --staged asks. A
+// rebase or cherry-pick rewrites that commit, so the sync names the old copy, which HEAD does not hold.
+function twoCommitLane() {
+  const { root } = fixture();
+  const cov = ".agents/skills/formal-demo/coverage.txt";
+  const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
+  g(root, "checkout", "-q", "-b", "lane");
+  fs.writeFileSync(path.join(root, "docs.md"), "lane docs\n");
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "lane docs");
+  fs.writeFileSync(path.join(root, "src/planner.js"), "lane\n");
+  fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\n`);
+  g(root, "add", "-A");
+  assert.deepEqual(checkStaged(root, ["src/planner.js", cov]), []);
+  g(root, "commit", "-qm", "lane edits the planner with re-sync");
+  return { root, cov, main, mainMovesOn: (covered) => {
+    g(root, "checkout", "-q", main);
+    fs.writeFileSync(path.join(root, covered ? ".agents/skills/formal-demo/Model.tla" : "README.md"), "main\n");
+    g(root, "add", "-A");
+    g(root, "commit", "-qm", "main moves on");
+  } };
+}
+
+test("a two-commit lane rebased onto a base with no covered change passes; onto a covered change it fails", () => {
+  for (const covered of [false, true]) {
+    const { root, mainMovesOn, main } = twoCommitLane();
+    mainMovesOn(covered);
+    g(root, "checkout", "-q", "lane");
+    g(root, "rebase", "-q", main);
+    if (covered) assert.match(checkAll(root)[0] || "", /is not an ancestor of HEAD/);
+    else assert.deepEqual(checkAll(root), []);
+  }
+});
+
+test("a two-commit lane cherry-picked onto a base with no covered change passes; onto a covered change it fails", () => {
+  for (const covered of [false, true]) {
+    const { root, mainMovesOn, main } = twoCommitLane();
+    mainMovesOn(covered);
+    g(root, "cherry-pick", `${main}..lane`);
+    if (covered) assert.match(checkAll(root)[0] || "", /is not an ancestor of HEAD/);
+    else assert.deepEqual(checkAll(root), []);
+  }
+});
+
+// Review formal-sync-sg finding 2 and attack pass 2 N1: an amend that adds a covered edit. --staged asks for sync = HEAD,
+// which is the commit being replaced, so after the amend the sync names a commit on the same parent.
+test("an amend that follows the Fix text passes in both modes, for a plain commit and for a re-synced one", () => {
+  for (const first of ["plain", "re-synced"]) {
+    const { root } = fixture();
+    const cov = ".agents/skills/formal-demo/coverage.txt";
+    const write = (sync) => fs.writeFileSync(path.join(root, cov), `sync ${sync}\nsrc/planner.js\n`);
+    if (first === "plain") fs.writeFileSync(path.join(root, "README.md"), "readme\n");
+    else {
+      fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+      write(g(root, "rev-parse", "--short", "HEAD"));
+    }
+    g(root, "add", "-A");
+    g(root, "commit", "-qm", `${first} commit`);
+    fs.writeFileSync(path.join(root, "src/planner.js"), "forgot this\n");
+    write(g(root, "rev-parse", "--short", "HEAD"));
+    g(root, "add", "-A");
+    assert.deepEqual(checkStaged(root, ["src/planner.js", cov]), [], first);
+    g(root, "commit", "-q", "--amend", "--no-edit");
+    assert.deepEqual(checkAll(root), [], first);
+    fs.writeFileSync(path.join(root, "src/planner.js"), "later, no re-sync\n");
+    g(root, "commit", "-qam", "later planner edit");
+    assert.match(checkAll(root)[0] || "", /made under this check[\s\S]*later planner edit/, first);
   }
 });
 
