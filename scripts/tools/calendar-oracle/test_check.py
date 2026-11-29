@@ -3,8 +3,8 @@
 
 Run: python3 -I scripts/tools/calendar-oracle/test_check.py   (exit 0 only if every case passes)
 
-Each case copies the committed fixture folder to a temp dir, changes the copy, and runs
-main(["--check"]) against it. build() is replaced by one that returns the committed fixtures,
+The in-process cases copy the committed fixture folder to a temp dir, change the copy, and run
+oracle.main(["--check"], out_dir) against it. build() is replaced by one that returns the committed fixtures,
 which is what the real generator gives when the plain --check exits 0, so a case costs seconds,
 not the full regeneration. The real regeneration is the plain --check run.
 """
@@ -12,7 +12,6 @@ not the full regeneration. The real regeneration is the plain --check run.
 import contextlib
 import copy
 import hashlib
-import importlib.machinery
 import importlib.util
 import io
 import json
@@ -28,7 +27,7 @@ import tempfile
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-_spec = importlib.util.spec_from_file_location("calendar_oracle_cli", os.path.join(HERE, "calendar-oracle.py"))
+_spec = importlib.util.spec_from_file_location("oracle", os.path.join(HERE, "oracle.py"))
 ORACLE = os.path.basename(_spec.origin)
 CLI = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(CLI)
@@ -39,7 +38,7 @@ COMMITTED = CLI.load_dir(FIXTURES)
 
 def run_check(change):
     """change(dir) edits the copied fixture folder; returns (exit code, stdout, stderr)."""
-    d = tempfile.mkdtemp(prefix="calendar-oracle-check-")
+    d, fresh = tempfile.mkdtemp(prefix="calendar-oracle-check-"), tempfile.mkdtemp(prefix="calendar-oracle-out-")
     out, err = io.StringIO(), io.StringIO()
     saved = CLI.OUT_REL, CLI.build
     try:
@@ -47,12 +46,13 @@ def run_check(change):
             shutil.copy(os.path.join(FIXTURES, name), d)
         change(d)
         CLI.OUT_REL = d   # os.path.join(ROOT, absolute) is the absolute path
-        CLI.build = lambda rules_list, log: (copy.deepcopy(COMMITTED), [])
+        CLI.build = lambda rules_list, log, pool: (copy.deepcopy(COMMITTED), [])
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = CLI.main(["calendar-oracle.py", "--check"])
+            code = CLI.main(["calendar-oracle.py", "--check"], fresh)
     finally:
         CLI.OUT_REL, CLI.build = saved
         shutil.rmtree(d, ignore_errors=True)
+        shutil.rmtree(fresh, ignore_errors=True)
     return code, out.getvalue(), err.getvalue()
 
 
@@ -124,7 +124,7 @@ def _():
 
 @case("the real quick rebuild (no stub): a hand-edited goldens.json copy makes --check-quick exit 1")
 def _():
-    d = tempfile.mkdtemp(prefix="calendar-oracle-quick-")
+    d, fresh = tempfile.mkdtemp(prefix="calendar-oracle-quick-"), tempfile.mkdtemp(prefix="calendar-oracle-out-")
     out, err = io.StringIO(), io.StringIO()
     saved = CLI.OUT_REL
     try:
@@ -132,23 +132,24 @@ def _():
             shutil.copy(os.path.join(FIXTURES, name), d)
         CLI.OUT_REL = d
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            clean = CLI.main(["calendar-oracle.py", "--check-quick"])
+            clean = CLI.main(["calendar-oracle.py", "--check-quick"], fresh)
 
         def edit(obj):
             obj["goldens"][-1]["expected"] = "hand-edited"
         rewrite(d, "goldens.json", edit)
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            edited = CLI.main(["calendar-oracle.py", "--check-quick"])
+            edited = CLI.main(["calendar-oracle.py", "--check-quick"], fresh)
     finally:
         CLI.OUT_REL = saved
         shutil.rmtree(d, ignore_errors=True)
+        shutil.rmtree(fresh, ignore_errors=True)
     last = "goldens.json goldens[%d]" % (len(COMMITTED["goldens.json"]["goldens"]) - 1)
     return (clean, edited) == (0, 1) and last in out.getvalue() or (clean, edited, out.getvalue()[-400:], err.getvalue()[-400:])
 
 
 def run_quick(change):
     """The real --check-quick (no stub) on a copy of the fixture folder that change(dir) edited."""
-    d = tempfile.mkdtemp(prefix="calendar-oracle-quick-")
+    d, fresh = tempfile.mkdtemp(prefix="calendar-oracle-quick-"), tempfile.mkdtemp(prefix="calendar-oracle-out-")
     out, err = io.StringIO(), io.StringIO()
     saved = CLI.OUT_REL
     try:
@@ -157,10 +158,11 @@ def run_quick(change):
         change(d)
         CLI.OUT_REL = d
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = CLI.main(["calendar-oracle.py", "--check-quick"])
+            code = CLI.main(["calendar-oracle.py", "--check-quick"], fresh)
     finally:
         CLI.OUT_REL = saved
         shutil.rmtree(d, ignore_errors=True)
+        shutil.rmtree(fresh, ignore_errors=True)
     return code, out.getvalue(), err.getvalue()
 
 
@@ -289,6 +291,19 @@ def _():
                 data = fh.read()
         h.update(("%s %s\n" % (name, hashlib.sha256(data).hexdigest())).encode())
     return CLI.generator_sources_sha256() == h.hexdigest() or (CLI.generator_sources_sha256(), h.hexdigest())
+
+
+_lspec = importlib.util.spec_from_file_location("calendar_oracle_launcher", os.path.join(HERE, "calendar-oracle.py"))
+LAUNCHER = importlib.util.module_from_spec(_lspec)
+_lspec.loader.exec_module(LAUNCHER)
+
+
+@case("the launcher copies exactly what the header digests cover: its layout and file lists are the generator's")
+def _():
+    names = ("OUT_REL", "DOC_REL", "GUIDES_REL", "GENERATED", "QUICK")
+    have = {n: getattr(LAUNCHER, n) for n in names + ("SOURCES",)}
+    want = dict({n: getattr(CLI, n) for n in names}, SOURCES=CLI.GENERATOR_SOURCES)
+    return have == want or {n: (have[n], want[n]) for n in have if have[n] != want[n]}
 
 
 def restamp(tool):
@@ -478,6 +493,42 @@ def _():
     return quick[0] != 0 and data in quick[2] or (quick[0], quick[2][-400:], rows[2][-200:])
 
 
+def outside_landing(main):
+    """A landing whose main() gets main with OUTSIDE naming a file in a temp folder beside the run's
+    root (first 2020-01-01, then 2021-01-01) and SIBLING that folder's name."""
+    outside = os.path.realpath(tempfile.mkdtemp(prefix="calendar-oracle-outside-"))
+    try:
+        data = os.path.join(outside, "anchors.json")
+        write_first(data, "2020-01-01")
+        quick, rows = landing(main=main.replace("OUTSIDE", repr(data)).replace("SIBLING", repr(os.path.basename(outside))),
+                              change=lambda tool, root: write_first(data, "2021-01-01"))
+    finally:
+        shutil.rmtree(outside, ignore_errors=True)
+    return quick, rows
+
+
+@case("os.link of a file outside the run into its out folder is refused (audit event os.link)")
+def _():
+    quick, rows = outside_landing('    _a = os.path.join(ROOT, "out", "a")\n    os.link(OUTSIDE, _a)\n'
+                                  '    FIRST = json.load(open(_a))["first"]\n    os.remove(_a)\n')
+    return quick[0] != 0 and "refuses the os.link audit event" in quick[2] or (quick[0], quick[2][-400:], rows[2][-200:])
+
+
+@case("os.rename of a file outside the run into its out folder is refused (audit event os.rename)")
+def _():
+    quick, rows = outside_landing('    _a = os.path.join(ROOT, "out", "a")\n    os.rename(OUTSIDE, _a)\n'
+                                  '    FIRST = json.load(open(_a))["first"]\n')
+    return quick[0] != 0 and "refuses the os.rename audit event" in quick[2] or (quick[0], quick[2][-400:], rows[2][-200:])
+
+
+@case("a relative path is refused: an os.open relative to a dir_fd cannot reach a folder beside the run's root")
+def _():
+    quick, rows = outside_landing('    os.chdir(HERE)\n    _fd = os.open(ROOT, os.O_RDONLY)\n'
+                                  '    _f = os.open(os.path.join("..", SIBLING, "anchors.json"), os.O_RDONLY, dir_fd=_fd)\n'
+                                  '    FIRST = json.loads(os.read(_f, 4096))["first"]\n')
+    return quick[0] != 0 and "relative path" in quick[2] or (quick[0], quick[2][-400:], rows[2][-200:])
+
+
 @case("a parent started without -I and with PYTHONPATH (a sitecustomize that edits ops) cannot change the rows")
 def _():
     d = tempfile.mkdtemp(prefix="calendar-oracle-site-")
@@ -511,27 +562,6 @@ def _():
     finally:
         shutil.rmtree(d, ignore_errors=True)
     return code == 1 and "goldens.json" in out or (code, out[-300:], err[-300:])
-
-
-@case("--check-quick refuses an extension module in the tool folder (loaded without an open of its bytes)")
-def _():
-    origins = [(m, getattr(importlib.util.find_spec(m), "origin", None) or "")
-               for m in ("array", "_csv", "_bisect", "_heapq", "_json", "_struct", "mmap", "cmath", "_queue", "_ctypes")]
-    ext = [(m, o) for m, o in origins if o.endswith(tuple(importlib.machinery.EXTENSION_SUFFIXES))]
-    if not ext:
-        return ("no stdlib extension module on this interpreter is a shared library", origins)
-    name, origin = ext[0]
-    so = os.path.basename(origin)
-    d = tempfile.mkdtemp(prefix="calendar-oracle-ext-")
-    try:
-        tool = scratch_root(d)
-        edit_file(os.path.join(tool, "ops.py"), "import hashlib\n", "import %s  # noqa: F401\nimport hashlib\n" % name)
-        restamp(tool)
-        shutil.copy(origin, os.path.join(tool, so))
-        code, out, err = run_script(tool, "--check-quick")
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
-    return code == 1 and "calendar-oracle/%s, which no header digest covers" % so in err or (code, out[-300:], err[-400:])
 
 
 @case("a populated __pycache__ beside the generator modules changes nothing: --check-quick exits 0")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the --check tz guard of calendar-oracle.py.
+"""Tests for the --check tz guard of oracle.py.
 
 Run: python3 -I scripts/tools/calendar-oracle/test_tz_guard.py   (exit 0 only if every case passes)
 
@@ -24,7 +24,7 @@ import zoneinfo
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-_spec = importlib.util.spec_from_file_location("calendar_oracle_cli", os.path.join(HERE, "calendar-oracle.py"))
+_spec = importlib.util.spec_from_file_location("oracle", os.path.join(HERE, "oracle.py"))
 CLI = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(CLI)
 
