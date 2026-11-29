@@ -6,7 +6,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn, spawnSync, execFileSync } = require("node:child_process");
+const net = require("node:net");
 const { sealedEnv } = require("../../build/lib/test-env");
 
 const LIB = path.join(__dirname, "emulator-lease.sh");
@@ -83,4 +84,29 @@ test("with no ports a held flock refuses and a freed one is granted, as before",
   assert.match(taken.stderr, /\[probe\] gave up after 2s waiting for the emulator lease .*parentodo-emu-offset-7\.lock: another run on this Mac still uses port offset 7 \(pid \d+ \(holder, /);
   await h.kill();
   assert.equal(s.lease("emulator_lease_try 7 probe").status, 0, "the lease stayed held after its holder was killed");
+});
+
+test("with no lsof on PATH the port check fails closed: a listened port refuses the lease", { timeout: 600000 }, async (t) => {
+  const s = sandbox(t);
+  const bin = path.join(s.root, "bin-no-lsof");
+  fs.mkdirSync(bin);
+  for (const name of ["bash", "perl", "sed", "ps", "cat"]) {
+    fs.symlinkSync(execFileSync("/bin/bash", ["-c", 'command -v "$1"', "-", name], { encoding: "utf8" }).trim(), path.join(bin, name));
+  }
+  fs.symlinkSync(process.execPath, path.join(bin, "node"));
+  const server = net.createServer().listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => server.close());
+  const port = server.address().port;
+  const noLsof = { PATH: bin };
+  assert.notEqual(s.lease("command -v lsof", noLsof).status, 0, "the sandbox PATH still finds lsof");
+
+  const tried = s.lease("emulator_lease_try 7 probe " + port, noLsof);
+  assert.equal(tried.status, 1, "emulator_lease_try granted offset 7 with no lsof to check its listened port " + port);
+
+  const taken = s.lease("emulator_lease_take 7 probe " + port, { ...noLsof, PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "2" });
+  assert.equal(taken.status, 2, taken.stderr);
+  assert.match(taken.stderr, /lsof is not on PATH/);
+
+  assert.equal(s.lease("emulator_lease_try 7 probe", noLsof).status, 0, "with no ports to check the flock alone decides");
 });
