@@ -1016,3 +1016,27 @@ test("--all: a number dev/build renumbered after the lane forked passes, and a s
     if (red) assert.match(push.stdout, staleIn("docs/a.md"), label);
   }
 });
+
+// git mv -f with the code move, then a rewrite: no diff from the landing base pairs the doc, and only the walk's -B
+// diff reaches its old path (attack on 040449e9, C1r; green at e853d6ba and 07fa0805).
+test("--all: a doc moved with git mv -f and rewritten in a later commit is read at its old path", (t) => {
+  for (const { label, cite, red } of [
+    { label: "git mv -f with the code move, then a rewrite (C1r)", cite: 10, red: true },
+    { label: "good twin, the cite follows", cite: 7, red: false },
+  ]) {
+    const r = repo(t);
+    r.put("docs/a.md", citing(10));
+    r.put("docs/b.md", otherDoc());
+    r.commit("a right cite lands beside doc b");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("src/a.js", code(10));
+    r.sh("mv", "-f", "docs/a.md", "docs/b.md");
+    r.commit("git mv -f over b with the code move");
+    r.put("docs/b.md", citing(cite, true));
+    r.commit("a rewrite of six prose lines");
+    const push = r.all();
+    assert.equal(push.status, red ? 1 : 0, `${label}: ${push.stdout}${push.stderr}`);
+    if (red) assert.match(push.stdout, staleIn("docs/b.md"), label);
+  }
+});
