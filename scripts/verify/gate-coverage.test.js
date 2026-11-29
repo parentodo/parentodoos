@@ -38,34 +38,42 @@ function localBuildCode(repo, rel = LOCAL_BUILD, seen = new Set()) {
 }
 
 const PHASES = ["rules", "functions", "unit", "integration", "ui", "app"];
-// The words of a GATES row after scripts/local-build.sh may be only --gate, one --phase list and
+// The exact words before scripts/local-build.sh on each tier's row. gate-runner.js runs a row through bash -c, so any
+// other word there ("true ||", a second FSCHED_GRAPH_SHARDS= assignment) can run nothing and exit 0.
+const LOCAL_BUILD_PREFIX = { full: ["FSCHED_GRAPH_SHARDS=all", "~/.local/bin/buildslot"], design: ["~/.local/bin/buildslot"] };
+// The words of a GATES row after scripts/local-build.sh may be only --gate, one --phase list and, on the full row,
 // --formal-checked-by-gate. Any other flag can make local-build exit 0 with no test pass (--help, --clean-only), lower
 // a floor (--min-coverage) or replace the list (a second --phase: the last one wins). { error } names the word.
-function localBuildArgs(row) {
-  const words = row.trim().split(/\s+/);
+function localBuildArgs(row, tier) {
+  if (!LOCAL_BUILD_PREFIX[tier]) return { error: "no local-build row is expected on tier " + tier };
+  // bash reads a newline as the end of a command, so "buildslot \n scripts/local-build.sh" runs the script outside it.
+  if (!/^\S+( \S+)*$/.test(row)) return { error: "separates its words with other than one space each" };
+  const words = row.split(" ");
   const at = words.indexOf("scripts/local-build.sh");
   if (at === -1 || words.lastIndexOf("scripts/local-build.sh") !== at) return { error: "names local-build.sh other than once as scripts/local-build.sh" };
+  const prefix = words.slice(0, at).join(" ");
+  if (prefix !== LOCAL_BUILD_PREFIX[tier].join(" ")) return { error: "runs \"" + prefix + "\" before scripts/local-build.sh; the " + tier + " row allows exactly \"" + LOCAL_BUILD_PREFIX[tier].join(" ") + "\"" };
   const run = { gate: false, formal: false, phases: null };
   for (let i = at + 1; i < words.length; i++) {
     const word = words[i];
     if (word === "--gate" && !run.gate) run.gate = true;
-    else if (word === "--formal-checked-by-gate" && !run.formal) run.formal = true;
+    else if (word === "--formal-checked-by-gate" && !run.formal && tier === "full") run.formal = true;
     else if (word === "--phase" && !run.phases && i + 1 < words.length) {
       const list = words[++i].split(",");
       if (!list.every((p) => PHASES.includes(p)) || new Set(list).size !== list.length) return { error: "--phase " + words[i] + " is not a list of distinct phases of " + PHASES.join(",") };
       run.phases = new Set(list);
     } else {
-      const why = word === "--phase" && !run.phases ? " with no list" : ["--gate", "--phase", "--formal-checked-by-gate"].includes(word) ? " a second time" : "";
-      return { error: "passes " + word + why + "; allowed: --gate, --phase <list> once, --formal-checked-by-gate" };
+      const why = word === "--phase" && !run.phases ? " with no list" : word === "--formal-checked-by-gate" && tier !== "full" ? " on the " + tier + " row" : ["--gate", "--phase", "--formal-checked-by-gate"].includes(word) ? " a second time" : "";
+      return { error: "passes " + word + why + "; allowed: --gate, --phase <list> once, --formal-checked-by-gate on the full row" };
     }
   }
   return run.phases ? run : { error: "passes no --phase list" };
 }
 
-// What the local-build row runs. null: no such row, or a word localBuildArgs refuses.
+// What the full gate's local-build row runs. null: no such row, or a word localBuildArgs refuses.
 function localBuild(rows) {
   const row = rows.find((r) => LOCAL_BUILD_ROW.test(r));
-  const run = row && localBuildArgs(row);
+  const run = row && localBuildArgs(row, "full");
   return run && !run.error ? run : null;
 }
 const EMULATOR_PHASES = ["unit", "integration", "ui"];
@@ -275,27 +283,51 @@ test("an order entry whose row is in no tier, or whose awaited row is missing fr
 test("every GATES row that runs local-build.sh passes only --gate, one --phase list and --formal-checked-by-gate", () => {
   const rows = Object.entries(GATES).flatMap(([tier, list]) => list.filter((r) => /local-build\.sh/.test(r)).map((r) => [tier, r]));
   assert.deepEqual([...new Set(rows.map(([tier]) => tier))].sort(), ["design", "full"]);
-  for (const [tier, row] of rows) assert.equal(localBuildArgs(row).error, undefined, "GATES." + tier + ' row "' + row + '"');
-  const design = localBuildArgs(GATES.design.find((r) => LOCAL_BUILD_ROW.test(r)));
+  for (const [tier, row] of rows) assert.equal(localBuildArgs(row, tier).error, undefined, "GATES." + tier + ' row "' + row + '"');
+  const design = localBuildArgs(GATES.design.find((r) => LOCAL_BUILD_ROW.test(r)), "design");
   assert.ok(design.gate && design.phases.has("unit"), "the design gate's local-build runs --gate and the unit phase");
 });
 
 test("a local-build row with any other word runs none of the local-build checks, in any place of the row", () => {
   const local = CHECKS.filter((c) => !c.row && !c.inRow && !c.viaGateRow && (!c.when || c.when(disk))).map((c) => c.name);
-  const words = ["--clean-only", "--skip-tests", "--device", "--skip-preflight", "--help", "-h", "--min-coverage 0", "--phase app", "--gate", "--clean", "--no-skip", "--phase", "||", "true"];
+  const words = ["--clean-only", "--skip-tests", "--device", "--skip-preflight", "--help", "-h", "--min-coverage 0", "--phase app", "--gate", "--clean", "--no-skip", "--phase", "--formal-checked-by-gate", "||", "true", "true ||", "FSCHED_GRAPH_SHARDS=", "FSCHED_GRAPH_SHARDS=all"];
   for (const tier of ["full", "design"]) {
     const row = GATES[tier].find((r) => LOCAL_BUILD_ROW.test(r));
-    const places = [(r, w) => r.replace(" --phase ", " " + w + " --phase "), (r, w) => r.replace(" --gate", " --gate " + w), (r, w) => r + " " + w];
+    const places = [
+      (r, w) => w + " " + r,
+      (r, w) => r.replace(/^\S+/, (first) => first + " " + w),
+      (r, w) => r.replace(" scripts/local-build.sh ", " " + w + " scripts/local-build.sh "),
+      (r, w) => r.replace(" --phase ", " " + w + " --phase "),
+      (r, w) => r.replace(" --gate", " --gate " + w),
+      (r, w) => r + " " + w,
+    ];
     for (const word of words) {
       for (const place of places) {
         const mutant = place(row, word);
         assert.notEqual(mutant, row, word);
-        assert.match(localBuildArgs(mutant).error || "", /^passes |^--phase /, tier + ": " + mutant);
+        assert.match(localBuildArgs(mutant, tier).error || "", /^passes |^--phase |^runs ".*" before scripts\/local-build\.sh; the (full|design) row allows exactly /, tier + ": " + mutant);
         if (tier === "full") assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? mutant : r)), disk), local, mutant);
       }
     }
+    const gaps = row.split(" ").length - 1;
+    for (const sep of ["\n", " \n ", "\t", "  ", "\u00a0"]) {
+      for (let gap = 0; gap < gaps; gap++) {
+        const mutant = row.split(" ").map((w, i) => (i === 0 ? w : (i === gap + 1 ? sep : " ") + w)).join("");
+        assert.match(localBuildArgs(mutant, tier).error || "", /^separates /, tier + ": " + JSON.stringify(mutant));
+        if (tier === "full") assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? mutant : r)), disk), local, JSON.stringify(mutant));
+      }
+    }
   }
-  for (const bad of ["--phase unit,app;true", "--phase unit,unit", "--phase bogus"]) assert.match(localBuildArgs(GATES.design.find((r) => LOCAL_BUILD_ROW.test(r)).replace("--phase unit", bad)).error || "", /^--phase /, bad);
-  assert.match(localBuildArgs("~/.local/bin/buildslot scripts/local-build.sh --gate").error, /no --phase list/);
-  assert.match(localBuildArgs("~/.local/bin/buildslot scripts/build/local-build.sh --gate --phase unit").error, /other than once/);
+  for (const bad of ["--phase unit,app;true", "--phase unit,unit", "--phase bogus"]) assert.match(localBuildArgs(GATES.design.find((r) => LOCAL_BUILD_ROW.test(r)).replace("--phase unit", bad), "design").error || "", /^--phase /, bad);
+  assert.match(localBuildArgs("~/.local/bin/buildslot scripts/local-build.sh --gate", "design").error, /no --phase list/);
+  assert.match(localBuildArgs("~/.local/bin/buildslot scripts/build/local-build.sh --gate --phase unit", "design").error, /other than once/);
+});
+
+test("each tier's local-build row is read by that tier's words, not by the row's own text", () => {
+  const full = GATES.full.find((r) => LOCAL_BUILD_ROW.test(r));
+  const design = GATES.design.find((r) => LOCAL_BUILD_ROW.test(r));
+  assert.match(localBuildArgs(full.replace(/^FSCHED_GRAPH_SHARDS=all /, ""), "full").error, /^runs "~\/\.local\/bin\/buildslot" before scripts\/local-build\.sh; the full row allows exactly "FSCHED_GRAPH_SHARDS=all ~\/\.local\/bin\/buildslot"$/);
+  assert.match(localBuildArgs("FSCHED_GRAPH_SHARDS=all " + design, "design").error, /^runs "FSCHED_GRAPH_SHARDS=all ~\/\.local\/bin\/buildslot" before scripts\/local-build\.sh; the design row allows exactly/);
+  assert.match(localBuildArgs(design + " --formal-checked-by-gate", "design").error, /^passes --formal-checked-by-gate on the design row; /);
+  assert.equal(localBuildArgs(full, "design").error.startsWith("runs "), true);
 });
