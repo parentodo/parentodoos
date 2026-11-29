@@ -466,8 +466,8 @@ function developerDirectory() {
 }
 
 // A test run leaves the test bundles in the app that hosts them. In the merge gate PlugIns/<T>.xctest is left out when
-// <T> is a unit or UI test target of project.yml and the bundle is a real folder; a file is left out only when its real
-// path is inside that folder, so a symlink cannot hide anything else.
+// <T> is a unit or UI test target of project.yml and the bundle is a folder whose real path is that same place in the
+// app; a file is left out only when its real path is inside that folder, so a symlink cannot hide anything else.
 function gateTestBundles(app) {
   const plugIns = path.join(app, "PlugIns");
   const present = new Set(isFolder(plugIns) ? fs.readdirSync(plugIns).filter((name) => name.endsWith(".xctest")) : []);
@@ -476,7 +476,7 @@ function gateTestBundles(app) {
   return Object.entries(spec.targets || {})
     .filter(([name, target]) => TEST_TYPES.has(target.type) && present.has(name + ".xctest"))
     .map(([name, target]) => ({ name, type: target.type, dir: path.join(plugIns, name + ".xctest") }))
-    .filter((bundle) => fs.lstatSync(bundle.dir).isDirectory())
+    .filter((bundle) => isFolder(bundle.dir) && realPath(bundle.dir) === path.join(realPath(app), "PlugIns", bundle.name + ".xctest"))
     .map((bundle) => ({ ...bundle, inside: realPath(bundle.dir) + path.sep }));
 }
 

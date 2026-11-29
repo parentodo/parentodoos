@@ -124,7 +124,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
   fs.writeFileSync(path.join(iosDir, "Parentodo.xctestplan"), "{}\n");
   fs.writeFileSync(path.join(toolsDir, "validate-siri-artifact.js"),
     'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
-  fs.copyFileSync(path.join(__dirname, "..", "verify", "privacy-code-scan.js"), path.join(verifyDir, "privacy-code-scan.js"));
+  for (const name of ["privacy-code-scan.js", "privacy-files.js"]) fs.copyFileSync(path.join(__dirname, "..", "verify", name), path.join(verifyDir, name));
   if (fs.existsSync(testPassesPath)) {
     fs.cpSync(path.join(__dirname, "lib"), path.join(buildDir, "lib"), { recursive: true });
   }

@@ -64,7 +64,7 @@ test("preflight doctor writes only its supplied current-invocation handoff", (t)
 
 test("preflight refuses a Sources-only tracking change even when the script tests are skipped", (t) => {
   const fixture = makeFixture(t);
-  fs.copyFileSync(path.join(__dirname, "privacy-code-scan.js"), path.join(fixture.worktree, "scripts", "verify", "privacy-code-scan.js"));
+  for (const name of ["privacy-code-scan.js", "privacy-files.js"]) fs.copyFileSync(path.join(__dirname, name), path.join(fixture.worktree, "scripts", "verify", name));
   const projectYml = path.join(fixture.worktree, "parentodo-ios", "project.yml");
   const schemes = fs.readFileSync(projectYml, "utf8").replaceAll("    test:\n", "    build:\n      targets:\n        Parentodo: all\n    test:\n");
   fs.writeFileSync(projectYml, schemes + "name: Parentodo\ntargets:\n  Parentodo:\n    type: application\n    platform: iOS\n    sources:\n      - path: Parentodo/Sources\n");

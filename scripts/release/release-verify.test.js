@@ -27,7 +27,7 @@ function runReleaseVerify(t, binary) {
   const repo = path.join(tmp, "repo");
   const bin = path.join(tmp, "bin");
   const calls = path.join(tmp, "calls.log");
-  for (const rel of ["scripts/release/release-verify.sh", "scripts/build/build-paths.sh", "scripts/verify/privacy-code-scan.js"]) {
+  for (const rel of ["scripts/release/release-verify.sh", "scripts/build/build-paths.sh", "scripts/verify/privacy-code-scan.js", "scripts/verify/privacy-files.js"]) {
     executable(path.join(repo, rel), fs.readFileSync(path.join(REPO, rel)));
   }
   executable(path.join(repo, "scripts/local-build.sh"), "#!/bin/sh\n");

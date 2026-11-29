@@ -14,7 +14,7 @@ test("after a stamped script-test pass, a Sources-only tracking change skips the
   const stamp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-privacy-stamp-")), "stamp");
   t.after(() => fs.rmSync(path.dirname(stamp), { recursive: true, force: true }));
   writeFile(root, "scripts/ok.test.js", 'require("node:test")("ok", () => {});\n');
-  writeFile(root, "scripts/verify/privacy-code-scan.js", fs.readFileSync(path.join(__dirname, "..", "privacy-code-scan.js"), "utf8"));
+  for (const name of ["privacy-code-scan.js", "privacy-files.js"]) writeFile(root, "scripts/verify/" + name, fs.readFileSync(path.join(__dirname, "..", name), "utf8"));
   writeFile(root, "parentodo-ios/project.yml", "name: Parentodo\ntargets:\n  Parentodo:\n    type: application\n    platform: iOS\n    sources:\n      - path: Parentodo/Sources\n");
   writeFile(root, "parentodo-ios/Parentodo/Sources/App/Clean.swift", "struct Clean {}\n");
   const privacyChecks = path.join(__dirname, "checks-privacy.sh");
@@ -45,7 +45,7 @@ test("after a stamped script-test pass, a Sources-only tracking change skips the
 
 test("check_privacy_code runs the xcodegen PREFLIGHT_XCODEGEN names, as check_xcodegen_sources does", (t) => {
   const root = gitRepo(t, "parentodo-privacy-xcodegen-");
-  writeFile(root, "scripts/verify/privacy-code-scan.js", fs.readFileSync(path.join(__dirname, "..", "privacy-code-scan.js"), "utf8"));
+  for (const name of ["privacy-code-scan.js", "privacy-files.js"]) writeFile(root, "scripts/verify/" + name, fs.readFileSync(path.join(__dirname, "..", name), "utf8"));
   writeFile(root, "parentodo-ios/project.yml", "name: Parentodo\ntargets:\n  Parentodo:\n    type: application\n    platform: iOS\n    sources:\n      - path: Parentodo/Sources\n");
   writeFile(root, "parentodo-ios/Parentodo/Sources/App/Clean.swift", "struct Clean {}\n");
   const run = spawnSync("bash", ["-c", [
