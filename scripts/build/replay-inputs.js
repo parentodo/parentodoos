@@ -106,6 +106,7 @@ function scanSwift(text) {
         const close = text.indexOf("/" + regex[1], i + regex[0].length);
         const end = close === -1 ? text.length : close + 1 + regex[1].length;
         blank(i, end, code); blank(i, end, bare);
+        regexes.push(text.slice(i, end));
         i = end;
       } else if (text.startsWith("//", i)) {
         const end = text.indexOf("\n", i) === -1 ? text.length : text.indexOf("\n", i);
@@ -177,8 +178,9 @@ function scanSwift(text) {
   }
 
   let unclosed = null;
+  const regexes = [];
   scanCode(0, false);
-  return { code: code.join(""), bare: bare.join(""), strings, unclosed };
+  return { code: code.join(""), bare: bare.join(""), strings, unclosed, regexes };
 }
 
 // Tokens of bare (comments and string text blanked, the code inside \( ) holes kept). A token is {kind, text, line}
@@ -190,7 +192,7 @@ function tokenize(bare, strings) {
   let line = 1;
   for (let i = 0; i < bare.length;) {
     const rest = bare.slice(i, i + 64);
-    const word = /^`?([A-Za-z_$][A-Za-z0-9_$]*)`?/.exec(rest);
+    const word = /^`?([\p{L}_$][\p{L}\p{N}_$]*)`?/u.exec(rest);
     if (byStart.has(i)) {
       tokens.push({ kind: "string", text: "", line, literal: byStart.get(i) });
       i += 1;
@@ -220,6 +222,8 @@ function tokenize(bare, strings) {
   return tokens;
 }
 
+const MODIFIERS = new Set(["public", "internal", "private", "fileprivate", "open", "static", "final", "class", "override", "mutating",
+  "nonmutating", "nonisolated", "dynamic", "required", "convenience", "lazy", "weak", "unowned", "indirect"]);
 const TYPE_WORDS = new Set(["struct", "class", "enum", "actor", "extension", "protocol"]);
 // The XCTest assertions a StaticString file: argument may go to (form 3).
 const XCT = new Set(["XCTAssert", "XCTAssertTrue", "XCTAssertFalse", "XCTAssertNil", "XCTAssertNotNil", "XCTAssertEqual", "XCTAssertNotEqual",
@@ -294,7 +298,11 @@ function pathSteps(tokens, j, up) {
     } else if (name === "appendingPathComponent" && text(n + 2) === "(" && plain(n + 3) && text(n + 4) === ")") {
       steps.push(tokens[n + 3].literal.text);
       j = n + 5;
-    } else if (name === "appending" && text(n + 2) === "(" && text(n + 3) === "path" && text(n + 4) === ":" && plain(n + 5) && text(n + 6) === ")") {
+    } else if (name === "appendingPathComponent" && text(n + 2) === "(" && plain(n + 3) && text(n + 4) === "," && text(n + 5) === "isDirectory" && text(n + 6) === ":" &&
+      ["true", "false"].includes(text(n + 7)) && text(n + 8) === ")") {
+      steps.push(tokens[n + 3].literal.text);
+      j = n + 9;
+    } else if (name === "appending" && text(n + 2) === "(" && ["path", "component"].includes(text(n + 3)) && text(n + 4) === ":" && plain(n + 5) && text(n + 6) === ")") {
       steps.push(tokens[n + 5].literal.text);
       j = n + 7;
     } else {
@@ -317,22 +325,25 @@ function walk(base, steps) {
 
 // What reaches the repo outside the bundle: the path of the Swift file (#filePath, #file, a SourceLocation from
 // #_sourceLocation, a .filePath or .sourceLocation member, URL(filePath:), a #sourceLocation directive that changes
-// #filePath), the working directory, an XCTIssue's file (fileURL, sourceCodeContext), reflection (Mirror, descendant)
-// and the Info.plist (which can hold $(SRCROOT)). What climbs from a path to another one: these calls (and their mutating forms), a "." or ".."
+// #filePath), the working directory (also through C), an XCTest failure's file (fileURL, sourceCodeContext, the inFile:
+// callbacks), reflection (Mirror, descendant, the global dump, String(reflecting:)) and the Info.plist (which can hold
+// $(SRCROOT)). What climbs from a path to another one: these calls (and their mutating forms), a "." or ".."
 // string that holds a ".." part and is not compared with == or !=, and a ".." part next to a hole.
 const ROOT_HASH = new Set(["#filePath", "#file", "#_sourceLocation", "#sourceLocation"]);
 const ROOT_NAME = new Set(["filePath", "_filePath", "currentDirectoryPath", "currentDirectory", "fileURL", "sourceCodeContext", "Mirror", "descendant",
-  "infoDictionary", "forInfoDictionaryKey"]);
+  "infoDictionary", "forInfoDictionaryKey", "reflecting", "inFile", "getcwd", "realpath", "chdir"]);
 const CLIMB_NAME = new Set(["deletingLastPathComponent", "deleteLastPathComponent", "deletingPathExtension", "deletePathExtension", "appendingPathExtension", "appendPathExtension", "pathComponents",
-  "parentDirectory", "parentDirectoryURLKey"]);
+  "parentDirectory", "parentDirectoryURLKey", "volume", "volumeURLKey", "dirname"]);
 const CLIMB = /(?:^|\/)\.\.(?:\/|$)/;
 // The Mac file system ignores letter case and Unicode normalization.
 const caseless = (target) => target.normalize("NFC").toLowerCase();
 
 // The pin of a file's code: the first 12 hex digits of the SHA-256 of its code with comments and string text blanked and
-// white space collapsed, then the text of each string. Comments, so the markers and the pin itself, are not in it.
-const pinOf = ({ bare, strings }) => crypto.createHash("sha256")
-  .update(bare.replace(/\s+/g, " ").trim() + "\0" + [...strings].sort((a, b) => a.start - b.start).map((literal) => literal.text).join("\0"))
+// white space collapsed, then the text of each string and regex literal, then the claims of the markers. Other
+// comments, and the pin itself, are not in it.
+const pinOf = ({ bare, strings, regexes }, claims) => crypto.createHash("sha256")
+  .update(bare.replace(/\s+/g, " ").trim() + "\0" + [...strings].sort((a, b) => a.start - b.start).map((literal) => literal.text).join("\0") +
+    "\0" + regexes.join("\0") + "\0" + claims.join("\0"))
   .digest("hex").slice(0, 12);
 
 // What one Swift file names outside MODULE_INPUTS, and the faults in how it reaches the repo. named maps each file or
@@ -401,13 +412,15 @@ function namedPaths(files, index, file, scan, module) {
 
   tokens.forEach((token, k) => {
     if (token.kind !== "string") return;
-    const { text, line } = token.literal;
-    let unescaped = text;
-    try { unescaped = decodeURIComponent(text); } catch {}
-    const pieces = unescaped.replace(/^file:\/\//, "").split("\0");
-    pieces.forEach((piece, at) => {
-      if (at === 0 && !piece.startsWith("/")) return;
+    const { line } = token.literal;
+    // Every string rule reads the text as a file URL resolves it: percent escapes decoded, a file: scheme dropped.
+    let text = token.literal.text;
+    try { text = decodeURIComponent(text); } catch {}
+    text = text.replace(/^file:(?:\/\/[^/]*)?/i, "");
+    const pieces = text.split("\0");
+    pieces.forEach((piece) => {
       const plain = path.posix.normalize(piece);
+      if (plain.split("/").filter(Boolean).length < 3 && !plain.startsWith("/")) return;
       for (let slash = plain.indexOf("/"); slash !== -1; slash = plain.indexOf("/", slash + 1)) {
         const tail = plain.slice(slash + 1).replace(/\/+$/, "");
         if (tail.includes("/")) for (const target of lookup(tail)) named.set(target, 'the end of the path "' + text.replace(/\0/g, "\\(…)") + '"');
@@ -510,16 +523,17 @@ function namedPaths(files, index, file, scan, module) {
       else if (text(open) === "(" && depth-- === 0) break;
     }
     const callee = text(open - 1);
-    if (callee !== "record" && module.declared.funcs.has(callee)) return false;
+    // A callee is trusted only when the module declares nothing of its name.
+    if (callee !== "record" && module.declared.names.has(callee)) return false;
     return ["#expect", "#require"].includes(callee) || XCT.has(callee) || callee === "withKnownIssue" ||
-      callee === "record" && text(open - 2) === "." && text(open - 3) === "Issue" && !module.declared.issueExtension;
+      callee === "record" && text(open - 2) === "." && text(open - 3) === "Issue" && !module.declared.issueExtension && !module.declared.names.has("Issue");
   };
 
   const order = range(0, tokens.length);
   order.sort((a, b) => (tokens[b].kind === "hash") - (tokens[a].kind === "hash") || a - b);
   for (const k of order) {
     const token = tokens[k];
-    const root = token.kind === "hash" ? ROOT_HASH.has(token.text) : token.kind === "name" && (ROOT_NAME.has(token.text) || token.text === "sourceLocation" && text(k - 1) === ".");
+    const root = token.kind === "hash" ? ROOT_HASH.has(token.text) : token.kind === "name" && (ROOT_NAME.has(token.text) || token.text === "sourceLocation" && text(k - 1) === "." || token.text === "dump" && ![".", "func"].includes(text(k - 1)));
     const climb = token.kind === "name" && CLIMB_NAME.has(token.text);
     if (!root && !climb) continue;
     if (accounted.has(k)) continue;
@@ -538,12 +552,13 @@ function namedPaths(files, index, file, scan, module) {
         const label = tokens[k - 5].kind === "name" ? text(k - 5) : parameter;
         const uses = range(declaration.body + 1, declaration.end).filter((u) => tokens[u].kind === "name" && tokens[u].text === parameter);
         const calls = [];
-        const modifiers = tokens.slice(Math.max(0, declaration.open - 8), declaration.open - 2).map((token) => token.text);
+        const modifiers = [];
+        for (let m = declaration.open - 3; m >= 0 && MODIFIERS.has(text(m)); m -= 1) modifiers.push(text(m));
         const owner = (() => { for (let o = scan.blocks.inner[declaration.open]; o !== undefined; o = scan.blocks.inner[o]) { const names = headerNames(tokens, o); if (names.some((n) => TYPE_WORDS.has(n))) return names; } return []; })();
         if (!declaration.name) why = "a root parameter of an init, subscript or closure";
         else if (declaration.name === "callAsFunction") why = "a root parameter of callAsFunction, whose calls name no function";
         else if (module.declared.overrides.has(declaration.name)) why = "a root parameter of a function that an override can replace";
-        else if (owner.includes("class") && !owner.includes("final") && !modifiers.some((m) => ["static", "final", "private", "fileprivate"].includes(m))) why = "a root parameter of a class member a subclass can override";
+        else if (owner.includes("class") && !owner.includes("final") && !modifiers.some((m) => ["static", "final", "private"].includes(m))) why = "a root parameter of a class member a subclass can override";
         else if (label === "_") why = "a root parameter without a label";
         else {
           for (const [other, { tokens: theirs }] of module) {
@@ -612,10 +627,20 @@ function namedPaths(files, index, file, scan, module) {
       for (; s < tokens.length; s += 1) {
         if (["(", "["].includes(text(s))) depth += 1;
         else if ([")", "]"].includes(text(s))) depth -= 1;
-        else if (text(s) === "{" && depth === 0) { s = close.has(s) ? close.get(s) : tokens.length - 1; break; }
+        else if (text(s) === "{" && depth === 0) {
+          // A marker above a type would cover every member; it belongs on the member.
+          if (headerNames(tokens, s).some((name) => TYPE_WORDS.has(name))) marker.type = true;
+          s = close.has(s) ? close.get(s) : tokens.length - 1;
+          break;
+        }
         else if (depth === 0 && ended(tokens, s)) break;
       }
       marker.to = tokens[Math.min(s, tokens.length - 1)].line;
+    }
+    if (marker.type) {
+      faults.push({ line: marker.line, rule: "a marker above a type. Put it above the member it judges" });
+      marker.from = marker.to = -1;
+      marker.used = true;
     }
     const none = /^none\s*\((.*\S.*)\)$/.exec(marker.claim);
     const claimed = none || /^none\b/.test(marker.claim) ? [] : marker.claim.split(/[,\s]+/).filter(Boolean);
@@ -631,7 +656,7 @@ function namedPaths(files, index, file, scan, module) {
     if (covering.length === 0) faults.push({ line, rule, marker: true });
   }
   for (const marker of markers) if (!marker.used) faults.push({ line: marker.line, rule: "a marker that covers no root or climb. Delete it" });
-  const pin = pinOf(scan);
+  const pin = pinOf(scan, markers.map((marker) => marker.claim));
   if (markers.length > 0 && !pins.some((other) => other.claim === pin)) {
     faults.push({ line: (pins[0] || markers[0]).line, rule: pins.length > 0 ? "the code of the file changed since its markers were judged. Judge each again" : "a file with markers and no pin", pin });
   }
@@ -663,12 +688,22 @@ function problems(repo) {
   for (const target of known) folded.set(caseless(target), [...(folded.get(caseless(target)) || []), target]);
   const index = { known, caseless: folded, folders: [".", ...new Set(files.flatMap((file) => file.split("/").slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join("/"))))] };
   // What the module declares that a proven form must not trust: funcs named like an assertion, overrides, an Issue extension.
-  scanned.declared = { funcs: new Set(), overrides: new Set(), issueExtension: false };
+  scanned.declared = { funcs: new Set(), names: new Set(), overrides: new Set(), issueExtension: false };
   for (const { tokens } of scanned.values()) {
     tokens.forEach((token, k) => {
       if (token.text === "func" && tokens[k + 1]) scanned.declared.funcs.add(tokens[k + 1].text);
-      if (token.text === "override" && tokens[k + 1] && tokens[k + 1].text === "func" && tokens[k + 2]) scanned.declared.overrides.add(tokens[k + 2].text);
-      if (token.text === "extension" && tokens[k + 1] && tokens[k + 1].text === "Issue") scanned.declared.issueExtension = true;
+      if (token.text === "override") {
+        let f = k + 1;
+        while (tokens[f] && MODIFIERS.has(tokens[f].text)) f += 1;
+        if (tokens[f] && tokens[f].text === "func" && tokens[f + 1]) scanned.declared.overrides.add(tokens[f + 1].text);
+      }
+      if (["func", "struct", "enum", "class", "actor", "typealias", "protocol", "let", "var", "case"].includes(token.text) && tokens[k + 1] && tokens[k + 1].kind === "name") {
+        scanned.declared.names.add(tokens[k + 1].text);
+      }
+      // An extension or a typealias that names Issue anywhere (Testing.Issue, a typealias of it) can add a record.
+      if (["extension", "typealias"].includes(token.text) && headerNames(tokens, tokens.findIndex((other, at) => at > k && ["{", "\n"].includes(other.text))).includes("Issue")) {
+        scanned.declared.issueExtension = true;
+      }
     });
   }
   const scans = swift.map((file) => [file, namedPaths(files, index, file, scanned.get(file), scanned)]);
