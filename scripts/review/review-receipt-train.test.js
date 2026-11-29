@@ -348,6 +348,41 @@ test("range mode refuses a criss-cross pull with the clean-merge message", (t) =
   }
 });
 
+// git replace shows another commit in place of the one that lands; the checker has to judge the real one.
+test("range mode judges the commit that lands, not the one a replace ref shows", (t) => {
+  const problems = [];
+  const refused = (how, checked, pattern) => {
+    if (checked.status === 0 || !pattern.test(outputOf(checked))) problems.push(`${how}: exit ${checked.status}: ${outputOf(checked).trim()}`);
+  };
+  {
+    const { repo, tip } = pullRepo(t, { origin: { "docs/a.md": "a from origin\n", "docs/bot.md": "bot\n" } });
+    const local = git(repo, "rev-parse", "HEAD");
+    const merge = pullMerge(repo, "-s", "ours", "-m", "pull origin dev/build", tip);
+    const clean = git(repo, "merge-tree", "--write-tree", local, tip);
+    git(repo, "replace", merge, git(repo, "commit-tree", clean, "-p", local, "-p", tip, "-m", "pull origin dev/build"));
+    const refusal = new RegExp(`git's clean merge[^\\n]*but ${short(merge)} is not`);
+    for (const [when, checked] of checkPull(repo, tip, merge)) refused(`-s ours pull shown as git's merge, ${when}`, checked, refusal);
+  }
+  {
+    const repo = integrationRepo(t, "dev/build");
+    const start = commitFiles(repo, "setup", { "functions/src/c.js": "module.exports = 1;\n" });
+    git(repo, "checkout", "-q", "-b", "lane-ok");
+    const ok = commitFiles(repo, "lane-ok", { "functions/src/ok.js": "module.exports = 'ok';\n" });
+    assert.equal(record(repo, `${start}..${ok}`).status, 0);
+    git(repo, "checkout", "-q", "-b", "lane-bad", start);
+    commitFiles(repo, "lane-bad", { "functions/src/bad.js": "module.exports = 'unreviewed';\n" });
+    git(repo, "checkout", "-q", "dev/build");
+    const merge = pullMerge(repo, "--no-ff", "-m", "merge lane-bad", "lane-bad");
+    const okTree = git(repo, "merge-tree", "--write-tree", start, ok);
+    git(repo, "replace", merge, git(repo, "commit-tree", okTree, "-p", start, "-p", ok, "-m", "merge lane-ok"));
+    git(repo, "checkout", "-q", "--detach");
+    git(repo, "update-ref", "refs/heads/dev/build", start);
+    const refusal = new RegExp(short(merge));
+    for (const [when, checked] of Object.entries(checkBeforeAndAfterFastForward(repo, start, merge))) refused(`unreceipted lane merge shown as a receipted one, ${when}`, checked, refusal);
+  }
+  assert.deepEqual(problems, []);
+});
+
 test("verify refuses --range-base without --base", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const head = git(repo, "rev-parse", "HEAD");
