@@ -162,6 +162,22 @@ test("on a loaded machine a pass over leased offsets still reports its wait befo
   assert.doesNotMatch(refused.stderr, /fake firebase started/);
 });
 
+test("with no lsof on PATH a run refuses at once and says why", async (t) => {
+  const h = harness(t);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-no-lsof-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  for (const name of ["bash", "dirname", "mktemp", "rm", "perl", "sleep", "sed", "ps", "cat", "env"]) {
+    fs.symlinkSync(spawnSync("/bin/bash", ["-c", 'command -v "$1"', "-", name], { encoding: "utf8" }).stdout.trim(), path.join(bin, name));
+  }
+  fs.symlinkSync(process.execPath, path.join(bin, "node"));
+  fs.symlinkSync(path.join(BIN, "firebase"), path.join(bin, "firebase"));
+  const refused = await h.run("a", [], { PATH: bin, PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "3" }).exited;
+  assert.equal(refused.code, 2, refused.stderr);
+  assert.match(refused.stderr, /\[firestore rules suite\] cannot lease a port offset: lsof is not on PATH/);
+  assert.doesNotMatch(refused.stderr, /is leased or in use/);
+  assert.doesNotMatch(refused.stderr, /fake firebase started/);
+});
+
 test("--port-offset leases that offset alone: it waits for the holder and gives up at its limit", async (t) => {
   const h = harness(t);
   const a = h.run("a");
