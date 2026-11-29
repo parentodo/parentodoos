@@ -9,23 +9,24 @@
 // environment variable decides is a hit; build script text alone may hold a variable. Every file is scanned for the
 // same tokens, case-insensitively, so no place can be forgotten. It needs xcodegen, so it runs on macOS only.
 //
-// This scan is defence in depth. The guarantee is the built-product check: today the --built scan of the built
-// Info.plist, and from round 8 a check of the gate-built app's binary (otool -L, nm -u, strings).
+// This scan is defence in depth. The guarantee is the built-product check (--built): the built Info.plist, and every
+// Mach-O file in the built app read with otool -L, nm -u and its raw bytes.
 // Not read / not caught by the source scan, each with the check that catches it:
-// - preGenCommand, and any build script that writes or copies a source file: none until round 8.
-// - remote packages, binary frameworks and projectReferences: none until round 8.
-// - a dependency named without a .package call, such as an unapplied Package.Dependency.package reference: none until
-//   round 8.
-// - a file of another extension that a source file #includes: none until round 8.
+// - preGenCommand, and any build script that writes or copies a source file: the --built Mach-O check.
+// - remote packages, binary frameworks and projectReferences: the --built Mach-O check.
+// - a dependency named without a .package call, such as an unapplied Package.Dependency.package reference: the --built
+//   Mach-O check.
+// - a file of another extension that a source file #includes: the --built Mach-O check.
 // - INFOPLIST_FILE outside the checkout: the --built scan.
-// - an xcconfig outside parentodo-ios, through configFiles or #include: the --built scan for an Info.plist key; none
-//   until round 8 for a link flag such as OTHER_LDFLAGS = -framework CoreLocation.
+// - an xcconfig outside parentodo-ios, through configFiles or #include: the --built scan for an Info.plist key, and the
+//   --built Mach-O check for a link flag such as OTHER_LDFLAGS = -framework CoreLocation.
 // - an Info.plist key built by INFOPLIST_PREFIX_HEADER macros: the --built scan.
 // - UIBackgroundModes set through $(VAR): the --built scan.
 //   node scripts/verify/privacy-code-scan.js            scans the checkout (preflight check_privacy_code), with the
 //     xcodegen PREFLIGHT_XCODEGEN names, else the one on PATH
-//   node scripts/verify/privacy-code-scan.js --built APP  scans APP/Info.plist (local-build.sh, after each app build).
-//     With MERGE_GATE=true a missing Info.plist fails; elsewhere it is a note.
+//   node scripts/verify/privacy-code-scan.js --built APP  scans APP/Info.plist and every Mach-O file in APP
+//     (local-build.sh, after each app build). With MERGE_GATE=true a missing Info.plist or app binary fails; elsewhere
+//     it is a note. PRIVACY_SCAN_DEVELOPER_DIR replaces xcode-select -p as the Xcode whose test support copies are skipped.
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -334,26 +335,128 @@ function scanBuilt(plist) {
   return { missing: false, hits: hitsIn("<built>" + plist, xml) };
 }
 
+// The built-product check: every Mach-O file in a built app, found by its first bytes. A hit is a link
+// (otool -L), an undefined symbol (nm -u), or a name in the raw bytes, which also catches a dlopen path or a
+// class looked up by string. Apple's strings -a reads only sections, not load commands or the symbol table.
+const MACHO_MAGIC = new Set(["feedface", "cefaedfe", "feedfacf", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"]);
+const LINK = /CoreLocation|AppTrackingTransparency/i;
+const SYMBOL = /CLLocation|CLGeocoder|CLPlacemark|CLBeacon|CLRegion|CLCircularRegion|CLMonitor|CLVisit|CLHeading|CLFloor|CLServiceSession|CLBackgroundActivitySession|ATTrackingManager/;
+const BYTES = /[\x20-\x7e]*(?:CoreLocation|AppTrackingTransparency|CLLocationManager|ATTrackingManager)[\x20-\x7e]*/gi;
+
+function isMachO(file) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const head = Buffer.alloc(4);
+    return fs.readSync(fd, head, 0, 4, 0) === 4 && MACHO_MAGIC.has(head.toString("hex"));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function tool(command, args) {
+  return execFileSync(command, args, { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
+}
+
+function machOHits(where, file) {
+  const hits = [];
+  const read = (label, command, args, lines) => {
+    try {
+      hits.push(...lines(tool(command, args)).map((line) => where + ": " + label + ": " + line.trim()));
+    } catch (error) {
+      hits.push(where + ": cannot run " + label + " (" + String(error.stderr || error.message).trim() + "), so the check cannot tell what it links");
+    }
+  };
+  read("otool -L", "otool", ["-L", file], (out) => out.split("\n").filter((line) => /^\s/.test(line) && LINK.test(line)));
+  read("nm -u", "nm", ["-u", file], (out) => out.split("\n").filter((line) => SYMBOL.test(line)));
+  const names = new Set(fs.readFileSync(file).toString("latin1").match(BYTES) || []);
+  hits.push(...[...names].map((text) => where + ": strings: " + text));
+  return hits;
+}
+
+// xcodebuild test copies XCTest and its frameworks into the test host app, and XCTestCore links CoreLocation. Such a
+// file is skipped only when its bytes equal Xcode's own copy, found by the path below its Frameworks folder.
+function xcodeCopy(developerDir, rel, bytes) {
+  const parts = rel.split(path.sep);
+  if (!developerDir || !parts.includes("Frameworks")) return null;
+  const tail = parts.slice(parts.indexOf("Frameworks") + 1).join(path.sep);
+  const platforms = path.join(developerDir, "Platforms");
+  if (!fs.existsSync(platforms)) return null;
+  for (const platform of fs.readdirSync(platforms)) {
+    for (const folder of ["Library/Frameworks", "Library/PrivateFrameworks", "usr/lib"]) {
+      const candidate = path.join(platforms, platform, "Developer", folder, tail);
+      if (fs.existsSync(candidate) && fs.readFileSync(candidate).equals(bytes)) return candidate;
+    }
+  }
+  return null;
+}
+
+function developerDirectory() {
+  if (process.env.PRIVACY_SCAN_DEVELOPER_DIR) return process.env.PRIVACY_SCAN_DEVELOPER_DIR;
+  try {
+    return tool("xcode-select", ["-p"]).trim();
+  } catch {
+    return null;
+  }
+}
+
+function scanProduct(app, { developerDir = developerDirectory() } = {}) {
+  const executable = path.join(app, path.basename(app, ".app"));
+  if (!fs.existsSync(executable)) return { missing: true, executable, machos: 0, skipped: [], hits: [] };
+  const hits = [];
+  const skipped = [];
+  let machos = 0;
+  if (!isMachO(executable)) hits.push("<built>" + executable + ": the app executable is not a Mach-O file, so the check cannot read it");
+  for (const rel of listFiles(app)) {
+    const file = path.join(app, rel);
+    try {
+      if (!fs.statSync(file).isFile() || !isMachO(file)) continue;
+    } catch (error) {
+      hits.push("<built>" + file + ": cannot read it (" + (error.code || error.message) + "), so the check cannot tell what it holds");
+      continue;
+    }
+    if (rel.split(path.sep).some((part) => part.endsWith(".xctest"))) {
+      skipped.push("<built>" + file + " (a test bundle xcodebuild test puts in the app)");
+      continue;
+    }
+    machos += 1;
+    const found = machOHits("<built>" + file, file);
+    const copy = found.length ? xcodeCopy(developerDir, rel, fs.readFileSync(file)) : null;
+    if (copy) skipped.push("<built>" + file + " (identical to Xcode's " + copy + ")");
+    else hits.push(...found);
+  }
+  return { missing: false, executable, machos, skipped, hits };
+}
+
 const FIX = "remove it: the app ships with no App Tracking Transparency and no location use (owner decision 2026-11-26)";
 
 function main(args) {
   if (args[0] === "--built") {
     if (!args[1]) throw new Error("--built needs the path of a built Parentodo.app");
+    const gate = process.env.MERGE_GATE === "true";
     const plist = path.join(args[1], "Info.plist");
-    const { missing, hits } = scanBuilt(plist);
-    if (missing && process.env.MERGE_GATE === "true") {
-      console.error("privacy-code-scan: FAIL: no built Info.plist at " + plist + ", so the merge gate cannot check the product. Fix: find why the app build left no Info.plist, then rerun the gate.");
-      return 1;
+    const built = scanBuilt(plist);
+    const product = scanProduct(args[1]);
+    let failed = false;
+    for (const [missing, what, where] of [[built.missing, "built Info.plist", plist], [product.missing, "app binary", product.executable]]) {
+      if (missing && gate) {
+        console.error("privacy-code-scan: FAIL: no " + what + " at " + where + ", so the merge gate cannot check the product. Fix: find why the app build left no " + what + ", then rerun the gate.");
+        failed = true;
+      } else if (missing) {
+        console.log("privacy-code-scan: note: no " + what + " at " + where + ": its built-product check was skipped");
+      }
     }
-    if (missing) {
-      console.log("privacy-code-scan: note: no built Info.plist at " + plist + ": the built-product check was skipped");
-      return 0;
-    }
+    for (const line of product.skipped) console.log("privacy-code-scan: skipped " + line);
+    const hits = [...built.hits, ...product.hits];
     if (hits.length) {
       console.error("privacy-code-scan: the built app takes on tracking or location use:\n  " + hits.join("\n  ") + "\nFix: " + FIX);
       return 1;
     }
-    console.log("privacy-code-scan: the built Info.plist asks for no tracking or location use");
+    if (failed) return 1;
+    if (!built.missing) console.log("privacy-code-scan: the built Info.plist asks for no tracking or location use");
+    if (!product.missing) {
+      console.log("privacy-code-scan: " + product.machos + " Mach-O file" + (product.machos === 1 ? "" : "s") +
+        " in the built app link and load no CoreLocation and no AppTrackingTransparency");
+    }
     return 0;
   }
   const iosDir = path.resolve(__dirname, "../../parentodo-ios");
