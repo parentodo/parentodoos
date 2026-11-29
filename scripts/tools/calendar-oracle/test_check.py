@@ -12,6 +12,7 @@ not the full regeneration. The real regeneration is the plain --check run.
 import ast
 import contextlib
 import copy
+import hashlib
 import importlib.util
 import io
 import json
@@ -281,6 +282,83 @@ def local_import_closure(name="calendar-oracle.py"):
 def _():
     want = local_import_closure()
     return sorted(CLI.GENERATOR_SOURCES) == want or (sorted(CLI.GENERATOR_SOURCES), want)
+
+
+# What the six hashed modules may read at run time besides each other, by (module, function).
+# The Guides, schedule-shift-rules.md and the tz database have their own header digests; the rest
+# are not generator inputs.
+ALLOWED_OPEN_SITES = {
+    ("calendar-oracle.py", "tz_release"): "the tz database release name (tzdata.zi, +VERSION); tz_offsets covers the tz database",
+    ("calendar-oracle.py", "sha256_file"): "the hashed modules and schedule-shift-rules.md, each into its own header digest",
+    ("calendar-oracle.py", "run_sharded"): "the generator's own shard results, written by its forked workers",
+    ("calendar-oracle.py", "write_files"): "writes the fixtures",
+    ("calendar-oracle.py", "load_dir"): "the committed fixtures, read to compare against",
+    ("calendar-oracle.py", "main"): "--table input and output files named on the command line, never a fixture",
+    ("ops.py", "bundle_rules"): "the bundled Guides; bundle_rules_sha256 covers them",
+}
+# zoneinfo reads the tz database without open(); the tz_offsets header field covers what it reads.
+ALLOWED_STDLIB_IMPORTS = {"datetime", "functools", "hashlib", "json", "os", "re", "shutil", "sys",
+                          "tempfile", "time", "zoneinfo"}
+LOADER_BUILTINS = {"open", "exec", "eval", "compile", "__import__", "__builtins__"}
+
+
+def runtime_loads(names):
+    """Each import outside the hashed set and allowed stdlib, each loader builtin outside
+    ALLOWED_OPEN_SITES, and the (module, function) of every open() found."""
+    hashed = {n[:-3] for n in names}
+    bad, open_sites = [], set()
+    for f in names:
+        with open(os.path.join(HERE, f), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+
+        def walk(node, fn):
+            for ch in ast.iter_child_nodes(node):
+                inner = ch.name if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)) else fn
+                mods = [a.name for a in ch.names] if isinstance(ch, ast.Import) else \
+                    [ch.module or "."] if isinstance(ch, ast.ImportFrom) else []
+                for m in mods:
+                    if m.split(".")[0] not in hashed | ALLOWED_STDLIB_IMPORTS or getattr(ch, "level", 0):
+                        bad.append("%s:%d imports %s" % (f, ch.lineno, m))
+                if isinstance(ch, ast.Name) and ch.id in LOADER_BUILTINS:
+                    if ch.id == "open" and (f, fn) in ALLOWED_OPEN_SITES:
+                        open_sites.add((f, fn))
+                    else:
+                        bad.append("%s:%d %s in %s" % (f, ch.lineno, ch.id, fn))
+                walk(ch, inner)
+        walk(tree, "<module>")
+    return bad, open_sites
+
+
+@case("the hashed modules load no code or data outside the hashed set but the named reads")
+def _():
+    bad, sites = runtime_loads(CLI.GENERATOR_SOURCES)
+    return not bad and sites == set(ALLOWED_OPEN_SITES) or (bad, sorted(set(ALLOWED_OPEN_SITES) - sites))
+
+
+def git_bytes(name):
+    """The bytes git holds for HERE/name at HEAD, or None outside git or for an uncommitted edit.
+    A module git calls unchanged whose checkout bytes differ (autocrlf, a filter) gives the blob."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=HERE, capture_output=True, timeout=60)
+    try:
+        if git("diff", "--quiet", "HEAD", "--", name).returncode != 0:
+            return None
+        blob = git("cat-file", "-p", "HEAD:./" + name)
+    except OSError:
+        return None
+    return blob.stdout if blob.returncode == 0 else None
+
+
+@case("generator_sources_sha256 is the digest of the module names and their git bytes, nothing else")
+def _():
+    h = hashlib.sha256()
+    for name in sorted(CLI.GENERATOR_SOURCES):
+        data = git_bytes(name)
+        if data is None:
+            with open(os.path.join(HERE, name), "rb") as fh:
+                data = fh.read()
+        h.update(("%s %s\n" % (name, hashlib.sha256(data).hexdigest())).encode())
+    return CLI.generator_sources_sha256() == h.hexdigest() or (CLI.generator_sources_sha256(), h.hexdigest())
 
 
 @case("files other tools write (ios-known.json, wire-requests.json, a new one) are not compared: --check exits 0")
