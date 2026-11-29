@@ -8,6 +8,7 @@ const test = require("node:test");
 const root = path.join(__dirname, "..", "..");
 const CHECK = "scripts/verify/checks.d/13-doc-source-paths.sh";
 const SCRIPT = "scripts/verify/check-doc-source-paths.sh";
+const RUNNER = "scripts/verify/run-checks.sh";
 const SOURCE = "parentodo-ios/Parentodo/Sources/Models/Foo.swift";
 const ALL_CLEAR = /All documented source paths exist/;
 const baseEnv = { ...process.env };
@@ -22,13 +23,13 @@ function sandbox(t, more = {}) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.writeFileSync(path.join(repo, file), content);
   }
-  for (const file of [CHECK, SCRIPT]) {
+  for (const file of [CHECK, SCRIPT, RUNNER, "scripts/verify/lib/changed-paths.js", "scripts/verify/checks.d/README"]) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.copyFileSync(path.join(root, file), path.join(repo, file));
   }
   for (const args of [["init", "-q", "-b", "lane"], ["add", "-A"]]) assert.equal(spawnSync("git", args, { cwd: repo, encoding: "utf8" }).status, 0, args.join(" "));
   const bash = (file, args, env) => spawnSync("bash", [path.join(repo, file), ...args], { cwd: repo, encoding: "utf8", env: { ...baseEnv, ...env } });
-  return { repo, check: (env = {}) => bash(CHECK, ["--all"], env), script: (env = {}) => bash(SCRIPT, [], env) };
+  return { repo, check: (env = {}) => bash(CHECK, ["--all"], env), script: (env = {}) => bash(SCRIPT, [], env), runChecks: (env = {}) => bash(RUNNER, ["--all"], env) };
 }
 
 function assertFinding(result, label) {
@@ -79,6 +80,19 @@ test("a document whose name is not ASCII is judged like any other", (t) => {
   const result = check();
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.equal(result.stdout, "DOC-PATH: the document names a source file that does not exist (" + missing + ") at docs/제안서.md:1. Fix: search the document for that path, then write the new path of the file or delete the reference.\n");
+});
+
+// Review round 2 of silent-green-guards: with a pathspec switch exported, git ls-files '*.md' lists only a file named
+// "*.md", so the scan judged no document and the run passed.
+test("run-checks --all reports a dangling path although a git pathspec switch is exported", (t) => {
+  const { repo, runChecks } = sandbox(t);
+  fs.rmSync(path.join(repo, SOURCE));
+  for (const env of [{}, { GIT_LITERAL_PATHSPECS: "1" }, { GIT_NOGLOB_PATHSPECS: "1" }, { GIT_GLOB_PATHSPECS: "1" }, { GIT_ICASE_PATHSPECS: "1" }]) {
+    const result = runChecks(env);
+    const label = JSON.stringify(env) + ": " + result.stdout + result.stderr;
+    assert.equal(result.status, 1, label);
+    assert.match(result.stdout + result.stderr, /^DOC-PATH: the document names a source file that does not exist \(parentodo-ios\/Parentodo\/Sources\/Models\/Foo\.swift\) at docs\/Foo\.md:1\. Fix: /m, label);
+  }
 });
 
 test("the script leaves no scratch folder behind, on a pass or on a stop", (t) => {

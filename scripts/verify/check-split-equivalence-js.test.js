@@ -52,5 +52,77 @@ test("a skip option that is a non-empty string switches the test off, as the bas
   const plain = 'test("one", () => {});';
   const option = (value) => 'test("one", { skip: ' + value + " }, () => {});";
   for (const value of ['"false"', "'false'", '"0"', '"null"', '"undefined"', "``", "0n", "nullish"]) assert.deepEqual(dropped(plain, option(value)), ["js: one"], value);
-  for (const value of ["false", "null", "undefined", "0", "0.5", '""', "''"]) assert.deepEqual(dropped(plain, option(value)), [], value);
+  for (const value of ["false", "undefined"]) assert.deepEqual(dropped(plain, option(value)), [], value);
+});
+
+// Review round 2 of silent-green-guards. node:test (22.23.5 and 26.13.1) judges a test only when skip and todo are absent,
+// false or undefined: with { skip: 0 }, null or "" a failing body still ends the run with exit 0, "fail 0" and "skipped 1".
+// So every options argument that is not plainly that reads as off.
+const PLAIN = 'test("one", () => {});';
+const withOptions = (options) => 'test("one", ' + options + ", () => {});";
+
+const OFF_VALUES = ["true", "0.5", "0.1e1", "1", "null", "0", "0.0", "-0", "0x0", "0e5", '""', "''", "NaN", "flag", "why()", "`why`", "false || true", "false ? 0 : 1", "!false", "process.env.CI"];
+for (const key of ["skip", "todo"]) {
+  for (const value of OFF_VALUES) {
+    test(`the option ${key}: ${value} switches the test off`, () => {
+      assert.deepEqual(dropped(PLAIN, withOptions("{ " + key + ": " + value + " }")), ["js: one"]);
+      assert.deepEqual(dropped(PLAIN, withOptions("{ plan: 2, " + key + ": " + value + ", concurrency: 1 }")), ["js: one"]);
+    });
+  }
+}
+
+const OFF_SHAPES = {
+  "a spread that can carry skip (the input of review round 2)": '{ ...(process.env.CI ? {} : { skip: "local" }) }',
+  "a spread of a variable": "{ plan: 2, ...shared }",
+  "a computed key from a variable": "{ [k]: true }",
+  "a computed key from a string": '{ ["skip"]: true }',
+  "a shorthand skip": "{ skip }",
+  "a getter named skip": "{ get skip() { return true; } }",
+  "a method named todo": "{ todo() {} }",
+  "a key written with an escape": '{ "sk\\u0069p": true }',
+  "a prototype that carries skip": "{ __proto__: { skip: true } }",
+  "a skip inside a nested object, which the base read as off": "{ plan: 2, extra: { skip: true } }",
+  "a skip named inside a string value, which the base read as off": '{ plan: 2, name: "skip: later" }',
+  "an object that is only part of the argument": "{ skip: false } || shared",
+};
+for (const [shape, options] of Object.entries(OFF_SHAPES)) {
+  test(`options that are ${shape} switch the test off`, () => {
+    assert.deepEqual(dropped(PLAIN, withOptions(options)), ["js: one"]);
+  });
+}
+
+const ON_SHAPES = {
+  "skip: false": "{ skip: false }",
+  "todo: false with a quoted key and a trailing comma": '{ "todo": false, }',
+  "skip and todo both false among other keys": "{ plan: 2, skip: false, todo: false, concurrency: 1 }",
+  "skip: undefined": "{ skip: undefined }",
+  "other keys only": "{ plan: 2, concurrency: true }",
+  "a shorthand that is neither skip nor todo": "{ signal, timeout }",
+  "an empty object": "{}",
+  "a nested object that names neither": "{ plan: 1, extra: { retries: 2 } }",
+};
+for (const [shape, options] of Object.entries(ON_SHAPES)) {
+  test(`options with ${shape} leave the test on`, () => {
+    assert.deepEqual(dropped(PLAIN, withOptions(options)), []);
+    assert.deepEqual([...testNames({ "scripts/a.test.js": withOptions(options) }).keys()], ["js: one"]);
+  });
+}
+
+// scripts/dev/emulator-start-stall.test.js passes one LIMIT to five tests. Read as off, they could be deleted unseen.
+test("a second argument that is no object literal leaves the test in the titles, so deleting it is reported", () => {
+  for (const second of ["LIMIT, async (t) => {}", "optionsFor(1), () => {}", "() => {}, 1000", "function () {}", "run"]) {
+    assert.deepEqual(dropped('test("one", ' + second + ");", ""), ["js: one"], second);
+  }
+});
+
+test("a group whose options carry a spread switches every test inside it off", () => {
+  const group = (options) => 'describe("g", ' + options + '() => {\n  test("inner", () => {});\n});\ntest("outside", () => {});';
+  assert.deepEqual(dropped(group(""), group("{ ...shared }, ")), ["js: inner"]);
+  assert.deepEqual(dropped(group(""), group("{ skip: 0 }, ")), ["js: inner"]);
+  assert.deepEqual(dropped(group(""), group("{ skip: false }, ")), []);
+});
+
+test("the body of a test is no part of its options", () => {
+  const body = 'test("one", { plan: 2 }, () => { const todo = [1, 2]; run({ skip: true }, todo); });';
+  assert.deepEqual([...testNames({ "scripts/a.test.js": body }).keys()], ["js: one"]);
 });

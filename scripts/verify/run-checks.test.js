@@ -37,9 +37,10 @@ function sandbox(t, checks, { commit = true } = {}) {
   git("init", "-q", "-b", "lane");
   git("add", "-A");
   if (commit) git("commit", "-q", "-m", "chore: seed");
-  const run = (...args) => spawnSync("bash", [path.join(verify, "run-checks.sh"), ...args], { cwd: repo, encoding: "utf8", env: { ...env, RAN: ran } });
+  const runWith = (more, ...args) => spawnSync("bash", [path.join(verify, "run-checks.sh"), ...args], { cwd: repo, encoding: "utf8", env: { ...env, RAN: ran, ...more } });
+  const run = (...args) => runWith({}, ...args);
   const lines = () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []);
-  return { repo, git, run, lines, checksDir: path.join(verify, "checks.d") };
+  return { repo, git, run, runWith, lines, checksDir: path.join(verify, "checks.d") };
 }
 
 test("every check runs with the mode, and the count of checks is printed", (t) => {
@@ -323,6 +324,24 @@ test("a check finds the tree under check through PARENTODO_CHECK_ROOT, its own p
 
   assert.equal(run("--all").status, 0);
   assert.equal(lines()[1].split("|")[0], repo, "--all runs in the checkout itself");
+});
+
+// Review round 2 of silent-green-guards: with GIT_LITERAL_PATHSPECS or GIT_NOGLOB_PATHSPECS exported, the "*.md" of a
+// check's own git ls-files matched nothing, so check 13 judged no document and passed.
+test("an exported git pathspec switch does not change what a pathspec matches inside a check", (t) => {
+  const { repo, run, lines, runWith } = sandbox(t, { "10-list.sh": { body: 'echo "$1 $(git ls-files -- "d*.txt" "*/README" "DATA.TXT" | tr "\\n" ",")" >> "$RAN"' } });
+  fs.appendFileSync(path.join(repo, "data.txt"), "edited\n");
+  spawnSync("git", ["add", "data.txt"], { cwd: repo, env });
+  for (const mode of ["--all", "--staged"]) {
+    assert.equal(run(mode).status, 0);
+    const plain = lines().at(-1);
+    assert.equal(plain, "--" + mode.slice(2) + " data.txt,scripts/verify/checks.d/README,");
+    for (const name of ["GIT_LITERAL_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"]) {
+      const result = runWith({ [name]: "1" }, mode);
+      assert.equal(result.status, 0, name + ": " + result.stderr);
+      assert.equal(lines().at(-1), plain, name + " " + mode);
+    }
+  }
 });
 
 test("a run leaves the index, the files on disk and the worktree list as they were, and no message names the temporary folder", (t) => {
