@@ -8,6 +8,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { hookTree } = require("../build/git-hooks.fixture.js");
 const { firstText, fifo, told } = require("../build/lib/test-wait");
+const { asLockOfThisMac, lockTree } = require("../build/lib/lock-fixture");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -34,7 +35,7 @@ function lane(t, rows, after = {}, { functions } = {}) {
   git(repo, "config", "user.email", "t@example.com");
   git(repo, "config", "user.name", "T");
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
-  for (const f of ["lib/flock-unit.sh", "push-std.sh"]) {
+  for (const f of ["lib/flock-unit.sh", "lib/gate-hold-check.sh", "push-std.sh"]) {
     fs.mkdirSync(path.dirname(path.join(repo, "scripts/build", f)), { recursive: true });
     fs.copyFileSync(path.join(__dirname, "../build", f), path.join(repo, "scripts/build", f));
   }
@@ -340,6 +341,25 @@ test("gate-runner.js --push is refused, with the script that pushes the stamp", 
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
 });
 
+// Premise study, A7: a gate under a lock path of its own holds a lock that nobody else asks. It is a heavy job like any
+// other, so it asks the lock of this Mac after it took its own. The copy of flock-unit.sh in the lane names a scratch
+// file as that lock (lock-fixture.js).
+test("a gate on a lock path of its own runs no row beside the gate that holds the lock of this Mac", async (t) => {
+  const l = lane(t, ["touch ../ran"]);
+  asLockOfThisMac(path.join(l.repo, "scripts/build/lib/flock-unit.sh"), path.join(l.dir, "this-mac.lock"));
+  git(l.repo, "commit", "-qam", "the lock of this Mac is a scratch file");
+  const noPath = { ...l.env };
+  delete noPath.PARENTODO_DEV_LOCK_PATH;
+  const holder = spawn("bash", ["-c", '. scripts/build/lib/flock-unit.sh; lock_take gate "the gate of this Mac" && echo held && exec sleep 600'], { cwd: l.repo, env: noPath, stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => holder.kill("SIGKILL"));
+  await once(holder.stdout, "data");
+  const r = gate(l);
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stderr, /^GATE-HOLD: a merge gate session the gate of this Mac holds the M4 /m);
+  assert.equal(fs.existsSync(path.join(l.dir, "ran")), false, "the gate ran a row beside the gate of this Mac");
+  assert.equal(stamp(l.repo), "");
+});
+
 // A gate whose one row says "up" through a FIFO and then waits for a word on another, started in a process group of its own.
 function heldGate(t, l, extra = {}) {
   const gate = spawn("bash", ["scripts/verify/run-merge-gate.sh"], { cwd: l.repo, env: { ...l.env, ...extra }, stdio: ["ignore", "ignore", "pipe"], detached: true });
@@ -423,7 +443,8 @@ test("a gate session keeps the lock from a failed run to its rerun, and the reru
   const first = run("--session", "train-c", "--push");
   assert.equal(first.status, 1, first.stdout + first.stderr);
   assert.match(first.stderr, /row failed: test -f \.\.\/fixed/);
-  const running = spawnSync("bash", [path.join(build, "gate-running.sh")], { env: l.env, encoding: "utf8" });
+  // The copy for which the lock of this Mac is a free file: as a row of a merge gate the shipped one names that gate.
+  const running = spawnSync("bash", [lockTree(t).gateRunning], { env: l.env, encoding: "utf8" });
   assert.equal(running.status, 0, running.stderr);
   assert.equal(running.stdout, holder.pid + "\n", "between the runs gate-running.sh does not name the session holder");
   assert.equal(takeLock(l, "0").status, 2, "the lock is free between the failed run and the rerun");

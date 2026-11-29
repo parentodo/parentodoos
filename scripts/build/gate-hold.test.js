@@ -6,10 +6,13 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, LOCK_LIB, PUSH_STD, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
 const { firstText } = require("./lib/test-wait");
+const { lockTree } = require("./lib/lock-fixture");
 const { evaluate, sessionHolder } = require("../verify/agent-command-policy");
 
 const HOLD = path.join(scriptsRoot, "build", "gate-hold.sh");
-const RUNNING = path.join(scriptsRoot, "build", "gate-running.sh");
+// A copy for which the lock of this Mac is a free file of this run: gate-running.sh always asks that lock, and a merge
+// gate holds the real one while it runs this file.
+const RUNNING = lockTree(test).gateRunning;
 // The fixture's own lock (PARENTODO_DEV_LOCK_PATH in env). Wait 0: a taker that would wait fails at once and names the holder.
 const lockEnv = { ...env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" };
 
@@ -49,11 +52,11 @@ async function bareHolder(t, file) {
   t.after(() => taker.kill("SIGKILL"));
   assert.equal(await firstText(taker, taker.stdout), "held\n");
 }
-// A push that holds the member lock by hand and only carries the session setting: what pre-push itself decides.
+// A git push that holds the flock of the member lock file by hand: what pre-push itself decides.
 const FLOCK_BY_HAND = 'exec 195>>"$PARENTODO_DEV_LOCK_PATH.session"; perl -MFcntl=:flock -e \'open(my $f, ">&=", 195) or exit 1; flock($f, LOCK_EX | LOCK_NB) or exit 1\' || exit 9; ';
 // A gate run of the session that holds the member lock until its stdin ends.
 async function member(t, repo, label) {
-  const run = spawn("bash", ["-c", '. "$0"; export PARENTODO_DEV_LOCK_SESSION="$1"; lock_join_session && lock_take gate "a gate run" && echo held && read -r _', LOCK_LIB, label], { cwd: repo, env: lockEnv, stdio: ["pipe", "pipe", "inherit"] });
+  const run = spawn("bash", ["-c", '. "$0"; lock_join_session "$1" && lock_take gate "a gate run" && echo held && read -r _', LOCK_LIB, label], { cwd: repo, env: lockEnv, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => run.kill("SIGKILL"));
   assert.equal(await firstText(run, run.stdout), "held\n");
   const ended = once(run, "exit");
@@ -123,37 +126,45 @@ test("a session label gets a push through only while that session holds the lock
   const other = bash(repo, '"$0" --session train-d fixture lane', PUSH_STD);
   assert.equal(other.status, 2, output(other));
   assert.match(other.stderr, /^dev-build-lock: no gate session 'train-d' holds /);
-  // The label without the member lock: a git push that only carries the setting.
-  const bare = bash(repo, "PARENTODO_DEV_LOCK_SESSION=train-c git push fixture lane");
-  assert.equal(bare.status, 1, output(bare));
-  assert.match(bare.stderr, /^PUSH-LOCK: this push does not hold the dev\/build lock \S+\.session, /m);
   assert.equal(onRemote(), "");
 });
 
-// The checks of a landing push run script tests, whose fixture pushes hold locks of their own: with the session
-// setting they would look for the session on that lock and stop.
-test("pre-push does not hand the session to the checks it runs", async (t) => {
-  const { repo, hooks, lane, onRemote } = armed(t);
-  const seen = path.join(path.dirname(repo), "seen");
-  const runner = path.join(hooks, "../../verify/run-checks.sh");
-  fs.rmSync(runner);
-  fs.writeFileSync(runner, '#!/usr/bin/env bash\necho "session=${PARENTODO_DEV_LOCK_SESSION:-none}" > ' + JSON.stringify(seen) + "\n", { mode: 0o755 });
-  await session(t, repo, "train-c");
-  const push = bash(repo, '"$0" --session train-c fixture lane', PUSH_STD);
-  assert.equal(push.status, 0, output(push));
-  assert.equal(onRemote(), lane);
-  assert.equal(fs.readFileSync(seen, "utf8"), "session=none\n");
+// Premise study, A14: PARENTODO_DEV_LOCK_SESSION made a push a member of the session, and node -e sets a variable
+// where the Bash guard does not look. The flag is the only way in, and a variable of that name says nothing.
+test("a variable that names the session makes no push a member of it: only --session does", async (t) => {
+  const { repo, onRemote, ranModes } = armed(t);
+  const s = await session(t, repo, "train-c");
+  const named = { ...lockEnv, PARENTODO_DEV_LOCK_SESSION: "train-c" };
+  const push = spawnSync("bash", [PUSH_STD, "fixture", "lane"], { cwd: repo, encoding: "utf8", env: named });
+  assert.equal(push.status, 2, output(push));
+  assert.match(push.stderr, new RegExp("^dev-build-lock: 'git push fixture lane' gave up after 0s: \\S+ is still held by pid " + s.pid + " \\(kind gate-session, label train-c, "));
+  const bare = spawnSync("git", ["push", "fixture", "lane"], { cwd: repo, encoding: "utf8", env: named });
+  assert.equal(bare.status, 1, output(bare));
+  assert.match(bare.stderr, /^PUSH-LOCK: this push does not hold the dev\/build lock \S+dev-build\.lock, /m);
+  assert.equal(onRemote(), "");
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
 });
 
-// The record of a session outlives its holder. A push that names it and holds the member file must not pass on that.
-test("pre-push refuses a member push when the session holder is gone, whatever the record says", async (t) => {
+// run-merge-gate.sh --session <label> --push starts push-std.sh with no flag: the push inherits the member lock that
+// the gate run holds, and that held lock is what makes it a push of the session.
+test("a push started by a gate run of the session goes out under the member lock that run holds", async (t) => {
+  const { repo, lane, onRemote } = armed(t);
+  await session(t, repo, "train-c");
+  const push = bash(repo, '. "$0"; lock_join_session train-c && lock_take gate "a gate run" && "$1" fixture lane', LOCK_LIB, PUSH_STD);
+  assert.equal(push.status, 0, output(push));
+  assert.equal(onRemote(), lane);
+  assert.equal(hold(repo, "status").status, 0, "the session lost the lock to the push of its gate run");
+});
+
+// The record of a session outlives its holder. A push that holds the member file must not pass on that record.
+test("pre-push refuses a push that holds the member lock file when the session holder is gone, whatever the record says", async (t) => {
   const { repo, onRemote, ranModes } = armed(t);
   const s = await session(t, repo, "train-c");
   await s.kill();
   assert.match(fs.readFileSync(lockEnv.PARENTODO_DEV_LOCK_PATH, "utf8"), /^kind=gate-session\nlabel=train-c$/m);
-  const r = bash(repo, FLOCK_BY_HAND + "PARENTODO_DEV_LOCK_SESSION=train-c git push fixture lane");
+  const r = bash(repo, FLOCK_BY_HAND + "git push fixture lane");
   assert.equal(r.status, 1, output(r));
-  assert.match(r.stderr, /^dev-build-lock: no gate session 'train-c' holds /m);
+  assert.match(r.stderr, /^PUSH-LOCK: this push does not hold the dev\/build lock \S+dev-build\.lock, /m);
   assert.equal(onRemote(), "");
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");
 });
@@ -183,14 +194,14 @@ test("a session takes members only from the worktree that started it", async (t)
   assert.equal(push.status, 2, output(push));
   assert.match(push.stderr, foreign);
   assert.match(push.stderr, /Fix: run it without --session; /);
-  const byHand = bash(other, FLOCK_BY_HAND + "PARENTODO_DEV_LOCK_SESSION=train-c git push fixture other");
+  const byHand = bash(other, FLOCK_BY_HAND + "git push fixture other");
   assert.equal(byHand.status, 1, output(byHand));
   assert.match(byHand.stderr, foreign);
   assert.equal(onRemote("refs/heads/other"), "");
   const landByEnv = { ...lockEnv, GIT_DIR: path.join(repo, ".git"), GIT_WORK_TREE: repo };
   const viaEnv = spawnSync("bash", [PUSH_STD, "--session", "train-c", "fixture", "other:refs/heads/viaenv"], { cwd: other, encoding: "utf8", env: landByEnv });
   assert.equal(viaEnv.status, 2, output(viaEnv));
-  assert.match(viaEnv.stderr, foreign);
+  assert.match(viaEnv.stderr, /^push-std: GIT_DIR is set in the environment, /);
   assert.equal(onRemote("refs/heads/viaenv"), "");
   const doneViaEnv = spawnSync("bash", [HOLD, "done", "train-c"], { cwd: other, encoding: "utf8", env: landByEnv });
   assert.equal(doneViaEnv.status, 1, output(doneViaEnv));

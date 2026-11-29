@@ -28,15 +28,15 @@ const switchedOn = () => Object.fromEntries(SEALED.filter((name) => name !== "NO
 test("sealedEnv drops every sealed switch, keeps context, lets extra set any of them, and leaves process.env alone", (t) => {
   const saved = { ...process.env };
   t.after(() => { for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name]; Object.assign(process.env, saved); });
-  Object.assign(process.env, switchedOn(), { NODE_TEST_CONTEXT: "child-v8", PARENTODO_SIMULATOR_ID: "caller-sim", PARENTODO_DEV_LOCK_HOLD_PASSED: "1", PARENTODO_DEV_LOCK_PATH: "/tmp/parentodo-dev-build.lock" });
+  Object.assign(process.env, switchedOn(), { NODE_TEST_CONTEXT: "child-v8", PARENTODO_SIMULATOR_ID: "caller-sim", PARENTODO_DEV_LOCK_WAIT_SECONDS: "1", PARENTODO_DEV_LOCK_PATH: "/tmp/parentodo-dev-build.lock" });
 
   const env = sealedEnv({ PARENTODO_FELT_SCROLL: "1", EXTRA: "x" });
   for (const name of SEALED.filter((name) => name !== "PARENTODO_FELT_SCROLL")) assert.equal(env[name], undefined, name);
   assert.equal(env.PARENTODO_FELT_SCROLL, "1");
-  assert.equal(env.PARENTODO_DEV_LOCK_HOLD_PASSED, undefined);
-  assert.match(env.PARENTODO_DEV_LOCK_PATH ?? "", /^\/.+/, "a child with no lock path reads the lock of this Mac, which a merge gate holds");
+  assert.equal(env.PARENTODO_DEV_LOCK_WAIT_SECONDS, undefined);
+  assert.match(env.PARENTODO_DEV_LOCK_PATH ?? "", /^\/.+/, "a child with no lock path takes the lock of this Mac, which a merge gate holds");
   assert.notEqual(env.PARENTODO_DEV_LOCK_PATH, "/tmp/parentodo-dev-build.lock");
-  assert.equal(fs.existsSync(env.PARENTODO_DEV_LOCK_PATH), false, "a child reads a lock of its own that nobody holds");
+  assert.equal(fs.existsSync(env.PARENTODO_DEV_LOCK_PATH), false, "a child takes a lock of its own that nobody holds");
   assert.equal(sealedEnv({ PARENTODO_DEV_LOCK_PATH: "/own/lock" }).PARENTODO_DEV_LOCK_PATH, "/own/lock");
   assert.equal(env.EXTRA, "x");
   assert.equal(env.PARENTODO_SIMULATOR_ID, "caller-sim");

@@ -26,13 +26,16 @@ async function holder(t, env, kind, label, cwd) {
   return { pid: child.pid, release: () => { child.stdin.end(); return gone; }, kill: () => { child.kill("SIGKILL"); return gone; } };
 }
 
-test("lock_holder prints pid, kind, label and cwd while the lock is held, and nothing once the holder is gone", async (t) => {
+test("lock_holder prints pid, kind, label, cwd and start time while the lock is held, and nothing once the holder is gone", async (t) => {
   const { dir, lock, env } = ownLock(t);
   assert.equal(sh(env, "lock_holder").status, 1, "a lock nobody ever took reads as held");
   const gate = await holder(t, env, "gate", "run-merge-gate.sh --base dev/build", dir);
   const held = sh(env, "lock_holder");
   assert.equal(held.status, 0, held.stderr);
-  assert.equal(held.stdout, "pid=" + gate.pid + "\nkind=gate\nlabel=run-merge-gate.sh --base dev/build\ncwd=" + dir + "\n");
+  const record = /^pid=(\d+)\nkind=gate\nlabel=run-merge-gate\.sh --base dev\/build\ncwd=(.*)\nsince=(\d+)\n$/.exec(held.stdout);
+  assert.ok(record, held.stdout);
+  assert.deepEqual([record[1], record[2]], [String(gate.pid), dir]);
+  assert.ok(Math.abs(Date.now() / 1000 - Number(record[3])) < 3600, "since is the second the taker got the lock: " + held.stdout);
   await gate.release();
   const free = sh(env, "lock_holder");
   assert.equal(free.status, 1, free.stdout + free.stderr);
@@ -109,4 +112,17 @@ test("lock_mine is true only in a process that inherited the held lock", async (
   assert.equal(sh(env, 'lock_take gate x && PARENTODO_DEV_LOCK_PATH="$1" lock_mine', elsewhere).status, 1, "fd 195 holds a lock on a file that is not the lock file");
   await real.release();
   assert.ok(fs.existsSync(lock));
+});
+
+// The premise study: PARENTODO_DEV_LOCK_PATH used to replace the lock of this Mac in every question, so whoever set it
+// (node -e, bash -k) asked a lock that nobody holds. It names the lock a test takes, and adds that lock to a question.
+test("lock_checked names the lock of this Mac always, and PARENTODO_DEV_LOCK_PATH only adds a lock", (t) => {
+  const { lock, env } = ownLock(t);
+  const thisMac = "/tmp/parentodo-dev-build.lock";
+  const none = { ...env };
+  delete none.PARENTODO_DEV_LOCK_PATH;
+  assert.equal(sh(none, "lock_checked").stdout, thisMac + "\n");
+  assert.equal(sh(env, "lock_checked").stdout, thisMac + "\n" + lock + "\n");
+  assert.equal(sh({ ...env, PARENTODO_DEV_LOCK_PATH: thisMac }, "lock_checked").stdout, thisMac + "\n");
+  assert.equal(sh(env, "lock_path").stdout, lock + "\n", "a taker under a lock path of its own takes that lock, never the lock of this Mac");
 });

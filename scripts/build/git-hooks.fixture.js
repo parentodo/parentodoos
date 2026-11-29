@@ -97,15 +97,18 @@ function pushWithCloneConfig(cwd, setting, pushArgs) {
   return pushed;
 }
 // git, except that a push goes through push-std.sh, as every real push does: pre-push refuses a push that does not
-// hold the dev/build lock.
+// hold the dev/build lock. A fixture that is still being set up names no hooks folder, and push-std.sh refuses such a
+// clone; its push runs no hook either way, so it is a plain git push.
 function runGit(cwd, args) {
+  if (args[0] === "push" && run(cwd, "git", ["config", "--local", "--get", "core.hooksPath"]).status !== 0) return run(cwd, "git", args);
   if (args[0] === "push") return run(cwd, "bash", [PUSH_STD, ...args.slice(1)]);
   if (args[0] === "-c" && args[2] === "push") return pushWithCloneConfig(cwd, args[1], args.slice(3));
   return run(cwd, "git", args);
 }
 // The pre-push hook run by hand with the given stdin, under the dev/build lock as git push runs it from push-std.sh.
-// url: the push URL git hands the hook; a folder of this Mac, because the lock of these tests is not the real one.
-const prePush = (hooks, cwd, input, url = cwd) =>
+// url: the push URL git hands the hook. Under the lock of a test it must be a folder of this Mac that is not the clone
+// itself, so it is the bare remote of the fixture.
+const prePush = (hooks, cwd, input, url = path.join(cwd, "..", "origin.git")) =>
   spawnSync("bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" fixture "$2"', LOCK_LIB, path.join(hooks, "pre-push"), url], { cwd, encoding: "utf8", env, input });
 
 function gitIn(repo) {

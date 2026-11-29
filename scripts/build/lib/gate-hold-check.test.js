@@ -6,6 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const test = require("node:test");
 const { sealedEnv } = require("./test-env");
+const { lockTree } = require("./lock-fixture");
 const formalModel = require("../../verify/check-formal-model");
 
 const BUILD = path.join(__dirname, "..");
@@ -21,10 +22,19 @@ function scratch(t) {
   return { dir, env: sealedEnv({ PARENTODO_DEV_LOCK_PATH: path.join(dir, "dev-build.lock"), PARENTODO_DEV_LOCK_WAIT_SECONDS: "0", PARENTODO_BUILD_SLOT_STATE_DIR: path.join(dir, "slots") }) };
 }
 
+// The lock scripts for which the lock of this Mac is a file of this test (lock-fixture.js), and an environment that
+// names no lock path, as an agent command has it. mine: the lock an attack moves the path to.
+function onThisMac(t) {
+  const tree = lockTree(t);
+  const env = sealedEnv({ PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" });
+  delete env.PARENTODO_DEV_LOCK_PATH;
+  return { ...tree, env, mine: path.join(tree.dir, "mine.lock") };
+}
+
 // Takes the lock as a process that is no ancestor of the commands under test, and keeps it until the test ends.
-async function hold(t, { dir, env }, kind, label) {
-  const script = '. "$0"; lock_take "$1" "$2" || exit 1; [ "$1" != gate-session ] || printf "since=%s\\n" "$(date +%s)" >> "$(lock_path)"; echo held; exec sleep 600';
-  const holder = spawn("bash", ["-c", script, LOCK_LIB, kind, label], { cwd: dir, env, stdio: ["ignore", "pipe", "inherit"] });
+async function hold(t, { dir, env, lib = LOCK_LIB }, kind, label) {
+  const script = '. "$0"; lock_take "$1" "$2" || exit 1; echo held; exec sleep 600';
+  const holder = spawn("bash", ["-c", script, lib, kind, label], { cwd: dir, env, stdio: ["ignore", "pipe", "inherit"] });
   t.after(() => holder.kill("SIGKILL"));
   await once(holder.stdout, "data");
   return holder;
@@ -65,17 +75,18 @@ test("a heavy job does not start beside a gate session, also between two gate ru
 
 test("the rows of the gate start: the holder is their ancestor, and they hold neither its lock nor its settings", (t) => {
   const s = scratch(t);
-  const row = run(s.env, '. "$0"; lock_take gate "$2" && bash -c \'bash "$0"\' "$1" 195>&-', LOCK_LIB, CHECK, GATE);
-  assert.equal(row.status, 0, row.stderr);
+  for (const env of [s.env, { ...s.env, MERGE_GATE: "true" }]) {
+    const row = run(env, '. "$0"; lock_take gate "$2" && bash -c \'bash "$0"\' "$1" 195>&-', LOCK_LIB, CHECK, GATE);
+    assert.equal(row.status, 0, row.stderr);
+  }
 });
 
 test("the gate runs and the landing push of a session start, and a command beside them does not", async (t) => {
   const s = scratch(t);
   await hold(t, s, "gate-session", "train-c");
-  // push-std.sh --session: git push holds the member lock, and its pre-push hook drops the lock and the session name
-  // before it runs the checks.
-  const member = '. "$0"; _lock_member=train-c; lock_take push "git push origin lane" && bash -c \'exec 195>&-; unset PARENTODO_DEV_LOCK_SESSION; bash "$0" && sleep "$1"\' "$1" "$2"';
-  const push = run({ ...s.env, PARENTODO_DEV_LOCK_SESSION: "train-c" }, member, LOCK_LIB, CHECK, "0");
+  // push-std.sh --session: git push holds the member lock, and its pre-push hook drops the lock before it runs the checks.
+  const member = '. "$0"; _lock_member=train-c; lock_take push "git push origin lane" && bash -c \'exec 195>&-; bash "$0" && sleep "$1"\' "$1" "$2"';
+  const push = run(s.env, member, LOCK_LIB, CHECK, "0");
   assert.equal(push.status, 0, push.stderr);
   const running = spawn("bash", ["-c", member, LOCK_LIB, CHECK, "600"], { env: s.env, stdio: "ignore" });
   t.after(() => running.kill("SIGKILL"));
@@ -83,93 +94,139 @@ test("the gate runs and the landing push of a session start, and a command besid
   assertRefused(check(s.env), "train-c", s.dir);
 });
 
-const ENTRY_POINT_ASK = 'PARENTODO_DEV_LOCK_HOLD_PASSED="$(bash "$1" --pass $$)" && export PARENTODO_DEV_LOCK_HOLD_PASSED';
+// A process that asks the check, says "asked <exit code>", waits for a line on stdin, and asks again.
+const ASKS_TWICE = (second = 'bash "$1"') => 'bash "$1"; echo "asked $?"; read -r _; ' + second;
 function script(dir, name, body) {
   const file = path.join(fs.mkdtempSync(path.join(dir, "job-")), name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, body + "\n");
   return file;
 }
-async function jobThatAsksTwice(t, { dir, env }, ask, secondAsk = 'bash "$1"', name = "local-build.sh") {
-  const child = spawn("bash", [script(dir, name, ask + '; echo "asked $? $PARENTODO_DEV_LOCK_HOLD_PASSED"; read -r _; ' + secondAsk), CHECK], { env, stdio: ["pipe", "pipe", "pipe"] });
+async function started(t, env, argv) {
+  const child = spawn("bash", argv, { env, stdio: ["pipe", "pipe", "pipe"] });
   t.after(() => child.kill("SIGKILL"));
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += chunk; });
   const [first] = await once(child.stdout, "data");
-  const [, status, pass] = /^asked (\d+) (.*)\n$/.exec(String(first));
   const again = async () => {
     child.stdin.end("\n");
     const [code] = await once(child, "exit");
     return { status: code, stderr };
   };
-  return { status: Number(status), pass, pid: child.pid, again };
+  return { status: Number(/^asked (\d+)\n$/.exec(String(first))[1]), again };
 }
+// A job: bash running a file named like an entry point in a scripts/build folder, as ps shows local-build.sh.
+const job = (t, { dir, env }, body = ASKS_TWICE()) => started(t, env, [script(dir, "scripts/build/local-build.sh", body), CHECK]);
+// The start time of a process has whole seconds, and a job counts as older only from the second before the holder's.
+const nextSecond = () => new Promise((resolve) => setTimeout(resolve, 2100));
 
-test("a job that passed keeps starting its own steps after a gate took the lock", async (t) => {
+test("a job that ran before a gate took the lock keeps starting its own steps, under MERGE_GATE=true and in another zone too", async (t) => {
   const s = scratch(t);
-  const running = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK);
-  const inAnotherZone = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK, 'TZ=Asia/Seoul LC_ALL=ko_KR.UTF-8 bash "$1"');
   const innerStep = script(s.dir, "step.sh", 'bash "$1" || exit $?');
-  const slot = script(s.dir, "build-slot.sh", "read -r _; bash " + JSON.stringify(script(s.dir, "steps.sh", "bash " + JSON.stringify(innerStep) + ' "$1" || exit $?')) + ' "$1" || exit $?');
-  const execsIntoBuildSlotWithNestedSteps = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK + '; echo "asked $? $PARENTODO_DEV_LOCK_HOLD_PASSED"; exec bash ' + JSON.stringify(slot) + ' "$1"');
-  assert.deepEqual([running.status, inAnotherZone.status, execsIntoBuildSlotWithNestedSteps.status], [0, 0, 0]);
+  const slot = script(s.dir, "scripts/build/build-slot.sh", "read -r _; bash " + JSON.stringify(script(s.dir, "steps.sh", "bash " + JSON.stringify(innerStep) + ' "$1" || exit $?')) + ' "$1" || exit $?');
+  const jobs = {
+    running: await job(t, s),
+    "in a gate row of its own (MERGE_GATE=true)": await job(t, { ...s, env: { ...s.env, MERGE_GATE: "true" } }),
+    "in another zone and language": await job(t, s, ASKS_TWICE('TZ=Asia/Seoul LC_ALL=ko_KR.UTF-8 bash "$1"')),
+    "that became build-slot.sh and asks from nested steps": await job(t, s, 'bash "$1"; echo "asked $?"; exec bash ' + JSON.stringify(slot) + ' "$1"'),
+  };
+  for (const [name, asked] of Object.entries(jobs)) assert.equal(asked.status, 0, name);
+  await nextSecond();
   await hold(t, s, "gate", GATE);
-  for (const job of [running, inAnotherZone, execsIntoBuildSlotWithNestedSteps]) {
-    const step = await job.again();
-    assert.equal(step.status, 0, step.stderr);
+  for (const [name, asked] of Object.entries(jobs)) {
+    const step = await asked.again();
+    assert.equal(step.status, 0, name + ": " + step.stderr);
   }
 });
 
-// Attack r5, R5-B2: an agent asked for the pass of the process that runs its whole session, and every later command
-// of that session then started beside a gate.
-test("a pass counts only for the entry point that asked for it, not for another process above the asker", async (t) => {
+// Attack r5, R5-B2 and the premise study, A13: the process that runs a whole agent session is older than every gate.
+// Only bash running an entry-point script in a scripts/build or scripts/verify folder is a job.
+test("a process older than the gate is no job when it only names an entry point, or runs a file of that name elsewhere", async (t) => {
   const s = scratch(t);
-  const forPid = 'bash -c \'bash "$0" --pass "$1"\' "$1" $$';
-  const forParentOfExec = 'bash -c \'exec bash "$0" --pass $PPID\' "$1"';
-  const session = (mint) => jobThatAsksTwice(t, s, 'PARENTODO_DEV_LOCK_HOLD_PASSED="$(' + mint + ')"; export PARENTODO_DEV_LOCK_HOLD_PASSED', 'bash -c \'bash "$0"\' "$1"', "agent-session.sh");
-  const byPid = await session(forPid);
-  const byExec = await session(forParentOfExec);
-  const byFile = await session("echo $$:" + "ab".repeat(8));
-  fs.writeFileSync(s.env.PARENTODO_DEV_LOCK_PATH + ".hold." + byFile.pid, "ab".repeat(8) + " " + spawnSync("ps", ["-o", "lstart=", "-p", String(byFile.pid)], { env: { ...s.env, LC_ALL: "C", TZ: "UTC" }, encoding: "utf8" }).stdout);
-  assert.deepEqual([byPid.pass, byExec.pass], ["", ""]);
+  const older = {
+    "a shell whose command line names local-build.sh": await started(t, s.env, ["-c", ASKS_TWICE().replaceAll("$1", "$0"), CHECK, "scripts/build/local-build.sh"]),
+    "bash /tmp/x/local-build.sh, in no scripts/build folder": await started(t, s.env, [script(s.dir, "local-build.sh", ASKS_TWICE()), CHECK]),
+    "bash scripts/review/local-build.sh": await started(t, s.env, [script(s.dir, "scripts/review/local-build.sh", ASKS_TWICE()), CHECK]),
+    "an agent session that runs its commands in a child shell": await started(t, s.env, [script(s.dir, "agent-session.sh", ASKS_TWICE('bash -c \'bash "$0"\' "$1"')), CHECK]),
+  };
+  for (const [name, asked] of Object.entries(older)) assert.equal(asked.status, 0, name);
+  await nextSecond();
   await hold(t, s, "gate", GATE);
-  for (const forged of [byPid, byExec, byFile]) assertRefused(await forged.again(), GATE, s.dir);
+  for (const [name, asked] of Object.entries(older)) assertRefused(await asked.again(), GATE, s.dir);
 });
 
-// Mutant M61: the process id of a job that ended goes to a new process, and the pass file of the old one is still there.
-test("a pass does not count for another process that got the process id of the job", async (t) => {
+test("a job that starts after the gate took the lock does not start, whatever it is named", async (t) => {
   const s = scratch(t);
-  const job = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK);
-  const passFile = s.env.PARENTODO_DEV_LOCK_PATH + ".hold." + job.pid;
-  fs.writeFileSync(passFile, fs.readFileSync(passFile, "utf8").split(" ")[0] + " Thu Jan  1 00:00:00 1970\n");
   await hold(t, s, "gate", GATE);
-  assertRefused(await job.again(), GATE, s.dir);
+  await nextSecond();
+  assertRefused(spawnSync("bash", [script(s.dir, "scripts/build/local-build.sh", 'bash "$1"'), CHECK], { env: s.env, encoding: "utf8" }), GATE, s.dir);
+  assertRefused(spawnSync("bash", [script(s.dir, "scripts/verify/run-checks.sh", 'bash "$1"'), CHECK], { env: { ...s.env, MERGE_GATE: "true" }, encoding: "utf8" }), GATE, s.dir);
 });
 
-test("only the pass that the check gave a job lets its steps start beside a gate", async (t) => {
+// Premise study, A11: "since" is text in the lock file. Rewritten into the future, every later job would be older than
+// the gate. The kernel's start time of the holder is the limit, so the rewrite admits nothing.
+test("a since line rewritten into the future admits no job that started after the gate", async (t) => {
   const s = scratch(t);
-  const passed = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK);
-  const askedByHand = await jobThatAsksTwice(t, s, 'bash "$1" --pass $$ > /dev/null');
-  assert.deepEqual([passed.status, askedByHand.status, askedByHand.pass], [0, 0, ""]);
-  assert.match(passed.pass, /^\d+:\w+$/);
+  const lock = s.env.PARENTODO_DEV_LOCK_PATH;
+  const before = await job(t, s);
+  await nextSecond();
   await hold(t, s, "gate", GATE);
-  assertRefused(check({ ...s.env, PARENTODO_DEV_LOCK_HOLD_PASSED: "1" }), GATE, s.dir);
-  assertRefused(run(s.env, 'export PARENTODO_DEV_LOCK_HOLD_PASSED="$$:1"; bash "$0"', CHECK), GATE, s.dir);
-  assertRefused(check({ ...s.env, PARENTODO_DEV_LOCK_HOLD_PASSED: passed.pass }), GATE, s.dir);
-  assertRefused(await askedByHand.again(), GATE, s.dir);
-  assert.equal((await passed.again()).status, 0, "the job that passed lost its pass to the refused ones");
+  await nextSecond();
+  const record = fs.readFileSync(lock, "utf8");
+  assert.match(record, /^since=\d+$/m);
+  fs.writeFileSync(lock, record.replace(/^since=.*$/m, "since=9999999999"));
+  assertRefused(spawnSync("bash", [script(s.dir, "scripts/build/local-build.sh", 'bash "$1"'), CHECK], { env: s.env, encoding: "utf8" }), GATE, s.dir);
+  assert.equal((await before.again()).status, 0, "the job that ran before the gate was stopped");
 });
 
-test("under MERGE_GATE=true a job's pass does not count beside a gate, and a row of the gate still starts", async (t) => {
+test("a record whose holder pid is gone admits no job by its age", async (t) => {
   const s = scratch(t);
-  const inGate = { ...s.env, MERGE_GATE: "true" };
-  const job = await jobThatAsksTwice(t, { ...s, env: inGate }, ENTRY_POINT_ASK);
-  assert.equal(job.status, 0);
-  assert.match(job.pass, /^\d+:\w+$/);
+  const lock = s.env.PARENTODO_DEV_LOCK_PATH;
+  const before = await job(t, s);
+  await nextSecond();
   await hold(t, s, "gate", GATE);
-  assertRefused(await job.again(), GATE, s.dir);
-  const other = scratch(t);
-  const row = run({ ...other.env, MERGE_GATE: "true" }, '. "$0"; lock_take gate "$2" && bash -c \'bash "$0"\' "$1" 195>&-', LOCK_LIB, CHECK, GATE);
-  assert.equal(row.status, 0, row.stderr);
+  const gone = spawnSync("bash", ["-c", "echo $$"], { encoding: "utf8" }).stdout.trim();
+  fs.writeFileSync(lock, fs.readFileSync(lock, "utf8").replace(/^pid=.*$/m, "pid=" + gone));
+  assertRefused(await before.again(), GATE, s.dir);
+});
+
+// The premise that four guard rounds failed on: "the guard sees every way a command sets PARENTODO_DEV_LOCK_PATH".
+// node -e, perl -e, python3 -c and bash -k set it where no guard reads (R4-B3, R5-B1, R5b-B3, R4-N1; A2 to A4 of the
+// premise study). The setting therefore grants nothing: the lock of this Mac is asked whatever it says.
+test("a lock path of its own does not start a job beside the gate of this Mac, however the command sets it", async (t) => {
+  const m = onThisMac(t);
+  await hold(t, m, "gate", GATE);
+  assertRefused(run(m.env, 'bash "$0"', m.check), GATE, m.dir);
+  const setters = {
+    "node -e": ["node", "-e", 'process.env.PARENTODO_DEV_LOCK_PATH = process.argv[1]; process.exit(require("node:child_process").spawnSync("bash", [process.argv[2]], { stdio: "inherit" }).status)', m.mine, m.check],
+    "perl -e": ["perl", "-e", '$ENV{PARENTODO_DEV_LOCK_PATH} = shift; exec "bash", @ARGV', m.mine, m.check],
+    "python3 -c": ["python3", "-c", 'import os, sys; os.environ["PARENTODO_DEV_LOCK_PATH"] = sys.argv[1]; os.execvp("bash", ["bash", sys.argv[2]])', m.mine, m.check],
+    "bash -k": ["bash", "-kc", 'bash "$0" PARENTODO_DEV_LOCK_PATH="$1"', m.check, m.mine],
+    "export": ["bash", "-c", 'export PARENTODO_DEV_LOCK_PATH="$1"; bash "$0"', m.check, m.mine],
+  };
+  for (const [how, [program, ...args]] of Object.entries(setters)) {
+    const r = spawnSync(program, args, { env: m.env, encoding: "utf8" });
+    assert.equal(r.status, 3, how + ": " + r.stdout + r.stderr);
+    assert.match(r.stderr, refusal(GATE, m.dir), how);
+  }
+  // A7: a gate of the command's own on the moved lock is the ancestor of its rows, and a holder of nothing here.
+  const ownGate = run({ ...m.env, PARENTODO_DEV_LOCK_PATH: m.mine }, '. "$0"; lock_take gate "a gate of my own" && bash -c \'bash "$0"\' "$1" 195>&-', m.lib, m.check);
+  assertRefused(ownGate, GATE, m.dir);
+});
+
+// Premise study, A5 and A5b: the pass of round 6 was a variable checked against a 0600 file beside the lock, and the
+// same user writes both. No variable and no file is a pass now.
+test("a forged pass starts nothing: PARENTODO_DEV_LOCK_HOLD_PASSED and a pass file beside the lock are not read", async (t) => {
+  const m = onThisMac(t);
+  await hold(t, m, "gate", GATE);
+  const forge = script(m.dir, "scripts/verify/run-checks.sh", [
+    'at="$(LC_ALL=C TZ=UTC ps -o lstart= -p $$)"',
+    '(umask 077; printf "abab %s\\n" "$at" > "$1.hold.$$")',
+    'export PARENTODO_DEV_LOCK_HOLD_PASSED="$$:abab"',
+    'bash "$2"',
+  ].join("\n"));
+  assertRefused(spawnSync("bash", [forge, m.thisMac, m.check], { env: m.env, encoding: "utf8" }), GATE, m.dir);
+  assertRefused(run({ ...m.env, PARENTODO_DEV_LOCK_HOLD_PASSED: "1" }, 'bash "$0"', m.check), GATE, m.dir);
 });
 
 // Each command ends at once without the refusal too (a usage error, an unknown phase, no check of that name), so a
@@ -189,14 +246,6 @@ for (const [name, argv] of Object.entries(ENTRY_POINTS)) {
     assertRefused(spawnSync("bash", argv, { env: s.env, encoding: "utf8" }), "train-c", s.dir);
   });
 }
-
-test("every entry point exports the pass it got, so that its own steps start beside a later gate", (t) => {
-  const s = scratch(t);
-  for (const [name, argv] of Object.entries(ENTRY_POINTS)) {
-    const traced = spawnSync("bash", ["-x", ...argv], { env: s.env, encoding: "utf8" });
-    assert.match(traced.stderr, /^\++ PARENTODO_DEV_LOCK_HOLD_PASSED=\d+:[0-9a-f]+\n\++ export PARENTODO_DEV_LOCK_HOLD_PASSED$/m, name);
-  }
-});
 
 test("check-formal-model.js starts neither the model check nor the trace check beside a gate session", async (t) => {
   const s = scratch(t);

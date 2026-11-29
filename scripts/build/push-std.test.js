@@ -126,19 +126,87 @@ test("the lock stays held for the whole of a slow git push: a second push waits,
   assert.equal(lockHolder(repo).status, 1, "the lock is still held after both pushes");
 });
 
-// Attack r5, R5-G1: bash -k turned GIT_CONFIG_COUNT=1 ... core.hooksPath=/dev/null behind the command into its
-// environment, where the Bash guard does not look, and the push ran no hook.
-test("push-std.sh refuses a git config that comes in its environment, before it takes the lock", (t) => {
-  const { repo, onRemote } = armed(t);
-  const noHooks = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" };
-  const refused = (r, how) => {
-    assert.equal(r.status, 2, how + ": " + output(r));
-    assert.match(r.stderr, /^push-std: GIT_CONFIG_(COUNT|PARAMETERS|KEY_0|VALUE_0) is set in the environment, and git reads its config from it, core\.hooksPath too, so this push could skip the git hooks, at scripts\/build\/push-std\.sh:\d+\. Fix: unset GIT_CONFIG_\w+, then push again\.\n$/, how);
-  };
-  for (const [how, extra] of Object.entries({ count: noHooks, "a key alone": { GIT_CONFIG_KEY_0: "core.hooksPath" }, "a value alone": { GIT_CONFIG_VALUE_0: "/dev/null" }, parameters: { GIT_CONFIG_PARAMETERS: "'core.hooksPath'='/dev/null'" } })) {
-    refused(spawnSync("bash", [PUSH_STD, "fixture", "lane"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, ...extra } }), how);
+// Measured before push-std.sh was built on it (git 2.50.1 on opti, 2.54.0 on the M4): --local reads one file, the
+// config of the clone. The control rows show that the same environment does change what git itself uses.
+const EVIL_CONFIG = {
+  "GIT_CONFIG_COUNT, KEY and VALUE": (folder) => ({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: folder }),
+  GIT_CONFIG_PARAMETERS: (folder) => ({ GIT_CONFIG_PARAMETERS: "'core.hooksPath'='" + folder + "'" }),
+  GIT_CONFIG_GLOBAL: (folder, file) => ({ GIT_CONFIG_GLOBAL: file }),
+  GIT_CONFIG_SYSTEM: (folder, file) => ({ GIT_CONFIG_SYSTEM: file, GIT_CONFIG_NOSYSTEM: "0" }),
+  "all of them": (folder, file) => ({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: folder, GIT_CONFIG_PARAMETERS: "'core.hooksPath'='" + folder + "'", GIT_CONFIG_GLOBAL: file, GIT_CONFIG_SYSTEM: file, GIT_CONFIG_NOSYSTEM: "0" }),
+};
+// A hooks folder with no hook in it, and a config file that names it.
+function evilConfig(repo) {
+  const folder = path.join(path.dirname(repo), "no-hooks");
+  const file = path.join(path.dirname(repo), "evil.gitconfig");
+  fs.mkdirSync(folder);
+  fs.writeFileSync(file, "[core]\n\thooksPath = " + folder + "\n");
+  return { folder, file };
+}
+
+test("git config --local --get core.hooksPath reads the config file of the clone, whatever git config the environment carries", (t) => {
+  const { repo, hooks, ok } = armed(t);
+  const { folder, file } = evilConfig(repo);
+  const read = (extra, ...flags) => spawnSync("git", ["config", ...flags, "--get", "core.hooksPath"], { cwd: repo, encoding: "utf8", env: { ...env, ...extra } });
+  for (const [name, set] of Object.entries(EVIL_CONFIG)) {
+    const local = read(set(folder, file), "--local");
+    assert.deepEqual([local.status, local.stdout], [0, hooks + "\n"], name);
   }
-  refused(spawnSync("bash", ["-kc", '"$0" fixture lane ' + Object.entries(noHooks).map(([name, value]) => name + "=" + value).join(" "), PUSH_STD], { cwd: repo, encoding: "utf8", env: lockEnv }), "bash -k");
+  for (const name of ["GIT_CONFIG_COUNT, KEY and VALUE", "GIT_CONFIG_PARAMETERS"]) assert.equal(read(EVIL_CONFIG[name](folder, file)).stdout, folder + "\n", "control, " + name + ": git itself uses the folder from the environment");
+  // GIT_CONFIG names the file of a git config call that names none. With --local git refuses the call.
+  const legacy = read({ GIT_CONFIG: file }, "--local");
+  assert.deepEqual([legacy.status, legacy.stdout], [129, ""], legacy.stderr);
+  ok("config", "--unset", "core.hooksPath");
+  for (const [name, set] of Object.entries(EVIL_CONFIG)) {
+    const local = read(set(folder, file), "--local");
+    assert.deepEqual([local.status, local.stdout], [1, ""], name + ", no hooks folder in the config of the clone");
+  }
+  for (const name of ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"]) assert.equal(read(EVIL_CONFIG[name](folder, file)).stdout, folder + "\n", "control, " + name + ": git itself uses the folder from the environment");
+});
+
+// Attack r5, R5-G1: bash -k turned GIT_CONFIG_COUNT=1 ... core.hooksPath=/dev/null behind the command into its
+// environment, where the Bash guard does not look, and the push ran no hook. Round 7 refused those names; a name list
+// misses GIT_CONFIG_GLOBAL. push-std.sh now hands git the hooks folder of the clone as its last config.
+test("git config in the environment of push-std.sh does not move the hooks folder: every push runs the hooks the clone names", (t) => {
+  const { repo, lane, ok, ranModes } = armed(t);
+  const { folder, file } = evilConfig(repo);
+  const tip = (branch) => ok("ls-remote", "fixture", "refs/heads/" + branch).split(/\s/)[0];
+  const before = ranModes().length;
+  const pushes = Object.entries(EVIL_CONFIG).map(([name, set], at) => [name, spawnSync("bash", [PUSH_STD, "fixture", "lane:refs/heads/env" + at], { cwd: repo, encoding: "utf8", env: { ...lockEnv, ...set(folder, file) } })]);
+  pushes.push(["bash -k", spawnSync("bash", ["-kc", '"$0" fixture lane:refs/heads/keyword GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$1"', PUSH_STD, folder], { cwd: repo, encoding: "utf8", env: lockEnv })]);
+  pushes.forEach(([name, r], at) => {
+    assert.equal(r.status, 0, name + ": " + output(r));
+    assert.equal(ranModes().length >= before + at + 1, true, name + ": pre-push ran no check");
+  });
+  assert.equal(ranModes().length, before + pushes.length, "a push went out and pre-push did not run its checks");
+  assert.equal(tip("keyword"), lane);
+});
+
+// Open after round 7: GIT_CONFIG_GLOBAL in front of push-std.sh named the hooks folder of a clone that names none.
+test("push-std.sh refuses a clone whose config names no hooks folder, before it takes the lock, and takes none from the environment", (t) => {
+  const { repo, ok, onRemote } = armed(t);
+  const { folder, file } = evilConfig(repo);
+  ok("config", "--unset", "core.hooksPath");
+  for (const [name, extra] of Object.entries({ "no git config in the environment": {}, GIT_CONFIG_GLOBAL: EVIL_CONFIG.GIT_CONFIG_GLOBAL(folder, file), GIT_CONFIG_COUNT: EVIL_CONFIG["GIT_CONFIG_COUNT, KEY and VALUE"](folder, file) })) {
+    const r = spawnSync("bash", [PUSH_STD, "fixture", "lane"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, ...extra } });
+    assert.equal(r.status, 2, name + ": " + output(r));
+    assert.match(r.stderr, /^push-std: the config file of this clone names no hooks folder \(core\.hooksPath\), so the push would run no check, at scripts\/build\/push-std\.sh:\d+\. Fix: scripts\/install-git-hooks\.sh, then push again\.\n$/, name);
+  }
+  assert.equal(onRemote(), "");
+  assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
+});
+
+// These pick the repository and the config file that the hooks folder is read from. push-std.sh reads its own
+// environment here, which no command text can hide from it.
+test("push-std.sh refuses GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR and GIT_CONFIG in its environment, before it takes the lock", (t) => {
+  const { repo, onRemote } = armed(t);
+  for (const [name, value] of Object.entries({ GIT_DIR: path.join(repo, ".git"), GIT_WORK_TREE: repo, GIT_COMMON_DIR: path.join(repo, ".git"), GIT_CONFIG: path.join(repo, ".git/config") })) {
+    for (const set of [value, ""]) {
+      const r = spawnSync("bash", [PUSH_STD, "fixture", "lane"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, [name]: set } });
+      assert.equal(r.status, 2, name + "=" + set + ": " + output(r));
+      assert.match(r.stderr, new RegExp("^push-std: " + name + " is set in the environment, and it names the clone or the config file that this push would take its hooks folder from, at scripts/build/push-std\\.sh:\\d+\\. Fix: unset " + name + ", cd into the worktree you push from, then push again\\.\n$"), name);
+    }
+  }
   assert.equal(onRemote(), "");
   assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
 });
@@ -190,6 +258,20 @@ test("pre-push refuses a moved lock unless the push goes to a folder of this Mac
   for (const url of [bare, "file://" + bare]) {
     const r = prePush(hooks, repo, "", url);
     assert.equal(r.status, 0, url + ": " + output(r));
+  }
+});
+
+// Premise study, A8: the remote name fixture and a lock path of the command's own made "this clone" a test remote, and
+// a lane commit went onto the local dev/build that the lead's push sends.
+test("pre-push refuses a push under a moved lock into the clone itself, by any of its folders", (t) => {
+  const { repo, hooks, lane, ok } = armed(t);
+  const wt = path.join(path.dirname(repo), "wt");
+  ok("worktree", "add", "-q", "-b", "other", wt);
+  const input = "refs/heads/lane " + lane + " refs/heads/dev/build " + ok("rev-parse", "dev/build") + "\n";
+  for (const url of [repo, "file://" + repo, path.join(repo, ".git"), wt]) {
+    const r = prePush(hooks, repo, input, url);
+    assert.equal(r.status, 1, url + ": " + output(r));
+    assert.match(r.stderr, /^PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev\/build lock to \S+, and this push goes into this clone itself \('[^']*'\), so it can move the local dev\/build or main beside a merge gate, at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: unset PARENTODO_DEV_LOCK_PATH, /, url);
   }
 });
 
@@ -256,7 +338,7 @@ test("pre-push refuses a push to dev/build or main on every remote, in every for
 // never opens the lock file of this Mac.
 function stubHeldLock(hooks, record) {
   fs.writeFileSync(record, "pid=1\nkind=push\n");
-  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), 'lock_path() { echo "$STUB_LOCK"; }\nlock_join_session() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\n');
+  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), 'lock_path() { echo "$STUB_LOCK"; }\nlock_adopt_member() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\n');
 }
 
 test("a remote named fixture takes dev/build without the lead only under a lock path of the test's own", (t) => {
@@ -303,9 +385,17 @@ test("push-std.sh --lead-dev-build sends dev/build only when its commit id is th
     assert.equal(r.status, 1, id + " " + args.join(" ") + ": " + output(r));
     assert.match(r.stderr, mismatch, id + " " + args.join(" "));
   }
+  // No variable is the lead's id (premise study, A15b and A15): not in front of push-std.sh, and not in front of a
+  // git push under a lock taken by hand.
   const inherited = spawnSync("bash", [PUSH_STD, "origin", "dev/build"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, PARENTODO_DEV_LOCK_LEAD_PUSH: landed } });
-  assert.equal(inherited.status, 1, output(inherited));
-  assert.match(inherited.stderr, LEAD_ONLY);
+  const byHand = bash(repo, '. "$0"; lock_take push "a lock taken by hand" && PARENTODO_DEV_LOCK_LEAD_PUSH="$1" git push origin dev/build', LOCK_LIB, landed);
+  for (const r of [inherited, byHand]) {
+    assert.equal(r.status, 1, output(r));
+    assert.match(r.stderr, LEAD_ONLY);
+  }
+  const underGate = bash(repo, '. "$0"; lock_take gate "a gate" && "$1" --lead-dev-build "$2" origin dev/build', LOCK_LIB, PUSH_STD, landed);
+  assert.equal(underGate.status, 2, output(underGate));
+  assert.match(underGate.stderr, /^push-std: --lead-dev-build runs under a lock that this push did not take, .* at scripts\/build\/push-std\.sh:\d+\. Fix: /m);
   assert.equal(tip("dev/build"), before);
   assert.deepEqual(ranModes(), committed, "a refused push ran the checks");
   const pushed = lead(landed, "origin", "dev/build");
@@ -321,7 +411,7 @@ test("push-std.sh --lead-dev-build sends dev/build only when its commit id is th
 // waits for the gate that runs it. TEXT_ONLY: files that name these scripts in command text or messages and start none.
 // A file that builds its environment with sealedEnv (lib/test-env.js) gets a free lock path of its own from it.
 test("every script test that names a taker of the dev/build lock sets a lock path of its own", () => {
-  const TEXT_ONLY = new Set(["scripts/verify/agent-command-policy.test.js", "scripts/verify/agent-command-pass-store.test.js", "scripts/verify/check-shell-pipefail.test.js"]);
+  const TEXT_ONLY = new Set(["scripts/verify/agent-command-policy.test.js", "scripts/verify/agent-command-lock.test.js", "scripts/verify/agent-command-pass-store.test.js", "scripts/verify/check-shell-pipefail.test.js"]);
   const root = path.join(scriptsRoot, "..");
   const tracked = spawnSync("git", ["ls-files", "--", "*.test.js", "*.fixture.js"], { cwd: root, encoding: "utf8" });
   assert.equal(tracked.status, 0, tracked.stderr);

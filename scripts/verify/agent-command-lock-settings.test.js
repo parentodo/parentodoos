@@ -29,98 +29,22 @@ test("refuses a kill of the session holder behind builtin, command, env, a backs
   assert.equal(idOf("builtin rm /tmp/parentodo-dev-build.lock"), "DEV-LOCK-TAMPER");
 });
 
-test("refuses every way a command gives itself a dev/build lock or gate setting", () => {
-  const NAME = "PARENTODO_DEV_LOCK_HOLD_PASSED";
+// Four rounds added name rules for PARENTODO_DEV_LOCK_* and each missed a way to set one (read, bash -k, node -e). The
+// scripts now give the variables nothing to grant (scripts/build/lib/gate-hold-check.test.js, push-std.test.js,
+// gate-hold.test.js), so the guard has no rule on their names.
+test("has no rule on the names of the dev/build lock variables: none of them grants anything", () => {
   for (const command of [
-    "read -r " + NAME + " <<< 1; export " + NAME + "; scripts/build/local-build.sh",
-    "read -r " + NAME + " <<< 1",
-    "readarray " + NAME + " < f",
-    "mapfile -t " + NAME + " < f",
-    "printf -v " + NAME + " 1",
-    "printf -v " + NAME + " %s 1; scripts/build/local-build.sh",
-    "export " + NAME,
-    "declare -x " + NAME,
-    "declare -n ref=" + NAME + "; ref=1",
-    "typeset -x " + NAME,
-    "local " + NAME + "=1",
-    "readonly " + NAME,
-    "let " + NAME + "=1",
-    "let '" + NAME + " = 1'",
-    "getopts x " + NAME,
-    "for " + NAME + " in 1; do scripts/build/local-build.sh; done",
-    "select " + NAME + " in 1; do break; done",
-    ": ${" + NAME + ":=1}",
-    "echo \"${" + NAME + "=1}\"",
-    NAME + "+=1 scripts/build/local-build.sh",
-    "PARENTODO_DEV_LOCK_PATH+=/tmp/mine.lock scripts/build/push-std.sh origin HEAD",
-    "PARENTODO_DEV_LOCK_PATH+=x",
-    NAME + "[0]=1",
-    "eval " + NAME + "=1",
-    "eval 'read -r " + NAME + " <<< 1'",
-    "bash -c 'export " + NAME + "'",
-    "sudo " + NAME + "=1 scripts/build/local-build.sh",
-    "read -r PARENTODO_DEV_LOCK_PATH <<< /tmp/mine.lock; export PARENTODO_DEV_LOCK_PATH; scripts/build/push-std.sh origin HEAD",
+    "PARENTODO_DEV_LOCK_PATH=/tmp/mine.lock scripts/build/push-std.sh origin HEAD",
+    "export PARENTODO_DEV_LOCK_PATH=/tmp/mine.lock",
+    "read -r PARENTODO_DEV_LOCK_PATH <<< /tmp/mine.lock",
     "PARENTODO_DEV_LOCK_SESSION=train-c scripts/build/push-std.sh origin HEAD",
+    "PARENTODO_DEV_LOCK_HOLD_PASSED=1 scripts/build/local-build.sh",
     "PARENTODO_GATE_JOBS=1 scripts/verify/run-merge-gate.sh",
-    "export PARENTODO_GATE_HOLD_WARN_HOURS=999",
-    "read -r PARENTODO_GATE_NO_CACHE",
-    "read -p x PARENTODO_DEV_LOCK_PATH <<< /tmp/mine.lock",
-    "((PARENTODO_DEV_LOCK_PATH = 1))",
-    "coproc PARENTODO_DEV_LOCK_PATH { cat; }",
-    "PARENTODO_GATE_NO_CACHE=0 scripts/verify/run-checks.sh --all",
-  ]) {
-    const verdict = evaluate(command);
-    assert.equal(verdict.id, "DEV-LOCK-TAMPER", command);
-    assert.match(verdict.message, /Fix: .*scripts\/build\/push-std\.sh/, command);
-  }
-  for (const command of [
-    "git grep -n " + NAME,
-    "grep -rn 'PARENTODO_DEV_LOCK_PATH=' scripts/build",
-    "rg PARENTODO_GATE_ scripts",
-    "git commit -m 'fix(build): gate-hold-check.sh ignores " + NAME + "=1'",
-    "git log -S" + NAME,
-    "echo \"$" + NAME + "\"",
-    "echo \"${PARENTODO_DEV_LOCK_PATH:-unset}\"",
-    "[ -n \"${" + NAME + ":-}\" ]",
-    "unset PARENTODO_DEV_LOCK_PATH",
-    "env -u PARENTODO_DEV_LOCK_PATH scripts/build/push-std.sh -u origin HEAD",
-    "declare -p PARENTODO_DEV_LOCK_PATH",
-    "export -p",
-    "printf '%s\\n' " + NAME,
-    "printf '%s\\n' \"$PARENTODO_DEV_LOCK_PATH\"",
-    "read -r line < \"$PARENTODO_DEV_LOCK_PATH\"",
-    "export OTHER=\"$PARENTODO_DEV_LOCK_PATH\"",
-    "for f in scripts/build/*.sh; do grep -l " + NAME + " \"$f\"; done",
     "PARENTODO_GATE_NO_CACHE=1 scripts/verify/run-checks.sh --staged",
-    "export PARENTODO_GATE_NO_CACHE=1",
-    "env PARENTODO_GATE_NO_CACHE=1 scripts/verify/run-merge-gate.sh",
-    "PARENTODO_RENDER_NO_SKIP=1 scripts/build/local-build.sh",
   ]) {
     assert.equal(idOf(command), "allowed", command);
   }
-});
-
-const SOURCED = {
-  dir: "/wt",
-  read: (file) => ({
-    "/wt/env.sh": "export PARENTODO_DEV_LOCK_HOLD_PASSED=1\n",
-    "/wt/sub/quiet.sh": "set -a\n  PARENTODO_DEV_LOCK_PATH=/tmp/mine.lock\n",
-    "/wt/default.sh": ": \"${PARENTODO_DEV_LOCK_PATH:=/tmp/mine.lock}\"\n",
-    "/wt/reads.sh": "echo \"$PARENTODO_DEV_LOCK_PATH\" # see PARENTODO_DEV_LOCK_PATH\nexport PARENTODO_GATE_NO_CACHE=1\n",
-  })[file] ?? null,
-};
-
-test("refuses to source a file that sets a dev/build lock or gate setting", () => {
-  for (const command of [". env.sh", "source ./env.sh; scripts/build/local-build.sh", ". /wt/env.sh", "cd sub && . quiet.sh", "source default.sh", "bash -c '. env.sh'"]) {
-    const verdict = evaluate(command, 0, false, SOURCED);
-    assert.equal(verdict.id, "DEV-LOCK-TAMPER", command);
-    assert.match(verdict.message, /sets PARENTODO_DEV_LOCK_[A-Z_]+.*Fix: /, command);
-  }
-  for (const command of [". reads.sh", "cat env.sh"]) assert.equal(idOf(command, SOURCED), "allowed", command);
-});
-
-test("does not judge a sourced file that it cannot read: a missing file, a path in a variable, another folder", () => {
-  for (const command of [". missing.sh", "source \"$dir/env.sh\"", "cd sub && . env.sh"]) assert.equal(idOf(command, SOURCED), "allowed", command);
+  assert.equal(idOf("PARENTODO_DEV_LOCK_PATH=/tmp/mine.lock rm /tmp/parentodo-dev-build.lock"), "DEV-LOCK-TAMPER");
 });
 
 test("refuses the internals of the dev/build lock run by hand", () => {
@@ -131,7 +55,8 @@ test("refuses the internals of the dev/build lock run by hand", () => {
     "bash -c '. scripts/build/lib/flock-unit.sh; _lock_member=fa lock_take gate x; bash scripts/build/lib/gate-hold-check.sh'",
     "bash scripts/build/lib/flock-unit.sh",
     "lock_take gate x",
-    "lock_join_session",
+    "lock_join_session train-c",
+    "lock_adopt_member",
     "_lock_member=fa lock_take gate x",
     "_lock_member=fa",
     "lock_drop",
@@ -139,11 +64,6 @@ test("refuses the internals of the dev/build lock run by hand", () => {
     "GATE_HOLD_MEMBER_LOCK=/tmp/x.session perl scripts/build/lib/gate-hold-holder.pl train-c",
     "exec perl ./scripts/build/lib/gate-hold-holder.pl x",
     "scripts/build/lib/gate-hold-holder.pl train-c",
-    "bash scripts/build/lib/gate-hold-check.sh",
-    "scripts/build/lib/gate-hold-check.sh --pass $PPID",
-    "bash scripts/build/lib/gate-hold-check.sh --pass 12345",
-    "exec bash /Volumes/Build/Worktrees/land/scripts/build/lib/gate-hold-check.sh --pass $PPID",
-    ". scripts/build/lib/gate-hold-check.sh",
   ]) {
     const verdict = evaluate(command);
     assert.equal(verdict.id, "DEV-LOCK-TAMPER", command);
@@ -158,6 +78,7 @@ test("refuses the internals of the dev/build lock run by hand", () => {
     "shellcheck scripts/build/lib/flock-unit.sh",
     "perl -c scripts/build/lib/gate-hold-holder.pl",
     "cat scripts/build/lib/gate-hold-check.sh",
+    "bash scripts/build/lib/gate-hold-check.sh",
     "node --test scripts/build/lib/gate-hold-check.test.js",
     "scripts/build/local-build.sh --phase unit",
     "scripts/build/gate-hold.sh status",

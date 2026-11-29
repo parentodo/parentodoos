@@ -279,33 +279,6 @@ test("refuses kill, pkill and killall that can stop the holder of a gate session
   assert.equal(evaluate("kill 4242").allowed, true, "evaluate without a session reader looked for a holder");
 });
 
-// A command that moves the lock gets a lock of its own, so its push runs beside a gate. Tests set the path inside node.
-test("refuses a command that sets PARENTODO_DEV_LOCK_*", () => {
-  for (const command of [
-    "PARENTODO_DEV_LOCK_PATH=/tmp/mine scripts/build/push-std.sh origin HEAD",
-    "export PARENTODO_DEV_LOCK_PATH=/tmp/mine",
-    "export FOO=1 PARENTODO_DEV_LOCK_PATH=/tmp/mine",
-    "declare -x PARENTODO_DEV_LOCK_PATH=/tmp/mine",
-    "env PARENTODO_DEV_LOCK_PATH=/dev/null scripts/build/push-std.sh origin HEAD",
-    "PARENTODO_DEV_LOCK_PATH=/tmp/mine",
-    "cd wt && PARENTODO_DEV_LOCK_WAIT_SECONDS=1 scripts/build/push-std.sh origin HEAD",
-    "bash -c 'PARENTODO_DEV_LOCK_PATH=/tmp/mine git push origin HEAD'",
-    "hc exec --on imac /bin/zsh -lc 'PARENTODO_DEV_LOCK_PATH=/tmp/mine scripts/build/push-std.sh origin HEAD'",
-  ]) {
-    const verdict = evaluate(command);
-    assert.equal(verdict.id, "DEV-LOCK-TAMPER", command);
-    assert.match(verdict.message, /Fix: .*scripts\/build\/push-std\.sh/, command);
-  }
-  for (const command of [
-    "grep -n PARENTODO_DEV_LOCK_PATH scripts/build/lib/flock-unit.sh",
-    "echo \"$PARENTODO_DEV_LOCK_PATH\"",
-    "node --test scripts/build/push-std.test.js",
-    "git commit -m 'fix(build): refuse PARENTODO_DEV_LOCK_PATH=x in agent commands'",
-  ]) {
-    assert.equal(idOf(command), "allowed", command);
-  }
-});
-
 // N2 of the same attack: these send commits without pre-push, so without the lock, the receipts and the checks.
 test("refuses the git commands that push without the pre-push hook", () => {
   for (const command of [
@@ -471,7 +444,6 @@ test("refuses a push to dev/build through push-std.sh unless it carries --lead-d
   assert.equal(idOf("scripts/build/push-std.sh --lead-dev-build " + ID + " origin dev/build:main"), "DEPLOY-HUMAN-ONLY");
   assert.equal(idOf("scripts/build/push-std.sh --lead-dev-build " + ID + " origin HEAD:refs/gates/full/" + TREE), "CHECK-PASS-FORGED");
   assert.equal(idOf("scripts/build/push-std.sh --lead-dev-build " + ID + " --no-verify origin dev/build"), "GIT-HOOK-SKIP");
-  for (const command of ["PARENTODO_DEV_LOCK_LEAD_PUSH=" + ID + " scripts/build/push-std.sh origin dev/build", "export PARENTODO_DEV_LOCK_LEAD_PUSH=" + ID, "PARENTODO_DEV_LOCK_HOLD_PASSED=1 scripts/build/local-build.sh"]) {
-    assert.equal(idOf(command), "DEV-LOCK-TAMPER", command);
-  }
+  // No variable is the lead's id (pre-push reads it from the lock the push holds), so the command is judged without it.
+  assert.equal(idOf("PARENTODO_DEV_LOCK_LEAD_PUSH=" + ID + " scripts/build/push-std.sh origin dev/build"), "LEAD-PUSH-ONLY");
 });
