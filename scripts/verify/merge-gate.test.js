@@ -5,7 +5,7 @@ const path = require("node:path");
 const { sealedEnv } = require("../build/lib/test-env");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { classify } = require("./diff-risk");
+const { classify, GATES } = require("./diff-risk");
 const { checkStaged, checkPush } = require("./merge-gate");
 
 // checkPush reads the push target from the environment; a test run inside a pre-push hook must not inherit one.
@@ -462,11 +462,27 @@ test("the refusal of an unstamped calendar merge counts and lists tier B in its 
   assert.match(violation || "", /, and no calendar gate passed on this exact tree .*run-merge-gate\.sh \(5 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
 });
 
+// Pre-review attack r3 of cal-tierb-gate, F3: the refusal named reasons[0], a full-tier file, for a calendar diff.
+test("the refusal of a calendar merge that also touches a full file names the calendar file and why", () => {
+  const repo = repoWithLane(["functions/src/index.js", "functions/src/lifecycle-dates.js"]);
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const [violation] = checkPush(repo);
+  assert.match(violation || "", /changes calendar code, its oracle or its fixtures \(functions\/src\/lifecycle-dates\.js\), and no calendar gate passed on this exact tree \w+ at functions\/src\/lifecycle-dates\.js:1\. /);
+});
+
+// Pre-review attack r3 of cal-tierb-gate, F4: the nightly's tier B command was typed apart from the gate row.
+test("the nightly's tier B command is a row of the calendar gate", () => {
+  const nightly = fs.readFileSync(here("nightly-replays.sh"), "utf8");
+  const m = /^oracle "calendar oracle tier B" "([^"]+)"$/m.exec(nightly);
+  assert.ok(m, "nightly-replays.sh has no tier B oracle line");
+  assert.ok(GATES.calendar.includes(m[1]), "'" + m[1] + "' is not a row of GATES.calendar: " + GATES.calendar.join("; "));
+});
+
 test("every functions/src file the calendar oracle loads is a calendar path", () => {
   const root = fs.realpathSync(path.join(__dirname, "..", ".."));
-  const loaded = spawnSync(process.execPath, ["-e", "require(process.argv[1]); console.log(JSON.stringify(Object.keys(require.cache)))", path.join(root, "functions/test/calendar-oracle/oracle.js")], { encoding: "utf8" });
+  const loaded = spawnSync(process.execPath, ["-e", "require(process.argv[1]); console.log(JSON.stringify(Object.keys(require.cache)))", path.join(root, "functions/test/calendar-oracle/tier-b.js")], { encoding: "utf8" });
   assert.equal(loaded.status, 0, loaded.stderr);
   const src = JSON.parse(loaded.stdout).map((file) => path.relative(root, file).split(path.sep).join("/")).filter((rel) => rel.startsWith("functions/src/"));
-  assert.ok(src.length > 0, "oracle.js loaded no functions/src file");
-  for (const rel of src) assert.equal(classify([rel]).tier, "calendar", rel + " is loaded by oracle.js but is not a calendar path in diff-risk.js");
+  assert.ok(src.length > 0, "tier-b.js loaded no functions/src file");
+  for (const rel of src) assert.equal(classify([rel]).tier, "calendar", rel + " is loaded by tier-b.js but is not a calendar path in diff-risk.js");
 });
