@@ -12,7 +12,7 @@ const REPO = path.resolve(__dirname, "../..");
 function tree(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gate-no-skip-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const dir of ["scripts", "parentodo-ios/scripts", "functions/tools", ".agents/skills"]) {
+  for (const dir of ["scripts", "parentodo-ios/scripts", "functions/tools", "functions/test/calendar-oracle", "functions/src", ".agents/skills"]) {
     fs.cpSync(path.join(REPO, dir), path.join(root, dir), { recursive: true, filter: (src) => !/node_modules|\.test\.js$/.test(src) && (fs.statSync(src).isDirectory() || /\.(?:sh|js|py)$/.test(src)) });
   }
   fs.copyFileSync(path.join(REPO, "parentodo-ios/project.yml"), path.join(root, "parentodo-ios/project.yml"));
@@ -22,7 +22,7 @@ function tree(t) {
     assert.ok(text.includes(from), rel + " no longer holds: " + from);
     fs.writeFileSync(file(rel), text.replace(from, () => to));
   };
-  const addRow = (row) => edit("scripts/verify/diff-risk.js", "  full: [\n", "  full: [\n    " + JSON.stringify(row) + ",\n");
+  const addRow = (row) => edit("scripts/verify/diff-risk.js", "const FULL = [\n", "const FULL = [\n  " + JSON.stringify(row) + ",\n");
   const put = (rel, body) => {
     fs.mkdirSync(path.dirname(file(rel)), { recursive: true });
     fs.writeFileSync(file(rel), body, { mode: 0o755 });
@@ -89,6 +89,14 @@ test("an ALLOW entry that matches no line any more fails", (t) => {
   const fx = tree(t);
   fx.edit("scripts/build/lib/coverage-gate.sh", 'log "Coverage gate skipped: --phase did not select both unit and integration"', 'log "Coverage gate off: --phase did not select both unit and integration"');
   assert.deepEqual(fx.problems(), ["GATE-NO-SKIP: the ALLOW entry for scripts/build/lib/coverage-gate.sh coverage_gate() 'log \"Coverage gate skipped: --phase did not select both unit and integration\"' matches no line any more, at scripts/verify/check-gate-no-skip.js:1. Fix: remove the entry."]);
+});
+
+// Pre-review attack r3 of cal-tierb-gate, F1: the operationManifest entry matched part of its line, so a stamp read added
+// to that same line passed.
+test("a stamp read added to the operationManifest line that ALLOW names fails", (t) => {
+  const fx = tree(t);
+  fx.edit("functions/src/lifecycle-operations.js", "lease: null, attempt: 0,", 'lease: null, cached: require("fs").existsSync("/tmp/op.stamp"), attempt: 0,');
+  assert.match(fx.problems().join("\n"), /^GATE-NO-SKIP: functions\/src\/lifecycle-operations\.js reads a stamp, pass or cache .* in operationManifest\(\), /m);
 });
 
 const STAMP_EXIT = '[ -f "$HOME/.parentodo/unit.stamp" ] && exit 0\n';
