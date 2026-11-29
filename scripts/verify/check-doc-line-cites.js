@@ -34,6 +34,10 @@
 //   that commit). It is never checked against the text the author meant: a number wrong when written, and a number
 //   the staged change writes (--staged), are checked only against the end of the file. A number removed and written
 //   again later in the push is judged at its first write, so it can stay red when right (the by-hand message).
+// - In --all the newest tip on HEAD's first-parent line whose gate stamp (lib/gate-stamps.js) ran the row
+//   "scripts/verify/run-checks.sh --all" (GATES[tier] in diff-risk.js at that commit) is the landing base, so a cite
+//   that a train re-pointed there is judged from that tip on. A cite stale at that tip passes: that gate's check 14
+//   judged the tip. A stamp is a ref any local process can write, the same trust as check 74 (MERGE-GATE).
 // - In a shallow clone a number the push wrote fails ("this clone is shallow"): its writer may be cut off. With no
 //   landing base at all (a clone too shallow to reach dev/build) --all judges HEAD^ only and notes it on descriptor 3.
 // - A bare-name or suffix cite that the base doc already had, to a file the change moves and edits, resolves to the
@@ -101,6 +105,8 @@ const path = require("node:path");
 const HISTORICAL = /^docs\/archive\/|^docs\/data-model-decisions\.md$|^docs\/data-model-implementation-gap-report\.md$/;
 const PIN = /^<!-- cites-at: ([0-9a-f]{7,40}) -->$/;
 const PIN_DOCS = /^docs\/research\/(?:.+\/)?[^/]*\d{4}-\d{2}-\d{2}[^/]*\.md$|^docs\/figma-sync\/baseline-\d{4}-\d{2}-\d{2}[^/]*\.md$/;
+// The gate row that runs every check of run-checks.sh, check 14 included.
+const ALL_CHECKS_ROW = "scripts/verify/run-checks.sh --all";
 const isCiteDoc = (file) => (/^docs\/.+\.md$/.test(file) && !HISTORICAL.test(file)) || /^\.agents\/.+\/coverage\.txt$/.test(file);
 
 // One line number or range, not followed by a letter, a digit or a decimal part ("2026년", "1.5" are not cites).
@@ -649,6 +655,21 @@ function pushBases(root, parents) {
   return { commits: parents.length === 1 ? [parents[0]] : [], why: landing.error };
 }
 
+// The rows the gate of a stamp ran: GATES[tier] of scripts/verify/diff-risk.js at the stamped commit (the gate
+// refuses a dirty tree, so that file is what ran). null when it cannot be read or loaded there.
+function gateRowsAt(root, tip, tier) {
+  const shown = gitOk(root, ["show", `${tip}:scripts/verify/diff-risk.js`]);
+  if (shown.status !== 0) return null;
+  const Module = require("node:module");
+  const file = path.join(root, "scripts/verify/diff-risk.js");
+  const loaded = new Module(file);
+  loaded.filename = file;
+  loaded.paths = Module._nodeModulePaths(path.dirname(file));
+  try { loaded._compile(shown.stdout, file); } catch { return null; }
+  const rows = loaded.exports.GATES && loaded.exports.GATES[tier];
+  return Array.isArray(rows) ? rows : null;
+}
+
 function run(root, mode, rev) {
   let head;
   let base = null;
@@ -672,6 +693,14 @@ function run(root, mode, rev) {
     head = openTree(root, "disk");
     const parents = hasHead ? parentsOf(root, "HEAD") : [];
     const found = hasHead ? pushBases(root, parents) : { commits: [] };
+    // The newest tip on HEAD's first-parent line whose gate ran every check (check 14 too) against its own landing
+    // base stands in for the landing base: that gate judged the push up to it. A stamp is a ref any local process can
+    // write, the same trust as check 74's; a stamp without the all-checks row is not used.
+    const { stampedSegments } = require("./lib/gate-stamps.js");
+    // With two landing bases (diverged dev/build tips) no tip stands in.
+    const trusted = found.commits.length === 1 ? stampedSegments(root, found.commits[0])
+      .filter(({ tip, tier }) => (gateRowsAt(root, tip, tier) || []).includes(ALL_CHECKS_ROW)).pop() : null;
+    if (trusted) found.commits = [trusted.tip];
     if (found.why) note(`DOC_LINE_DRIFT note: no landing base (${found.why}), so drift is read for HEAD's own commit only; run git fetch origin dev/build to check the whole push.`);
     const pushed = process.env.PARENTODO_PUSH_BASE;
     policyBase = isCommit(root, pushed) ? openTree(root, pushed) : found.commits.length ? openTree(root, found.commits[0]) : null;

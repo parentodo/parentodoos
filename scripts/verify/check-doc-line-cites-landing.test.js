@@ -21,7 +21,7 @@ function movedCite(t) {
   const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
   const commit = (message) => { sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
   put("scripts/verify/check-doc-line-cites.js", fs.readFileSync(SCRIPT));
-  for (const lib of ["landing-base.js", "changed-paths.js"]) put(`scripts/verify/lib/${lib}`, fs.readFileSync(path.join(__dirname, "lib", lib)));
+  for (const lib of ["landing-base.js", "changed-paths.js", "gate-stamps.js"]) put(`scripts/verify/lib/${lib}`, fs.readFileSync(path.join(__dirname, "lib", lib)));
   sh("init", "-q", "-b", "main");
   put("src/a.js", code(10));
   put("docs/a.md", "see src/a.js:7\n");
