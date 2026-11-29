@@ -84,6 +84,8 @@ const OFF_SHAPES = {
   "a skip inside a nested object, which the base read as off": "{ plan: 2, extra: { skip: true } }",
   "a skip named inside a string value, which the base read as off": '{ plan: 2, name: "skip: later" }',
   "an object that is only part of the argument": "{ skip: false } || shared",
+  "a line comment that names skip, which the base read as off": "{ concurrency: 1, // skip: later\n }",
+  "a block comment that names todo": "{ concurrency: 1 /* todo: true */ }",
 };
 for (const [shape, options] of Object.entries(OFF_SHAPES)) {
   test(`options that are ${shape} switch the test off`, () => {
@@ -120,6 +122,15 @@ test("a group whose options carry a spread switches every test inside it off", (
   assert.deepEqual(dropped(group(""), group("{ ...shared }, ")), ["js: inner"]);
   assert.deepEqual(dropped(group(""), group("{ skip: 0 }, ")), ["js: inner"]);
   assert.deepEqual(dropped(group(""), group("{ skip: false }, ")), []);
+});
+
+test("a comment that names skip outside the options object switches nothing off", () => {
+  const text = '// skip: later\ntest("one", /* todo */ { concurrency: 1 }, () => { /* skip: true */ }); // todo: more';
+  assert.deepEqual([...testNames({ "scripts/a.test.js": text }).keys()], ["js: one"]);
+});
+
+test("a block after a call with a title alone is no options argument", () => {
+  assert.deepEqual([...testNames({ "scripts/a.test.js": 'test("one")\n{ const skip = 1; }' }).keys()], ["js: one"]);
 });
 
 test("the body of a test is no part of its options", () => {
