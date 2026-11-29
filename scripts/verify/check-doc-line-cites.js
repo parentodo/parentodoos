@@ -58,7 +58,9 @@
 //   both, so each can stay red when right, with the by-hand message or with a Fix that would make the right number
 //   wrong (check the cite before applying it). Not paired, so a cite in the doc counts as written: a doc renamed and
 //   rewritten by more than half in one commit, a doc moved over (or swapped with) a doc it is less than half different
-//   from, or one where both docs are under 400 bytes (then read as that doc), a copy of a doc that the same commit does
+//   from, or one where both docs are under 400 bytes (then read as that doc), a doc whose text another doc takes in
+//   when git pairs that doc with a closer source (a short doc appended to a long one, or two docs joined into a new
+//   one: the short doc's cites count as written in the result), a copy of a doc that the same commit does
 //   not edit (a docs/archive/** doc copied to a live doc; git finds those only with --find-copies-harder), and a doc
 //   deleted in one commit and added at another path in a later one, when the diff from the landing base does not pair
 //   the two (its text changed by more than half).
@@ -303,6 +305,15 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
   if (!relevant.length) return { failures: [], notes: [] };
   base.load([...touched, ...[...editedDocs].filter((doc) => base.has(doc))]);
   head.load([...touched]);
+  // A doc read at a landing parent: load that parent's doc and cited files in one cat-file each.
+  const readFrom = new Map();
+  for (const cite of relevant) {
+    const pair = renamed.get(cite.doc);
+    if (!pair || !pair.tree) continue;
+    if (!readFrom.has(pair.tree)) readFrom.set(pair.tree, []);
+    readFrom.get(pair.tree).push(pair.file, pair.resolve(cite.cited).file || cite.file);
+  }
+  for (const [tree, files] of readFrom) tree.load(files);
   const baseResolve = resolver(base.paths);
   // Per doc, from the base: its cite keys and its lines.
   const baseDocs = new Map();
@@ -325,6 +336,7 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
   // failure is by hand, with no Fix.
   const judge = (cite, item, docEdited = editedDocs.has(cite.doc), written = true) => {
     if (only && !only(cite, item)) return null;
+    if (renamed.get(cite.doc)?.vouched?.has(`${cite.file}:${item.a}-${item.b}`)) return null;
     const atWriter = () => {
       const found = written && writer ? writer(cite.doc, cite, item) : null;
       if (!found || found.fail) return found;
@@ -628,14 +640,23 @@ function run(root, mode, rev) {
   const landedTrees = new Map();
   for (const at of [...(bases || [])]) {
     const extra = new Map();
-    for (const doc of [...head.paths.keys()].filter((file) => isCiteDoc(file) && at.changed.includes(file))) {
+    const docs = [...head.paths.keys()].filter((file) => isCiteDoc(file) && at.changed.includes(file));
+    at.tree.load(docs);
+    for (const doc of docs) {
       const own = at.renamed.has(doc) ? at.renamed.get(doc).file : at.tree.has(doc) ? doc : null;
       const plain = at.plain.has(doc) ? at.plain.get(doc).file : at.tree.has(doc) ? doc : null;
       const readings = plain !== null && plain !== own ? [{ file: plain }] : [];
+      let vouched = null;
       for (const { sha, file } of writer ? writer.landed(doc) : []) {
         if (file === own && sha === at.commit) continue;
         if (!landedTrees.has(sha)) { const tree = openTree(root, sha); landedTrees.set(sha, { tree, resolve: resolver(tree.paths) }); }
-        readings.push({ file, ...landedTrees.get(sha) });
+        // In an older landing parent, a number the landing base's own doc has is dev/build's (it may have renumbered
+        // it since), so that reading leaves it to the reading at the landing base.
+        if (sha !== at.commit && own !== null && !vouched) {
+          if (!at.resolve) at.resolve = resolver(at.tree.paths);
+          vouched = new Set(parseCites(doc, at.tree.read(own) || "", at.resolve).flatMap((cite) => cite.items.map((item) => `${cite.file}:${item.a}-${item.b}`)));
+        }
+        readings.push({ file, ...landedTrees.get(sha), vouched: sha !== at.commit ? vouched : null });
       }
       if (own === null && readings.length) at.renamed.set(doc, readings.shift());
       if (readings.length) extra.set(doc, readings);
