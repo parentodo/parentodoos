@@ -465,3 +465,22 @@ test("--all: a push that merges an unrelated history still judges a written cite
   assert.equal(push.status, 1, push.stdout + push.stderr);
   assert.match(push.stdout, /DOC_LINE_DRIFT: this change moves the text that docs\/b\.md cites as src\/a\.js:10 to line 7 of src\/a\.js, at docs\/b\.md:1\./);
 });
+
+// diff-tree prints a bare header for a pair of equal trees (an empty commit, or a merge whose tree is a parent's), and
+// the next pair's header follows it after a newline: the walk must not lose that next pair (real repo, 1530-commit
+// push: a cite of docs/research/2026-11-13-callable-move-todos.md was judged at the wrong writer).
+test("--all: a written cite whose commit follows an empty commit is still judged at its writer", (t) => {
+  for (const rename of [false, true]) {
+    const r = repo(t);
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("docs/a.md", "see src/a.js:10\n");
+    r.commit("the lane writes a right cite");
+    r.sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "an empty commit");
+    r.put("src/a.js", code(10));
+    if (rename) r.sh("mv", "docs/a.md", "docs/b.md");
+    r.commit("the code moves");
+    const push = r.all();
+    assert.equal(push.status, 1, `rename ${rename}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, new RegExp(`cites as src/a\\.js:10 to line 7 of src/a\\.js, at docs/${rename ? "b" : "a"}\\.md:1\\.`));
+  }
+});
