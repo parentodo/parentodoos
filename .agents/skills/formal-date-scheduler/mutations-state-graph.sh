@@ -49,10 +49,8 @@ SWIFT_MUTANTS=(
   "guard rows.allSatisfy({ \$0.windowEnd > today }) else {"
 )
 
-# Bash 3.2 reads the length of a declared but empty array as unbound under set -u.
-set +u; node_count=${#NODE_MUTANTS[@]}; swift_count=${#SWIFT_MUTANTS[@]}; set -u
-[[ $node_count -gt 0 && $swift_count -gt 0 ]] || { echo "MUTANTS: a mutant list is empty; a run that judges nothing fails" >&2; exit 1; }
-[[ $(( node_count % 4 )) -eq 0 && $(( swift_count % 4 )) -eq 0 ]] || { echo "MUTANTS: a mutant list is not groups of four" >&2; exit 1; }
+[[ ${#NODE_MUTANTS[@]} -gt 0 && ${#SWIFT_MUTANTS[@]} -gt 0 ]] || { echo "MUTANTS: a mutant list is empty; a run that judges nothing fails" >&2; exit 1; }
+[[ $(( ${#NODE_MUTANTS[@]} % 4 )) -eq 0 && $(( ${#SWIFT_MUTANTS[@]} % 4 )) -eq 0 ]] || { echo "MUTANTS: a mutant list is not groups of four" >&2; exit 1; }
 
 mutate() {
   node - "$1" "$2" "$3" <<'NODE'
@@ -69,7 +67,7 @@ survived=0
 judged=0
 case "$MODE" in
   node)
-    n_total=$(( node_count / 4 ))
+    n_total=$(( ${#NODE_MUTANTS[@]} / 4 ))
     for ((i = 0; i < ${#NODE_MUTANTS[@]}; i += 4)); do
       name="${NODE_MUTANTS[i]}" file="${NODE_MUTANTS[i + 1]}" anchor="${NODE_MUTANTS[i + 2]}" replacement="${NODE_MUTANTS[i + 3]}"
       work="$(mktemp -d "${TMPDIR:-/tmp}/fds-graph-mutant.XXXXXX")"
@@ -96,7 +94,7 @@ case "$MODE" in
   swift)
     [[ -n "${DESTINATION:-}" && -n "${DERIVED_DATA:-}" ]] || { echo "usage: DESTINATION=... DERIVED_DATA=... $0 swift" >&2; exit 2; }
     m4_destination "formal state-graph mutants" "$DESTINATION" "set DESTINATION to the iPhone Duo id"
-    n_total=$(( swift_count / 4 ))
+    n_total=$(( ${#SWIFT_MUTANTS[@]} / 4 ))
     for ((i = 0; i < ${#SWIFT_MUTANTS[@]}; i += 4)); do
       name="${SWIFT_MUTANTS[i]}" file="${SWIFT_MUTANTS[i + 1]}" anchor="${SWIFT_MUTANTS[i + 2]}" replacement="${SWIFT_MUTANTS[i + 3]}"
       trap 'git -C "$REPO_ROOT" checkout -- "$file"' EXIT

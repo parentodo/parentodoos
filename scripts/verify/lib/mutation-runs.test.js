@@ -49,8 +49,8 @@ function sandbox(t, skill) {
   // A caller's parse-only switch or anchor library would change what a runner judges.
   delete env.MUTATIONS_PARSE_ONLY;
   delete env.ANCHOR_LIBRARY;
-  const run = (ids) => {
-    const r = spawnSync("bash", [runner, out, ...ids], { env, encoding: "utf8", timeout: 600000 });
+  const run = (ids, extra) => {
+    const r = spawnSync("bash", [runner, out, ...ids], { env: { ...env, ...extra }, encoding: "utf8", timeout: 600000 });
     return { status: r.status, signal: r.signal, output: r.stdout + r.stderr, java: fs.readFileSync(javaLog, "utf8") };
   };
   return { dir, run };
@@ -64,23 +64,23 @@ function assertJudgedNothing(r, cause, what) {
   assert.match(r.output, cause, what + " did not name its cause:\n" + r.output);
 }
 
+const FILTER = /no mutant numbered/;
+
 test("every mutation runner fails a run that judged nothing", () => {
   const files = fs
     .readdirSync(SKILLS)
     .flatMap((skill) => fs.readdirSync(path.join(SKILLS, skill)).filter((name) => /^mutations.*\.sh$/.test(name)).map((name) => path.join(SKILLS, skill, name)));
   assert.ok(files.length >= 5, "found " + files.length + " mutation runners");
   for (const file of files) {
-    assert.match(fs.readFileSync(file, "utf8"), /mutation_runs_verdict/, file + " never fails a run that judged nothing");
+    assert.match(fs.readFileSync(file, "utf8"), /^\s*mutation_runs_verdict\s/m, file + " never calls the verdict");
   }
 });
-
-const FILTER = /no mutant numbered/;
 
 for (const skill of RUNNERS) {
   test(skill + ": an id filter that selects no mutant fails before any model check", { timeout: 600000 }, (t) => {
     const s = sandbox(t, skill);
-    for (const ids of [["99"], ["01"], ["1", "99"]]) {
-      assertJudgedNothing(s.run(ids), FILTER, skill + " with ids " + ids.join(" "));
+    for (const [ids, cause] of [[["99"], FILTER], [["01"], FILTER], [["0"], FILTER], [["x"], FILTER], [["1", "99"], FILTER], [["1", "1"], /named twice/]]) {
+      assertJudgedNothing(s.run(ids), cause, skill + " with ids " + ids.join(" "));
     }
   });
 
@@ -94,6 +94,7 @@ for (const skill of RUNNERS) {
     const s = sandbox(t, skill);
     const r = s.run(["1"]);
     assert.equal(r.status, 1, skill + " on a mutant the stub does not kill:\n" + r.output);
+    assert.match(r.java, /tlc2\.TLC|tla2sany/, skill + " never ran the mutant:\n" + r.output);
     assert.match(r.output, /^MUTATIONS: judged 1 of \d+ mutants$/m, skill + " did not print its judged count:\n" + r.output);
     assert.doesNotMatch(r.output, /^MUTATIONS: (all|every)/m, skill + " printed the success line:\n" + r.output);
   });
@@ -104,3 +105,29 @@ for (const skill of RUNNERS) {
     assertJudgedNothing(s.run([]), /mutations\.txt/, skill + " with an unreadable mutations.txt");
   });
 }
+
+test("formal-account-deletion: a filtered parse-only run claims only what it judged", { timeout: 600000 }, (t) => {
+  const s = sandbox(t, "formal-account-deletion");
+  const r = s.run(["1"], { MUTATIONS_PARSE_ONLY: "1" });
+  assert.equal(r.status, 0, "a parse-only run of one mutant failed:\n" + r.output);
+  assert.match(r.output, /^MUTATIONS: judged 1 of \d+ mutants$/m, "no judged count:\n" + r.output);
+  assert.match(r.output, /^MUTATIONS: all 1 mutants apply and parse/m, "the success line did not name the judged count:\n" + r.output);
+});
+
+test("the state-graph runner fails an emptied mutant list", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-graph-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, ".agents", "skills", "formal-date-scheduler");
+  fs.mkdirSync(dir, { recursive: true });
+  const text = fs.readFileSync(path.join(SKILLS, "formal-date-scheduler", "mutations-state-graph.sh"), "utf8");
+  const emptied = text.replace(/NODE_MUTANTS=\(\n(?:.*\n)*?\)\n/, "NODE_MUTANTS=(\n)\n");
+  assert.notEqual(emptied, text, "mutations-state-graph.sh: the NODE_MUTANTS list changed shape, so this case no longer empties it");
+  fs.writeFileSync(path.join(dir, "mutations-state-graph.sh"), emptied);
+  for (const rel of ["scripts/build/lib/m4-simulator.sh", "scripts/verify/lib/mutation-runs.sh"]) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, rel), path.join(root, rel));
+  }
+  const r = spawnSync("bash", [path.join(dir, "mutations-state-graph.sh"), "node"], { cwd: root, encoding: "utf8", timeout: 600000 });
+  assert.equal(r.status, 1, "an emptied NODE_MUTANTS did not fail (signal " + r.signal + "):\n" + r.stdout + r.stderr);
+  assert.match(r.stdout + r.stderr, /MUTANTS: a mutant list is empty/);
+});
