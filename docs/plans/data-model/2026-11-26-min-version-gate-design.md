@@ -41,7 +41,7 @@ enum ClientCompat {
 ### 1.2 설정 문서
 
 - 경로: 데이터베이스마다 최상위 `appConfig/ios` 하나. dev 빌드는 `parentodo-dev`, prod 빌드는 `parentodo-prod`, 에뮬레이터는 `(default)`(`Sources/Repositories/UserRepository.swift:30-32`). 세 데이터베이스가 같은 Rules 파일을 쓴다(`firebase.json:2-18`).
-- **어느 Firestore 인스턴스로 읽는가(S5).** 앱은 `Firestore.firestore()`와 `Firestore.firestore(database: UserRepository.databaseName)` 두 인스턴스를 만든다(`Sources/Repositories/FirestoreFactory.swift:83-86`; 2026-11-26 이후 fix/account-deletion-ios는 인스턴스를 데이터베이스마다 하나만 만든다). 큐는 이름 있는 쪽을 쓴다(`Sources/Repositories/TodoRepository.swift:18`). 운영의 `(default)` 데이터베이스에는 설정 문서가 없으므로, 모니터가 기본 인스턴스를 읽으면 "문서 없음"으로 게이트가 조용히 영원히 열린다. 에뮬레이터에서는 둘이 같아서(`UserRepository.swift:30`) 시험이 잡지 못한다. 그래서 모니터는 `TodoRepository`와 같은 `UserRepository.databaseName` 인스턴스만 주입받는다. 단위 시험이 둘의 데이터베이스 이름이 같음을 고정한다.
+- **어느 Firestore 인스턴스로 읽는가(S5).** 앱은 `Firestore.firestore()`와 `Firestore.firestore(database: UserRepository.databaseName)` 두 인스턴스를 만든다(`Sources/Repositories/FirestoreFactory.swift:85-86`; 2026-11-26 이후 fix/account-deletion-ios는 인스턴스를 데이터베이스마다 하나만 만든다). 큐는 이름 있는 쪽을 쓴다(`Sources/Repositories/TodoRepository.swift:18`). 운영의 `(default)` 데이터베이스에는 설정 문서가 없으므로, 모니터가 기본 인스턴스를 읽으면 "문서 없음"으로 게이트가 조용히 영원히 열린다. 에뮬레이터에서는 둘이 같아서(`UserRepository.swift:30`) 시험이 잡지 못한다. 그래서 모니터는 `TodoRepository`와 같은 `UserRepository.databaseName` 인스턴스만 주입받는다. 단위 시험이 둘의 데이터베이스 이름이 같음을 고정한다.
 - 모양:
 
 | 필드 | 타입 | 필수 | 뜻 |
@@ -318,7 +318,7 @@ v2는 오너 결정 안에서 움직인다. 새 질문은 하나다.
 | S2 측정 대상과 7일 보존 | 채택 | 3.1 `drain_write_level`, 3.3 `--days <= 7`과 날짜별 커밋. 근거 `lifecycle-retention.js:2`, `maintenance.js:27-42`, `TodoMutationQueueRepository.swift:153-154` |
 | S3 K 빌드 전 수준 올리기 | 채택(최소안) | 1.4 `released_build` 변경 필수. ASC 확인은 선택 |
 | S4 14일·90일이 배포 검사에 없음, 우회 | 채택 | 1.4 `gate_build_shipped_on`·`tightenings`, 4.3. predeploy 훅은 미확인 |
-| S5 기본 데이터베이스 혼동 | 채택 | 1.2: 모니터는 이름 있는 인스턴스만. 근거 `FirestoreFactory.swift:83-86`, `TodoRepository.swift:18` |
+| S5 기본 데이터베이스 혼동 | 채택 | 1.2: 모니터는 이름 있는 인스턴스만. 근거 `FirestoreFactory.swift:85-86`, `TodoRepository.swift:18` |
 | S6 인용이 현재 코드와 다름 | 부분 채택 | 이 문서는 리드가 정한 기준 `ad0508e4`에서 다시 확인했다. 도전의 `8cc9691b`는 이 저장소에 객체가 없어 대조하지 못했다. 2.3에 "구현 전에 현재 코드에서 다시 고른다"를 적었다 |
 | N1 `schema_version`과의 관계 | 채택 | 1.1, 4.1(고정값이 `schema_version`을 담으므로 함께 잡힘) |
 | N2 Todo 문서의 필드 | 채택(뺌) | 3.1 |
@@ -333,7 +333,7 @@ v2는 오너 결정 안에서 움직인다. 새 질문은 하나다.
 |------|------|------------------|
 | D1 replay의 게이트 실패가 "저장 실패"로 보여 중복 Todo | 채택 | 2.3 2번: `TodoMutationQueuedForRetry`로 던짐. 근거 `TodoRepositoryLifecycle.swift:78-104`. 시험 2.5 |
 | D2 prod Rules가 늦으면 게이트 빌드의 Todo 생성이 멈춤 | 채택 | 1.5 "순서를 강제하는 곳": 업로드 직전 배포된 Rules로 고정값 시험. 근거 `TodoRepositoryGuidesOperation+Feature.swift:207-216`(한 트랜잭션), `firestore.rules:1058-1066`. Rules API 경로는 미확인 |
-| D3 고정값 시험이 커밋·머지에서 안 돔 | 부분 채택 | 머지 쪽은 기각: 이미 강제된다(`diff-risk.js:6, 31, 81`, `checks.d/74-merge-gate.sh`). 배포 쪽은 채택: 4.3이 배포할 Rules로 시험 |
+| D3 고정값 시험이 커밋·머지에서 안 돔 | 부분 채택 | 머지 쪽은 기각: 이미 강제된다(`diff-risk.js:6, 39, 89`, `checks.d/74-merge-gate.sh`). 배포 쪽은 채택: 4.3이 배포할 Rules로 시험 |
 | D4 기존 문서 위의 갱신 | 채택 | 4.2: (기존 문서 수준 × 쓰는 빌드 수준) 행렬, 시드 세계도 수준별 |
 | D5 "처음 나가는 필수화"를 알 수 없음 | 채택 | 4.3 2번: 배포할 Rules가 실제로 거부하는 고정값으로 판정, 집계 파일에 `level` |
 | N-a `released_build` 문자열 | 채택 | 1.4: 모양과 증가 검사 |
