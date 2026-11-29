@@ -71,10 +71,13 @@ const SEALED = [
 // run by hand beside a merge gate. As a row of that gate it starts.
 const SEALED_PREFIX = "PARENTODO_DEV_LOCK";
 const FREE_LOCK = path.join(os.tmpdir(), "parentodo-test-free-lock." + process.pid);
+// git config of the caller: push-std.sh refuses every one of these names, so a caller's GIT_CONFIG_NOSYSTEM=1 failed the
+// --push rows. A case that wants one sets it in extra.
+const GIT_CONFIG_PREFIX = "GIT_CONFIG";
 
 function sealedEnv(extra = {}) {
   const env = { ...process.env };
-  for (const name of Object.keys(env)) if (SEALED.includes(name) || name.startsWith(SEALED_PREFIX)) delete env[name];
+  for (const name of Object.keys(env)) if (SEALED.includes(name) || name.startsWith(SEALED_PREFIX) || name.startsWith(GIT_CONFIG_PREFIX)) delete env[name];
   return { ...env, PARENTODO_DEV_LOCK_PATH: FREE_LOCK, ...extra };
 }
 
