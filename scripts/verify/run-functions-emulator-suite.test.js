@@ -12,9 +12,11 @@ function runWithFakeFirebase(args, firebaseExit = 0, environment = {}) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "functions-suite-test-"));
   const calls = path.join(bin, "calls.log");
   fs.writeFileSync(path.join(bin, "firebase"), `#!/bin/bash\necho "FUNCTIONS_DISCOVERY_TIMEOUT=${"$"}{FUNCTIONS_DISCOVERY_TIMEOUT-unset} $@" >> "${calls}"\nexit ${firebaseExit}\n`, { mode: 0o755 });
+  // A real emulator listening at the offset on this Mac must not hold up these cases.
+  fs.writeFileSync(path.join(bin, "lsof"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
   const result = spawnSync("bash", [SCRIPT, ...args], {
     encoding: "utf8",
-    env: sealedEnv({ PATH: `${bin}:${process.env.PATH}`, ...environment }),
+    env: sealedEnv({ PATH: `${bin}:${process.env.PATH}`, PARENTODO_EMULATOR_LEASE_DIR: bin, ...environment }),
   });
   const invoked = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "";
   fs.rmSync(bin, { recursive: true, force: true });

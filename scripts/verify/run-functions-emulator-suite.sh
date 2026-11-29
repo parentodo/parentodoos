@@ -92,7 +92,7 @@ NODE
 . "$SCRIPT_DIR/lib/emulator-lease.sh"
 # shellcheck source=../dev/emulator-discovery-timeout.sh
 . "$REPO_DIR/scripts/dev/emulator-discovery-timeout.sh"
-emulator_lease_take "$OFFSET" "functions emulator suite" || exit 2
+emulator_lease_take "$OFFSET" "functions emulator suite" "$AUTH_PORT" "$FIRESTORE_PORT" "$FUNCTIONS_PORT" || exit 2
 
 printf -v TEST_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${TESTS[@]}"
 printf -v WARM_ARGS ' %q' "$SCRIPT_DIR/warm-emulator-triggers.js" "$EMULATOR_LOG" "$PROJECT"
