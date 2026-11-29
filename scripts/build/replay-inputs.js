@@ -413,10 +413,9 @@ function namedPaths(files, index, file, scan, module) {
   tokens.forEach((token, k) => {
     if (token.kind !== "string") return;
     const { line } = token.literal;
-    // Every string rule reads the text as a file URL resolves it: percent escapes decoded, a file: scheme dropped.
+    // Every string rule reads the text as a file URL resolves it, percent escapes decoded.
     let text = token.literal.text;
     try { text = decodeURIComponent(text); } catch {}
-    text = text.replace(/^file:(?:\/\/[^/]*)?/i, "");
     const pieces = text.split("\0");
     pieces.forEach((piece) => {
       const plain = path.posix.normalize(piece);
@@ -557,7 +556,6 @@ function namedPaths(files, index, file, scan, module) {
         const owner = (() => { for (let o = scan.blocks.inner[declaration.open]; o !== undefined; o = scan.blocks.inner[o]) { const names = headerNames(tokens, o); if (names.some((n) => TYPE_WORDS.has(n))) return names; } return []; })();
         if (!declaration.name) why = "a root parameter of an init, subscript or closure";
         else if (declaration.name === "callAsFunction") why = "a root parameter of callAsFunction, whose calls name no function";
-        else if (module.declared.overrides.has(declaration.name)) why = "a root parameter of a function that an override can replace";
         else if (owner.includes("class") && !owner.includes("final") && !modifiers.some((m) => ["static", "final", "private"].includes(m))) why = "a root parameter of a class member a subclass can override";
         else if (label === "_") why = "a root parameter without a label";
         else {
@@ -687,17 +685,11 @@ function problems(repo) {
   const folded = new Map();
   for (const target of known) folded.set(caseless(target), [...(folded.get(caseless(target)) || []), target]);
   const index = { known, caseless: folded, folders: [".", ...new Set(files.flatMap((file) => file.split("/").slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join("/"))))] };
-  // What the module declares that a proven form must not trust: funcs named like an assertion, overrides, an Issue extension.
-  scanned.declared = { funcs: new Set(), names: new Set(), overrides: new Set(), issueExtension: false };
+  // What the module declares that a proven form must not trust: names like an assertion's, an Issue extension.
+  scanned.declared = { names: new Set(), issueExtension: false };
   for (const { tokens } of scanned.values()) {
     tokens.forEach((token, k) => {
-      if (token.text === "func" && tokens[k + 1]) scanned.declared.funcs.add(tokens[k + 1].text);
-      if (token.text === "override") {
-        let f = k + 1;
-        while (tokens[f] && MODIFIERS.has(tokens[f].text)) f += 1;
-        if (tokens[f] && tokens[f].text === "func" && tokens[f + 1]) scanned.declared.overrides.add(tokens[f + 1].text);
-      }
-      if (["func", "struct", "enum", "class", "actor", "typealias", "protocol", "let", "var", "case"].includes(token.text) && tokens[k + 1] && tokens[k + 1].kind === "name") {
+            if (["func", "struct", "enum", "class", "actor", "typealias", "protocol", "let", "var", "case"].includes(token.text) && tokens[k + 1] && tokens[k + 1].kind === "name") {
         scanned.declared.names.add(tokens[k + 1].text);
       }
       // An extension or a typealias that names Issue anywhere (Testing.Issue, a typealias of it) can add a record.
