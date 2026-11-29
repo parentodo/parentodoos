@@ -589,3 +589,12 @@ test("built product: only the autolink's own names are allowed, not a CoreLocati
   const app = appFixture(t, { "Parentodo.debug.dylib": Buffer.concat([binary("swift-autolink"), Buffer.from("\0" + sdkModule + "\0")]) });
   assertHit(checkProduct(t, app), /Parentodo\.debug\.dylib: strings: \S+CoreLocation\.framework\/Modules\/CoreLocation\.swiftmodule/);
 });
+
+test("built product: a strong link of libswiftCoreLocation is a hit; only the weak autolink is allowed", (t) => {
+  const bytes = Buffer.from(binary("swift-autolink"));
+  const at = bytes.indexOf("/usr/lib/swift/libswiftCoreLocation.dylib") - 24;
+  assert.equal(bytes.readUInt32LE(at), 0x80000018, "the fixture loads the overlay with LC_LOAD_WEAK_DYLIB");
+  bytes.writeUInt32LE(0xc, at);
+  assertHit(checkProduct(t, appFixture(t, { "Parentodo.debug.dylib": bytes })),
+    /Parentodo\.debug\.dylib: otool -L: \/usr\/lib\/swift\/libswiftCoreLocation\.dylib \(compatibility version [\d.]+, current version [\d.]+\)$/m);
+});

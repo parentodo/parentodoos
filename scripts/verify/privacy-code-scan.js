@@ -340,8 +340,17 @@ function scanBuilt(plist) {
 // class looked up by string. Apple's strings -a reads only sections, not load commands or the symbol table.
 const MACHO_MAGIC = new Set(["feedface", "cefaedfe", "feedfacf", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"]);
 const LINK = /CoreLocation|AppTrackingTransparency/i;
-const SYMBOL = /CLLocation|CLGeocoder|CLPlacemark|CLBeacon|CLRegion|CLCircularRegion|CLMonitor|CLVisit|CLHeading|CLFloor|CLServiceSession|CLBackgroundActivitySession|ATTrackingManager/;
+const SYMBOL = /CoreLocation|AppTrackingTransparency|CLLocation|CLGeocoder|CLPlacemark|CLBeacon|CLRegion|CLCircularRegion|CLMonitor|CLVisit|CLHeading|CLFloor|CLServiceSession|CLBackgroundActivitySession|ATTrackingManager/;
 const BYTES = /[\x20-\x7e]*(?:CoreLocation|AppTrackingTransparency|CLLocationManager|ATTrackingManager)[\x20-\x7e]*/gi;
+
+// import AppIntents or import Intents weak-links the Swift overlay libswiftCoreLocation and leaves these names, with no
+// CoreLocation framework link and no CoreLocation symbol (measured in round 8). Only these exact lines are allowed.
+const AUTOLINK = [
+  /^otool -L: \/usr\/lib\/swift\/libswiftCoreLocation\.dylib \(compatibility version [\d.]+, current version [\d.]+, weak\)$/,
+  /^(nm -u|strings): __swift_FORCE_LOAD_\$_swiftCoreLocation(_\$_[\w-]+)?$/,
+  /^strings: \/usr\/lib\/swift\/libswiftCoreLocation\.dylib$/,
+  /^strings: \/\S*\.xctoolchain\/usr\/lib\/swift\/[\w-]+\/prebuilt-modules\/[\d.]+\/CoreLocation\.swiftmodule\/[\w.-]+\.swiftmodule$/,
+];
 
 function isMachO(file) {
   const fd = fs.openSync(file, "r");
@@ -357,20 +366,20 @@ function tool(command, args) {
   return execFileSync(command, args, { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
 }
 
-function machOHits(where, file) {
-  const hits = [];
+function machOEvidence(file) {
+  const evidence = [];
   const read = (label, command, args, lines) => {
     try {
-      hits.push(...lines(tool(command, args)).map((line) => where + ": " + label + ": " + line.trim()));
+      evidence.push(...lines(tool(command, args)).map((line) => label + ": " + line.trim()));
     } catch (error) {
-      hits.push(where + ": cannot run " + label + " (" + String(error.stderr || error.message).trim() + "), so the check cannot tell what it links");
+      evidence.push("cannot run " + label + " (" + String(error.stderr || error.message).trim() + "), so the check cannot tell what it links");
     }
   };
   read("otool -L", "otool", ["-L", file], (out) => out.split("\n").filter((line) => /^\s/.test(line) && LINK.test(line)));
   read("nm -u", "nm", ["-u", file], (out) => out.split("\n").filter((line) => SYMBOL.test(line)));
   const names = new Set(fs.readFileSync(file).toString("latin1").match(BYTES) || []);
-  hits.push(...[...names].map((text) => where + ": strings: " + text));
-  return hits;
+  evidence.push(...[...names].map((text) => "strings: " + text));
+  return evidence;
 }
 
 // xcodebuild test copies XCTest and its frameworks into the test host app, and XCTestCore links CoreLocation. Such a
@@ -401,9 +410,10 @@ function developerDirectory() {
 
 function scanProduct(app, { developerDir = developerDirectory() } = {}) {
   const executable = path.join(app, path.basename(app, ".app"));
-  if (!fs.existsSync(executable)) return { missing: true, executable, machos: 0, skipped: [], hits: [] };
+  if (!fs.existsSync(executable)) return { missing: true, executable, machos: 0, skipped: [], allowed: [], hits: [] };
   const hits = [];
   const skipped = [];
+  const allowed = [];
   let machos = 0;
   if (!isMachO(executable)) hits.push("<built>" + executable + ": the app executable is not a Mach-O file, so the check cannot read it");
   for (const rel of listFiles(app)) {
@@ -419,12 +429,15 @@ function scanProduct(app, { developerDir = developerDirectory() } = {}) {
       continue;
     }
     machos += 1;
-    const found = machOHits("<built>" + file, file);
-    const copy = found.length ? xcodeCopy(developerDir, rel, fs.readFileSync(file)) : null;
-    if (copy) skipped.push("<built>" + file + " (identical to Xcode's " + copy + ")");
-    else hits.push(...found);
+    const evidence = machOEvidence(file);
+    const copy = evidence.length ? xcodeCopy(developerDir, rel, fs.readFileSync(file)) : null;
+    if (copy) {
+      skipped.push("<built>" + file + " (identical to Xcode's " + copy + ")");
+      continue;
+    }
+    for (const line of evidence) (AUTOLINK.some((rule) => rule.test(line)) ? allowed : hits).push("<built>" + file + ": " + line);
   }
-  return { missing: false, executable, machos, skipped, hits };
+  return { missing: false, executable, machos, skipped, allowed, hits };
 }
 
 const FIX = "remove it: the app ships with no App Tracking Transparency and no location use (owner decision 2026-11-26)";
@@ -446,6 +459,7 @@ function main(args) {
       }
     }
     for (const line of product.skipped) console.log("privacy-code-scan: skipped " + line);
+    for (const line of product.allowed) console.log("privacy-code-scan: allowed " + line + " (the Swift autolink that import AppIntents or Intents adds)");
     const hits = [...built.hits, ...product.hits];
     if (hits.length) {
       console.error("privacy-code-scan: the built app takes on tracking or location use:\n  " + hits.join("\n  ") + "\nFix: " + FIX);
