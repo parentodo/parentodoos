@@ -33,9 +33,9 @@
 
 ## 영수증 사슬
 
-- 영수증 한 장이 덮지 못할 때만 본다(`scripts/review/lib/receipt-chain.sh`). 사슬 R1..Rn 이 want..anchor 를 덮는 조건: anchor 가 Rn 안에 있고, i < n 마다 R(i+1) 의 base 가 Ri 의 head 와 같은 SHA 이며(조상이면 안 된다), R1 의 base 가 want 의 역사에 있다. want 는 `verify --base` 값(훅은 merge-base, 범위 검사는 첫 부모), anchor 는 검사하는 rev(머지 커밋이면 병합되는 부모)다. 그러면 착지하는 커밋마다 정확히 한 링크의 범위에 든다.
-- 앞 링크는 store 에서 이름으로 찾는다: `<base>.json`, 없으면 `<base>.self.json`. `<base>.json` 이 APPROVE 가 아니면 self 파일을 보지 않고 거부한다. 링크마다 APPROVE, 40자 SHA, 파일 이름이 head 와 kind 에 맞음, base 가 head 의 진짜 조상임을 본다. self 링크는 그 head 에 독립 거부가 없고 자기 범위(마지막 링크는 base..anchor)가 self 적격이어야 한다. 두 링크가 같은 보고서 경로나 같은 보고서 내용을 쓰면 거부한다. 링크는 8개까지다.
-- dev/build 쪽 머지(범위 검사와 `verify-merge` 의 임시 머지 커밋)는 추가로, 머지가 들이는 경로(첫 부모..머지)가 모두 사슬이 바꾼 경로(R1 base..병합되는 부모) 안이어야 한다. 밖의 경로는 레인의 낡은 사본이 dev/build 의 수정을 되돌리는 것이다. 링크가 모두 self 면 첫 부모..머지도 self 적격이어야 한다. train 브랜치 머지는 이 추가 검사를 아직 받지 않는다(영수증 한 장일 때와 같다).
+- 영수증 한 장이 덮지 못할 때만 본다(`scripts/review/lib/receipt-chain.sh`). 사슬 R1..Rn 이 want..anchor 를 덮는 조건: Rn 의 head 가 anchor 와 같은 SHA 이고(링크 안쪽 커밋은 그 링크의 diff 에 보이지 않는 코드를 담을 수 있다), i < n 마다 R(i+1) 의 base 가 Ri 의 head 와 같은 SHA 이며(조상이면 안 된다), R1 의 base 가 want 의 역사에 있다. want 는 `verify --base` 값(훅은 merge-base, 범위 검사는 첫 부모), anchor 는 검사하는 rev(머지 커밋이면 병합되는 부모)다. 그러면 착지하는 커밋마다 정확히 한 링크의 범위에 든다.
+- 링크는 anchor 에서 거꾸로 store 에서 이름으로 찾는다: `<head>.json`, 없으면 `<head>.self.json`. `<head>.json` 이 APPROVE 가 아니면 self 파일을 보지 않고 거부한다. 링크마다 APPROVE, 40자 SHA, 파일 이름이 head 와 kind 에 맞음, base 가 head 의 진짜 조상임을 본다. self 링크는 그 head 에 독립 거부가 없고 자기 범위가 self 적격이어야 한다. 두 링크가 같은 보고서 경로나 같은 보고서 내용을 쓰면 거부한다. 링크는 8개까지다.
+- 사슬이 들이는 것(머지 경로는 첫 부모..머지, 그 밖은 want..rev)을 통째로 판단한다(`scripts/review/lib/chain-landing.js`). 들이는 경로가 어느 링크도 바꾸지 않은 경로면 거부한다: 레인의 낡은 사본이 수정을 되돌리는 것이다. 독립 링크가 아직 착지하지 않은 자기 부분(want 와의 merge-base..head)에서 바꾸지 않은 경로는 읽은 리뷰어가 없으므로, 그 경로들이 들이는 범위에서 self 적격이어야 한다(테스트 제거·고정값 검사는 범위 전체로 한다). 그래서 self 링크가 dev/build 의 수정이나 테스트를 되돌리는 혼합 사슬, train 머지와 octopus 머지의 낡은 선택도 거부된다.
 - `verify-report` 는 사슬의 모든 링크 보고서를 각자의 head 로 검사한다.
 
 ## 오류 사유

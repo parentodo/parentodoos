@@ -23,9 +23,11 @@ is_self_path() {
 }
 
 # True when <from>..<to> touches only docs/tests and drops no test or test file (--no-renames shows a rename as a delete). Sets SELF_REASON when it does not.
+# Pathspecs after <to> limit which changed files are judged; the test checks still read the whole range.
 SELF_REASON=""
 self_eligible() {
   local from="$1" to="$2" meta path any=0 touches_tests=0 bad="" out old_mode new_mode
+  shift 2
   while IFS= read -r -d '' meta; do
     IFS= read -r -d '' path
     any=1
@@ -39,7 +41,7 @@ self_eligible() {
     elif is_test_path "$path"; then
       touches_tests=1
     fi
-  done < <(git -c core.quotePath=false diff --raw -z --no-renames "$from" "$to")
+  done < <(git -c core.quotePath=false diff --raw -z --no-renames "$from" "$to" -- "$@")
   if [ "$any" -eq 0 ]; then
     SELF_REASON="independent receipt is required: $from..$to changes no files, so there is nothing a self receipt can cover"
     return 1

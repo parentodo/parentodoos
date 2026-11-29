@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Sourced by review-receipt.sh: stacked lanes covered by a chain of receipts instead of one.
 # A chain R1..Rn covers want..anchor when R(i+1)'s base is Ri's head (the same SHA), R1's base is in want's history
-# and anchor is inside Rn. Every commit under anchor and not under want then lies in exactly one link's range. Each
-# link passes the checks a lone receipt passes; a self link is self-eligible over its own range, and the last one over
-# base..anchor, the part that lands.
+# and Rn's head is anchor. Every commit under anchor and not under want then lies in exactly one link's range. Each
+# link passes the checks a lone receipt passes, a self link is self-eligible over its own range, and what the chain
+# lands is judged as a whole (chain_landing_ok).
 CHAIN_MAX=8
 
-# record_link_rules <base> <head> <self 0|1>: an empty range joins nothing, and a self receipt cannot approve past an
+# record_link_rules <base> <head> <self 0|1> <verdict>: an empty range joins nothing, and a self APPROVE cannot pass an
 # independent REQUEST_CHANGES at its head. verify refuses both too; record says so before a receipt is written.
 record_link_rules() {
   [ "$1" != "$2" ] || { CHAIN_REASON="range $1..$2 is empty, so there is nothing to review"; return 1; }
-  [ "$3" -eq 0 ] || [ -z "$(independent_rejection "$2")" ] \
+  [ "$3" -eq 0 ] || [ "$4" != APPROVE ] || [ -z "$(independent_rejection "$2")" ] \
     || { CHAIN_REASON="$2 has an independent REQUEST_CHANGES receipt ($(independent_rejection "$2")), so a self receipt cannot approve it"; return 1; }
 }
 
@@ -20,9 +20,9 @@ chain_named() {
   [ "$name" = "$2$suffix" ]
 }
 
-# One link: file f, ending at seg_end (its head, or the anchor for the last link). Sets CHAIN_REASON when it fails.
+# One link: file f. Sets CHAIN_REASON when it fails.
 chain_link_ok() {
-  local f="$1" seg_end="$2" b h
+  local f="$1" b h
   b="$(field baseSha "$f")"
   h="$(field headSha "$f")"
   [ "$(field verdict "$f")" = APPROVE ] || { CHAIN_REASON="link $f is not APPROVE"; return 1; }
@@ -31,7 +31,7 @@ chain_link_ok() {
   { [ "$b" != "$h" ] && is_ancestor "$b" "$h"; } || { CHAIN_REASON="link $f: its base is not below its head"; return 1; }
   if is_self_receipt "$f"; then
     [ -z "$(independent_rejection "$h")" ] || { CHAIN_REASON="an independent receipt rejects ${h:0:12}"; return 1; }
-    self_eligible "$b" "$seg_end" || { CHAIN_REASON="$SELF_REASON"; return 1; }
+    self_eligible "$b" "$h" || { CHAIN_REASON="$SELF_REASON"; return 1; }
   fi
 }
 
@@ -48,69 +48,61 @@ chain_reports_distinct() {
   done
 }
 
-# receipt_chain <anchor> <want> <receipt files...>: the files are the candidates for the last link; earlier links are
-# looked up by name, <base>.json before <base>.self.json. On success CHAIN_LINKS holds the links (last first),
-# CHAIN_FIRST_BASE the first link's base and CHAIN_ALL_SELF 1 when every link is a self receipt. CHAIN_REASON names
-# why the last candidate that started a chain failed, and stays empty when no receipt could end one.
+# receipt_chain <anchor> <want>: walk back from anchor through the store. Each link is <head>.json, else
+# <head>.self.json, so a chain ends exactly at anchor and every join is an exact SHA; a head strictly inside a link
+# could carry code that link's diff never shows. The walk stops at the first base under want. On success CHAIN_LINKS
+# holds the links (last first) and CHAIN_FIRST_BASE the first link's base. CHAIN_REASON names why no chain covers.
 receipt_chain() {
-  local anchor="$1" want="$2" last b f n listed
-  shift 2
+  local anchor="$1" want="$2" b="$1" f n=0
+  local -a links=()
   CHAIN_LINKS=()
   CHAIN_REASON=""
-  # A rejection of the commit that lands stands even when a self link runs past it.
+  ! is_ancestor "$anchor" "$want" || return 1
   [ -z "$(independent_rejection "$anchor")" ] || { CHAIN_REASON="an independent receipt rejects ${anchor:0:12}"; return 1; }
-  local -a cands=()
-  # The receipts that can end a chain at anchor are among those that can cover it, which one pass lists.
-  if listed="$(covering_candidates "$anchor" "$@")"; then
-    while IFS= read -r f; do [ -z "$f" ] || cands+=("$f"); done <<<"$listed"
-  else
-    cands=("$@")
-  fi
-  for last in ${cands[@]+"${cands[@]}"}; do
-    [ "$(field verdict "$last")" = APPROVE ] || continue
-    b="$(field baseSha "$last")"
-    [[ "$b" =~ ^[0-9a-f]{40}$ ]] && [ "$b" != "$anchor" ] || continue
-    { is_ancestor "$b" "$anchor" && is_ancestor "$anchor" "$(field headSha "$last")"; } || continue
-    ! is_ancestor "$b" "$want" || continue
-    chain_link_ok "$last" "$anchor" || continue
-    local -a links=("$last")
-    n=1
-    while ! is_ancestor "$b" "$want"; do
-      n=$((n + 1))
-      [ "$n" -le "$CHAIN_MAX" ] || { CHAIN_REASON="chain is longer than $CHAIN_MAX links"; continue 2; }
-      f="$RECEIPTS_DIR/$b.json"
-      [ -f "$f" ] || f="$RECEIPTS_DIR/$b.self.json"
-      [ -f "$f" ] || { CHAIN_REASON="no receipt ends at ${b:0:12}, so the chain has a gap"; continue 2; }
-      [ "$(field headSha "$f")" = "$b" ] || { CHAIN_REASON="$f does not end at ${b:0:12}"; continue 2; }
-      chain_link_ok "$f" "$b" || continue 2
-      links+=("$f")
-      b="$(field baseSha "$f")"
-    done
-    chain_reports_distinct "${links[@]}" || continue
-    CHAIN_ALL_SELF=1
-    for f in "${links[@]}"; do is_self_receipt "$f" || CHAIN_ALL_SELF=0; done
-    CHAIN_LINKS=("${links[@]}")
-    CHAIN_FIRST_BASE="$b"
-    return 0
+  while ! is_ancestor "$b" "$want"; do
+    n=$((n + 1))
+    [ "$n" -le "$CHAIN_MAX" ] || { CHAIN_REASON="chain is longer than $CHAIN_MAX links"; return 1; }
+    f="$RECEIPTS_DIR/$b.json"
+    [ -f "$f" ] || f="$RECEIPTS_DIR/$b.self.json"
+    [ -f "$f" ] || { CHAIN_REASON="no receipt ends at ${b:0:12}, so the chain has a gap"; return 1; }
+    [ "$(field headSha "$f")" = "$b" ] || { CHAIN_REASON="$f does not end at ${b:0:12}"; return 1; }
+    chain_link_ok "$f" || return 1
+    links+=("$f")
+    b="$(field baseSha "$f")"
   done
-  return 1
+  chain_reports_distinct "${links[@]}" || return 1
+  CHAIN_LINKS=("${links[@]}")
+  CHAIN_FIRST_BASE="$b"
 }
 
-# chain_landing_ok <first parent> <merge> <merged parent>: the merge lands diff(first parent, merge), and every path in
-# it must be one the chain changed (diff(first base, merged parent)). Any other is a stale copy from the lane that
-# reverts the first parent and that no link read.
+# chain_landing_ok <from> <to>: what lands is diff(from, to). A path no link changed is a stale copy that reverts
+# <from>. A path no independent link changed in its part not yet under <from> was read by no reviewer, so it must be
+# one a self receipt may cover, judged on from..to as a single self receipt is (lib/chain-landing.js lists both).
 chain_landing_ok() {
-  local first_parent="$1" rev="$2" merged="$3" root landed changed extra
-  root="$(git rev-parse --show-toplevel)" || { CHAIN_REASON="cannot find the worktree root to list what the merge lands"; return 1; }
-  landed="$(cd "$root" && node "$SCRIPT_DIR/../verify/lib/changed-paths.js" --from "$first_parent" --to "$rev")" \
-    && changed="$(cd "$root" && node "$SCRIPT_DIR/../verify/lib/changed-paths.js" --from "$CHAIN_FIRST_BASE" --to "$merged")" \
-    || { CHAIN_REASON="cannot list the paths the merge lands (scripts/verify/lib/changed-paths.js failed)"; return 1; }
-  landed="$(printf '%s\n' "$landed" | LC_ALL=C sort)" && changed="$(printf '%s\n' "$changed" | LC_ALL=C sort)" \
-    && extra="$(LC_ALL=C comm -23 <(printf '%s\n' "$landed") <(printf '%s\n' "$changed"))" \
-    || { CHAIN_REASON="cannot compare the paths the merge lands with the paths the chain changed"; return 1; }
-  extra="${extra#$'\n'}"
-  [ -z "$extra" ] || { CHAIN_REASON="the merge lands paths no chain link changed (a stale copy from the lane):"$'\n'"$extra"; return 1; }
-  [ "$CHAIN_ALL_SELF" = 0 ] || self_eligible "$first_parent" "$rev" || { CHAIN_REASON="$SELF_REASON"; return 1; }
+  local from="$1" to="$2" root f p end="" list=""
+  local -a spec=() paths=()
+  root="$(git rev-parse --show-toplevel)" || { CHAIN_REASON="cannot find the worktree root to list what lands"; return 1; }
+  for f in "${CHAIN_LINKS[@]}"; do
+    if is_self_receipt "$f"; then spec+=(self); else spec+=(independent); fi
+    spec+=("$(field baseSha "$f")" "$(field headSha "$f")")
+  done
+  while IFS= read -r -d '' p; do
+    case "$end$p" in END-STALE|END-SELF) end="$p" ;; END-*) end=BAD ;; *) paths+=("$p"); list="$list  $p"$'\n' ;; esac
+  done < <(cd "$root" && node "$SCRIPT_DIR/lib/chain-landing.js" "$from" "$to" "${spec[@]}")
+  case "$end" in
+    END-STALE) CHAIN_REASON="the merge lands paths no chain link changed (a stale copy from the lane):"$'\n'"$list"; return 1 ;;
+    END-SELF) ;;
+    *) CHAIN_REASON="cannot list what lands on ${from:0:12}..${to:0:12} (scripts/review/lib/chain-landing.js failed)"; return 1 ;;
+  esac
+  [ "${#paths[@]}" -eq 0 ] || self_eligible "$from" "$to" "${paths[@]/#/:(literal)}" || { CHAIN_REASON="$SELF_REASON"; return 1; }
+}
+
+# chain_cover <anchor> <want> <landing to> <label>: a chain covers want..anchor and what lands on want..<landing to>
+# passes. When a chain exists but its landing fails, CHAIN_LANDING_FAIL says why.
+chain_cover() {
+  receipt_chain "$1" "$2" || return 1
+  chain_landing_ok "$2" "$3" || { CHAIN_LANDING_FAIL="$CHAIN_REASON"; return 1; }
+  chain_print "$4"
 }
 
 chain_print() { printf '%s: APPROVE receipt chain of %s links from %s covers %s\n' "$PROG" "${#CHAIN_LINKS[@]}" "$CHAIN_FIRST_BASE" "$1"; }
@@ -126,14 +118,12 @@ chain_reports_for() {
   return 1
 }
 
-# chain_reports <rev> <landing from> [<landing to>]: for verify-report, the chain from the whole store and then every
+# chain_reports <rev> <landing from> [<landing to>]: for verify-report, the chain to rev, what it lands, and then every
 # link's report, each checked against its own head. Fails without output when no chain covers rev.
 chain_reports() {
-  local rev="$1" from="$2" to="$3" file
-  local -a store=() links=()
-  for file in "$RECEIPTS_DIR"/*.json; do [ ! -f "$file" ] || store+=("$file"); done
-  [ "${#store[@]}" -gt 0 ] && receipt_chain "$rev" "$from" "${store[@]}" || return 1
-  [ -z "$to" ] || chain_landing_ok "$from" "$to" "$rev" || return 1
+  local rev="$1" from="$2" to="${3:-$1}" file
+  local -a links=()
+  receipt_chain "$rev" "$from" && chain_landing_ok "$from" "$to" || return 1
   links=("${CHAIN_LINKS[@]}")
   for file in "${links[@]}"; do cmd_verify_report_one "$(field headSha "$file")"; done
 }

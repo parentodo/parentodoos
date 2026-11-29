@@ -4,7 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const {
   REVIEWER, AUTHOR, git, run, commit, commitFiles, forgeSelf, mergeThroughHook, checkRange, outputOf, integrationRepo, sh,
-  laneReport, receiptDir, hooksPath,
+  laneReport, receiptDir, hooksPath, jsTests,
 } = require("./review-receipt.fixture.js");
 
 const ok = (r) => assert.equal(r.status, 0, outputOf(r));
@@ -160,7 +160,7 @@ test("N2 a forged self link hides a code file", (t) => {
   refusedEverywhere(repo, "lane", /chain: independent receipt is required: \S+ changes files that are not docs or tests:\n\s*functions\/src\/b\.js/);
 });
 
-test("N3 a self last link whose own range is docs, but the landed head inside it carries code", (t) => {
+test("N3 a head strictly inside a self last link does not land, though that link's own range is docs", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const d0 = git(repo, "rev-parse", "HEAD");
   git(repo, "checkout", "-q", "-b", "lane");
@@ -171,7 +171,7 @@ test("N3 a self last link whose own range is docs, but the landed head inside it
   ok(link(repo, `${a}..${c}`, { self: true }));
   git(repo, "branch", "-q", "mid", mid);
   git(repo, "checkout", "-q", "dev/build");
-  refusedEverywhere(repo, "mid", /chain: independent receipt is required: \S+ changes files that are not docs or tests:\n\s*functions\/src\/x\.js/);
+  refusedEverywhere(repo, "mid", new RegExp(`no receipt ends at ${mid.slice(0, 12)}, so the chain has a gap`));
 });
 
 test("N4 an independent REQUEST_CHANGES at an intermediate head beats the self receipt there", (t) => {
@@ -197,7 +197,7 @@ test("N5 a link whose base is not below its head (forged, off the merged line)",
   const b = commitFiles(repo, "B docs", { "docs/b.md": "# b\n", "functions/src/u.js": "1\n" });
   forgeSelf(repo, x, b);
   git(repo, "checkout", "-q", "dev/build");
-  refusedEverywhere(repo, "lane", /(is not on the reviewed line|has none that apply\))\n/);
+  refusedEverywhere(repo, "lane", /(is not on the reviewed line|has none that apply\)) \(chain: link \S+: its base is not below its head\)\n/);
 });
 
 test("N6 two links share one review report", (t) => {
@@ -346,6 +346,120 @@ test("N14 an independent REQUEST_CHANGES at the landed head refuses although a s
   refusedEverywhere(repo, "mid", new RegExp(`(verdict is REQUEST_CHANGES for|an independent receipt rejects) ${b.slice(0, 12)}`));
 });
 
+// Finding 1 of review r1: the landed head is strictly inside an independent last link. x adds code that h removes, so
+// the reviewed diff a..h never shows it. Only a receipt that ends exactly at the landed head can end a chain.
+test("N15 a head strictly inside an independent last link does not land", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  const x = commitFiles(repo, "X evil", { "functions/src/evil.js": "1\n" });
+  commitFiles(repo, "H code, evil gone", { "functions/src/evil.js": null, "functions/src/b.js": "1\n" });
+  ok(link(repo, `${a}..HEAD`));
+  git(repo, "branch", "-q", "mid", x);
+  git(repo, "checkout", "-q", "dev/build");
+  commit(repo, "dev/build moved");
+  refusedEverywhere(repo, "mid", new RegExp(`no receipt ends at ${x.slice(0, 12)}`));
+});
+
+// Finding 2: in a mixed chain a landed path that no unlanded independent link changed must be self eligible on what the
+// merge lands. Here the lower lane's commit a (z v1) already landed, dev/build fixed z, and the merge takes the stale z.
+test("N16 a mixed chain does not land a revert of a dev/build fix through a self link", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  commitFiles(repo, "z", { "functions/src/z.js": "v0\n" });
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const a = commitFiles(repo, "A code", { "functions/src/z.js": "v1\n" });
+  const a2 = commitFiles(repo, "A2 code", { "functions/src/a2.js": "1\n" });
+  ok(link(repo, `${d0}..${a2}`));
+  commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${a2}..HEAD`, { self: true }));
+  git(repo, "checkout", "-q", "dev/build");
+  ok(sh(repo, "-c", "core.hooksPath=/dev/null", "merge", "--no-ff", "-m", "merge a", a));
+  commitFiles(repo, "dev/build fixes z", { "functions/src/z.js": "v2\n" });
+  const before = git(repo, "rev-parse", "HEAD");
+  git(repo, "config", "core.hooksPath", hooksPath);
+  ok(sh(repo, "merge", "--no-commit", "--no-ff", "lane"));
+  git(repo, "checkout", "lane", "--", "functions/src/z.js");
+  const hook = sh(repo, "commit", "-m", "merge lane");
+  assert.notEqual(hook.status, 0, outputOf(hook));
+  const reason = /not docs or tests:\n\s*functions\/src\/z\.js/;
+  assert.match(outputOf(hook), reason);
+  ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
+  const range = checkRange(repo, `${before}..HEAD`);
+  assert.notEqual(range.status, 0);
+  assert.match(outputOf(range), reason);
+});
+
+test("N16b a mixed chain does not land the removal of a dev/build test through a self link", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  commitFiles(repo, "t", { "functions/test/t.test.js": jsTests("base") });
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+  ok(link(repo, `${d0}..${b}`));
+  commitFiles(repo, "C test", { "functions/test/t.test.js": jsTests("base", "lane") });
+  ok(link(repo, `${b}..HEAD`, { self: true }));
+  git(repo, "checkout", "-q", "dev/build");
+  commitFiles(repo, "dev/build test", { "functions/test/t.test.js": jsTests("base", "devfix regression") });
+  const before = git(repo, "rev-parse", "HEAD");
+  git(repo, "config", "core.hooksPath", hooksPath);
+  sh(repo, "merge", "--no-commit", "--no-ff", "lane");
+  git(repo, "checkout", "lane", "--", "functions/test/t.test.js");
+  const hook = sh(repo, "commit", "-m", "merge lane");
+  assert.notEqual(hook.status, 0, outputOf(hook));
+  assert.match(outputOf(hook), /removes or renames tests/);
+  ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
+  const range = checkRange(repo, `${before}..HEAD`);
+  assert.notEqual(range.status, 0);
+  assert.match(outputOf(range), /removes or renames tests/);
+});
+
+// Finding 3: a chain in the plain path is judged on what lands, base..rev, as a single self receipt is. X merges the
+// lane into a train and takes the lane's stale z, so the self link a..X shows only docs.
+test("N17 a train merge does not land a stale code pick through a self chain", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  commitFiles(repo, "z", { "functions/src/z.js": "old\n" });
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const a = commitFiles(repo, "A docs", { "docs/a.md": "# a\n" });
+  ok(link(repo, `${d0}..${a}`, { self: true }));
+  git(repo, "checkout", "-q", "-b", "integ/k", d0);
+  const t1 = commitFiles(repo, "T1 fixes z", { "functions/src/z.js": "new\n" });
+  ok(link(repo, `${d0}..${t1}`));
+  ok(sh(repo, "-c", "core.hooksPath=/dev/null", "merge", "--no-commit", "--no-ff", "lane"));
+  git(repo, "checkout", "lane", "--", "functions/src/z.js");
+  fs.writeFileSync(path.join(repo, "docs", "m.md"), "# m\n");
+  git(repo, "add", "-A");
+  ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
+  ok(link(repo, `${a}..HEAD`, { self: true }));
+  const range = checkRange(repo, `${d0}..HEAD`);
+  assert.notEqual(range.status, 0, outputOf(range));
+  assert.match(outputOf(range), /functions\/src\/z\.js/);
+});
+
+test("N17b an octopus merge does not land a stale code pick through a self chain", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  commitFiles(repo, "z", { "functions/src/z.js": "old\n" });
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const a = commitFiles(repo, "A docs", { "docs/a.md": "# a\n" });
+  ok(link(repo, `${d0}..${a}`, { self: true }));
+  git(repo, "checkout", "-q", "-b", "side", d0);
+  commitFiles(repo, "S docs", { "docs/s.md": "# s\n" });
+  git(repo, "checkout", "-q", "dev/build");
+  commitFiles(repo, "dev/build fixes z", { "functions/src/z.js": "new\n" });
+  const before = git(repo, "rev-parse", "HEAD");
+  ok(sh(repo, "-c", "core.hooksPath=/dev/null", "merge", "--no-commit", "--no-ff", "lane", "side"));
+  git(repo, "checkout", "lane", "--", "functions/src/z.js");
+  ok(sh(repo, "commit", "--no-verify", "-m", "octopus"));
+  ok(link(repo, `${a}..HEAD`, { self: true }));
+  const range = checkRange(repo, `${before}..HEAD`);
+  assert.notEqual(range.status, 0, outputOf(range));
+  assert.match(outputOf(range), /functions\/src\/z\.js/);
+});
+
 test("N12 a link file whose name is not its head", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const d0 = git(repo, "rev-parse", "HEAD");
@@ -378,4 +492,12 @@ test("R3 record --self refuses a head an independent receipt rejected", (t) => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /independent REQUEST_CHANGES receipt/);
   assert.equal(fs.existsSync(path.join(receiptDir(repo), `${a}.self.json`)), false);
+});
+
+test("R3b record --self may still record its own REQUEST_CHANGES beside an independent one", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  const a = commitFiles(repo, "A docs", { "docs/a.md": "# a\n" });
+  ok(link(repo, `${d0}..${a}`, { verdict: "REQUEST_CHANGES" }));
+  ok(link(repo, `${d0}..${a}`, { self: true, verdict: "REQUEST_CHANGES" }));
 });

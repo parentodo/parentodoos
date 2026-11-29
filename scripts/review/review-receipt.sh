@@ -134,7 +134,7 @@ cmd_record() {
     fail "range head $head_sha is not this worktree's HEAD; pass --allow-non-head to record it anyway"
   fi
   [ -n "$base_sha" ] || fail "could not resolve base $base"
-  record_link_rules "$base_sha" "$head_sha" "$self" || fail "$CHAIN_REASON"
+  record_link_rules "$base_sha" "$head_sha" "$self" "$verdict" || fail "$CHAIN_REASON"
   if ! is_ancestor "$base_sha" "$head_sha"; then
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
   fi
@@ -235,7 +235,7 @@ verify_with() {
   for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
-  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected="" CHAIN_REASON="" chain_tried=""
+  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected="" CHAIN_REASON="" CHAIN_LANDING_FAIL="" chain_tried=""
   # A merge on the integration branch combines one already receipted lane with the base and changes nothing of its
   # own, so that lane's receipt covers the merge. A lane merging the base INTO itself is the other direction: its own
   # side is unreviewed, so that merge is never covered this way - identified by its second parent being an ancestor of
@@ -276,10 +276,8 @@ verify_with() {
           return 0
         done
         chain_tried=1
-        if [ -n "$base_sha" ] && receipt_chain "$merged_parent" "$first_parent" "${receipts[@]}"; then
-          ! chain_landing_ok "$first_parent" "$rev_sha" "$merged_parent" || { chain_print "merged parent ${merged_parent:0:12} of ${rev_sha:0:12}"; return 0; }
-          own_fail="$CHAIN_REASON"
-        fi
+        if [ -n "$base_sha" ] && chain_cover "$merged_parent" "$first_parent" "$rev_sha" "merged parent ${merged_parent:0:12} of ${rev_sha:0:12}"; then return 0; fi
+        own_fail="${CHAIN_LANDING_FAIL:-$own_fail}"
       fi
     fi
   fi
@@ -321,7 +319,8 @@ verify_with() {
     printf '%s: APPROVE receipt %s covers %s..%s\n' "$PROG" "$r_base" "$r_head" "$rev_sha"
     return 0
   done
-  if [ -n "$base_sha" ] && [ -z "$chain_tried$own_fail" ] && receipt_chain "$rev_sha" "$base_sha" "${receipts[@]}"; then chain_print "$rev_sha"; return 0; fi
+  if [ -n "$base_sha" ] && [ -z "$chain_tried$own_fail" ] && chain_cover "$rev_sha" "$base_sha" "$rev_sha" "$rev_sha"; then return 0; fi
+  own_fail="${CHAIN_LANDING_FAIL:-$own_fail}"
 
   if [ -n "$verdict_fail" ]; then
     fail "verdict is $(field verdict "$verdict_fail") for $rev_sha, not APPROVE ($verdict_fail)"
