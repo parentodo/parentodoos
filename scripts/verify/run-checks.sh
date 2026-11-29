@@ -6,6 +6,7 @@
 #   scripts/verify/run-checks.sh --commit-msg <file>  # commit-msg: the checks that read the message, on the content of the index
 #   scripts/verify/run-checks.sh --all                # by hand and CI: the files on disk in this checkout
 #   ... --only <id>[,<id>...]                          # after any mode but --commit-msg: only these checks (local-build, verify-arch)
+#   ... --except <id>[,<id>...]                        # the same place: every check but these (the merge gate row, whose other rows run them)
 # All but --all write that content to a temporary git worktree and run the checks it holds there, so an unstaged
 # edit or another checked-out branch cannot change the result.
 # --range: every check still runs. A check gets --all on the pushed commit, exactly as with --commit, unless it
@@ -34,7 +35,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>   [--only <id>[,<id>...]] after any but --commit-msg" >&2
+  echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>   [--only <id>[,<id>...]] [--except <id>[,<id>...]] after any but --commit-msg" >&2
   exit 2
 }
 refuse() {
@@ -43,10 +44,15 @@ refuse() {
 }
 
 only=""
-if [ $# -ge 3 ] && [ "${*: -2:1}" = --only ] && [ "$1" != --commit-msg ]; then
-  only=",${*: -1},"
+except=""
+while [ $# -ge 3 ] && [ "$1" != --commit-msg ]; do
+  case "${*: -2:1}" in
+    --only) only=",${*: -1}," ;;
+    --except) except=",${*: -1}," ;;
+    *) break ;;
+  esac
   set -- "${@:1:$(($# - 2))}"
-fi
+done
 mode="${1:-}"
 case "$mode" in
   --staged|--all) [ $# -eq 1 ] || usage ;;
@@ -168,6 +174,10 @@ fi
 for id in ${only//,/ }; do
   [ -f "$dir/$id.sh" ] || refuse "RUN-CHECKS: --only names $id, but $what has no scripts/verify/checks.d/$id.sh, so it would never run, at scripts/verify/checks.d. Fix: name a check that exists (ls scripts/verify/checks.d), or bring it in with git merge dev/build."
 done
+for id in ${except//,/ }; do
+  [ -f "$dir/$id.sh" ] || refuse "RUN-CHECKS: --except names $id, but $what has no scripts/verify/checks.d/$id.sh, so the list is stale and another check may be the one meant, at scripts/verify/checks.d. Fix: name a check that exists (ls scripts/verify/checks.d), or drop $id from --except."
+done
+wanted() { { [ -z "$only" ] || [[ "$only" == *",$1,"* ]]; } && [[ "$except" != *",$1,"* ]]; }
 declares() { grep -qx "# run-checks: $2" <<<"$(sed -n '1,10p' "$1")"; }
 
 # Lines "<slot> hit <id>" (a recorded pass) and "<slot> tree <id>" (a tree check without one), where slot is "all" or
@@ -209,7 +219,7 @@ failed=""
 fresh=()
 if [ "$mode" = --all ] && [ -n "$stamp_tree" ]; then
   while read -r slot kind id; do
-    if [ "$kind" = tree ] && { [ -z "$only" ] || [[ "$only" == *",$id,"* ]]; }; then fresh+=("$id"); fi
+    if [ "$kind" = tree ] && wanted "$id"; then fresh+=("$id"); fi
   done <<<"$stamps"
 fi
 delegated=",$(IFS=,; printf '%s' "${fresh[*]-}"),"
@@ -258,7 +268,7 @@ shopt -s nullglob dotglob
 for check in "$dir"/*; do
   name="${check##*/}"
   [ "$name" != README ] || continue
-  [ -z "$only" ] || [[ "$only" == *",${name%.sh},"* ]] || continue
+  wanted "${name%.sh}" || continue
   [[ "$delegated" != *",${name%.sh},"* ]] || continue
   if [[ ! "$name" =~ ^[0-9][0-9]-[a-z0-9-]+\.sh$ ]] || [ ! -f "$check" ]; then
     printf 'RUN-CHECKS: %s is not a check named <NN>-<name>.sh (two digits, a dash, lowercase letters, digits and dashes, then .sh), so it would never run, at scripts/verify/checks.d/%s:1. Fix: rename it to that form, or move it out of checks.d when it is a helper, a fixture or a test.\n' "$name" "$name" >&2

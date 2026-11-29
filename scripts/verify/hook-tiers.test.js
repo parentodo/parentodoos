@@ -204,7 +204,7 @@ function gateSet(rows, all = everyCheck()) {
 
 test("the design and the full merge gate each run every check in checks.d", () => {
   assert.ok(everyCheck().length >= 35, "checks.d lost checks");
-  for (const tier of ["design", "full"]) assert.deepEqual(gateSet(GATES[tier]), everyCheck(), "GATES." + tier);
+  for (const tier of ["design", "full", "calendar"]) assert.deepEqual(gateSet(GATES[tier]), everyCheck(), "GATES." + tier);
 });
 
 test("the gate set reads what each row runs: verify-arch.sh, local-build's functions phase, --only and --except", () => {
@@ -215,7 +215,7 @@ test("the gate set reads what each row runs: verify-arch.sh, local-build's funct
   assert.deepEqual(gateSet(["scripts/verify/run-checks.sh --commit HEAD --except 10-swiftlint,50-functions-tests"]), all.filter((id) => id !== "10-swiftlint" && id !== "50-functions-tests"));
   assert.deepEqual(gateSet(["scripts/verify/run-checks.sh --all --only 12-project-yml"]), ["12-project-yml"]);
   assert.deepEqual(gateSet(["scripts/verify/run-checks.sh --staged", "scripts/verify/run-checks.sh --range a b"]), []);
-  for (const tier of ["design", "full"]) {
+  for (const tier of ["design", "full", "calendar"]) {
     const without = GATES[tier].filter((row) => !/run-checks\.sh/.test(row));
     assert.ok(!gateSet(without).includes("55-repo-guards"), "GATES." + tier + " reaches check 55 without a run-checks.sh row");
   }

@@ -51,11 +51,15 @@ const CALENDAR_PATHS = [
 
 const FULL = [
   "scripts/verify/verify-arch.sh",
+  "scripts/verify/run-checks.sh --commit HEAD --except 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans,50-functions-tests",
   "node scripts/verify/check-formal-model.js --gate",
   FULL_LOCAL_BUILD_ROW,
   FUNCTIONS_EMULATOR_ROW,
 ];
 
+// The run-checks.sh rows: every git-hook check on the tree that lands, less the ones another row of the tier runs
+// (verify-arch.sh: 10, 11, 14, 15; the functions phase of the full local-build row: 50). hook-tiers.test.js computes
+// what the rows of a tier reach and fails unless that is every check in scripts/verify/checks.d.
 const GATES = {
   docs: [],
   design: [
@@ -63,6 +67,7 @@ const GATES = {
     "scripts/verify/check-ds-catalog.sh",
     "node scripts/verify/check-localization-tables.js",
     "scripts/verify/verify-arch.sh",
+    "scripts/verify/run-checks.sh --commit HEAD --except 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans",
     "~/.local/bin/buildslot scripts/local-build.sh --gate --phase unit",
   ],
   full: FULL,

@@ -470,14 +470,14 @@ test("--plan for a calendar change prints the tier B step, after the emulator su
   assert.ok(at >= 0, "no tier B step in the plan:\n" + plan.stdout);
   assert.equal(lines[at], "STEP=node functions/test/calendar-oracle/tier-b.js");
   assert.match(lines[at + 1] || "", /^AFTER=scripts\/verify\/run-functions-emulator-suite\.sh /);
-  assert.equal(lines.filter((line) => /^STEP=/.test(line)).length, 5, plan.stdout);
+  assert.equal(lines.filter((line) => /^STEP=/.test(line)).length, 6, plan.stdout);
 });
 
 test("the refusal of an unstamped calendar merge counts and lists tier B in its Fix", () => {
   const repo = repoWithLane(["functions/src/lifecycle-dates.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   const [violation] = checkPush(repo);
-  assert.match(violation || "", /, and no calendar gate passed on this exact tree .*run-merge-gate\.sh \(5 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
+  assert.match(violation || "", /, and no calendar gate passed on this exact tree .*run-merge-gate\.sh \(6 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
 });
 
 // Pre-review attack r3 of cal-tierb-gate, F3: the refusal named reasons[0], a full-tier file, for a calendar diff.
