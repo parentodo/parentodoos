@@ -20,17 +20,18 @@ const HOOKLESS = ["-c", "core.hooksPath=/dev/null"];
 const short = (sha) => sha.slice(0, 12);
 const checkRange = (repo, range) => childProcess.spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv() });
 
-// code-lane changes a, b and c of one file and lands on local dev/build by a fast-forward; the lane, cut at the range
-// start, changes a too, merges dev/build and resolves the conflict on a by hand.
+// code-lane changes one file (a, b and c by default) and lands on local dev/build by a fast-forward; the lane, cut at
+// the range start, changes a too (or deletes the file), merges dev/build and resolves the conflict by hand, or merges it
+// with -s ours. resolved null deletes the file. ownReceipt records an independent receipt of the merge itself.
 const THREE = (a, b, c) => `const a = ${a};\n// 1\n// 2\n// 3\nconst b = ${b};\n// 4\n// 5\n// 6\nconst c = ${c};\n`;
-function laneResolvesDevBuildConflict(t, file, resolved, { mode, codeLaneExec } = {}) {
+function laneResolvesDevBuildConflict(t, file, resolved, { mode, codeLaneExec, codeLane = THREE(2, 2, 2), lane = THREE(3, 1, 1), ours, ownReceipt } = {}) {
   const repo = integrationRepo(t, "dev/build");
   // Keep a decomposed (NFD) path as written, as a commit made on Linux would.
   git(repo, "config", "core.precomposeunicode", "false");
   const start = commitFiles(repo, "setup", { [file]: THREE(1, 1, 1) });
   git(repo, "update-ref", "refs/remotes/origin/dev/build", start);
   git(repo, "checkout", "-q", "-b", "code-lane");
-  commitFiles(repo, "code-lane", { [file]: THREE(2, 2, 2) });
+  commitFiles(repo, "code-lane", { [file]: codeLane });
   if (codeLaneExec) {
     fs.chmodSync(path.join(repo, file), 0o755);
     git(repo, "add", file);
@@ -41,14 +42,23 @@ function laneResolvesDevBuildConflict(t, file, resolved, { mode, codeLaneExec } 
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "merge", "-q", "--ff-only", "code-lane");
   git(repo, "checkout", "-q", "-b", "lane", start);
-  const own = commitFiles(repo, "lane", { [file]: THREE(3, 1, 1) });
+  const own = commitFiles(repo, "lane", { [file]: lane });
   assert.equal(record(repo, `${start}..${own}`, "APPROVE", ["--allow-non-head"]).status, 0);
-  assert.notEqual(sh(repo, ...HOOKLESS, "merge", "--no-ff", "-m", "merge dev/build into lane", "dev/build").status, 0, "the lane conflicts on a");
-  fs.writeFileSync(path.join(repo, file), resolved);
-  fs.chmodSync(path.join(repo, file), mode ?? 0o644);
-  git(repo, "add", file);
-  assert.equal(sh(repo, ...HOOKLESS, "commit", "--no-edit").status, 0);
+  if (ours) {
+    assert.equal(sh(repo, ...HOOKLESS, "merge", "-q", "-s", "ours", "-m", "merge dev/build into lane", "dev/build").status, 0);
+  } else {
+    assert.notEqual(sh(repo, ...HOOKLESS, "merge", "--no-ff", "-m", "merge dev/build into lane", "dev/build").status, 0, "the lane conflicts on a");
+    if (resolved === null) {
+      fs.rmSync(path.join(repo, file), { force: true });
+    } else {
+      fs.writeFileSync(path.join(repo, file), resolved);
+      fs.chmodSync(path.join(repo, file), mode ?? 0o644);
+    }
+    git(repo, "add", "-A");
+    assert.equal(sh(repo, ...HOOKLESS, "commit", "--no-edit").status, 0);
+  }
   const merge = git(repo, "rev-parse", "HEAD");
+  if (ownReceipt) assert.equal(record(repo, `${start}..${merge}`).status, 0);
   const states = { "dev/build ahead of origin": reviewed, "dev/build at origin": start, "dev/build at the merge": merge };
   return Object.entries(states).map(([when, devBuild]) => {
     git(repo, "update-ref", "refs/heads/dev/build", devBuild);
@@ -61,7 +71,7 @@ test("range mode refuses a lane merge of dev/build that keeps the conflict but d
     "code-lane's clean hunk b reverted": ["functions/src/c.js", THREE(3, 1, 2), {}],
     "an exec bit no parent has": ["functions/src/c.js", THREE(3, 2, 2), { mode: 0o755 }],
     "code-lane's exec bit, which git's merge keeps, dropped": ["functions/src/c.js", THREE(3, 2, 2), { codeLaneExec: true }],
-    "the lane's copy whole in a decomposed (NFD) path": [`functions/src/${"가".normalize("NFD")}.js`, THREE(3, 1, 1), {}],
+    "the lane\'s copy whole in a decomposed (NFD) path": [`functions/src/${"가".normalize("NFD")}.js`, THREE(3, 1, 1), {}],
   };
   const problems = [];
   for (const [how, [file, resolved, options]] of Object.entries(rows)) {
@@ -72,17 +82,59 @@ test("range mode refuses a lane merge of dev/build that keeps the conflict but d
   assert.deepEqual(problems, []);
 });
 
+// A merge into dev/build may resolve a conflict only by keeping every line of both sides of each conflict block.
+const keepBothRefusal = (merge) => new RegExp(`must keep both sides, but ${short(merge)}`);
+const ONE_SIDE_ROWS = {
+  "-s ours with every dev/build change inside the conflict block": [THREE(3, 1, 1), { codeLane: THREE(2, 1, 1), ours: true }],
+  "the lane's side of the block only": [THREE(3, 2, 2), {}],
+  "dev/build's side of the block only": [THREE(2, 2, 2), {}],
+  "a modify/delete conflict resolved with dev/build's copy": [THREE(2, 2, 2), { lane: null }],
+  "a modify/delete conflict resolved by the lane's delete": [null, { lane: null }],
+};
+
+test("range mode refuses a lane merge of dev/build that keeps one side of a conflict, or a conflict with no conflict block", (t) => {
+  const problems = [];
+  for (const [how, [resolved, options]] of Object.entries(ONE_SIDE_ROWS)) {
+    for (const [when, checked, merge] of laneResolvesDevBuildConflict(t, "functions/src/c.js", resolved, options)) {
+      if (checked.status === 0 || !keepBothRefusal(merge).test(outputOf(checked))) problems.push(`${how}, ${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
 test("range mode accepts a lane merge of dev/build that resolves the conflict with the conflict block's lines", (t) => {
+  const both = THREE(2, 2, 2).replace("const a = 2;\n", "const a = 2;\nconst a = 3;\n");
   const rows = {
-    "the lane's side of the block": ["functions/src/c.js", THREE(3, 2, 2)],
-    "both sides' lines": ["functions/src/c.js", THREE(2, 2, 2).replace("const a = 2;\n", "const a = 2;\nconst a = 3;\n")],
-    "both sides' lines in a non-ASCII path": ["docs/안내.md", THREE(2, 2, 2).replace("const a = 2;\n", "const a = 2;\nconst a = 3;\n")],
+    "both sides' lines": ["functions/src/c.js", both],
+    "both sides' lines, the lane's first": ["functions/src/c.js", THREE(2, 2, 2).replace("const a = 2;\n", "const a = 3;\nconst a = 2;\n")],
+    "both sides' lines in a non-ASCII path": ["docs/안내.md", both],
   };
   const problems = [];
   for (const [how, [file, resolved]] of Object.entries(rows)) {
     for (const [when, checked] of laneResolvesDevBuildConflict(t, file, resolved)) {
       if (checked.status !== 0) problems.push(`${how}, ${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
     }
+  }
+  assert.deepEqual(problems, []);
+});
+
+// The keep-both rule only stops a lane merge from inheriting the receipt of dev/build; a receipt of the merge itself
+// covers any resolution.
+test("range mode accepts a lane merge of dev/build that a receipt of the merge itself covers, however it resolves the conflict", (t) => {
+  const rows = { ...ONE_SIDE_ROWS, "a hand edit in the conflict block": [THREE(4, 2, 2), {}] };
+  const problems = [];
+  for (const [how, [resolved, options]] of Object.entries(rows)) {
+    for (const [when, checked] of laneResolvesDevBuildConflict(t, "functions/src/c.js", resolved, { ...options, ownReceipt: true })) {
+      if (checked.status !== 0) problems.push(`${how}, ${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+test("range mode refuses a lane merge of dev/build with a hand edit in the conflict block and no receipt of its own", (t) => {
+  const problems = [];
+  for (const [when, checked, merge] of laneResolvesDevBuildConflict(t, "functions/src/c.js", THREE(4, 2, 2))) {
+    if (checked.status === 0 || !outputOf(checked).includes(short(merge))) problems.push(`${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
   }
   assert.deepEqual(problems, []);
 });
