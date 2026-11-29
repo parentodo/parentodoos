@@ -399,6 +399,7 @@ test("range mode judges the commit that lands, not the one a replace ref shows",
     git(repo, "update-ref", "refs/heads/dev/build", start);
     const refusal = new RegExp(short(merge));
     for (const [when, checked] of Object.entries(checkBeforeAndAfterFastForward(repo, start, merge))) refused(`unreceipted lane merge shown as a receipted one, ${when}`, checked, refusal);
+    refused("the same merge through review-receipt.sh verify, as the hooks call it", run(repo, ["verify", "--base", start, "--range-base", start, merge]), refusal);
   }
   assert.deepEqual(problems, []);
 });
