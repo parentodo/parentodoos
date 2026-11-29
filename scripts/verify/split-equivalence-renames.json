@@ -424,6 +424,6 @@
     "from": "js: a run leaves the index, the files on disk and the worktree list as they were, and no message names the temporary folder",
     "to": "js: a run leaves the index and the files on disk as they were, adds only the kept check tree to the worktree list, and no message names that tree",
     "reason": "run-checks.sh keeps one check tree per worktree (<git-dir>/parentodo-check-snapshot) instead of a temporary one per run, so the worktree list gains that one entry; the test still proves the index, the files on disk and the stash stay as they were and now pins the list to the checkout plus the kept tree.",
-    "commit": "0000000"
+    "commit": "e8af16928e2961ac5a282456ea14d16c6a76cc50"
   }
 ]
