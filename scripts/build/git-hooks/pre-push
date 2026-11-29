@@ -23,6 +23,9 @@
 #    scripts/build/lib/gate-hold-check.sh, and is refused beside a gate or a gate session that did not start it.
 #    A push that names its own receive side (--receive-pack, --exec, remote.<name>.receivepack) is refused under any
 #    lock: it goes where that command sends it, so the URL this hook judges says nothing.
+#    So does a push under a moved lock whose git takes its programs from another folder than its own (GIT_EXEC_PATH,
+#    git --exec-path): the git-receive-pack of that folder receives it. A folder that also holds a bash of its own runs
+#    that in place of this hook, so the hook cannot refuse it: push-std.sh does, and the Bash guard refuses a raw git push.
 #    A push to refs/gates/* (a merge-gate stamp) needs the lock held with kind gate, and what it sends must be the tag a gate recorded under that name
 #    (scripts/verify/lib/gate-stamp.js): run-merge-gate.sh --push sends the stamp of the gate it ran, nobody else does.
 #    A push of a gate session (push-std.sh --session, scripts/build/gate-hold.sh) holds the member lock of that session.
@@ -51,6 +54,7 @@ stamp_tool="$hooks_dir/../../verify/lib/gate-stamp.js"
 lock_unit="$hooks_dir/../lib/flock-unit.sh"
 [ -f "$lock_unit" ] || refuse "HOOKS: scripts/build/lib/flock-unit.sh is missing, so this push cannot show that it holds the dev/build lock, at scripts/build/lib/flock-unit.sh:1. Fix: git checkout dev/build -- scripts/build/lib/flock-unit.sh"
 . "$lock_unit"
+[ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || ! own="$(git_programs_moved)" || refuse "PUSH-RECEIVER: GIT_EXEC_PATH names $GIT_EXEC_PATH, and git's own programs are in $own, so the git-receive-pack that receives this push comes from that folder and sends it anywhere, whatever remote this hook judges, at scripts/build/git-hooks/pre-push:$LINENO. Fix: unset GIT_EXEC_PATH and push without --exec-path: scripts/build/push-std.sh -u $remote HEAD"
 hold_check="$hooks_dir/../lib/gate-hold-check.sh"
 [ -f "$hold_check" ] || refuse "HOOKS: scripts/build/lib/gate-hold-check.sh is missing, so this push cannot ask whether a merge gate holds the lock of this Mac, at scripts/build/lib/gate-hold-check.sh:1. Fix: git checkout dev/build -- scripts/build/lib/gate-hold-check.sh"
 # git runs the receive side as a shell command before it runs this hook, and --receive-pack, --exec or

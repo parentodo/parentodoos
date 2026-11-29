@@ -330,7 +330,7 @@ test("pre-push refuses a push to dev/build or main on every remote, in every for
 // never opens the lock file of this Mac.
 function stubHeldLock(hooks, record) {
   fs.writeFileSync(record, "pid=1\nkind=push\n");
-  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), 'lock_path() { echo "$STUB_LOCK"; }\nlock_checked() { :; }\nlock_adopt_member() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\n');
+  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), 'lock_path() { echo "$STUB_LOCK"; }\nlock_checked() { :; }\nlock_adopt_member() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\ngit_programs_moved() { return 1; }\n');
 }
 
 test("a remote named fixture takes dev/build without the lead only under a lock path of the test's own", (t) => {
@@ -493,7 +493,6 @@ test("pre-push refuses a push whose git process or remote names the command that
   assert.equal(spawnSync("git", ["rev-parse", "lane"], { cwd: path.join(dir, "decoy.git"), encoding: "utf8", env }).stdout.trim(), lane);
 });
 
-// Attack r10, R10-N2: a ps that shows nothing (a sandbox that hides the process table) must refuse, not pass.
 test("pre-push refuses a push when ps shows no command line for the git push that runs it", (t) => {
   const { repo, onRemote, ranModes } = armed(t);
   const bin = path.join(path.dirname(repo), "bin");
@@ -506,7 +505,7 @@ test("pre-push refuses a push when ps shows no command line for the git push tha
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");
 });
 
-// Attack r10, R10-B2: git takes its programs from the folder GIT_EXEC_PATH names and puts that folder first in the PATH
+// git takes its programs from the folder GIT_EXEC_PATH names and puts that folder first in the PATH
 // of everything it starts. Measured on git 2.50.1: a folder that links git's own programs and holds a git-receive-pack
 // of its own sends a local push to another repository; one that holds a bash of its own runs that in place of pre-push.
 const GIT_OWN_PROGRAMS = (() => {
@@ -514,12 +513,11 @@ const GIT_OWN_PROGRAMS = (() => {
   delete plain.GIT_EXEC_PATH;
   return spawnSync("git", ["--exec-path"], { encoding: "utf8", env: plain }).stdout.trim();
 })();
-// A folder that links every program of git's own and holds the given ones in their place.
-function programFolder(dir, name, own) {
+function programFolder(dir, name, replaced) {
   const folder = path.join(dir, name);
   fs.mkdirSync(folder);
-  for (const program of fs.readdirSync(GIT_OWN_PROGRAMS)) if (!(program in own)) fs.symlinkSync(path.join(GIT_OWN_PROGRAMS, program), path.join(folder, program));
-  for (const [program, body] of Object.entries(own)) fs.writeFileSync(path.join(folder, program), body(folder), { mode: 0o755 });
+  for (const program of fs.readdirSync(GIT_OWN_PROGRAMS)) if (!(program in replaced)) fs.symlinkSync(path.join(GIT_OWN_PROGRAMS, program), path.join(folder, program));
+  for (const [program, body] of Object.entries(replaced)) fs.writeFileSync(path.join(folder, program), body(folder), { mode: 0o755 });
   return folder;
 }
 function redirected(t) {

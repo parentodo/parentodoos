@@ -12,6 +12,8 @@
 # the environment carries (GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM).
 # --receive-pack and --exec are refused: they name the command that receives the push, so it goes where that command
 # sends it. pre-push refuses them too, for a git push that this script did not start.
+# A GIT_EXEC_PATH that names another folder than the one git keeps its own programs in is refused: git takes
+# git-receive-pack from that folder, and puts it first in the PATH of pre-push, so a bash in it runs in place of the hook.
 # While a gate or another push holds the lock, it waits and prints the holder. Started by a holder of the lock
 # (run-merge-gate.sh --push), it pushes at once under that lock. git push replaces this script's process, so the lock
 # lasts exactly as long as the push, also when the caller of this script is gone (a tool call that timed out).
@@ -52,6 +54,7 @@ hooks="$(git config --local --get core.hooksPath 2>/dev/null || true)"
 [ -n "$hooks" ] || { echo "push-std: the config file of this clone names no hooks folder (core.hooksPath), so the push would run no check, at scripts/build/push-std.sh:$LINENO. Fix: scripts/install-git-hooks.sh, then push again." >&2; exit 2; }
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/flock-unit.sh"
+! own="$(git_programs_moved)" || { echo "push-std: GIT_EXEC_PATH names $GIT_EXEC_PATH, and git's own programs are in $own, so this push would run the git-receive-pack, the git and the bash of that folder, and with them a receive side and hooks that are not this clone's, at scripts/build/push-std.sh:$LINENO. Fix: unset GIT_EXEC_PATH, then push again." >&2; exit 2; }
 lock_join_session "$session" || exit $?
 [ -n "$session" ] || lock_adopt_member || true
 took=false

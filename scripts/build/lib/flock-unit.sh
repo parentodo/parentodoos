@@ -17,6 +17,7 @@
 # pre-push accepts a held member lock only while the session holds the main one. Everything outside the session waits
 # for the main lock as before. _lock_member (the session label, set by lock_join_session or lock_adopt_member) makes
 # the functions below work on the member lock.
+unset _lock_member
 DEV_LOCK_OF_THIS_MAC="/tmp/parentodo-dev-build.lock"
 lock_path() { printf '%s%s\n' "${PARENTODO_DEV_LOCK_PATH:-$DEV_LOCK_OF_THIS_MAC}" "${_lock_member:+.session}"; }
 # lock_checked: one line per lock a check asks. A check refuses when the holder of any of them refuses.
@@ -177,6 +178,17 @@ lock_holder_at() {
     open(my $f, "<", $ARGV[0]) or exit 2;
     exit 1 if flock($f, LOCK_SH | LOCK_NB);
     local $/; print scalar <$f>;' "$lock"
+}
+
+# git_programs_moved: true when GIT_EXEC_PATH names another folder than the one git keeps its own programs in, and
+# prints that folder. git takes git-receive-pack from the named folder and puts the folder first in the PATH of what it
+# starts, a hook too, so git is asked without it.
+git_programs_moved() {
+  local own
+  [ -n "${GIT_EXEC_PATH:-}" ] || return 1
+  own="$(PATH="${PATH#"$GIT_EXEC_PATH":}"; unset GIT_EXEC_PATH; git --exec-path 2>/dev/null)" || own=""
+  printf '%s\n' "${own:-a folder git does not name}"
+  ! { [ -n "$own" ] && [ "$(cd "$GIT_EXEC_PATH" 2>/dev/null && pwd -P)" = "$(cd "$own" 2>/dev/null && pwd -P)" ]; }
 }
 
 # lock_drop: this process stops holding the lock. Its parent and the other processes that inherited it keep it.
