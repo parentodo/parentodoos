@@ -3,7 +3,7 @@
 # from/to pairs to the behaviour, keep only the named invariant or property in the named cfg, run the copy's
 # check.sh on that cfg, and require exit 1 with that check named as violated ("Invariant X is violated",
 # "Action property X is violated", or "Temporal properties were violated" for EveryRequestCompletes). A check of
-# the four decided cfgs that no mutant breaks, or a mutant that fails for another reason (a parse error, an
+# the five decided cfgs that no mutant breaks, or a mutant that fails for another reason (a parse error, an
 # evaluation error, another check), fails this script.
 #   .agents/skills/formal-account-deletion/mutations.sh [out-dir] [mutant-number ...]
 # MUTATIONS_PARSE_ONLY=1 stops before TLC: it applies each mutant, checks its check is listed in its cfg, and
@@ -56,9 +56,8 @@ flush
 # The checks a cfg lists under INVARIANTS and PROPERTIES.
 checks_of() { awk '/^(INVARIANTS|PROPERTIES)/{on=1; next} /^[^ \t]/{on=0} on && NF == 1 {print $1}' "$1"; }
 
-# Every check of the four decided cfgs needs at least one mutant.
 missing=()
-for cfg in single.cfg race.cfg twodb.cfg liveness.cfg; do
+for cfg in single.cfg race.cfg twodb.cfg liveness.cfg liveness-forged.cfg; do
   while IFS= read -r inv; do
     found=0
     for ((i = 0; i < n; i++)); do [[ "${INV[i]}" == "$inv" ]] && found=1; done
