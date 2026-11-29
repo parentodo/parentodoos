@@ -387,3 +387,60 @@ test("--all: a written cite is followed through non-doc paths, and a new doc at 
   assert.equal(trainPush.status, 1, trainPush.stdout + trainPush.stderr);
   assert.match(trainPush.stdout, stale, "train");
 });
+
+// The doc's paths are walked per commit through every parent, so a train that merges the renaming lane first, a side
+// branch that adds another file at the doc's path, and a doc deleted and added again keep the writer (attack on
+// 230f6cbc, T13a, T2b, T3).
+test("--all: the writer of a cite is found through merges, beside another branch's add, and past a delete", (t) => {
+  const stale = (doc) => new RegExp(`DOC_LINE_DRIFT: this change moves the text that docs/${doc}\\.md cites as src/a\\.js:10 to line 7 of src/a\\.js, at docs/${doc}\\.md:1\\.`);
+  const merge = (r, branch, ...flags) => r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", ...flags, "-m", `merge ${branch}`, branch);
+  const prose = Array.from({ length: 12 }, (_, i) => `prose line ${i} about the guide flow`).join("\n");
+  const train = repo(t);
+  train.put("docs/a.md", `y\n${prose}\n`);
+  train.commit("the doc lands");
+  train.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  train.sh("checkout", "-q", "-b", "mover");
+  train.put("src/a.js", code(10));
+  train.sh("mv", "docs/a.md", "docs/b.md");
+  train.commit("a lane moves the code and renames the doc");
+  train.sh("checkout", "-q", "-b", "writer", "dev/build");
+  train.put("docs/a.md", `see src/a.js:10\n${prose}\n`);
+  train.commit("another lane writes a right cite on its tree");
+  train.sh("checkout", "-q", "-b", "integ", "dev/build");
+  merge(train, "mover");
+  merge(train, "writer");
+  let push = train.all();
+  assert.equal(push.status, 1, `train: ${push.stdout}${push.stderr}`);
+  assert.match(push.stdout, stale("b"), "train");
+
+  const side = repo(t);
+  side.sh("checkout", "-q", "-b", "other");
+  side.put("docs/b.md", "an unrelated doc\n");
+  side.commit("another branch adds its own docs/b.md");
+  side.sh("checkout", "-q", "-b", "lane", "dev/build");
+  side.put("docs/a.md", "see src/a.js:10\n");
+  side.commit("the lane writes a right cite");
+  side.put("src/a.js", code(10));
+  side.sh("mv", "docs/a.md", "docs/b.md");
+  side.commit("the code moves and the doc is renamed");
+  merge(side, "other", "-X", "ours");
+  push = side.all();
+  assert.equal(push.status, 1, `side: ${push.stdout}${push.stderr}`);
+  assert.match(push.stdout, stale("b"), "side");
+
+  for (const cite of ["10", "7"]) {
+    const back = repo(t);
+    back.sh("checkout", "-q", "-b", "lane");
+    back.put("docs/a.md", "see src/a.js:10\n");
+    back.commit("the lane writes a right cite");
+    back.sh("rm", "-q", "docs/a.md");
+    back.commit("the doc is deleted");
+    back.put("src/a.js", code(10));
+    back.commit("the code moves");
+    back.put("docs/a.md", `see src/a.js:${cite}\n`);
+    back.commit("the doc comes back");
+    push = back.all();
+    assert.equal(push.status, cite === "10" ? 1 : 0, `back ${cite}: ${push.stdout}${push.stderr}`);
+    if (cite === "10") assert.match(push.stdout, stale("a"), "back");
+  }
+});
