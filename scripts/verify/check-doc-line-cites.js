@@ -40,11 +40,13 @@
 //   new path, which the base lacks, so its drift is not read (--staged and --all); DOC_LINE_PATH does not fire either,
 //   because the name still resolves.
 // - A renamed or copied doc is read in the base at its old path when git diff -B -M -C pairs the two (50% similar or
-//   more, whatever diff.renameLimit says; -B also pairs a doc moved over another doc, git mv -f; -C also pairs a doc
-//   moved away from a path a new stub then takes), and in --all also at each other path the walk below reaches on the
-//   landing side: renamed in one commit and rewritten in a later one, moved onto a path that an earlier commit of the
-//   push deleted, or brought from two paths by the two sides of a merge. Each such path is one more reading, and every
-//   reading is judged (it can only add failures), so the order the walk lists them in does not matter. A doc is read,
+//   more, whatever diff.renameLimit says; -B also pairs a doc moved over another doc, git mv -f, when either doc is
+//   400 bytes or more, git's floor for -B; -C also pairs a doc moved away from a path a new stub then takes). It is also
+//   read at the path the pairing without -B gives (its own path, when it took in a longer doc), and in --all at each
+//   other path the walk below reaches on the landing side: renamed in one commit and rewritten in a later one, moved
+//   onto a path that an earlier commit of the push deleted, brought from two paths by the two sides of a merge, or at
+//   its own path in an older landing parent. Each such path is one more reading, and every reading is judged (it can
+//   only add failures), so the order the walk lists them in does not matter. A doc is read,
 //   and its old cites judged, in the landing parent it came from, whatever dev/build has since put at that path (the
 //   same for a doc dev/build deleted at its own path). An old cite of a renamed doc is judged at the base
 //   and at the commit of the push that wrote the doc, because the base may hold another doc at the old path; where only
@@ -56,9 +58,10 @@
 //   both, so each can stay red when right, with the by-hand message or with a Fix that would make the right number
 //   wrong (check the cite before applying it). Not paired, so a cite in the doc counts as written: a doc renamed and
 //   rewritten by more than half in one commit, a doc moved over (or swapped with) a doc it is less than half different
-//   from (then read as that doc), a copy of a doc that the same commit does not edit (a docs/archive/** doc copied to a
-//   live doc; git finds those only with --find-copies-harder), and a doc deleted in one commit and added at another
-//   path in a later one.
+//   from, or one where both docs are under 400 bytes (then read as that doc), a copy of a doc that the same commit does
+//   not edit (a docs/archive/** doc copied to a live doc; git finds those only with --find-copies-harder), and a doc
+//   deleted in one commit and added at another path in a later one, when the diff from the landing base does not pair
+//   the two (its text changed by more than half).
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
@@ -420,15 +423,17 @@ function changedPaths(root, args) {
 }
 
 // Rename and copy pairing for git diff and git diff-tree. -B breaks a path rewritten by more than half into a delete
-// and an add, so a doc moved over another doc (git mv -f, or a copy over it and a delete) pairs as a rename. -C also
-// pairs a doc moved away from a path that a new file (a stub) then takes. -l0 lifts diff.renameLimit, which would
-// switch pairing off with a note on stderr only.
+// and an add, so a doc moved over another doc (git mv -f, or a copy over it and a delete) pairs as a rename. A doc
+// that takes in a longer doc is then paired with that doc, so each diff is also read without -B (PLAIN), and a doc is
+// read at the path either pairing gives. -C also pairs a doc moved away from a path that a new file (a stub) then
+// takes. -l0 lifts diff.renameLimit, which would switch pairing off with a note on stderr only.
 const PAIRING = ["-z", "-B", "-M", "-C", "-l0", "--raw", "--diff-filter=RC"];
+const PLAIN = PAIRING.filter((flag) => flag !== "-B");
 
 // The cite docs a diff renames or copies, as a map from the new path to { file: the old path }. git diff --raw (-z: ":modes shas
 // R082\0old\0new\0"), because a list of changed paths (changedPaths) drops the pair.
-function docRenames(root, args) {
-  const fields = git(root, ["diff", ...PAIRING, ...args]).toString("utf8").split("\0");
+function docRenames(root, args, flags = PAIRING) {
+  const fields = git(root, ["diff", ...flags, ...args]).toString("utf8").split("\0");
   const renamed = new Map();
   for (let i = 0; i + 2 < fields.length; i += 3) if (isCiteDoc(fields[i + 2])) renamed.set(fields[i + 2], { file: fields[i + 1] });
   return renamed;
@@ -491,8 +496,8 @@ function writerOf(root, landing) {
       const outside = [...new Set(rows.flatMap(([, , ...parents]) => parents))].filter((parent) => !treeOf.has(parent));
       if (outside.length) lines(git(root, ["rev-parse", ...outside.map((parent) => `${parent}^{tree}`)]).toString("utf8")).forEach((tree, i) => treeOf.set(outside[i], tree));
       const pairs = [...new Set(rows.flatMap(([, tree, ...parents]) => parents.map((parent) => `${treeOf.get(parent)} ${tree}`)))];
-      const flags = PAIRING.filter((flag) => !flag.startsWith("--diff-filter"));
-      push = { rows, treeOf, changes: pairs.length ? changesByTreePair(git(root, ["diff-tree", "--stdin", "-r", ...flags], `${pairs.join("\n")}\n`)) : new Map() };
+      const diffOf = (flags) => (pairs.length ? changesByTreePair(git(root, ["diff-tree", "--stdin", "-r", ...flags.filter((flag) => !flag.startsWith("--diff-filter"))], `${pairs.join("\n")}\n`)) : new Map());
+      push = { rows, treeOf, changes: diffOf(PAIRING), plain: diffOf(PLAIN) };
     }
     const none = { wrote: new Map(), gone: new Set() };
     const at = new Map(push.rows.length ? [[push.rows[0][0], new Map([[doc, true]])]] : []);
@@ -512,6 +517,13 @@ function writerOf(root, landing) {
           if (!at.has(parent)) at.set(parent, new Map());
           const paths = at.get(parent);
           paths.set(next, paths.get(next) || there);
+          // Without -B the diff may give the doc another source (its own path, when it took in a longer doc): the walk
+          // follows that one too.
+          const plain = (push.plain.get(`${push.treeOf.get(parent)} ${tree}`) || none).wrote;
+          if (present && plain.has(file) && (plain.get(file) ?? file) !== next) {
+            const other = plain.get(file) ?? file;
+            paths.set(other, paths.get(other) || plain.get(file) !== null);
+          }
         }
         if (wrote) history.push({ sha, file });
       }
@@ -568,7 +580,6 @@ function run(root, mode, rev) {
   let bases = null;
   let policyBase = null;
   let changed = [];
-  let renamed = new Map();
   let writer = null;
   const hasHead = isCommit(root, "HEAD");
   if (mode === "--policy") {
@@ -581,7 +592,7 @@ function run(root, mode, rev) {
     changed = changedPaths(root, ["--cached"]);
     if (!changed.length) return 0;
     head = openTree(root, "disk");
-    if (hasHead) { base = policyBase = openTree(root, "HEAD"); renamed = docRenames(root, ["--cached"]); }
+    if (hasHead) { base = policyBase = openTree(root, "HEAD"); bases = [{ tree: base, changed, renamed: docRenames(root, ["--cached"]), plain: docRenames(root, ["--cached"], PLAIN) }]; }
   } else if (mode === "--all") {
     head = openTree(root, "disk");
     const parents = hasHead ? parentsOf(root, "HEAD") : [];
@@ -593,49 +604,53 @@ function run(root, mode, rev) {
     // the HEAD commit: a cite fixed on disk but not committed yet is then an edited doc line, as in the push snapshot.
     // Every landing base judges every cite; a number the push wrote is judged at the first commit of the push that holds
     // it (writer below). With no landing base, HEAD^ stands in for one.
-    const baseAt = (commit) => ({ tree: openTree(root, commit), changed: changedPaths(root, [commit]), renamed: docRenames(root, [commit]) });
+    const baseAt = (commit) => ({ commit, tree: openTree(root, commit), changed: changedPaths(root, [commit]), renamed: docRenames(root, [commit]), plain: docRenames(root, [commit], PLAIN) });
     bases = found.commits.map(baseAt);
     if (parents.length === 1 && !found.commits.length) bases.push(baseAt(parents[0]));
     base = bases.length ? bases[0].tree : null;
     // A number the push wrote is judged against the first commit of the push that holds it (a later commit or a merge
     // may move its code).
     if (hasHead) writer = writerOf(root, found.commits.length ? found.commits : parents);
-    // A doc of the push is read in the base at its own path or the path git pairs it with, and also at each other path
-    // the walk reaches on the landing side, in the landing parent it came from: dev/build may since have edited the doc
-    // there, replaced it with another doc, or deleted it, an earlier commit of the push may have deleted the doc at the
-    // new path, and two branches of a merge may bring the doc from two paths. Each such reading is one more base, so
-    // every reading is judged and a wrong one cannot hide a stale cite.
-    const landedTrees = new Map();
-    for (const at of writer ? [...bases] : []) {
-      const extra = new Map();
-      for (const doc of [...head.paths.keys()].filter((file) => isCiteDoc(file) && at.changed.includes(file))) {
-        const own = at.renamed.has(doc) ? at.renamed.get(doc).file : at.tree.has(doc) ? doc : null;
-        const readings = writer.landed(doc).filter(({ file }) => file !== own).map(({ sha, file }) => {
-          if (!landedTrees.has(sha)) { const tree = openTree(root, sha); landedTrees.set(sha, { tree, resolve: resolver(tree.paths) }); }
-          return { file, ...landedTrees.get(sha) };
-        });
-        if (own === null && readings.length) at.renamed.set(doc, readings.shift());
-        if (readings.length) extra.set(doc, readings);
-      }
-      const most = Math.max(0, ...[...extra.values()].map((readings) => readings.length));
-      for (let k = 0; k < most; k += 1) {
-        const renamed = new Map(at.renamed);
-        for (const [doc, readings] of extra) renamed.set(doc, readings[Math.min(k, readings.length - 1)]);
-        bases.push({ ...at, renamed });
-      }
-    }
   } else {
     head = openTree(root, rev);
     const parents = parentsOf(root, rev);
     if (parents.length !== 1) return 0;
     base = openTree(root, parents[0]);
     changed = changedPaths(root, [parents[0], rev]);
-    renamed = docRenames(root, [parents[0], rev]);
+    bases = [{ tree: base, changed, renamed: docRenames(root, [parents[0], rev]), plain: docRenames(root, [parents[0], rev], PLAIN) }];
+  }
+  // A doc is read in each base at its own path or the path the -B pairing gives, and also at every other path that a
+  // base can give it: the path the pairing without -B gives (a doc that took in a longer doc stays its own doc), and in
+  // --all each path the walk reaches on the landing side, in the landing parent it came from (dev/build may since have
+  // edited the doc there, replaced it with another doc, or deleted it; an earlier commit of the push may have deleted
+  // the doc at its new path; two branches of a merge may bring it from two paths). Each such reading is one more base,
+  // and every reading is judged, so a wrong one cannot hide a stale cite.
+  const landedTrees = new Map();
+  for (const at of [...(bases || [])]) {
+    const extra = new Map();
+    for (const doc of [...head.paths.keys()].filter((file) => isCiteDoc(file) && at.changed.includes(file))) {
+      const own = at.renamed.has(doc) ? at.renamed.get(doc).file : at.tree.has(doc) ? doc : null;
+      const plain = at.plain.has(doc) ? at.plain.get(doc).file : at.tree.has(doc) ? doc : null;
+      const readings = plain !== null && plain !== own ? [{ file: plain }] : [];
+      for (const { sha, file } of writer ? writer.landed(doc) : []) {
+        if (file === own && sha === at.commit) continue;
+        if (!landedTrees.has(sha)) { const tree = openTree(root, sha); landedTrees.set(sha, { tree, resolve: resolver(tree.paths) }); }
+        readings.push({ file, ...landedTrees.get(sha) });
+      }
+      if (own === null && readings.length) at.renamed.set(doc, readings.shift());
+      if (readings.length) extra.set(doc, readings);
+    }
+    const most = Math.max(0, ...[...extra.values()].map((readings) => readings.length));
+    for (let k = 0; k < most; k += 1) {
+      const renamed = new Map(at.renamed);
+      for (const [doc, readings] of extra) renamed.set(doc, readings[Math.min(k, readings.length - 1)]);
+      bases.push({ ...at, renamed });
+    }
   }
   const cites = allCites(head);
   const problems = mode === "--commit" ? [] : eofFindings(head, cites, base);
   const drift = { failures: [], notes: [] };
-  for (const at of bases || (base ? [{ tree: base, changed, renamed }] : [])) {
+  for (const at of bases || []) {
     const found = driftFindings(at.tree, head, at.changed, cites, at.only || null, writer, at.renamed);
     drift.failures.push(...found.failures);
     drift.notes.push(...found.notes);
