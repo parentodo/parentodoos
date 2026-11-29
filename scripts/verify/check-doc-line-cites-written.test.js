@@ -798,3 +798,113 @@ test("--all: a doc read at its landing parent resolves its cited file in that pa
     if (cite === "10") assert.match(push.stdout, /DOC_LINE_DRIFT: .*docs\/b\.md cites as q\.js:10.*at docs\/b\.md:1\./);
   }
 });
+
+// Review r3 of e853d6ba: three silent greens in docs that move onto a path the base still holds, each green at base
+// 07fa0805 too.
+const check = (r, ...args) => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", ...args], { cwd: r.dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+const proseLines = Array.from({ length: 10 }, (_, i) => `prose ${i}`);
+const citing = (n, rewritten = false) => `see src/a.js:${n}\n${proseLines.map((line, i) => (rewritten && i < 6 ? `${line} rewritten` : line)).join("\n")}\n`;
+const otherDoc = (cite = "") => `${cite}${Array.from({ length: 10 }, (_, i) => `another doc about the invite flow, line ${i}`).join("\n")}\n`;
+const staleIn = (doc) => new RegExp(`DOC_LINE_DRIFT: .*src/a\\.js:10.*at ${doc.replace(/[./]/g, "\\$&")}:1\\.`);
+
+// The walk reaches the doc's old path although the base holds another doc at its new path (r3 finding 1, n10).
+test("--all: a doc moved onto a path an earlier commit of the push deleted is read at its old path", (t) => {
+  for (const { label, steps, cite = 10, red = true } of [
+    { label: "git rm b, then git mv a b with the code move (n10)", steps: ["rm", "move mv"] },
+    { label: "code move, git rm b, git mv a b (N10b)", steps: ["move", "rm", "mv"] },
+    { label: "git rm b, git mv a b with the code move, then a rewrite", steps: ["rm", "move mv", "rewrite"] },
+    { label: "control without the git mv (n10c)", steps: ["rm", "move"] },
+    { label: "good twin, the cite follows (n10g)", steps: ["rm", "move mv"], cite: 7, red: false },
+    { label: "good twin with a rewrite", steps: ["rm", "move mv", "rewrite"], cite: 7, red: false },
+  ]) {
+    const r = repo(t);
+    r.put("docs/a.md", citing(10));
+    r.put("docs/b.md", otherDoc());
+    r.commit("a right cite lands beside an unrelated doc b");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    let doc = "docs/a.md";
+    for (const step of steps) {
+      if (step === "rm") r.sh("rm", "-q", "docs/b.md");
+      if (step.includes("move")) r.put("src/a.js", code(10));
+      if (step.includes("mv")) { r.sh("mv", "docs/a.md", "docs/b.md"); doc = "docs/b.md"; }
+      if (step.includes("mv") || step.includes("move")) r.put(doc, citing(cite));
+      if (step === "rewrite") r.put(doc, citing(cite, true));
+      r.commit(step);
+    }
+    const push = r.all();
+    assert.equal(push.status, red ? 1 : 0, `${label}: ${push.stdout}${push.stderr}`);
+    if (red) assert.match(push.stdout, staleIn(doc), label);
+  }
+});
+
+// git mv -f (or a copy over the doc and a delete) leaves the new path a modify, so plain -M -C pair nothing
+// (r3 finding 2, n1).
+test("--all, --staged and --commit: a doc moved with git mv -f over another doc is read at its old path", (t) => {
+  for (const { label, over = "", apart = false, cite = 10, red = true, mv = true } of [
+    { label: "git mv -f with the code move (n1)" },
+    { label: "git mv -f over a doc with its own cite", over: "see src/a.js:3\n" },
+    { label: "the code move, then git mv -f", apart: true },
+    { label: "control: git rm b, a stays (n1c)", mv: false },
+    { label: "good twin, the cite follows (n1g)", cite: 7, red: false },
+  ]) {
+    const r = repo(t);
+    r.put("docs/a.md", citing(10));
+    r.put("docs/b.md", otherDoc(over));
+    r.commit("a right cite lands beside doc b");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("src/a.js", code(10));
+    if (apart) r.commit("the code moves");
+    if (mv) r.sh("mv", "-f", "docs/a.md", "docs/b.md");
+    else r.sh("rm", "-q", "docs/b.md");
+    const doc = mv ? "docs/b.md" : "docs/a.md";
+    if (cite !== 10) r.put(doc, citing(cite));
+    r.sh("add", "-A");
+    const modes = apart ? [["--all"]] : [["--staged"], ["--all"], ["--commit", "HEAD"]];
+    for (const mode of modes) {
+      if (mode[0] === "--all") r.commit("git mv -f over b");
+      const out = check(r, ...mode);
+      assert.equal(out.status, red ? 1 : 0, `${label} ${mode[0]}: ${out.stdout}${out.stderr}`);
+      if (red) assert.match(out.stdout, staleIn(doc), `${label} ${mode[0]}`);
+    }
+  }
+});
+
+// Two branches bring docs/b.md from different paths (the lane's git mv a b, a side branch's git mv c b): every path
+// the walk reaches is judged, whichever merge parent comes first (r3 finding 3, W1 and W2).
+test("--all: a doc that two merged branches bring from two paths is judged at each", (t) => {
+  for (const { label, merge, cite = 10, red = true } of [
+    { label: "the lane merges the side branch (W1)", merge: "lane" },
+    { label: "the side branch merges the lane (W2)", merge: "side" },
+    { label: "control without the side branch", merge: null },
+    { label: "good twin W1, the cite follows", merge: "lane", cite: 7, red: false },
+    { label: "good twin W2, the cite follows", merge: "side", cite: 7, red: false },
+  ]) {
+    const r = repo(t);
+    r.put("docs/a.md", citing(10));
+    r.put("docs/c.md", otherDoc());
+    r.commit("a right cite lands beside an unrelated doc c");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "side");
+    r.sh("mv", "docs/c.md", "docs/b.md");
+    r.commit("the side branch renames c to b");
+    r.sh("checkout", "-q", "-b", "lane", "dev/build");
+    r.put("src/a.js", code(10));
+    r.sh("mv", "docs/a.md", "docs/b.md");
+    r.commit("the lane renames a to b with the code move");
+    if (merge) {
+      if (merge === "side") r.sh("checkout", "-q", "side");
+      spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-commit", "--no-ff", merge === "lane" ? "side" : "lane"], { cwd: r.dir, env });
+      for (const stray of fs.readdirSync(path.join(r.dir, "docs"))) if (stray !== "b.md") fs.rmSync(path.join(r.dir, "docs", stray));
+      r.put("docs/b.md", citing(10));
+      r.commit("merge; b.md keeps the lane's text");
+      assert.equal(r.sh("rev-list", "--parents", "-n", "1", "HEAD").split(" ").length, 3, label);
+    }
+    r.put("docs/b.md", citing(cite, true));
+    r.commit("a rewrite of six prose lines");
+    const push = r.all();
+    assert.equal(push.status, red ? 1 : 0, `${label}: ${push.stdout}${push.stderr}`);
+    if (red) assert.match(push.stdout, staleIn("docs/b.md"), label);
+  }
+});
