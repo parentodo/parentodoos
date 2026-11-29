@@ -13,7 +13,11 @@
 # 2026-11-27 (train 5, integ/2026-11-27-t5, merge 9820f6e1): e7e28d14 (fix/restore-member-role) makes restoreMember
 # refuse a parent's Member (member_not_restorable) after the member_account_deleted check. The model has no restore
 # action (it ends at archive, cascade and purge), so a restore refusal removes behaviour outside it. Model unchanged.
-sync cbaa0f87
+# 2026-11-29 (train 5, merge f5f7d77f of dev/build 70570070): the merge joins e7e28d14 (restorable() in
+# restoreMember) with 3ba81f3f (#123 restore operation subject), 46ea6368 (#116) and 97b9ff61 (existing epoch
+# operation). members.js is byte-equal to the sibling merge 75bd37f9. The model has no restoreMember, and the two
+# member-cascade.js changes only remove TriggerFail runs, so no model action changes. Model unchanged; TLC not rerun.
+sync f5f7d77f
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js
