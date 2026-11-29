@@ -18,7 +18,8 @@
 //                         lib/red-proof.js proves it by running that test, again with the check ended before it
 //                         judges, and once more to see the check print its verdict:
 //     verdict   a RegExp for the finding the red case makes the check print: a line that starts with "<id>:" and
-//               holds " at " and "Fix:". It must not match the check's usage error or a refusal that it could not run
+//               holds " at " and "Fix:". It must not match the check's usage error or a refusal that it could not run,
+//               and must hold three literal words of that finding after the id (requiredWords in lib/red-proof.js)
 //     cites     more RegExps, each for a line the check must print beside the verdict (default none)
 const fs = require("node:fs");
 const path = require("node:path");
@@ -277,7 +278,7 @@ function parity(root, table = RED) {
   for (const [key, entry] of Object.entries(table)) {
     if (entry.kind === "delegated" && (typeof entry.id !== "string" || !entry.id.trim())) problems.push({ at: TABLE, problem: `the delegated row of ${key} has no id, so its proof cannot look for the finding the check prints`, fix: `add id to the row of ${key} in ${TABLE}: the finding ID that starts the line the named test makes the check print` });
     const loose = entry.kind === "delegated" && typeof entry.id === "string" ? verdictProblem(key, entry) : null;
-    if (loose) problems.push({ at: TABLE, problem: `the delegated row of ${key} ${loose}`, fix: `give the row of ${key} in ${TABLE} a verdict that only the finding of its red case matches: a RegExp with the words of that finding after the id` });
+    if (loose) problems.push({ at: TABLE, problem: `the delegated row of ${key} ${loose}`, fix: `give the row of ${key} in ${TABLE} a verdict that only the finding of its red case matches: a RegExp with three or more literal words of that finding after the id` });
     if (!checks.includes(key)) problems.push({ at: TABLE, problem: `the red entry ${key} names no check in scripts/verify/checks.d`, fix: `delete the row ${key} from RED in ${TABLE}, or restore scripts/verify/checks.d/${key}` });
   }
   return problems;

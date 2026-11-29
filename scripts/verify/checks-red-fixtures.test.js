@@ -86,7 +86,7 @@ test("a delegated row with no finding ID is named by the parity of the folder an
   assert.match(problems[0].problem, new RegExp("^the delegated row of " + row.replace(".", "\\.") + " has no id"));
 });
 
-test("a delegated row with no verdict, or with one that any finding of its check matches, is named by the parity of the folder and the table", () => {
+test("a delegated row with no verdict, with one that is no RegExp, with one that a finding of the bare id matches, or with one that holds fewer than three literal words after the id, is named by the parity of the folder and the table", () => {
   const row = "74-merge-gate.sh";
   const noPattern = /^the delegated row of 74-merge-gate\.sh has a verdict or a cites entry that is no RegExp, or one with the flag g or y/;
   const cases = [
@@ -99,7 +99,7 @@ test("a delegated row with no verdict, or with one that any finding of its check
     [/^MERGE-GATE: [a-z]+ [a-z]+ [a-z]+ /, /^the delegated row of 74-merge-gate\.sh has the verdict .*, which holds 0 literal words of three or more letters after its id and needs 3/],
     [/^MERGE-GATE: merge \w+ into /, /, which holds 2 literal words of three or more letters after its id \(merge, into\) and needs 3/],
     [/^MERGE-GATE: (merge|gate) (into|passed) (dev|tree)? ?changes? .* Fix: [a-z]{2}/, /, which holds 1 literal word of three or more letters after its id \(change\) and needs 3/],
-    [/^MERGE-GATE: merge into dev|^MERGE-GATE: /, /, which holds 0 literal words of three or more letters after its id and needs 3/],
+    [/^MERGE-GATE: merge into dev|^MERGE-GATE: no gate passed on this /, /, which holds 0 literal words of three or more letters after its id and needs 3/],
     [/^MERGE\-GATE: \S+ MERGE gate Fix fix /, /, which holds 1 literal word of three or more letters after its id \(gate\) and needs 3/],
   ];
   for (const [verdict, problem] of cases) {

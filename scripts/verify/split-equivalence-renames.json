@@ -201,5 +201,12 @@
     "removed": true,
     "reason": "Check 41 now prints the contract line (TOKENS: ... at <file>:1. Fix: ...), so no red row is matched by raw text and raw is deleted from lib/red-proof.js. A row without says is refused by proveLocal, so nothing is left for this test to pin.",
     "commit": "8c3312a646215c7f2695136303212d7d789dc5f0"
+  },
+  {
+    "file": "scripts/verify/checks-red-fixtures.test.js",
+    "from": "js: a delegated row with no verdict, or with one that any finding of its check matches, is named by the parity of the folder and the table",
+    "to": "js: a delegated row with no verdict, with one that is no RegExp, with one that a finding of the bare id matches, or with one that holds fewer than three literal words after the id, is named by the parity of the folder and the table",
+    "reason": "U14: the guard never tested \"any finding of its check\"; it tests one placeholder finding of the bare id, and now also that the verdict holds three literal words after the id. The body keeps every earlier case and adds the loose verdicts of the sixth attack.",
+    "commit": "0000000"
   }
 ]

@@ -146,7 +146,7 @@ Contract for one check
   command "$?" is that command's status), "false", a block or subshell that holds one of those after plain commands only (a list, an if or a loop
   before it can end the block green first), a function of the same file whose body ends that way (refuse in
   run-checks.sh), and a saved status ("|| status=$?", "|| rc=1",
-  also as a statement of a block, unless an "exit 0", a "return 0" or a bare exit or return follows it in that block,
+  also as a statement of a block, unless an "exit 0", a "return 0", a bare exit or return, or an "exit $?" or "return $?" (0 after the assignment) follows it in that block,
   which throws it away again). Fail on the saved status: one that is saved and never read afterwards fails too, and so does
   one saved inside a subshell, a pipeline element ("cmd | while ...; do x || rc=1; done"), a command or process
   substitution or a background job and not read inside it, because the variable is gone when that part ends (feed the
@@ -205,7 +205,7 @@ Contract for one check
   43 the stale traces, for 50 the failing tests, for 74 the unstamped merge). The id alone is not enough, because a
   check prints its usage error ("MERGE-GATE: unknown mode ...") and a refusal that it could not run ("FORMAL_TRACES:
   ... could not run ..., so nothing was verified") in the same shape under the same id. Such a line never counts, and
-  a row whose verdict would match one, or any finding of the check, is refused, as is a row without id or verdict.
+  a row whose verdict would match one, or a finding that holds nothing but the id, is refused, as is a row without id or verdict, and a verdict that holds fewer than three different literal words of three or more letters after the id: a word of the id in the id's own case and "Fix" do not count, nor does a word in a group, a character class or an optional part, nor any word when the pattern has a "|" outside a group. Three such words do not prove that only one finding matches.
   cites lists more patterns, each for a line the check must print too (50: the name of the failing test). So the
   named test has to run the real check on an input it refuses and
   assert the finding it prints: a test that only reads the check's file or the last commit, only asserts a non-zero

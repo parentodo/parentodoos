@@ -34,10 +34,40 @@ const copyLine = (to) => `exec > >(tee -a '${to}') 2> >(tee -a '${to}' >&2)`;
 const REFUSAL = /: unknown mode | could not run |nothing was verified/;
 const isVerdict = ({ id, verdict }) => (line) => line.startsWith(id + ":") && line.includes(" at ") && line.includes("Fix:") && !REFUSAL.test(line) && verdict.test(line);
 const notVerdicts = (check, id) => [
-  ["any finding of the check", `${id}: x at f:1. Fix: y.`],
+  ["a finding that holds nothing but the id", `${id}: x at f:1. Fix: y.`],
   ["the usage error of the check", `${id}: unknown mode '--bogus' at scripts/verify/checks.d/${check}:1. Fix: pass --staged or --all.`],
   ["a refusal that the check could not run", `${id}: tool.sh could not run (ERROR: no working java), so nothing was verified, at tool.sh:1. Fix: install it.`],
 ];
+const NEEDED = 3;
+const HEX = { x: 2, u: 4, c: 1 };
+// The words every line that the pattern matches must hold: literal runs of three or more letters outside groups,
+// character classes and optional parts. A word of the id as the id spells it, and "Fix", do not count, because every
+// finding holds them.
+function requiredWords(verdict, id) {
+  const source = verdict.source;
+  let text = "";
+  let depth = 0;
+  for (let i = 0; i < source.length; i += 1) {
+    const c = source[i];
+    let held = null;
+    if (c === "\\") {
+      i += 1;
+      if (!/[A-Za-z0-9]/.test(source[i] ?? "")) held = source[i] ?? null;
+      else if (source[i + 1] === "{" || source[i + 1] === "<") i = Math.max(i, source.indexOf(source[i + 1] === "{" ? "}" : ">", i));
+      else i += HEX[source[i]] ?? 0;
+    } else if (c === "[") {
+      for (i += 1; i < source.length && source[i] !== "]"; i += 1) if (source[i] === "\\") i += 1;
+    } else if (c === "(") depth += 1;
+    else if (c === ")") depth -= 1;
+    else if (c === "|" && depth === 0) return [];
+    else if (c === "?" || c === "*" || /^\{(0|,)/.test(source.slice(i, i + 2))) text = text.slice(0, -1);
+    else if (!"^$.+{}".includes(c)) held = c;
+    text += depth === 0 && held !== null ? held : "\0";
+  }
+  const ofId = new Set(id.split(/[^A-Za-z]+/));
+  const seen = new Set(["fix"]);
+  return (text.match(/[A-Za-z]{3,}/g) ?? []).filter((word) => !ofId.has(word) && !seen.has(word.toLowerCase()) && seen.add(word.toLowerCase()));
+}
 const isPattern = (one) => one instanceof RegExp && !/[gy]/.test(one.flags);
 
 function verdictProblem(check, { id, verdict, cites = [] }) {
@@ -46,6 +76,8 @@ function verdictProblem(check, { id, verdict, cites = [] }) {
   if (!isPattern(verdict) || !Array.isArray(cites) || !cites.every(isPattern)) return `has a verdict or a cites entry that is no RegExp, or one with the flag g or y, which matches a line once and not the next time, ${lost}`;
   const loose = notVerdicts(check, id).find(([, line]) => verdict.test(line));
   if (loose) return `has the verdict ${verdict}, which also matches ${loose[0]} ("${loose[1]}"), ${lost}`;
+  const words = requiredWords(verdict, id);
+  if (words.length < NEEDED) return `has the verdict ${verdict}, which holds ${words.length} literal word${words.length === 1 ? "" : "s"} of three or more letters after its id${words.length > 0 ? " (" + words.join(", ") + ")" : ""} and needs ${NEEDED}, so another finding of its check can match it and the proof cannot tell which finding the test asserts`;
   return null;
 }
 

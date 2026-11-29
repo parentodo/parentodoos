@@ -56,6 +56,7 @@ const readsStatus = (node) => {
   visit(node, (inner) => { if (inner.type === "ParamExp" && inner.param && inner.param.value === "?") reads = true; });
   return reads;
 };
+const statusWord = (word) => literal(word) === null && wordShape(word) === "$" && readsStatus(word);
 const savesStatus = (assign) => Boolean(assign.value) && (readsStatus(assign.value) || KEPT.test(literal(assign.value) ?? ""));
 
 function keeps(stmt, first, ending) {
@@ -67,7 +68,7 @@ function keeps(stmt, first, ending) {
     const plain = (inner) => !inner.negated && !inner.background && inner.cmd && inner.cmd.type === "CallExpr" && !["exit", "return"].includes(literal(inner.cmd.args[0] ?? { parts: [] }) ?? "");
     const end = each.findIndex((kept, i) => kept === "ends" && (i === last || !isFalse(cmd.stmts[i])));
     if (end !== -1 && cmd.stmts.slice(0, end).every(plain)) return "ends";
-    // A status saved in the block is gone again when an exit or return of 0 follows it there: a bare one is 0 after the assignment.
+    // A status saved in the block is gone again when an exit or return of 0 follows it there: a bare one, or one of "$?", is 0 after the assignment.
     const saved = each.indexOf("saves");
     return cmd.type === "Block" && saved !== -1 && !cmd.stmts.slice(saved + 1).some(endsGreen) ? "saves" : null;
   }
@@ -79,14 +80,14 @@ function keeps(stmt, first, ending) {
   if (words.length === 1) return first ? "ends" : null;
   if (words.length !== 2) return null;
   if (KEPT.test(words[1] ?? "")) return "ends";
-  return first && words[1] === null && wordShape(cmd.args[1]) === "$" && readsStatus(cmd.args[1]) ? "ends" : null;
+  return first && statusWord(cmd.args[1]) ? "ends" : null;
 }
 function endsGreen(stmt) {
   let green = false;
   visit(stmt, (node) => {
     if (node.type !== "CallExpr" || node.args.length === 0 || node.args.length > 2) return;
     const words = node.args.map(literal);
-    if ((words[0] === "exit" || words[0] === "return") && (words.length === 1 || /^0+$/.test(words[1] ?? ""))) green = true;
+    if ((words[0] === "exit" || words[0] === "return") && (words.length === 1 || /^0+$/.test(words[1] ?? "") || statusWord(node.args[1]))) green = true;
   });
   return green;
 }
