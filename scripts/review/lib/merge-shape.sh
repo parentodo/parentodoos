@@ -29,18 +29,18 @@ merge_shape() { # <first parent> <merged parent>
 # The merge runs in a scratch repo over this one's objects and shallow boundary: a merge driver, merge.default, GIT_ATTR_SOURCE or
 # .git/info/attributes (which no flag switches off in place) would make git's merge here agree with a pull that drops a side.
 is_clean_merge() { # <merge> <first parent> <merged parent>
-  local objects shallow scratch tree
+  local objects shallow tree
   [ "$(git merge-base --all "$2" "$3" | wc -l | tr -d ' ')" = 1 ] || return 1
   objects="$(git rev-parse --path-format=absolute --git-path objects)" || return 1
   shallow="$(git rev-parse --path-format=absolute --git-path shallow)" || return 1
-  scratch="$(mktemp -d)" || return 1
   # shellcheck disable=SC2046
   tree="$(unset GIT_ATTR_SOURCE $(git rev-parse --local-env-vars)
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1
+    trap 'rm -rf "${scratch:-}"' EXIT
+    scratch="$(mktemp -d)" || exit 1
     git init -q --bare --template= "$scratch" 2>/dev/null && printf '%s\n' "$objects" >"$scratch/objects/info/alternates" \
       && { [ ! -f "$shallow" ] || cp "$shallow" "$scratch/shallow"; } \
       && GIT_DIR="$scratch" git -c core.attributesFile=/dev/null merge-tree --write-tree "$2" "$3" 2>/dev/null)" || tree=""
-  rm -rf "$scratch"
   [ -n "$tree" ] && [ "$tree" = "$(git rev-parse "$1^{tree}")" ]
 }
 
