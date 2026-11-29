@@ -335,3 +335,39 @@ test("--staged, --all and --commit: a doc moved away with a stub left at its old
   r.sh("add", "-A");
   failsInEveryMode(r, renamedStale, "stub");
 });
+
+// The writer of a number is followed through any old path, also one that is not a cite doc (docs/archive/**, a
+// non-docs folder), and only back to the commit that created the doc: a new doc at a path an older doc left is
+// judged on its own history (attack on 9981a635, A1, A1b, C2).
+test("--all: a written cite is followed through non-doc paths, and a new doc at a reused path is judged alone", (t) => {
+  const stale = /DOC_LINE_DRIFT: this change moves the text that docs\/b\.md cites as src\/a\.js:10 to line 7 of src\/a\.js, at docs\/b\.md:1\./;
+  for (const via of ["docs/archive/a.md", "notes/a.md"]) {
+    const r = repo(t);
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("docs/a.md", "see src/a.js:10\n");
+    r.commit("the lane writes a right cite");
+    r.put("src/a.js", code(10));
+    fs.mkdirSync(path.join(r.dir, path.dirname(via)), { recursive: true });
+    r.sh("mv", "docs/a.md", via);
+    r.commit(`the code moves and the doc moves to ${via}`);
+    r.sh("mv", via, "docs/b.md");
+    r.commit("the doc comes back as docs/b.md");
+    const push = r.all();
+    assert.equal(push.status, 1, `${via}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, stale, via);
+  }
+  const reused = repo(t);
+  reused.sh("checkout", "-q", "-b", "lane");
+  reused.put("docs/a.md", "see src/a.js:10\np1\np2\np3\np4\np5\np6\n");
+  reused.commit("doc1 writes a right cite");
+  reused.put("src/a.js", code(10));
+  reused.sh("mv", "docs/a.md", "docs/b.md");
+  reused.put("docs/b.md", "see src/a.js:7\np1\np2\np3\np4\np5\np6\n");
+  reused.commit("the code moves, doc1 is renamed and its cite follows");
+  reused.sh("mv", "docs/b.md", "docs/c.md");
+  reused.commit("doc1 moves on");
+  reused.put("docs/b.md", "doc2 see src/a.js:10\n");
+  reused.commit("doc2 at doc1's old path cites the new line 10");
+  const push = reused.all();
+  assert.equal(push.status, 0, push.stdout + push.stderr);
+});
