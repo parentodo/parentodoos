@@ -371,3 +371,11 @@ test("shipped app: --shipped skips nothing in a test target's bundle, even with 
   assert.match(shipped.stderr, /PlugIns\/ParentodoTests\.xctest: a test bundle in a shipped app/);
   assert.doesNotMatch(shipped.out, /SKIP/);
 });
+
+test("merge gate: a test target's bundle reached through a symlinked PlugIns folder is read", (t) => {
+  const app = appFixture(t, { "Frameworks/ParentodoTests.xctest/ParentodoTests": "loc-link.dylib" });
+  fs.symlinkSync("Frameworks", path.join(app, "PlugIns"));
+  const gate = checkProduct(t, app, gateEnv());
+  assertHit(gate, /ParentodoTests\.xctest\/ParentodoTests: otool -L/);
+  assert.doesNotMatch(gate.stdout, /SKIP/);
+});
