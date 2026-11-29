@@ -22,6 +22,7 @@ function movedCite(t) {
   const commit = (message) => { sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
   put("scripts/verify/check-doc-line-cites.js", fs.readFileSync(SCRIPT));
   for (const lib of ["landing-base.js", "changed-paths.js", "gate-stamps.js"]) put(`scripts/verify/lib/${lib}`, fs.readFileSync(path.join(__dirname, "lib", lib)));
+  put("scripts/verify/diff-risk.js", fs.readFileSync(path.join(__dirname, "diff-risk.js")));
   sh("init", "-q", "-b", "main");
   put("src/a.js", code(10));
   put("docs/a.md", "see src/a.js:7\n");

@@ -30,7 +30,7 @@ function repo(t, baseDoc, rows = ALL_ROWS) {
   for (const lib of ["landing-base.js", "changed-paths.js", "gate-stamps.js"]) put(`scripts/verify/lib/${lib}`, fs.readFileSync(path.join(__dirname, "lib", lib)));
   sh("init", "-q", "-b", "dev/build");
   const commit = (message) => { sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
-  put("scripts/verify/diff-risk.js", `module.exports = { GATES: ${JSON.stringify({ docs: [], design: [], full: rows })} };\n`);
+  put("scripts/verify/diff-risk.js", `module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: ${JSON.stringify({ docs: [], design: [], full: rows })} };\n`);
   put("src/a.js", withHelper(10));
   put("docs/a.md", baseDoc);
   const base = commit("the remote dev/build");

@@ -1,51 +1,58 @@
+#!/usr/bin/env node
 "use strict";
-// Gate stamps: refs/gates/<tier>/<tree>, each pointing at the commit whose tree that gate passed.
-//   stamped(cwd, tier, tree)                 a stamp of that tier or a higher one is on that tree
-//   stampedSegments(cwd, base, head)         the stamped tips on the first-parent line base..head, oldest first, as
-//                                            { base (the previous tip, or base), tip, tree, tier, commits (the
-//                                            segment's first-parent commits, oldest first) }
-// Stand-in with the API of the helper of fix/gate-runs-all-checks (M4), which replaces this file when it lands.
-const { spawnSync } = require("node:child_process");
+// The gate stamps that gate-runner.js records (refs/gates/<tier>/<tree> -> the commit it gated), and the train
+// segments they close on a first-parent line. Users: merge-gate.js (MERGE-GATE, check 74).
+//   stamped(cwd, tier, tree)            a gate of tier or higher passed on tree
+//   stampedSegments(cwd, base, head)    base..head on the first-parent line, cut after each stamped commit
+const { execFileSync } = require("node:child_process");
+const { RANK } = require("../diff-risk");
 
-const RANK = { docs: 0, design: 1, full: 2 };
+const git = (cwd, args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).trim();
 
-const git = (cwd, args) => {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return result.status === 0 ? result.stdout : null;
-};
-
-function stamps(cwd) {
-  const byTip = new Map();
-  for (const row of (git(cwd, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/gates/"]) || "").split("\n").filter(Boolean)) {
-    const [oid, ref] = row.split(" ");
-    const [, , tier, tree] = ref.split("/");
-    if (!(tier in RANK) || !tree) continue;
-    const known = byTip.get(oid);
-    if (!known || RANK[tier] > RANK[known.tier]) byTip.set(oid, { tier, tree });
+// Tree -> the highest tier stamped on it. for-each-ref lists real refs only, so a branch or tag named refs/gates/...
+// is no stamp.
+function stampTiers(cwd) {
+  const best = new Map();
+  for (const name of git(cwd, ["for-each-ref", "--format=%(refname:strip=2)", "refs/gates/"]).split("\n").filter(Boolean)) {
+    const [tier, tree] = name.split("/");
+    if (RANK[tier] !== undefined && (!best.has(tree) || RANK[tier] > RANK[best.get(tree)])) best.set(tree, tier);
   }
-  return byTip;
+  return best;
 }
 
 function stamped(cwd, tier, tree) {
-  return [...stamps(cwd).values()].some((stamp) => stamp.tree === tree && RANK[stamp.tier] >= RANK[tier]);
+  const best = stampTiers(cwd).get(tree);
+  return best !== undefined && RANK[best] >= RANK[tier];
 }
 
+// Oldest first. Each segment is { base, tip, tree, tier, commits }: base is the commit before its first commit, tip its
+// last commit, tree the tree of tip, tier the highest stamp on that tree (null only for a last segment that ends
+// unstamped at head), and commits every first-parent commit in it, oldest first. A train gated at its tip and landed by
+// fast-forward is one segment: the gate ran on a tree that holds every merge in it.
 function stampedSegments(cwd, base, head = "HEAD") {
-  const byTip = stamps(cwd);
-  const line = (git(cwd, ["rev-list", "--reverse", "--first-parent", "--format=%H %T", "--no-commit-header", `${base}..${head}`]) || "").split("\n").filter(Boolean);
+  const tiers = stampTiers(cwd);
+  const rows = git(cwd, ["log", "--reverse", "--first-parent", "--format=%H %T", base + ".." + head]).split("\n").filter(Boolean).map((l) => l.split(" "));
   const segments = [];
+  let start = git(cwd, ["rev-parse", "--verify", base + "^{commit}"]);
   let commits = [];
-  let from = base;
-  for (const row of line) {
-    const [sha, tree] = row.split(" ");
-    commits.push(sha);
-    const stamp = byTip.get(sha);
-    if (!stamp || stamp.tree !== tree) continue;
-    segments.push({ base: from, tip: sha, tree, tier: stamp.tier, commits });
-    from = sha;
+  for (const [commit, tree] of rows) {
+    commits.push(commit);
+    if (!tiers.has(tree)) continue;
+    segments.push({ base: start, tip: commit, tree, tier: tiers.get(tree), commits });
+    start = commit;
     commits = [];
   }
+  if (commits.length) segments.push({ base: start, tip: commits[commits.length - 1], tree: rows[rows.length - 1][1], tier: null, commits });
   return segments;
 }
 
 module.exports = { stamped, stampedSegments };
+
+if (require.main === module) {
+  const [base, head] = process.argv.slice(2);
+  if (!base) {
+    console.error("usage: gate-stamps.js <base> [head]   prints the stamped segments of base..head as JSON");
+    process.exit(2);
+  }
+  console.log(JSON.stringify(stampedSegments(process.cwd(), base, head), null, 2));
+}
