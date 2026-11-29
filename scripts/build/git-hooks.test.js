@@ -555,7 +555,7 @@ test("post-merge records nothing for a landing from an unrecorded tree or when t
 test("post-merge records nothing for a landing that changes the check harness and names the seed command", (t) => {
   const { runs, recorded, land, ok, repo, before, head } = landing(t, { files: { "scripts/build/build-paths.sh": "#!/usr/bin/env bash\nexit 1\n" } });
   fs.appendFileSync(path.join(repo, ".git/info/exclude"), "/report.md\n/lane-*.md\n");
-  fs.writeFileSync(path.join(repo, "report.md"), "# review\n");
+  fs.writeFileSync(path.join(repo, "report.md"), "# independent review\n\n- recommendation: APPROVE\n\n## DONE-VERIFIED\n\n✔ Test run with 4 tests in 1 suite passed after 0.200 seconds.\n");
   const receipt = recordReceipt(repo, `${before}..${head}`);
   assert.equal(receipt.status, 0, receipt.stderr);
   const merged = land();
