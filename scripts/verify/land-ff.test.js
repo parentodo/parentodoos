@@ -51,8 +51,8 @@ function repoWithLane(files, tools = TOOLS) {
 }
 
 const stamp = (repo, tier, rev = "lane") => git(repo, "update-ref", "refs/gates/" + tier + "/" + git(repo, "rev-parse", rev + "^{tree}"), rev);
-const land = (repo, head = "lane", cwd = repo) =>
-  spawnSync("bash", [path.join(repo, "scripts/verify/land-ff.sh"), head], { cwd, encoding: "utf8", env: sealedEnv() });
+const land = (repo, head = "lane", cwd = repo, extra = {}) =>
+  spawnSync("bash", [path.join(repo, "scripts/verify/land-ff.sh"), head], { cwd, encoding: "utf8", env: sealedEnv(extra) });
 
 // A refusal exits 1, leaves dev/build where it was, and names one fix.
 function assertRefused(repo, result, pattern, head = "lane") {
@@ -247,6 +247,22 @@ test("a gitlink change is judged when the repo sets diff.ignoreSubmodules=all", 
   const repo = repoWithLane(["docs/x.md"]);
   git(repo, "config", "diff.ignoreSubmodules", "all");
   git(repo, "checkout", "-q", "lane");
+  git(repo, "update-index", "--add", "--cacheinfo", "160000," + git(repo, "rev-parse", "dev/build") + ",functions/vendor");
+  git(repo, "commit", "-qm", "gitlink");
+  git(repo, "checkout", "-q", "dev/build");
+  assertRefused(repo, land(repo), /needs a passed .* gate/);
+  // What "git -c diff.ignoreSubmodules=all <alias>" exports; it outranks every config file.
+  git(repo, "config", "--unset", "diff.ignoreSubmodules");
+  assertRefused(repo, land(repo, "lane", repo, { GIT_CONFIG_PARAMETERS: "'diff.ignoreSubmodules'='all'" }), /needs a passed .* gate/);
+});
+
+test("a gitlink change is judged when the dev/build .gitmodules sets ignore = all", () => {
+  const repo = repoWithLane(["docs/x.md"]);
+  put(repo, ".gitmodules", '[submodule "v"]\n\tpath = functions/vendor\n\turl = ./v\n\tignore = all\n');
+  git(repo, "add", ".gitmodules");
+  git(repo, "commit", "-qm", "gitmodules");
+  git(repo, "checkout", "-q", "lane");
+  git(repo, "merge", "-q", "dev/build");
   git(repo, "update-index", "--add", "--cacheinfo", "160000," + git(repo, "rev-parse", "dev/build") + ",functions/vendor");
   git(repo, "commit", "-qm", "gitlink");
   git(repo, "checkout", "-q", "dev/build");

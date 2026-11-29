@@ -50,6 +50,22 @@ test("a rename counts as its old and its new path, staged and between commits", 
   assert.deepEqual(changedPaths({ root, from: "HEAD^" }).sort(), every, "from alone compares the working tree");
 });
 
+// A gitlink is a change like any other: config that hides it (diff.ignoreSubmodules, a .gitmodules ignore) or lists
+// paths relative to a subfolder (diff.relative) must not shrink the list a gate judges (attack r2 of land-ff).
+test("lists a gitlink change and full paths whatever the config says", (t) => {
+  const { root, git } = repo(t);
+  git("commit", "-qm", "move");
+  fs.writeFileSync(path.join(root, ".gitmodules"), '[submodule "v"]\n\tpath = v\n\turl = ./v\n\tignore = all\n');
+  git("add", ".gitmodules");
+  git("commit", "-qm", "gitmodules");
+  git("update-index", "--add", "--cacheinfo", "160000," + git("rev-parse", "HEAD") + ",v");
+  git("commit", "-qm", "gitlink");
+  git("config", "diff.ignoreSubmodules", "all");
+  git("config", "diff.relative", "true");
+  assert.deepEqual(changedPaths({ root, from: "HEAD^", to: "HEAD" }), ["v"]);
+  assert.deepEqual(changedPaths({ root: path.join(root, "Moved"), from: "HEAD~2", to: "HEAD" }).sort(), [".gitmodules", "v"]);
+});
+
 test("side present keeps what the new side holds, deleted the paths that left, and pathspecs limit both", (t) => {
   const { root } = repo(t);
   assert.deepEqual(changedPaths({ root, staged: true, side: "present" }).sort(), ["Moved/A.swift", "b.md"]);
