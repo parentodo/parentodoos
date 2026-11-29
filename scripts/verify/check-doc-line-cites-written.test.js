@@ -661,3 +661,55 @@ test("--all: a renamed doc whose code moved and moved back fails by hand, with n
   assert.match(push.stdout, /at docs\/b\.md:1\. No safe automatic fix/);
   assert.doesNotMatch(push.stdout, /Fix: in docs\/b\.md/);
 });
+
+// A doc paired with its landing-side path is read in the landing parent where the push took it, not in the base:
+// dev/build may have replaced or deleted the doc at that path (attack on 6376202d, F1s, F2, F2d).
+test("--all: a renamed doc is read at the landing parent it came from, whatever dev/build put at its old path", (t) => {
+  const prose = `${Array.from({ length: 12 }, (_, i) => `prose line ${i} about the guide flow`).join("\n")}\n`;
+  const zeta = (first) => `${first}\n${Array.from({ length: 11 }, (_, i) => `zeta line ${i} on another subject`).join("\n")}\n`;
+  const merge = (r) => spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-commit", "dev/build"], { cwd: r.dir, env });
+  const lane = () => {
+    const r = repo(t);
+    r.put("docs/a.md", `see src/a.js:10\n${prose}`);
+    r.commit("a right cite lands");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    return r;
+  };
+  const devBuild = (r, doc) => {
+    r.sh("checkout", "-q", "dev/build");
+    if (doc === null) r.sh("rm", "-q", "docs/a.md");
+    else r.put("docs/a.md", doc);
+    r.commit("dev/build replaces or deletes docs/a.md");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "lane");
+    merge(r);
+  };
+  for (const doc of [zeta("zeta has no cite"), null]) {
+    const r = lane();
+    r.put("src/a.js", code(10));
+    r.sh("mv", "docs/a.md", "docs/b.md");
+    r.commit("the code moves and the doc is renamed (its :10 is now stale)");
+    devBuild(r, doc);
+    r.put("docs/b.md", `see src/a.js:10\n${prose}`);
+    if (doc === null) fs.rmSync(path.join(r.dir, "docs/a.md"), { force: true });
+    else r.put("docs/a.md", doc);
+    r.commit("merge dev/build");
+    const push = r.all();
+    assert.equal(push.status, 1, `${doc === null ? "deleted" : "replaced"}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, /DOC_LINE_DRIFT: .*docs\/b\.md cites as src\/a\.js:10.*at docs\/b\.md:1\./);
+  }
+  const right = lane();
+  right.sh("mv", "docs/a.md", "docs/b.md");
+  right.commit("the lane renames the doc");
+  devBuild(right, zeta("see src/a.js:7"));
+  right.put("docs/b.md", `see src/a.js:10\n${prose}`);
+  right.put("docs/a.md", zeta("see src/a.js:7"));
+  right.commit("merge dev/build: keep b.md and the new a.md");
+  right.put("src/a.js", code(10));
+  right.put("docs/b.md", `see src/a.js:7\n${prose}`);
+  right.sh("rm", "-q", "docs/a.md");
+  right.commit("the code moves, b.md follows it to :7, a.md goes");
+  const push = right.all();
+  assert.equal(push.status, 0, push.stdout + push.stderr);
+});
