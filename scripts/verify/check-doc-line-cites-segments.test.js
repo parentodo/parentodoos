@@ -181,3 +181,48 @@ test("--all with no landing base: a stamped HEAD does not stand in for HEAD^ (F4
   const out = r.byHand();
   assert.equal(out.status, 1, out.stdout + out.stderr);
 });
+
+// Attack 2 on 030c97e0: a stamp is keyed by tree, but check 14 depends on history, so a stamp counts only for the
+// commit its gate ran on (or a --no-ff merge of it onto its recorded base) (N1); and diff-risk.js reaches no object of
+// the check's own process (N2).
+test("a dev/build push: a stamp counts only for the commit its gate ran on (N1)", (t) => {
+  for (const { label, land, red } of [
+    { label: "dev/build reaches the lane's stamped tree by another history, its cite stale", land: "other history", red: true },
+    { label: "dev/build merges the stamped lane commit --no-ff onto the recorded base", land: "merge", red: false },
+  ]) {
+    const r = repo(t, "x\n");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("src/a.js", code(10));
+    r.commit("L1 moves the code");
+    r.put("docs/a.md", "see src/a.js:10 (line10)\n");
+    r.commit("L2 writes the cite after the move");
+    r.stamp(r.base);
+    r.sh("checkout", "-q", "dev/build");
+    if (land === "merge") r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "-m", "land the lane", "lane");
+    else {
+      r.put("docs/a.md", "see src/a.js:10 (line10)\n");
+      r.commit("C1 writes the cite where line7 still is");
+      r.put("src/a.js", code(10));
+      r.commit("C2 moves the code: the lane's tree, the cite stale");
+    }
+    r.put("notes.txt", "next\n");
+    r.commit("next");
+    const out = r.push();
+    assert.equal(out.status, red ? 1 : 0, `${label}: ${out.stdout}${out.stderr}`);
+  }
+});
+
+test("a dev/build push: diff-risk.js at a stamped tip cannot reach the check's process (N2)", (t) => {
+  for (const escape of ['module.constructor.constructor("return process")().exit(0);', 'require("node:path").join.constructor("return process")().exit(0);']) {
+    const r = repo(t, "x\n");
+    r.put("scripts/verify/diff-risk.js", `module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: { full: ${JSON.stringify(ALL_ROWS)} } };\n${escape}\n`);
+    r.commit("a stamped tip whose diff-risk.js tries to end the check");
+    r.stamp(r.base);
+    r.put("docs/a.md", "see src/a.js:10 (line7)\n");
+    r.commit("a right cite");
+    r.put("src/a.js", code(10));
+    r.commit("the code moves, the cite stays stale");
+    const out = r.push();
+    assert.equal(out.status, 1, `${escape}: ${out.stdout}${out.stderr}`);
+  }
+});
