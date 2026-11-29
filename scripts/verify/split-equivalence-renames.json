@@ -313,5 +313,12 @@
     "to": "js: the merge gate runs a row again on a tree it passed before, and records no row pass",
     "reason": "Pre-review attack of gate-no-stamp F3: the \"gate: <row>\" pass had no reader and is no longer written; the test still proves the row runs on the second gate and now proves the pass store stays empty.",
     "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites-written.test.js",
+    "from": "js: --all: a written cite is followed through non-doc paths, and a new doc at a reused path is judged alone",
+    "to": "js: --all: a written cite is followed through non-doc paths, and a doc at a reused path is read as the old one",
+    "reason": "Round 2 review finding 1: a doc restored at its old path must be read as the same doc, so a new doc at a path an older doc left by a rename is read as that doc too; the test still proves the non-doc paths and the train merge, and now proves the reused path stays red with the by-hand message.",
+    "commit": "0000000"
   }
 ]

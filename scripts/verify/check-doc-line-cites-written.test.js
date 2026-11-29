@@ -337,9 +337,10 @@ test("--staged, --all and --commit: a doc moved away with a stub left at its old
 });
 
 // The writer of a number is followed through any old path, also one that is not a cite doc (docs/archive/**, a
-// non-docs folder), and only back to the commit that created the doc: a new doc at a path an older doc left is
-// judged on its own history (attack on 9981a635, A1, A1b, C2).
-test("--all: a written cite is followed through non-doc paths, and a new doc at a reused path is judged alone", (t) => {
+// non-docs folder) (attack on 9981a635, A1, A1b). A new doc at a path an older doc left is read as that doc again, so
+// a right number the older doc also had stays red by hand: the price of catching a doc restored at its old path
+// (round 2 review, finding 1).
+test("--all: a written cite is followed through non-doc paths, and a doc at a reused path is read as the old one", (t) => {
   const stale = /DOC_LINE_DRIFT: this change moves the text that docs\/b\.md cites as src\/a\.js:10 to line 7 of src\/a\.js, at docs\/b\.md:1\./;
   for (const via of ["docs/archive/a.md", "notes/a.md"]) {
     const r = repo(t);
@@ -369,7 +370,8 @@ test("--all: a written cite is followed through non-doc paths, and a new doc at 
   reused.put("docs/b.md", "doc2 see src/a.js:10\n");
   reused.commit("doc2 at doc1's old path cites the new line 10");
   const push = reused.all();
-  assert.equal(push.status, 0, push.stdout + push.stderr);
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  assert.match(push.stdout, /at docs\/b\.md:1\. No safe automatic fix: check this cite by hand/);
   // A train merges a lane that wrote the cite and renamed its doc, after another lane moved the code: the merge adds
   // docs/b.md against its first parent, and the walk goes on into the lane.
   const train = repo(t);
