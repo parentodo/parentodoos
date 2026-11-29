@@ -128,7 +128,8 @@ Contract for one check
     -extract ... raw, and -convert or -extract with -o -, since the others write a file; plutil with a brace
     expansion, or with a word that is not a literal anywhere but its last operand, its file, which must be one
     double-quoted $name or ${name} (in JS: an identifier or a call); a $'...' word is read with its escapes decoded,
-    as bash gives it, and one with \u, \U or a NUL, which bash 3.2 and 5 read apart, fails each of these forms),
+    as bash gives it, and a word with a $'...' part holding \u, \U or a NUL, which bash 3.2 and 5 read apart,
+    fails each of these forms),
     when it is a function defined
     anywhere in a file of the same bash process (J1-J3 below), or when it names a repo file. The same process is the
     file, the file that sources it while only one does and the file is not also run (and up), and every file those
@@ -168,7 +169,8 @@ Contract for one check
   ALLOW and no function of the check; a site whose file is not one literal (a variable, a computed name, a cd and then a relative name, an expansion in node code); a require
   of node:module, node:vm or node:worker_threads; every createRequire, Worker, eval (called or as a value), Function(, vm., module[,
   module.require, process.dlopen, process.binding and process.execve (G, H1-H3 below are outside this list); child_process taken in any other form, or a call of
-  it whose options set shell or whose operand list is not one array literal; a --require,
+  it whose options name shell, hold an escape outside a string value or a computed key, or whose operand list
+  is not one array literal; a --require,
   --import or --loader inside JS text; a node --eval=, --print=, --require=, --import= or --loader= operand, or any node option not on NODE_SAFE
   (-v, -h, --help and --version run no code only before the script or the first --test file, so a node line ends
   its sites there and nowhere else; under --test a -e, -p, --eval= or --print= fails); a file the shell parser
@@ -200,10 +202,13 @@ Contract for one check
   - Class 4: JS forms outside the matcher: promisify(execFile), spawnSync.call, require.main.require,
     process.mainModule, node:cluster, node:test run(), import "x" without from, named child_process imports, -r
     inside a NODE_OPTIONS string, and a child_process options object held in a variable or built with a spread
-    (it can set shell, so a shell runs the operands).
+    (it can set shell, so a shell runs the operands). A JS find -exec (only the shell walk reads find).
   - Class 5: a prefix assignment or an export of NODE_OPTIONS, BASH_ENV, PATH or kin changes what runs, unread.
   - Class 6: an ALLOW "unless" form is a partial check: awk print | var, the code of perl -e, perl -M,
-    git -c alias.x='!...', and a swift --package-path other than the one check 11 watches.
+    git -c alias.x='!...', and a swift --package-path other than the one check 11 watches. An operand that is not a
+    literal reaches the sort, sed, awk, tee and chmod rules as its text, not its value, so sort "$opt" or a JS
+    [opt] with opt = "--compress-program=sh" passes; refusing every such operand turns many honest sed, tee and
+    chmod lines red (attack r4d, finding 3).
   - Class 7: a JS value is read from declarations only, so a reassignment or a shadowing const gives a wrong value.
   - Attack 7 and 8 forms, each passing the walk today. The pre-push of a remote dev/build, main or prod/build push
     runs every check --all on the exact head, and there each form runs inside its check, so the file it hides runs

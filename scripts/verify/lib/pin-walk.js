@@ -133,7 +133,8 @@ function shellScan(text, moved = false) {
         return [{ ...site, word: name, form: "command", args: texts }, ...inner];
       }
       if (name === "trap") return !rest[0] || texts[0] === "-" ? [] : [{ ...site, word: name, form: "code", lang: "sh", code: wordText(rest[0], raw), arg: raw(rest[0]) }];
-      return [{ ...site, word: name, form: "command", args: texts, literal, wrapped: k > 0 }];
+      const undecoded = rest.some((w) => w.parts.some((p) => p.type === "SglQuoted" && p.dollar && ansiC(p.value) === null));
+      return [{ ...site, word: name, form: "command", args: texts, literal, undecoded, wrapped: k > 0 }];
     }
   };
   const visit = (n, end) => {
@@ -272,7 +273,9 @@ function jsScan(text, moved = false) {
     const rooted = here ? "fileRelative" : away ? "dynamic" : "repoPath";
     const site = { line: lineOf(m.index), at: m.index, word: kind, moved: here || away };
     if (!prog) { fail(m.index, kind, "no program"); continue; }
-    if (/\bshell\b/.test(options)) { sites.push({ ...site, arg: "shell: (a shell runs the line)", form: "dynamic" }); continue; }
+    // An escape or a computed key can spell shell, so the options may name it only as plain text.
+    const keys = options.replace(/"(?:[^"\\\n]|\\.)*"(?!\s*:)|'(?:[^'\\\n]|\\.)*'(?!\s*:)|`(?:[^`\\]|\\.)*`(?!\s*:)/g, '""');
+    if (/\bshell\b|\\|\[[^\]]*\]\s*:/.test(keys)) { sites.push({ ...site, arg: "shell: (a shell runs the line)", form: "dynamic" }); continue; }
     const program = lit(...prog);
     const progRaw = text.slice(...prog).trim();
     if (/^exec(?:Sync)?$/.test(kind)) { sites.push(program === null ? { ...site, arg: progRaw, form: "dynamic" } : { ...site, arg: progRaw, form: "code", lang: "sh", code: program }); continue; }
@@ -566,7 +569,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     };
     for (const { file, site, own } of commands) {
       const rule = ALLOW.get(site.word);
-      const unread = (site.js && !site.args) || (site.literal || []).some((lit, k) => !lit && /^\$'/.test(site.args[k]));
+      const unread = (site.js && !site.args) || site.undecoded;
       if (rule && !(rule.unless && (unread || rule.unless(site.args || [], ctx, site)))) continue;
       if (!rule && !site.wrapped && (own || sameProcess(file)).has(site.word)) continue;
       answer(file, { ...site, arg: site.arg, why: rule ? "is " + site.word + " in a form that can run a file or code (" + site.word + " " + rule.why + " only)" : "is a command the walk does not know: not on ALLOW in scripts/verify/lib/pin-walk.js and no function of this check" });
