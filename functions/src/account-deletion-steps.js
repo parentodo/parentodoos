@@ -1,5 +1,6 @@
 // Steps 0-7 of runAccountDeletion for one database (design 3.3). Each step finds its work from live data
 // and the database's fence, so a rerun after a crash replays the list from the top.
+const logger = require("firebase-functions/logger");
 const { FieldPath, FieldValue } = require("firebase-admin/firestore");
 const { dataWithId } = require("./adapter-core");
 const { ensureMemberArchiveCascade } = require("./member-cascade");
@@ -149,6 +150,7 @@ async function purgeLastParentFamilies(ctx) {
     const result = await purgeFamily(ctx.db, ctx.db.collection("family").doc(familyId), ctx.now, { deadline: ctx.deadline, clock: ctx.clock });
     if (result.state === "deadline") return inProgress(ctx.now);
     if (result.state !== "purged") throw new Error("family_purge_not_eligible");
+    await ctx.afterStep("purgeLastParentFamilies:purged", { familyId });
     // final_pass_after first: a run that dies before the flag purges again and rewrites the wait, so the
     // final pass never runs without one (formal-account-deletion, WaitBeforeFlag).
     await ctx.recordRef.update({ final_pass_after: new Date(ctx.now.getTime() + FINAL_PASS_WAIT_MS) });
@@ -157,11 +159,17 @@ async function purgeLastParentFamilies(ctx) {
   return null;
 }
 
-// Step 6.
+// Step 6. A user still linked to a missing family is the only trace an old revision's final pass leaves when it
+// deletes a family created again at a purged ID, and deleting the user erases it, so the deletion logs it first.
 async function deleteUserDocuments(ctx) {
+  const userRef = ctx.db.collection("users").doc(ctx.uid);
+  const familyId = (await userRef.get()).data()?.family_id;
+  if (typeof familyId === "string" && familyId && !(await ctx.db.collection("family").doc(familyId).get()).exists) {
+    logger.error("deleted_user_dangling_family", { databaseId: ctx.databaseId, familyId });
+  }
   const batch = ctx.db.batch();
   batch.delete(ctx.db.collection("inviteLookupRateLimits").doc(ctx.uid));
-  batch.delete(ctx.db.collection("users").doc(ctx.uid));
+  batch.delete(userRef);
   await batch.commit();
 }
 
@@ -174,7 +182,9 @@ async function finalPass(ctx) {
   if ((await discoverFamilies(ctx.db, ctx.uid)).length) return { state: "rediscovered" };
   const fence = await readFence(ctx);
   for (const { familyId } of fenceFamilies(fence, ["lastParent"]).filter((entry) => entry.purged)) {
-    await ctx.db.recursiveDelete(ctx.db.collection("family").doc(familyId));
+    const familyRef = ctx.db.collection("family").doc(familyId);
+    if ((await familyRef.get()).exists) logger.error("final_pass_family_present", { databaseId: ctx.databaseId });
+    await ctx.db.recursiveDelete(familyRef);
   }
   await ctx.fenceRef.update({ families: {}, database_done: true });
   return null;

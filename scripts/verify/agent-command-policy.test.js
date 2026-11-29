@@ -133,9 +133,9 @@ test("the .claude hook script blocks through the real entry point and names no o
   assert.match(noNode.stderr, /could not run/);
 });
 
-test("the .claude hook names the missing file and the git checkout fix when any of the three policy files is gone", (t) => {
+test("the .claude hook names the missing file and the git checkout fix when any of the policy files is gone", (t) => {
   const hook = path.join(__dirname, "..", "..", ".claude", "hooks", "bash-guard.sh");
-  const parts = ["agent-command-policy.js", "agent-command-rules.js", "agent-command-lock-rules.js", "agent-command-shell.js"];
+  const parts = ["agent-command-policy.js", "agent-command-rules.js", "agent-command-shell.js", "agent-command-lex.js", "agent-command-lock-rules.js"];
   const input = JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git status" } });
   for (const missing of parts) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "bash-guard-"));
@@ -144,7 +144,7 @@ test("the .claude hook names the missing file and the git checkout fix when any 
     for (const part of parts.filter((name) => name !== missing)) fs.copyFileSync(path.join(__dirname, part), path.join(root, "scripts", "verify", part));
     const run = spawnSync("bash", [hook], { input, encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
     assert.equal(run.status, 2, run.stderr);
-    assert.match(run.stderr, new RegExp(`^BASH-GUARD: .*scripts/verify/${missing.replace(/\./g, "\\.")} is missing\\. Fix: run 'git checkout -- scripts/verify/agent-command-policy\\.js scripts/verify/agent-command-rules\\.js scripts/verify/agent-command-lock-rules\\.js scripts/verify/agent-command-shell\\.js'`));
+    assert.match(run.stderr, new RegExp(`^BASH-GUARD: .*scripts/verify/${missing.replace(/\./g, "\\.")} is missing\\. Fix: run 'git checkout -- scripts/verify/agent-command-policy\\.js scripts/verify/agent-command-rules\\.js scripts/verify/agent-command-shell\\.js scripts/verify/agent-command-lex\\.js scripts/verify/agent-command-lock-rules\\.js'`));
   }
 });
 

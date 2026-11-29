@@ -4,10 +4,19 @@
 //   docs    docs/** outside the policy folders: no build gate (receipt rules still apply)
 //   design  only screens, design system, tokens, strings, assets, render tests, Figma notes
 //   full    anything else (logic, server, rules, config, scripts, policy)
+//   calendar  calendar code, its oracle or its fixtures: the full gate and calendar oracle tier B
+// A symlink shows its target under the link's own path (the app build compiles a .swift link under Sources as app
+// source), so with --range a changed file also counts at the path of each link that points at it or at a folder
+// holding it. Names compare exactly, and a changed middle link of a chain or a changed folder or gitlink above a link's
+// target maps to no link, so it keeps the tier of its own path. Check 14 (14-symlinks.sh), which verify-arch.sh runs in
+// the design and full gates, refuses every link but the two allowed shapes. A name spelled in another case than its
+// link target (agents.md behind CLAUDE.md -> AGENTS.md) is a known gap: see issue #137 (https://github.com/parentodo/parentodoos/issues/137).
+// --paths classifies the list alone.
 // CLI:
 //   node scripts/verify/diff-risk.js --range <base>..<head>   print tier, reasons and gate
 //   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list
 "use strict";
+const path = require("node:path");
 const lister = require("./lib/changed-paths");
 
 const DESIGN = [
@@ -21,7 +30,7 @@ const DESIGN = [
   [/^docs\/figma-(sync|screenshot)\//, "Figma notes and screenshots"],
 ];
 const POLICY_DOCS = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$/;
-const RANK = { docs: 0, design: 1, full: 2 };
+const RANK = { docs: 0, design: 1, full: 2, calendar: 3 };
 
 // --gate adds the merge-gate=only replay row FormalAnchorGraphReplayRest (the anchor graph shards the unit pass leaves
 // out), while GATE_ANCHOR_REPLAY_PASS in scripts/build/local-build.sh is on; off by owner order 2026-11-26.
@@ -30,6 +39,21 @@ const FULL_LOCAL_BUILD_ROW = "~/.local/bin/buildslot scripts/local-build.sh --ga
 // rules (300) and lifecycle (420) suites; functions-emulator-gate.test.js checks every fixed port (firebase-tools
 // picks a free Firestore websocket port). Two runs at 450 on one Mac take turns on its emulator lease.
 const FUNCTIONS_EMULATOR_ROW = "scripts/verify/run-functions-emulator-suite.sh --port-offset 450";
+const CALENDAR_TIER_B_ROW = "node functions/test/calendar-oracle/tier-b.js";
+const CALENDAR_PATHS = [
+  /^functions\/src\/lifecycle-(dates|shift|selection|operations|retention)\.js$/,
+  /^functions\/test\/calendar-oracle\//,
+  /^functions\/test\/calendar-oracle-known\.json$/,
+  /^parentodo-ios\/ParentodoTests\/Fixtures\/CalendarOracle\//,
+  /^scripts\/tools\/calendar-oracle\//,
+];
+
+const FULL = [
+  "scripts/verify/verify-arch.sh",
+  "node scripts/verify/check-formal-model.js --gate",
+  FULL_LOCAL_BUILD_ROW,
+  FUNCTIONS_EMULATOR_ROW,
+];
 
 const GATES = {
   docs: [],
@@ -40,18 +64,15 @@ const GATES = {
     "scripts/verify/verify-arch.sh",
     "~/.local/bin/buildslot scripts/local-build.sh --gate --phase unit",
   ],
-  full: [
-    "scripts/verify/verify-arch.sh",
-    "node scripts/verify/check-formal-model.js --gate",
-    FULL_LOCAL_BUILD_ROW,
-    FUNCTIONS_EMULATOR_ROW,
-  ],
+  full: FULL,
+  calendar: [...FULL, CALENDAR_TIER_B_ROW],
 };
 
 // A row that starts only once another row of its tier has passed (gate-runner.js); every other row starts at once.
 // The emulator suite's fixed waits fail beside the unit pass's CPU load (full gates on 48d5cf18 and eb40f848).
 const AFTER = {
   [FUNCTIONS_EMULATOR_ROW]: FULL_LOCAL_BUILD_ROW,
+  [CALENDAR_TIER_B_ROW]: FUNCTIONS_EMULATOR_ROW,
 };
 
 // The AFTER entries for one tier. A misspelt entry would drop its order without a word, so an entry whose row is in
@@ -71,6 +92,7 @@ function afterFor(tier, gates = GATES, after = AFTER) {
 }
 
 function tierOf(file) {
+  if (CALENDAR_PATHS.some((pattern) => pattern.test(file))) return { tier: "calendar", why: "calendar code, its oracle or its fixtures" };
   if (POLICY_DOCS.test(file)) return { tier: "full", why: "policy or agent configuration" };
   const design = DESIGN.find(([pattern]) => pattern.test(file));
   if (design) return { tier: "design", why: design[1] };
@@ -78,12 +100,72 @@ function tierOf(file) {
   return { tier: "full", why: "logic, server, rules, scripts or configuration" };
 }
 
-function classify(paths) {
+const MAX_LINK_HOPS = 40; // the ELOOP limit of Linux; macOS gives up at 32
+const MAX_SHOWN = 10000;
+
+// The repo path that a link at rel with this text leads to, resolved one name at a time as the OS does (a link on the
+// way is replaced by its own text, so ".." after a linked folder leaves the folder it leads to), or null when it is
+// absolute, leaves the repo or loops. textOf: link path -> link text.
+function realPath(rel, text, textOf) {
+  if (text.startsWith("/")) return null;
+  const done = path.posix.dirname(rel) === "." ? [] : path.posix.dirname(rel).split("/");
+  const todo = text.split("/");
+  for (let hops = 0; todo.length;) {
+    const name = todo.shift();
+    if (name === "" || name === ".") continue;
+    if (name === "..") {
+      if (!done.length) return null;
+      done.pop();
+      continue;
+    }
+    done.push(name);
+    const link = textOf.get(done.join("/"));
+    if (link === undefined) continue;
+    if (link.startsWith("/") || ++hops > MAX_LINK_HOPS) return null;
+    done.pop();
+    todo.unshift(...link.split("/"));
+  }
+  return done.join("/");
+}
+
+// Each path a change shows up at, mapped to the changed file it shows: the changed files, then the paths links give
+// them (links: [{rel, target}] of the tree under judgment), round after round for a link inside a linked folder. A
+// chain never takes a link twice: that only repeats names the path already holds, so the tier stays, and a loop ends.
+// null when the paths pass MAX_SHOWN (many loop links).
+function reached(paths, links) {
+  const textOf = new Map(links.map(({ rel, target }) => [rel, target]));
+  const resolved = links.map(({ rel, target }) => ({ rel, to: realPath(rel, target, textOf) })).filter(({ to }) => to);
+  const seen = new Map(paths.map((file) => [file, file]));
+  let frontier = paths.map((file) => ({ file, used: new Set() }));
+  while (frontier.length) {
+    const next = [];
+    for (const { file, used } of frontier) {
+      for (const link of resolved) {
+        if (used.has(link) || (file !== link.to && !file.startsWith(link.to + "/"))) continue;
+        const shown = link.rel + file.slice(link.to.length);
+        if (seen.has(shown)) continue;
+        if (seen.size >= MAX_SHOWN) return null;
+        seen.set(shown, seen.get(file));
+        next.push({ file: shown, used: new Set(used).add(link) });
+      }
+    }
+    frontier = next;
+  }
+  return seen;
+}
+
+function classify(paths, links = []) {
+  const shown = reached(paths, links);
+  if (!shown) {
+    const why = "symlinks show it at more than " + MAX_SHOWN + " paths, so their tiers cannot be listed (check 14 refuses such links)";
+    const tier = paths.some((file) => tierOf(file).tier === "calendar") ? "calendar" : "full";
+    return { tier, reasons: paths.map((file) => file + ": " + why), gate: GATES[tier] };
+  }
   let tier = "docs";
   const reasons = [];
-  for (const file of paths) {
+  for (const [file, changed] of shown) {
     const result = tierOf(file);
-    if (result.tier === "full") reasons.push(file + ": " + result.why);
+    if (RANK[result.tier] >= RANK.full) reasons.push(changed + ": " + result.why + (changed === file ? "" : " (read as " + file + " through a symlink)"));
     if (RANK[result.tier] > RANK[tier]) tier = result.tier;
   }
   return { tier, reasons, gate: GATES[tier] };
@@ -98,14 +180,17 @@ module.exports = { classify, tierOf, changedPaths, afterFor, GATES, RANK };
 if (require.main === module) {
   const argv = process.argv.slice(2);
   let paths;
-  if (argv[0] === "--range" && argv[1]) paths = changedPaths(argv[1].includes("...") ? argv[1] : argv[1].replace("..", "..."), process.cwd());
-  else if (argv[0] === "--paths") paths = argv.slice(1);
+  let links = [];
+  if (argv[0] === "--range" && argv[1]) {
+    paths = changedPaths(argv[1].includes("...") ? argv[1] : argv[1].replace("..", "..."), process.cwd());
+    links = lister.symlinks(process.cwd(), argv[1].split(/\.\.\.?/)[1] || "HEAD");
+  } else if (argv[0] === "--paths") paths = argv.slice(1);
   else {
     console.error("usage: diff-risk.js --range <base>..<head> | --paths <file>...");
     process.exit(2);
   }
-  const { tier, reasons, gate } = classify(paths);
+  const { tier, reasons, gate } = classify(paths, links);
   console.log("DIFF-RISK tier=" + tier + " files=" + paths.length);
-  for (const reason of reasons.slice(0, 10)) console.log("  needs the full gate: " + reason);
+  for (const reason of reasons.slice(0, 10)) console.log("  needs the " + tier + " gate: " + reason);
   for (const step of gate) console.log("  gate: " + step);
 }

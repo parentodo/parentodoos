@@ -12,11 +12,15 @@
 # declares "# run-checks: push-range" in its first 10 lines. Those checks run first, with --staged, in a tree that has
 # HEAD at <base> and the content of <head> staged, so they see every difference between the two trees as one staged
 # change and do only the work it can affect. <base> need not be an ancestor of <head>. A check may declare it only when its --staged finds everything its --all finds for
-# such a change (scripts/verify/checks.d/README, "Slow checks"). A range that changes the check harness (isHarness in
+# such a change (scripts/verify/checks.d/README, "Slow checks"). A push-range check runs --all on the pushed commit
+# all the same when the range changes its own file or a file on one of its "# run-checks: runner <path>" lines (in its
+# first 10 lines), since that changes how it runs. A range that changes the check harness (isHarness in
 # scripts/verify/lib/changed-paths.js) runs every check --all on the pushed commit instead, as --commit does.
-# Known limits of --range, by design (the merge gate runs every check on the exact head, so none reaches dev/build):
-# a push-range check sees only the inputs its --staged triggers or the harness list name; a tool upgrade is in no key;
-# check 43 under --commit compares with HEAD^ only. Symlinks are limited to two shapes by 14-symlinks.sh.
+# Known limits of --range, by design. Through run-checks.sh the merge gate runs only checks 10, 11, 14 and 15 (verify-arch.sh,
+# design and full tiers) and 50 (local-build's functions phase, full tier), and a push of dev/build runs every check only
+# after the landing, so these can reach dev/build:
+# a push-range check sees only the inputs its --staged triggers, its runner list or the harness list name; a tool
+# upgrade is in no key; check 43 under --commit compares with HEAD^ only. Symlinks are limited to two shapes by 14-symlinks.sh.
 # A check that declares "# run-checks: tree" and that passed on the same input before prints
 # "already passed on tree <12 hex>: <id>" and does not run (scripts/verify/check-stamps.js keeps the passes). The input
 # is what the check was given: --all on a tree (--commit, the non-push-range checks of --range, a clean --all), or
@@ -29,6 +33,9 @@
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
+# run-checks: dynamic scripts/verify/run-checks.sh:238 "$check" -> scripts/verify/checks.d/*.sh
+# run-checks: dynamic scripts/verify/check-stamps.js:89 command -> none
+# run-checks: dynamic scripts/verify/run-checks.sh:288 "${later[@]}" -> scripts/verify/checks.d/*.sh
 set -euo pipefail
 
 usage() {
@@ -104,8 +111,9 @@ if [ "$mode" != --all ]; then
     args=(--staged)
     # A range that changes the check harness (isHarness in scripts/verify/lib/changed-paths.js) is judged by the checks
     # it changes, so every check runs --all on the pushed commit, as with --commit (review r6 of hooks-targeted).
-    harness="$(node "$home/scripts/verify/lib/changed-paths.js" --from "$head" --to "$pushed" --harness)" ||
-      refuse "RUN-CHECKS: the files the range ${head:0:12}..${pushed:0:12} changes could not be listed (the line above says why), at scripts/verify/lib/changed-paths.js:1. Fix: restore it with git checkout dev/build -- scripts/verify/lib/changed-paths.js, then run the same git command again."
+    list_refusal="RUN-CHECKS: the files the range ${head:0:12}..${pushed:0:12} changes could not be listed (the line above says why), at scripts/verify/lib/changed-paths.js:1. Fix: restore it with git checkout dev/build -- scripts/verify/lib/changed-paths.js, then run the same git command again."
+    harness="$(node "$home/scripts/verify/lib/changed-paths.js" --from "$head" --to "$pushed" --harness)" || refuse "$list_refusal"
+    node "$home/scripts/verify/lib/changed-paths.js" --from "$head" --to "$pushed" >"$scratch/changed" || refuse "$list_refusal"
     if [ -n "$harness" ]; then
       printf 'run-checks: %s is part of the check harness, so every check runs --all on the pushed commit.\n' "${harness%%$'\n'*}" >&2
       mode=--commit
@@ -152,6 +160,20 @@ for id in ${only//,/ }; do
   [ -f "$dir/$id.sh" ] || refuse "RUN-CHECKS: --only names $id, but $what has no scripts/verify/checks.d/$id.sh, so it would never run, at scripts/verify/checks.d. Fix: name a check that exists (ls scripts/verify/checks.d), or bring it in with git merge dev/build."
 done
 declares() { grep -qx "# run-checks: $2" <<<"$(sed -n '1,10p' "$1")"; }
+# grep exits 1 for no match and above 1 on an error. An error counts as a hit, so an unreadable runner list never leaves
+# a check on --staged.
+all_on_pushed=","
+if [ "$mode" = --range ]; then
+  for check in "$dir"/[0-9][0-9]-*.sh; do
+    declares "$check" push-range || continue
+    id="$(basename "$check" .sh)"
+    [ -z "$only" ] || [[ "$only" == *",$id,"* ]] || continue
+    hit="$(grep -m 1 -Fxf <(printf '%s\n' "scripts/verify/checks.d/$id.sh"; sed -n '1,10s/^# run-checks: runner //p' "$check") "$scratch/changed")" || [ $? -eq 1 ] || hit="its runner list"
+    [ -n "$hit" ] || continue
+    printf 'run-checks: %s changes how %s runs (it is on its runner list), so %s runs --all on the pushed commit.\n' "$hit" "$id" "$id" >&2
+    all_on_pushed+="$id,"
+  done
+fi
 
 # Lines "<slot> hit <id>" (a recorded pass) and "<slot> tree <id>" (a tree check without one), where slot is "all" or
 # "staged". node missing or failing leaves them out, and every check runs.
@@ -170,7 +192,7 @@ lookup() {
 }
 # The slot of a check's pass: what the check is given, --staged (over $stamp_base) or --all.
 slot_of() {
-  if [ "$mode" = --staged ] || { [ "$mode" = --range ] && declares "$1" push-range; }; then echo staged; else echo all; fi
+  if [ "$mode" = --staged ] || { [ "$mode" = --range ] && declares "$1" push-range && [[ "$all_on_pushed" != *",$(basename "$1" .sh),"* ]]; }; then echo staged; else echo all; fi
 }
 all_ids=()
 staged_ids=()
@@ -255,7 +277,7 @@ for check in "$dir"/*; do
   if [ "$mode" = --commit-msg ] && ! declares "$check" commit-msg; then
     continue
   fi
-  if [ "$mode" = --range ] && ! declares "$check" push-range; then
+  if [ "$mode" = --range ] && [ "$(slot_of "$check")" = all ]; then
     later+=("$check")
     continue
   fi

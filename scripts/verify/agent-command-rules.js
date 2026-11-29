@@ -24,7 +24,7 @@ const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token",
 const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
 const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message", "--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup"]);
 const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
-const HOOKS_PATH_KEY = /^core\.hookspath$/i;
+const HOOK_SKIP_CONFIG_KEY = /^(core\.hookspath|include\.path|includeif\..*\.path)$/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
@@ -59,7 +59,7 @@ const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync"
 // Senders and receivers of a push that run no pre-push hook.
 const HOOKLESS_PUSH = /^(send-pack|receive-pack|remote-[a-z0-9+-]+)$/;
 const PUSH_WORD = /(^|[^A-Za-z0-9.-])(push|send-pack)($|[^A-Za-z0-9.-])/;
-const REDIRECT = /^(\d*|&)>{1,2}\|?/;
+const REDIRECT = /^((\d*|&)>{1,2}\|?|\d*<>)/;
 
 const RAW_XCODEBUILD_FIX =
   "Fix: run named tests with scripts/build/xcodebuild-test.sh (check, build, test), " +
@@ -155,8 +155,7 @@ const hookSkip = (what) =>
 // git accepts any unambiguous prefix of a long option; "--no-ve" would also match --no-verbose.
 const isNoVerify = (arg) => arg.length >= "--no-ver".length && "--no-verify".startsWith(arg);
 
-// git config writes to core.hooksPath: "git config core.hooksPath x", --unset, --add, set/unset, remove-section core.
-function writesHooksPath(args) {
+function writesHookSkipConfig(args) {
   const words = [];
   const flags = [];
   for (let i = 0; i < args.length; i++) {
@@ -167,8 +166,11 @@ function writesHooksPath(args) {
     }
   }
   const [verb, key] = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(words[0] || "") ? words : ["", ...words];
-  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) return /^core$/i.test(key || words[0] || "");
-  if (!HOOKS_PATH_KEY.test(key || "")) return false;
+  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) {
+    const to = verb ? words[2] : words[1];
+    return /^core$/i.test(key || "") || /^(core|include|includeif\..+)$/i.test(to || "");
+  }
+  if (!HOOK_SKIP_CONFIG_KEY.test(key || "")) return false;
   if (verb === "set" || verb === "unset") return true;
   if (verb) return false;
   return words.length > 1 || flags.some((f) => /^--(unset|unset-all|add|replace-all)$/.test(f));
@@ -178,7 +180,9 @@ function writesHooksPath(args) {
 function skipsHooks(args, at) {
   for (let i = 0; i < at; i++) {
     const value = args[i] === "-c" || args[i] === "--config-env" ? args[i + 1] || "" : args[i].replace(/^--config-env=/, "");
-    if (HOOKS_PATH_KEY.test(value.split("=")[0]) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
+    // git splits -c at the first "=" and --config-env at the last ("includeIf.onbranch:a=b.path=V").
+    const key = args[i] === "-c" ? value.split("=")[0] : value.slice(0, value.lastIndexOf("="));
+    if (HOOK_SKIP_CONFIG_KEY.test(key) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
       return hookSkip("'git " + args[i].split("=")[0] + " " + value + "'");
     }
   }
@@ -196,10 +200,10 @@ function skipsHooks(args, at) {
       }
     }
   }
-  if (sub === "config" && writesHooksPath(rest)) {
+  if (sub === "config" && writesHookSkipConfig(rest)) {
     return refusal(
       "GIT-HOOK-SKIP",
-      "changing core.hooksPath turns off the git hooks, which are the only checks between a lane and dev/build",
+      "changing core.hooksPath, or an include.path or includeIf.*.path that can set it, turns off the git hooks, which are the only checks between a lane and dev/build",
       "Fix: leave core.hooksPath alone; run scripts/install-git-hooks.sh to set it back. If a check fails, apply its Fix line instead.",
     );
   }
@@ -365,7 +369,8 @@ function checkPassStore(program, args) {
   if (name === "node") {
     const at = args.findIndex((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a));
     const script = at === -1 ? "" : args[at].includes("=") ? args[at].split("=").slice(1).join("=") : args[at + 1] || "";
-    return /check-stamps|merge-gate|gate-stamp/.test(script) || inPassStore(script) ? forgedPass() : null;
+    const forged = /check-stamps|merge-gate|gate-stamp/.test(script) || inPassStore(script) ? forgedPass() : null;
+    if (forged) return forged;
   }
   if (writesFile("", args, writesStore)) return forgedPass();
   if (name === "git") {

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs the merge gate this lane's diff needs (scripts/verify/diff-risk.js decides design or
-# full) and, when every row passes, records refs/gates/<tier>/<tree> for merge-gate.js.
+# Runs the merge gate this lane's diff needs (scripts/verify/diff-risk.js decides design,
+# full or calendar) and, when every row passes, records refs/gates/<tier>/<tree> for merge-gate.js.
 #   scripts/verify/run-merge-gate.sh [--base dev/build] [--push] [--session <label>]
 # Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows at once,
 # except a row diff-risk.js AFTER orders after another (PARENTODO_GATE_JOBS limits them), and logs each row to its own

@@ -5,7 +5,7 @@ const path = require("node:path");
 const { sealedEnv } = require("../build/lib/test-env");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { classify } = require("./diff-risk");
+const { classify, GATES } = require("./diff-risk");
 const { checkStaged, checkPush } = require("./merge-gate");
 const gateStamp = require("./lib/gate-stamp");
 
@@ -38,7 +38,7 @@ function stamp(repo, tier, commit = "HEAD", tree = git(repo, "rev-parse", commit
 
 // dev/build (carrying the gate) with an upstream, and a lane that changes the given files. base: extra files of the
 // first commit, as {path in the repo: absolute path of the source}, copied with their executable bit.
-function repoWithLane(files, base = GATE) {
+function repoWithLane(files, base = GATE, links = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-"));
   const origin = path.join(tmp, "origin.git");
   const repo = path.join(tmp, "repo");
@@ -50,6 +50,10 @@ function repoWithLane(files, base = GATE) {
   for (const [rel, from] of Object.entries(base)) {
     put(repo, rel, fs.readFileSync(from));
     fs.chmodSync(path.join(repo, rel), fs.statSync(from).mode & 0o777);
+  }
+  for (const [rel, target] of Object.entries(links)) {
+    fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+    fs.symlinkSync(target, path.join(repo, rel));
   }
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "base");
@@ -87,6 +91,67 @@ test("policy, server and config never count as design or docs", () => {
     assert.equal(classify([file]).tier, "full", file);
   }
   assert.equal(classify(["docs/plans/x.md"]).tier, "docs");
+});
+
+// Review r2 of 09ace64d: Sources/Views/Z.swift -> docs/research/z.md makes z.md app source, so an edit of z.md needs
+// the gate of the link's path. Without the links, the same edit is docs.
+const VIEWS_LINK = { rel: "parentodo-ios/Parentodo/Sources/Views/Z.swift", target: "../../../../docs/research/z.md" };
+
+test("a file a symlink points at gets the tier of the link's path, through chains and linked folders", () => {
+  assert.equal(classify(["docs/research/z.md"]).tier, "docs");
+  assert.equal(classify(["docs/research/z.md"], [VIEWS_LINK]).tier, "design");
+  const chain = classify(["docs/research/z.md"], [VIEWS_LINK, { rel: "parentodo-ios/Parentodo/Sources/Store/A.swift", target: "../Views/Z.swift" }]);
+  assert.equal(chain.tier, "full");
+  assert.deepEqual(chain.reasons, ["docs/research/z.md: logic, server, rules, scripts or configuration (read as parentodo-ios/Parentodo/Sources/Store/A.swift through a symlink)"]);
+  assert.equal(classify(["docs/shared/B.swift"], [{ rel: "parentodo-ios/Parentodo/Sources/Shared", target: "../../../docs/shared" }]).tier, "full");
+  assert.equal(classify(["docs/plans/x.md"], [VIEWS_LINK, { rel: "CLAUDE.md", target: "AGENTS.md" }]).tier, "docs");
+});
+
+// Pre-review attack 3 on 09787d63: link text that the OS resolves to the changed file but that is spelled otherwise,
+// loops, and an absolute target.
+const UIT = "parentodo-ios/ParentodoUITests";
+test("a symlink's target is resolved as the OS does: a trailing slash, .. after a linked folder, a link on the way", () => {
+  assert.equal(classify(["docs/uit/X.swift"], [{ rel: UIT, target: "../docs/uit/" }]).tier, "full");
+  const hop = [{ rel: "docs/hop", target: "a/b" }, { rel: UIT, target: "../docs/hop/../real" }];
+  assert.equal(classify(["docs/a/real/X.swift"], hop).tier, "full", "docs/hop/.. is docs/a");
+  assert.equal(classify(["docs/real/X.swift"], hop).tier, "docs");
+  assert.equal(classify(["docs/ui/X.swift"], [{ rel: "docs/L", target: "." }, { rel: UIT, target: "../docs/L/L/ui" }]).tier, "full");
+  assert.equal(classify(["docs/x.md"], [{ rel: "Z.swift", target: "/docs/x.md" }]).tier, "docs", "an absolute target is no repo path");
+  const nested = [{ rel: "docs/pub/Shared", target: "../shared" }, { rel: UIT, target: "../docs/pub" }];
+  assert.equal(classify(["docs/shared/x.swift"], nested).tier, "full", "UITests/Shared/x.swift is docs/pub/Shared/x.swift, which is docs/shared/x.swift");
+});
+
+test("link loops end: a few loop links give their own tier, too many paths give the full tier", () => {
+  const loops = (n) => Array.from({ length: n }, (_, i) => ({ rel: "docs/L" + i, target: "." }));
+  assert.equal(classify(["docs/x.md"], loops(3)).tier, "docs");
+  assert.equal(classify(["docs/x.md"], [{ rel: "docs/A", target: "B" }, { rel: "docs/B", target: "A" }, { rel: UIT, target: "../docs/A" }]).tier, "docs");
+  const many = classify(["docs/x.md"], loops(12));
+  assert.equal(many.tier, "full");
+  assert.match(many.reasons[0], /^docs\/x\.md: symlinks show it at more than \d+ paths/);
+});
+
+test("diff-risk.js --paths classifies the list alone, also outside a repo", () => {
+  const out = spawnSync("node", [here("diff-risk.js"), "--paths", "docs/x.md"], { cwd: os.tmpdir(), encoding: "utf8" });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^DIFF-RISK tier=docs files=1$/m);
+});
+
+test("the merge gate, its plan and diff-risk.js give an edit of a symlink's target the link's tier", () => {
+  const repo = repoWithLane(["docs/research/z.md"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") }, { [VIEWS_LINK.rel]: VIEWS_LINK.target });
+  const node = (...args) => spawnSync("node", args, { cwd: repo, encoding: "utf8" });
+  assert.match(node("scripts/verify/diff-risk.js", "--range", "dev/build..lane").stdout, /^DIFF-RISK tier=design files=1$/m);
+  const fromSub = (...args) => spawnSync("node", args, { cwd: path.join(repo, "parentodo-ios"), encoding: "utf8" }).stdout;
+  assert.match(fromSub("../scripts/verify/diff-risk.js", "--range", "dev/build..lane"), /^DIFF-RISK tier=design files=1$/m, "run from a subfolder");
+  git(repo, "checkout", "-q", "lane");
+  assert.match(node("scripts/verify/merge-gate.js", "--plan", "dev/build").stdout, /^TIER=design$/m);
+  assert.match(fromSub("../scripts/verify/merge-gate.js", "--plan", "dev/build"), /^TIER=design$/m, "--plan from a subfolder");
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build changes only design files, and no design gate passed/);
+  git(repo, "commit", "-qm", "Merge lane");
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build changes only design files/);
+  stamp(repo, "design");
+  assert.deepEqual(checkPush(repo), []);
 });
 
 test("refuses a pushed logic merge with no full gate, and accepts it once the tree is stamped", () => {
@@ -472,4 +537,114 @@ test("judges a pull merge that reverts remote code to an older dev/build copy (r
   const env = { PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: git(repo, "rev-parse", "origin/dev/build") };
   const [violation] = checkPush(repo, env);
   assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js\)/);
+});
+
+const TIER_B = /node functions\/test\/calendar-oracle\/tier-b\.js/;
+
+test("a full stamp does not pass a calendar merge; a calendar stamp passes it and a full-only merge on its tree", () => {
+  const calendar = repoWithLane(["functions/src/lifecycle-dates.js", "functions/src/index.js"]);
+  git(calendar, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const tree = git(calendar, "rev-parse", "HEAD^{tree}");
+  stamp(calendar, "full");
+  const [violation] = checkPush(calendar);
+  assert.match(violation || "", /, and no calendar gate passed on this exact tree /);
+  git(calendar, "update-ref", "-d", "refs/gates/full/" + tree);
+  stamp(calendar, "calendar");
+  assert.deepEqual(checkPush(calendar), []);
+
+  const full = repoWithLane(["functions/src/index.js"]);
+  git(full, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  stamp(full, "calendar");
+  assert.deepEqual(checkPush(full), []);
+});
+
+test("a change to calendar code, its oracle or its fixtures adds calendar oracle tier B to the full gate", () => {
+  for (const file of [
+    "functions/src/lifecycle-dates.js",
+    "functions/src/lifecycle-shift.js",
+    "functions/src/lifecycle-selection.js",
+    "functions/src/lifecycle-operations.js",
+    "functions/src/lifecycle-retention.js",
+    "functions/test/calendar-oracle/oracle.js",
+    "functions/test/calendar-oracle-known.json",
+    "parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/digests.json",
+    "scripts/tools/calendar-oracle/primitives.py",
+  ]) {
+    const { tier, gate } = classify([file]);
+    assert.equal(tier, "calendar", file);
+    assert.equal(gate.filter((row) => TIER_B.test(row)).length, 1, file + " lists tier B once: " + gate.join("; "));
+    assert.deepEqual(gate.filter((row) => !TIER_B.test(row)), classify(["functions/src/index.js"]).gate, file + " runs every full row");
+  }
+  assert.equal(classify(["docs/plans/x.md", "functions/src/index.js", "functions/src/lifecycle-dates.js"]).tier, "calendar");
+});
+
+test("tier B stays out of a gate whose diff touches no calendar path", () => {
+  for (const files of [["functions/src/index.js"], ["scripts/verify/merge-gate.js"], ["functions/test/lifecycle-dates.test.js"], ["parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift"], ["docs/plans/x.md"]]) {
+    assert.ok(!classify(files).gate.some((row) => TIER_B.test(row)), files.join(" "));
+  }
+});
+
+test("--plan for a calendar change prints the tier B step, after the emulator suite", () => {
+  const repo = repoWithLane(["functions/src/lifecycle-dates.js"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") });
+  git(repo, "checkout", "-q", "lane");
+  const plan = spawnSync("node", ["scripts/verify/merge-gate.js", "--plan"], { cwd: repo, encoding: "utf8" });
+  assert.equal(plan.status, 0, plan.stderr);
+  const lines = plan.stdout.trim().split("\n");
+  assert.equal(lines[0], "TIER=calendar");
+  const at = lines.findIndex((line) => /^STEP=/.test(line) && TIER_B.test(line));
+  assert.ok(at >= 0, "no tier B step in the plan:\n" + plan.stdout);
+  assert.equal(lines[at], "STEP=node functions/test/calendar-oracle/tier-b.js");
+  assert.match(lines[at + 1] || "", /^AFTER=scripts\/verify\/run-functions-emulator-suite\.sh /);
+  assert.equal(lines.filter((line) => /^STEP=/.test(line)).length, 5, plan.stdout);
+});
+
+test("the refusal of an unstamped calendar merge counts and lists tier B in its Fix", () => {
+  const repo = repoWithLane(["functions/src/lifecycle-dates.js"]);
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const [violation] = checkPush(repo);
+  assert.match(violation || "", /, and no calendar gate passed on this exact tree .*run-merge-gate\.sh \(5 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
+});
+
+// Pre-review attack r3 of cal-tierb-gate, F3: the refusal named reasons[0], a full-tier file, for a calendar diff.
+test("the refusal of a calendar merge that also touches a full file names the calendar file and why", () => {
+  const repo = repoWithLane(["functions/src/index.js", "functions/src/lifecycle-dates.js"]);
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const [violation] = checkPush(repo);
+  assert.match(violation || "", /changes calendar code, its oracle or its fixtures \(functions\/src\/lifecycle-dates\.js\), and no calendar gate passed on this exact tree \w+ at functions\/src\/lifecycle-dates\.js:1\. /);
+});
+
+const CALENDAR_LINK = { rel: "functions/test/calendar-oracle/c.js", target: "../../../docs/research/c.js" };
+
+test("a file a symlink at a calendar path points at gets the calendar tier, also past the path limit", () => {
+  const linked = classify(["functions/src/index.js", "docs/research/c.js"], [CALENDAR_LINK]);
+  assert.equal(linked.tier, "calendar");
+  assert.deepEqual(linked.gate, GATES.calendar);
+  const loops = Array.from({ length: 12 }, (_, i) => ({ rel: "docs/L" + i, target: "." }));
+  const many = classify(["docs/x.md", "functions/src/lifecycle-dates.js"], loops);
+  assert.equal(many.tier, "calendar", "the path limit never gives less than the tier of a changed path");
+  assert.deepEqual(many.gate, GATES.calendar);
+});
+
+test("the refusal of a calendar merge through a symlink names the changed file and the calendar why", () => {
+  const repo = repoWithLane(["functions/src/index.js", "docs/research/c.js"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") }, { [CALENDAR_LINK.rel]: CALENDAR_LINK.target });
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const [violation] = checkPush(repo);
+  assert.match(violation || "", /changes calendar code, its oracle or its fixtures \(read as functions\/test\/calendar-oracle\/c\.js through a symlink\) \(docs\/research\/c\.js\), and no calendar gate passed on this exact tree \w+ at docs\/research\/c\.js:1\. /);
+});
+
+// Pre-review attack r3 of cal-tierb-gate, F4: the nightly's tier B command was typed apart from the gate row.
+test("the nightly's tier B command is a row of the calendar gate", () => {
+  const nightly = fs.readFileSync(here("nightly-replays.sh"), "utf8");
+  const m = /^oracle "calendar oracle tier B" "([^"]+)"$/m.exec(nightly);
+  assert.ok(m, "nightly-replays.sh has no tier B oracle line");
+  assert.ok(GATES.calendar.includes(m[1]), "'" + m[1] + "' is not a row of GATES.calendar: " + GATES.calendar.join("; "));
+});
+
+test("every functions/src file the calendar oracle loads is a calendar path", () => {
+  const root = fs.realpathSync(path.join(__dirname, "..", ".."));
+  const loaded = spawnSync(process.execPath, ["-e", "require(process.argv[1]); console.log(JSON.stringify(Object.keys(require.cache)))", path.join(root, "functions/test/calendar-oracle/tier-b.js")], { encoding: "utf8" });
+  assert.equal(loaded.status, 0, loaded.stderr);
+  const src = JSON.parse(loaded.stdout).map((file) => path.relative(root, file).split(path.sep).join("/")).filter((rel) => rel.startsWith("functions/src/"));
+  assert.ok(src.length > 0, "tier-b.js loaded no functions/src file");
+  for (const rel of src) assert.equal(classify([rel]).tier, "calendar", rel + " is loaded by tier-b.js but is not a calendar path in diff-risk.js");
 });

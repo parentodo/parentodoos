@@ -1,28 +1,28 @@
 ---
 name: formal-account-deletion
-description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) with TLA+. 7 invariants, 2 action properties, 1 liveness property, 15 mutants. TLC-checked on opti."
+description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) with TLA+. 8 invariants, 2 action properties, 1 liveness property, 20 mutants. TLC-checked on opti."
 ---
 
 # Formal Account Deletion
 
-Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 60bbf465** (r1): the four decided cfgs pass, the three reach cfgs are violated as expected, and 14 of 14 mutants are caught (see "TLC results"). r2 adds `RecheckOnlyPurged` and mutant 15; its TLC run is in the lane report.
+Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 60bbf465** (r1): the four decided cfgs pass, the three reach cfgs are violated as expected, and 14 of 14 mutants are caught (see "TLC results"). r2 adds `RecheckOnlyPurged` and mutant 15; its TLC run is in the lane report. r3 (2026-11-28, sync be471b7b): `restoreMember` now refuses a parent's Member (e7e28d14, merged in b7a92e4a); the model has no `restoreMember` and is unchanged, and `check.sh` on the M4 gives the same seven results and state counts as at 60bbf465. r4 (2026-11-28, sync 75bd37f9): the merge of dev/build 70570070 keeps that refusal after the `member_account_deleted` check on both paths, beside the archived-revision operation name (#123); the model is unchanged, and `check.sh` on the M4 again gives the same seven results; the four decided cfgs have the same state counts, and the three `reach-*` cfgs fail on their named invariant as expected (their counts differ from run to run with 4 workers). The family ID reuse fix (2026-11-27, see the section of that name) adds `tomb`, `ForgedRecreate`, `ResidueOnlyWhileGone`, `liveness-forged.cfg` and mutants 16-20. TLC ran it on opti on 2026-11-29 at 86291acb, one TLC process at a time: `check.sh <out> <cfg>` once per cfg and `mutations.sh <out> <n>` once per mutant, each exit 0. The five decided cfgs pass every property (distinct states: single 67442, race 1205687, twodb 1192517, liveness 18360, liveness-forged 20948), and the three reach cfgs are violated on their named invariant (XFAIL). All 20 mutants are caught by their named check: 16, 19 and 20 by `ActiveParentFamilyNeverPurged`, 17 by `ResidueOnlyWhileGone`, 18 by `EveryRequestCompletes` in `liveness-forged.cfg`. The decided cfgs never enable `ForgedRecreate`: the tombstone is set whenever a family is purged, so they reach the same states as at 60bbf465, and the evidence for the tombstone is mutants 16-20. Mutant 18's TLC trace reaches the endless `family_purge_not_eligible` through the daily purge (a `DailyMarkOnly` fault, then `DailyPurge`, then `ForgedRecreate`), not through a run that dies inside step 5. r5 (2026-11-29, sync fea2e647): the merge of dev/build 86291acb brings in that family ID reuse model; it does not change `functions/src/members.js`, so the refusal stays after the `member_account_deleted` check on both paths. The model has no `restoreMember`, so the lane adds no model change. r3 and r4 ran `check.sh` on the model before the family ID reuse fix; TLC was not rerun for r5.
 
 ## Files
 
 - `AccountDeletion.tla`: the model.
-- `single.cfg`, `race.cfg`, `twodb.cfg`, `liveness.cfg`: the four decided cfgs. Each must pass.
+- `single.cfg`, `race.cfg`, `twodb.cfg`, `liveness.cfg`, `liveness-forged.cfg`: the five decided cfgs. Each must pass.
 - `reach-race.cfg`, `reach-resume.cfg`, `reach-stray.cfg`: each lists one `Never...` invariant that must be violated. They show that the states the replay seeds end in are states of the model.
-- `check.sh [out-dir] [cfg ...]`: runs TLC on the cfgs (default: all seven) with 4 workers (`TLC_WORKERS`). Exit 0: the four decided cfgs PASS and the three `reach-*.cfg` are VIOLATED on their one invariant (XFAIL).
-- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 13 mutants. Each copies the folder, applies its from/to pairs, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script. `MUTATIONS_PARSE_ONLY=1` stops before TLC and runs SANY on each mutant.
+- `check.sh [out-dir] [cfg ...]`: runs TLC on the cfgs (default: all eight) with 4 workers (`TLC_WORKERS`). Exit 0: the five decided cfgs PASS and the three `reach-*.cfg` are VIOLATED on their one invariant (XFAIL).
+- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 20 mutants. Each copies the folder, applies its from/to pairs, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the five decided cfgs with no mutant fails the script. `MUTATIONS_PARSE_ONLY=1` stops before TLC and runs SANY on each mutant.
 - `coverage.txt`: the server files the model describes and the sync commit (FORMAL_SYNC).
 - Replay: `functions/test/formal-account-deletion-replay.integration.test.js`.
 
 ## How to run
 
 ```bash
-.agents/skills/formal-account-deletion/check.sh                          # seven cfgs (TLC; on opti)
+.agents/skills/formal-account-deletion/check.sh                          # eight cfgs (TLC; on opti)
 .agents/skills/formal-account-deletion/check.sh /tmp/ad single.cfg       # one cfg
-.agents/skills/formal-account-deletion/mutations.sh                      # 13 mutants (TLC; on opti)
+.agents/skills/formal-account-deletion/mutations.sh                      # 20 mutants (TLC; on opti)
 MUTATIONS_PARSE_ONLY=1 .agents/skills/formal-account-deletion/mutations.sh   # anchors and syntax only, no TLC
 scripts/verify/run-functions-emulator-suite.sh --port-offset 300 test/formal-account-deletion-replay.integration.test.js
 ```
@@ -31,7 +31,7 @@ No run time or state count is known yet. `race.cfg` (two runners) is the largest
 
 ## What the model has
 
-State: per family the document (`exists`, `active`, `archived`, `deletedAt`, `due`, `createdBy`), each parent's Member (`linked`, `left`, `anon`) and its own Todos, the documents whose fields hold a uid (`refs`: operations, invites, `archived_by`), and `residue` (documents under the family path while the family document is gone). Per database and uid: the users documents and the fence (`exists`, the `fams` map with the case or `purged`, `done`). Per uid: the record in prod (`state` for `next_attempt_at`, `fpa` for `final_pass_after`), the runner, the Auth user.
+State: per family the document (`exists`, `active`, `archived`, `deletedAt`, `due`, `createdBy`), each parent's Member (`linked`, `left`, `anon`) and its own Todos, the documents whose fields hold a uid (`refs`: operations, invites, `archived_by`), and `residue` (documents under the family path while the family document is gone). Per database and uid: the users documents and the fence (`exists`, the `fams` map with the case or `purged`, `done`). Per family, `tomb`: the tombstone `purgedFamilies/{f}`, written by every purge of an existing family and never deleted. Per uid: the record in prod (`state` for `next_attempt_at`, `fpa` for `final_pass_after`), the runner, the Auth user.
 
 Actions, with the code they transcribe:
 
@@ -54,7 +54,8 @@ Actions, with the code they transcribe:
 | `Join` | `acceptJoinFamily` (the fence read, `family_deleted`); the deleting uid's second device, or the other parent |
 | `DeviceRef`, `DeviceUserDoc` | SecondDeviceWrite while the token lives: an operation, an invite, `archiveMember`; `users/{uid}` through the Rules |
 | `OtherParentLeave`, `ThirtyDaysPass` | the other parent leaves; the 30-day wait ends |
-| `DailyPurge`, `DailyRecheck` | `purgeExpiredDeletedFamilies` with `markPurgedFamily`, and `recheckPurgedFamilies` |
+| `DailyPurge`, `DailyRecheck` | `purgeExpiredDeletedFamilies` with `writeTombstone`, and `recheckPurgedFamilies` (it clears `recheck_after` and keeps the tombstone) |
+| `ForgedRecreate` | a client commits the bootstrap batch at a purged family ID through the Rules' `validFamilyCreate` (`!exists(purgedFamilies/$(familyId))`) |
 
 OtherParentDelete is `Request` by the second uid: `race.cfg` puts both parents in `Deleters`.
 
@@ -68,6 +69,7 @@ Checks:
 | `AuthDeletedOnlyWhenDone` | the Auth user is gone only when every database is done |
 | `OwnTodosArchived` | completed: the deleted parent's own Todos are archived in every family that stays (S0b) |
 | `DailyRecheckLeavesNothing` | after the daily purge's re-check nothing is left under the family path (D6) |
+| `ResidueOnlyWhileGone` | documents left under a purged path are never under a live family (a reborn family could read them) |
 | `ActiveParentFamilyNeverPurged` | action property: a family document is deleted only with no active parent |
 | `EveryRequestCompletes` | liveness, `liveness.cfg`: with a fair sweeper every request completes |
 
@@ -88,6 +90,13 @@ Checks:
 | 11 | DailyRecheckLeavesNothing | the daily re-check deletes only its marker |
 | 12 | ActiveParentFamilyNeverPurged | `acceptJoinFamily` lets a parent into a deleted family, and `purgeFamily` does not re-read the eligibility |
 | 13 | EveryRequestCompletes | a dead run's lease never runs out |
+| 14 | ResidueHasCleaner | the old order of the daily purge (`MarkBeforeDailyPurge = FALSE`) |
+| 15 | RecheckOnlyPurged | the re-check without its family-gone guard |
+| 16 (M16a) | ActiveParentFamilyNeverPurged | `validFamilyCreate` does not read the tombstone |
+| 17 (M16b) | ResidueOnlyWhileGone | the same, caught by the residue under the reborn family |
+| 18 (M16c) | EveryRequestCompletes (`liveness-forged.cfg`) | the same, caught by step 5 throwing `family_purge_not_eligible` forever |
+| 19 (M17) | ActiveParentFamilyNeverPurged | step 5's `purgeFamily` writes no tombstone |
+| 20 (M18) | ActiveParentFamilyNeverPurged | the daily re-check deletes the tombstone |
 
 Mutants 3 and 12 remove two guards each. The code guards those two properties twice, so removing one guard alone gives no violation. "No successor cap" has no mutant: the model does not have the `failedPermanent` successors.
 
@@ -106,6 +115,16 @@ The code now writes `final_pass_after` first. A run that dies between the two wr
 
 The model's `DailyRecheck` requires the family to be gone. `recheckPurgedFamilies` had no such guard: it swept every due marker's family path. Since r1 a marker can precede a purge that died, so a daily run whose own re-mark failed could sweep a family that was never purged and leave its user links and short codes behind. The code now skips a marker whose family document still exists and keeps the marker; the next daily purge purges and re-marks it. The action property `RecheckOnlyPurged` states the guard, and mutant 15 (the guard removed) must violate it. Pins: `family-purge-recheck.test.js` (fake Firestore, no emulator) and "r2 B3" in family-purge.integration.test.js, both red on the old code.
 
+## Family ID reuse (2026-11-27): the tombstone
+
+A client could re-create a purged family ID during step 7's final-pass wait or before the daily re-check, because `validFamilyCreate` never checked the ID. The final pass or the re-check then swept the new live family, and documents left under the path became readable to it. `ForgedRecreate` is that create. The fix: `purgeFamily` writes `purgedFamilies/{f}` (merge `purged_at`, plus `recheck_after` on the daily path) before its first delete while `family/{f}` exists, `recheckPurgedFamilies` clears `recheck_after` instead of deleting it, and `validFamilyCreate` adds `!exists(purgedFamilies/$(familyId))`.
+
+- `StepFinal` now also empties `fam`, `mem`, `todo` and `refs` of each swept family, as `recursiveDelete(family/{f})` does. Before `ForgedRecreate` this changes nothing, because the family is always gone there.
+- `tomb` is written in the callers (`StepPurge`, `DailyPurge`, `DailyMarkOnly`), not in `PurgeFamily`, so that mutant 19 can remove step 5's write alone. `tomb[f] \/ fam[f].exists` is the code's "only in the exists branch". The ordering inside `purgeFamily` (tombstone before the first delete) is one step here; the fake-db unit test in family-purge-recheck.test.js pins it.
+- Without the guard, single.cfg violates `ActiveParentFamilyNeverPurged`: `Request(a)` on `sole`, steps 0-5 (lastParent, purge, `final_pass_after`, the flag), steps 6-7 (waiting), `ForgedRecreate(b, f1)`, `WaitElapses`, `Claim`, steps 0-6 again (nothing named), `StepFinal` deletes `f1` with `b` active.
+- Mutant 20 (the re-check deletes the tombstone) is reachable in single.cfg without a new cfg: `StepDetach` of a sole parent sets `due`, so `DailyPurge` can purge `f1` before step 5, `DailyRecheck` clears the tombstone, step 5 takes the absent branch, `ForgedRecreate(b, f1)` follows, and step 7 deletes it.
+- `liveness-forged.cfg` separates the tombstone from a sweep-side check: without the guard a run that dies between the purge and `final_pass_after`, followed by a rebirth, makes step 5 throw on every retry (mutant 18).
+
 ## Differences between the code and the design
 
 1. **Step 2b `scrubArchivedBy`** is in the code and not in design 3.3. The model has it (`StepScrub`).
@@ -122,7 +141,7 @@ The model's `DailyRecheck` requires the family to be gone. `recheckPurgedFamilie
 - **One runner per uid.** A runner that outlives its lease is not modelled: both entry points have `timeoutSeconds: 540`, below the 10-minute lease. If a run could go on after its lease, two hazards exist that the model does not check: the blind `families[fid].purged` update would put an entry back into a cleared map, and the late `next_attempt_at` update would overwrite the completed sentinel.
 - **Each step is one atomic action**, except where the code has a window that another actor can use: the 1b guard read and writes, the three writes of step 5, the trigger's guard read and writes. `purgeFamily`'s chunks and its deadline are one action; the family document goes last in the code, so a cascade sees "due" or "gone" all the way through.
 - **Step 1's discovery is live in the model**, a snapshot in the code. No family can start to name the uid after step 0, because the fence stops the join and the Rules stop a family create.
-- **Not modelled:** the re-auth gate, `apple_revocation`, `revokeRefreshTokens`, the copy of the cases to the record, the attempt counter and the stuck log, the 30-day audit purge of the record and the fences, the operation identity of the archive cascade (epoch, `failedPermanent` successors and their cap), `restoreMember`, the family bootstrap by the second device (only the join brings in a new family), step 4, the Member id of the creator (Q3: the model's Members have no id that equals a uid).
+- **Not modelled:** the re-auth gate, `apple_revocation`, `revokeRefreshTokens`, the copy of the cases to the record, the attempt counter and the stuck log, the 30-day audit purge of the record and the fences, the operation identity of the archive cascade (epoch, `failedPermanent` successors and their cap), `restoreMember` (it refuses a parent's Member with `member_not_restorable` and an account-deleted one with `member_account_deleted`, so it cannot reach the parents' Members the model has), a family bootstrap at a fresh ID (`ForgedRecreate` covers only a bootstrap at a purged ID), step 4, the Member id of the creator (Q3: the model's Members have no id that equals a uid).
 - **`user_ids` is `active` plus `archived`.** One Member per parent and family.
 - **The Rules are not in coverage.txt.** The model assumes the fence rules of `parentodo-ios/firestore.rules`; `scripts/verify/rules-test-account-deletion.js` tests them.
 

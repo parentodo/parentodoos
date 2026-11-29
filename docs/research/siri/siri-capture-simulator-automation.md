@@ -48,7 +48,7 @@ Shortcuts 앱을 띄우고 첫 실행 온보딩을 닫은 뒤, 라이브러리 �
 이 층이 증명하는 것은 **iOS가 앱의 인텐트를 등록하고 Shortcuts 표면에 노출한다**까지다.
 
 Shortcuts 앱을 구동하는 XCUITest로 자동화했고 2026-11-08에 통과했다. 이후 그 테스트는 저장소 규칙
-(`ForbiddenAPIsTests.uiTestsUseAccessibilityIdentifiersForAppElements`)과 충돌해 제거했다. 규칙은
+(당시 `ForbiddenAPIsTests.uiTestsUseAccessibilityIdentifiersForAppElements`, 지금은 `scripts/verify/check-ios-source-scans.js`의 `UI_TEST_VISIBLE_COPY` 규칙)과 충돌해 제거했다. 규칙은
 UI 테스트가 앱 요소를 화면 문구로 찾지 못하게 하는데, Shortcuts는 우리 앱이 아니라 식별자를 넣을 수
 없다. 그래서 이 층은 수동 확인으로 남긴다.
 

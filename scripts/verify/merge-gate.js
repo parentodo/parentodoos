@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // MERGE-GATE: a merge into dev/build needs a passing gate for its exact tree, sized by
-// diff-risk.js: design-only changes need the design gate, anything else the full gate.
+// diff-risk.js: design-only changes need the design gate, calendar code the calendar gate (the full gate and calendar
+// oracle tier B), anything else the full gate.
 // run-merge-gate.sh runs the gate and records refs/gates/<tier>/<tree>; this file checks it.
 //   node scripts/verify/merge-gate.js --staged       a merge being committed on dev/build
 //   node scripts/verify/merge-gate.js --all          the commits a push adds to dev/build (pre-push sets
@@ -13,8 +14,8 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { classify, afterFor, GATES, RANK } = require("./diff-risk");
-const { changedPaths } = require("./lib/changed-paths");
+const { classify, tierOf, afterFor, GATES, RANK } = require("./diff-risk");
+const { changedPaths, symlinks } = require("./lib/changed-paths");
 const gateRecord = require("./lib/gate-stamp");
 
 const INTEGRATION = "dev/build";
@@ -57,10 +58,12 @@ const ON_INTEGRATION_EDIT =
   "run 'git merge dev/build' in the lane, resolve the conflict there, run the gate in the lane, then merge the lane again.";
 
 function verdict(cwd, label, files, tree, also = "") {
-  const { tier, reasons } = classify(files);
+  const { tier, reasons } = classify(files, symlinks(cwd, tree));
   if (tier === "docs" || stamped(cwd, tier, tree)) return null;
-  const where = (reasons[0] || files[0] || "MERGE_HEAD").split(":")[0];
-  const what = tier === "full" ? "changes " + (reasons[0] ? reasons[0].split(": ")[1] : "logic") + " (" + where + ")" : "changes only design files";
+  const shownAt = (r) => (r.match(/ \(read as (.+) through a symlink\)$/) || [, r.split(": ")[0]])[1];
+  const reason = reasons.find((r) => tierOf(shownAt(r)).tier === tier) || reasons[0];
+  const where = (reason || files[0] || "MERGE_HEAD").split(":")[0];
+  const what = RANK[tier] >= RANK.full ? "changes " + (reason ? reason.split(": ")[1] : "logic") + " (" + where + ")" : "changes only design files";
   const foreign = stampStates(cwd, tier, tree).filter(([, state]) => state === "foreign").map(([ref]) => ref);
   const notRecorded = foreign.length
     ? foreign.join(", ") + " exists, but no merge gate recorded it: it was made by hand, or by a gate older than the stamp tag (scripts/verify/lib/gate-stamp.js), so it does not count. "
@@ -201,7 +204,7 @@ if (require.main === module) {
     process.exit(violations.length ? 1 : 0);
   } else if (mode === "--plan") {
     const base = arg || INTEGRATION;
-    const { tier, reasons } = classify(paths(cwd, base, "HEAD"));
+    const { tier, reasons } = classify(paths(cwd, base, "HEAD"), symlinks(cwd, "HEAD"));
     console.log("TIER=" + tier);
     for (const reason of reasons.slice(0, 5)) console.log("REASON=" + reason);
     const after = afterFor(tier);
@@ -214,7 +217,7 @@ if (require.main === module) {
     if (!gateRecord.write(cwd, gateRef(arg, tree))) throw new Error("the gate record " + gateRef(arg, tree) + " could not be written");
     console.log("refs/gates/" + arg + "/" + tree);
   } else {
-    console.error("usage: merge-gate.js --staged | --all | --plan [base] | --record <docs|design|full>");
+    console.error("usage: merge-gate.js --staged | --all | --plan [base] | --record <docs|design|full|calendar>");
     process.exit(2);
   }
 }
