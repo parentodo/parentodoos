@@ -15,7 +15,7 @@
 # cached binary, since its own user can write that file like a pass: it builds in its scratch path, runs that build,
 # and still puts it in the cache for lane runs.
 # --warm (make setup) only builds that cached checker, so the first commit does not wait for it. --key prints the key.
-# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:72 -> none
+# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:72 "$binary" -> none
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 

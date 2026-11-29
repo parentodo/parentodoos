@@ -101,12 +101,24 @@ Contract for one check
   --all on the pushed commit. changed-paths.test.js fails when the check reaches a file on no list. A check whose
   --all leaves its --staged work to another check (32 leaves the baseline to 11 --all) is on that check's list too.
   A runner line must match git ls-files with the exact case, since run-checks.sh compares it exactly.
+- changed-paths.test.js reads a closed world. It parses each shell file with the pinned sh-syntax parser (the one
+  check 20 uses) and each JS file on code with its comments and string text blanked. A command word passes only when it
+  is on ALLOW in the test (each entry has its reason, some with forms that still fail, such as sed -f or awk system()),
+  is a function the check defines, or names a repo file. A word with a "/" or a leading "." is a site. Every other
+  word fails, and so does every JS load or spawn whose file is not one string literal, and every createRequire,
+  Worker, eval(, Function(, vm., module[ and child_process object call.
 - A site that changed-paths.test.js cannot read, in the check or in a file it reaches, is listed in the check's file
-  on a line "# run-checks: dynamic <file>:<line> -> <paths>" (anywhere in the file; run-checks.sh does not read it).
-  <paths> are the repo paths that site loads or runs, with exact case and * within one path segment, or "none" for a
-  site that runs no repo file. They join the walk, so each must be on a list too. A line whose site moved or is gone,
-  and a line whose site holds a second such call, fail the test. A JUDGED entry in the test covers a file the check
-  itself names, or one named by a run site the entry lists in "via"; a runner's require is never judged.
+  on a line "# run-checks: dynamic <file>:<line> <arg> -> <paths>" (anywhere in the file; run-checks.sh does not read
+  it). <arg> is the site's argument as written, in single quotes when it holds a space, so an edit of the site turns
+  the line stale. <paths> are the repo paths that site loads or runs, with exact case and * within one path segment,
+  or "none" for a site that runs no repo file. They join the walk, so each must be on a list too. A line whose site
+  moved, changed or is gone, and a line whose site holds a second such call, fail the test. For a listed site, each
+  value it uses must be a literal or be listed the same way: a shell assignment of its variable in the same file, and
+  in JS a constant of its scope or the argument of each call of the function whose parameter it is.
+  "# run-checks: toolchain" commands are read as shell of the check. A JUDGED entry in the test covers a file that a
+  node --test site of the check runs, that the check names as text, or that a run site the entry lists in "via"
+  names; a source or a require is never judged. A judged file that is run is still walked for what it loads outside
+  the entry, unless the entry is opaque, and then its reason says who judges what that file runs.
 - A check that reads the commit message puts the line "# run-checks: commit-msg" in its first 10 lines. The
   commit-msg hook then calls it with two arguments, "--commit-msg <file>", and the staged content as the tree. It
   still gets --staged and --all like every check, and exits 0 there when it has nothing to say. Checks without that
