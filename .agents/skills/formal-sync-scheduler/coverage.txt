@@ -164,7 +164,10 @@
 # PurgeEval reads Gone in one step and answers "permission" under LC5. So the model already describes the fixed code
 # and does not change. The sync line stays at 94e32e2e, and check-formal-sync.js fails on 8f353f02 until TLC passes at
 # the join's final head.
-sync 94e32e2e885ad7d986dec9bc4c8a6795f6c4e23a
+# 2026-11-29 (formal/sync-join, opti): TLC passed at 79c89057 (check.sh: all 72 runs; mutations.sh: 41 of 41 caught).
+# The commits after it change no covered file (docs, calendar fixtures, ParentodoTests), so the sync line moves to
+# 5a765e6d, their head.
+sync 5a765e6d3b6e7ec7df0350a87aacee77256fd0e6
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
 functions/src/chain-shift.js
