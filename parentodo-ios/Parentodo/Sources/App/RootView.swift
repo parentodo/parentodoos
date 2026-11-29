@@ -133,6 +133,17 @@ struct RootView: View {
         .dsModal(presentedInviteErrorModal)
         .dsModal(presentedInviteNoticeModal)
         .dsModal(presentedAccountDeletionNoticeModal)
+        .dsModal(presentedSignInNoticeModal)
+    }
+
+    private var presentedSignInNoticeModal: DSModal<EmptyView>? {
+        appState.signInNotice.map { message in
+            Self.modal(
+                title: AppStrings.auth("auth.sign_in.notice.title", defaultValue: "Couldn't sign in"),
+                message: message,
+                identifier: "root-sign-in-notice-ok"
+            ) { appState.signInNotice = nil }
+        }
     }
 
     private var presentedAccountDeletionNoticeModal: DSModal<EmptyView>? {

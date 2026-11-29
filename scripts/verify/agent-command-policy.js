@@ -4,7 +4,8 @@
 // the CLI reads the hook payload on stdin and exits 2 with the reason on a refusal.
 "use strict";
 
-const { splitCommands, unwrap, firstPositional } = require("./agent-command-shell");
+const { splitCommands, unwrap, firstPositional, unreadCommand } = require("./agent-command-shell");
+const { withDefaults, withWorkBudget, ParseBudget, Unreadable } = require("./agent-command-lex");
 const {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
   runsBuildRunner,
@@ -16,8 +17,35 @@ const NODE_VALUE_FLAGS = new Set([
   "--test-timeout", "--test-shard", "--watch-path",
 ]);
 const PACKAGE_MANAGER_VALUE_FLAGS = new Set(["--prefix", "-w", "--workspace", "--cwd", "-C", "--dir", "--filter", "-F"]);
+
+// The names of what the guard stops: a push, a deploy, --no-verify, a check pass or gate ref.
+const FORBIDDEN_NAME = /^(git-)?(push|deploy)$|^--no-ver(i|if|ify)?$|refs\/gates|parentodo-(checks|gate-rows|checked-trees)/;
+
+const UNREAD_FIX = "Fix: write the command with its program and every argument as plain words (no variable, alias, source, xargs or brace), and run a push or deploy as its own Bash call.";
+
+// A line that runs a command the parser cannot read through (a variable as the program, source of a file, xargs)
+// is refused when it also names something forbidden, since that command may be the one that runs it.
+function unreadRefusal(command) {
+  const { word, words, commands } = unreadCommand(command);
+  if (!word) return null;
+  const pieces = words.flatMap((w) => w.split(/[\s;|&()<>'"`=,{}]+/)).flatMap((p) => [p, p.split("/").pop()]);
+  const isN = (p) => /^-[amqsv]*n[amqsv]*$/.test(p);
+  // A commit behind xargs takes its "-n" from stdin, which another command on the line writes.
+  const skipsHooks = commands.some((tokens) => {
+    const parts = tokens.flatMap((t) => t.split(/\s+/)).map((p) => p.split("/").pop());
+    const at = parts.findIndex((p) => /^(git-)?commit$/.test(p));
+    return at !== -1 && (parts.slice(at + 1).some(isN) || (parts.slice(0, at).includes("xargs") && pieces.some(isN)));
+  });
+  if (!skipsHooks && !pieces.some((p) => FORBIDDEN_NAME.test(p))) return null;
+  return refusal(
+    "UNREAD-COMMAND",
+    "the guard cannot read what '" + word + "' runs, and this line names a push, a deploy, --no-verify or a check ref",
+    UNREAD_FIX,
+  );
+}
+
 // Environment that overrides git config for one command, core.hooksPath included.
-const GIT_CONFIG_ENV = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)=/;
+const GIT_CONFIG_ENV = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)\+?=/;
 // Points the replay cache, or the nightly status line, at a folder no path rule of checkPassStore knows, where a
 // hand-written stamp or verdict is a pass.
 const REPLAY_CACHE_ENV = /^PARENTODO_(REPLAY_CACHE_DIR|NIGHTLY_LATEST_DIR)=/;
@@ -43,7 +71,7 @@ function evaluatorFor(commitRefusal) {
   function runPackage(args, pipedInto, depth, subs) {
     const call = args.findIndex((a) => a === "-c" || a === "--call");
     if (call !== -1) {
-      const verdict = evaluate(args[call + 1] || "", depth + 1);
+      const verdict = judge(args[call + 1] || "", depth + 1);
       return verdict.allowed ? null : verdict;
     }
     const rest = args.slice(firstPositional(args, PACKAGE_RUNNER_VALUE_FLAGS));
@@ -62,11 +90,11 @@ function evaluatorFor(commitRefusal) {
     if (setWords.some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
     if (assigns.some((word) => GIT_DIR_ENV.test(word)) && runsBuildRunner(program, args)) return forgedPass();
     for (const script of inner) {
-      const verdict = evaluate(script, depth + 1);
+      const verdict = judge(script, depth + 1);
       if (!verdict.allowed) return verdict;
     }
     for (const body of outputRuns(tokens, subs, program, args, inner)) {
-      const verdict = evaluate(body, depth + 1, true);
+      const verdict = judge(body, depth + 1, true);
       if (!verdict.allowed) return verdict;
     }
     const command = tokens.join(" ");
@@ -121,13 +149,34 @@ function evaluatorFor(commitRefusal) {
     }
   }
 
-  function evaluate(command, depth = 0, runsOutput = false) {
-    if (typeof command !== "string" || depth > 4) return { allowed: true };
+  // runsOutput: the output of command is run as a script (see splitCommands).
+  // No depth limit: the work budget in agent-command-lex.js bounds the nesting.
+  function judge(command, depth = 0, runsOutput = false) {
+    if (typeof command !== "string") return { allowed: true };
     for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {
       const verdict = evaluateTokens(tokens, pipedInto, depth, subs);
       if (verdict) return verdict;
     }
-    return { allowed: true };
+    return (depth === 0 && unreadRefusal(command)) || { allowed: true };
+  }
+
+  function evaluate(command) {
+    if (typeof command !== "string") return { allowed: true };
+    try {
+      return withWorkBudget(command.length, () => {
+        const verdict = judge(command);
+        const defaults = withDefaults(command);
+        return verdict.allowed && defaults !== command ? judge(defaults) : verdict;
+      });
+    } catch (error) {
+      if (error instanceof Unreadable) return refusal("UNREAD-COMMAND", "the guard cannot read " + error.message, UNREAD_FIX);
+      if (!(error instanceof ParseBudget || error instanceof RangeError)) throw error;
+      return refusal(
+        "PARSE-BUDGET",
+        "the guard could not read this command within its work budget (too long or nested too deep)",
+        "Fix: split it into smaller Bash calls, and put long text in a file with the Write tool first.",
+      );
+    }
   }
 
   return evaluate;
