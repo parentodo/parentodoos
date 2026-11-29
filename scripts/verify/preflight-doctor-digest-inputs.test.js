@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const os = require("node:os");
 const { checksScriptsPath } = require("./preflight-doctor.fixture");
 
 // Only a test that resolves the real checkout from __dirname can read it; the rest name fixture paths.
@@ -27,6 +28,49 @@ function appTreePathsNamed(source) {
   return named;
 }
 
+function digestFilesUnder(repo, literal) {
+  const absolute = path.join(repo, literal);
+  return fs.statSync(absolute).isDirectory()
+    ? fs.readdirSync(absolute, { recursive: true })
+        .map((entry) => path.join(literal, entry))
+        .filter((entry) => fs.statSync(path.join(repo, entry)).isFile())
+    : [literal];
+}
+
+function scriptTestsDigestInputs(repo) {
+  const listed = spawnSync(
+    "bash",
+    ["-c", `set -euo pipefail; source "${checksScriptsPath}"; script_tests_digest_inputs "$1"`, "_", repo],
+    { encoding: "utf8" },
+  );
+  assert.equal(listed.status, 0, listed.stderr);
+  return new Set(listed.stdout.split("\n").filter(Boolean));
+}
+
+test("the digest guard expands a directory to the files the digest reads", (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-digest-guard-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const sources = path.join(repo, "parentodo-ios", "Parentodo", "Sources");
+  fs.mkdirSync(path.join(sources, "Views"), { recursive: true });
+  fs.writeFileSync(path.join(repo, ".gitignore"), ".DS_Store\n");
+  fs.writeFileSync(path.join(sources, "Tracked.swift"), "let a = 1\n");
+  fs.writeFileSync(path.join(sources, "Views", "New.swift"), "let b = 2\n");
+  fs.writeFileSync(path.join(sources, ".DS_Store"), "finder\n");
+  fs.writeFileSync(path.join(sources, "Views", ".DS_Store"), "finder\n");
+  for (const args of [["init", "-q"], ["add", ".gitignore", "parentodo-ios/Parentodo/Sources/Tracked.swift"]]) {
+    const git = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+    assert.equal(git.status, 0, git.stderr);
+  }
+
+  const expanded = digestFilesUnder(repo, "parentodo-ios/Parentodo/Sources").sort();
+  assert.deepEqual(expanded, [
+    "parentodo-ios/Parentodo/Sources/Tracked.swift",
+    "parentodo-ios/Parentodo/Sources/Views/New.swift",
+  ], "an ignored .DS_Store is not a digest input, and an untracked new .swift is");
+  const inputs = [...scriptTestsDigestInputs(repo)].filter((file) => file.startsWith("parentodo-ios/Parentodo/Sources/"));
+  assert.deepEqual(expanded, inputs.sort());
+});
+
 test("the digest guard reads app paths that a real-checkout test builds with path.join", () => {
   const rooted = 'const repo = path.join(__dirname, "..", "..");\n';
   assert.deepEqual(
@@ -45,13 +89,7 @@ test("the digest guard reads app paths that a real-checkout test builds with pat
 
 test("every app or test source a script test names is a digest input", () => {
   const repo = path.join(__dirname, "..", "..");
-  const listed = spawnSync(
-    "bash",
-    ["-c", `set -euo pipefail; source "${checksScriptsPath}"; script_tests_digest_inputs "$1"`, "_", repo],
-    { encoding: "utf8" },
-  );
-  assert.equal(listed.status, 0, listed.stderr);
-  const inputs = new Set(listed.stdout.split("\n").filter(Boolean));
+  const inputs = scriptTestsDigestInputs(repo);
   assert.ok(inputs.has("scripts/verify/preflight/checks-scripts.sh"), "the digest misses the scripts tree");
 
   const testFiles = spawnSync("git", ["ls-files", "*.test.js"], { cwd: repo, encoding: "utf8" })
@@ -66,12 +104,7 @@ test("every app or test source a script test names is a digest input", () => {
   for (const literal of named) {
     const absolute = path.join(repo, literal);
     if (!fs.existsSync(absolute)) continue;
-    const files = fs.statSync(absolute).isDirectory()
-      ? fs.readdirSync(absolute, { recursive: true })
-          .map((entry) => path.join(literal, entry))
-          .filter((entry) => fs.statSync(path.join(repo, entry)).isFile())
-      : [literal];
-    for (const entry of files) if (!inputs.has(entry)) missing.push(entry);
+    for (const entry of digestFilesUnder(repo, literal)) if (!inputs.has(entry)) missing.push(entry);
   }
   assert.deepEqual(missing, [], "add these to SCRIPT_TESTS_DIGEST_REINCLUDE in checks-scripts.sh");
 });
