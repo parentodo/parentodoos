@@ -403,6 +403,32 @@ test("range mode judges a pull in a shallow clone cut at the merge base", (t) =>
   assert.deepEqual(problems, []);
 });
 
+// A scratch repo that cannot be made says nothing about the pull, so the refusal must not send the user to redo it.
+test("range mode refuses a pull whose merge check cannot run, and says the check could not run", (t) => {
+  const { repo, tip } = pullRepo(t, { origin: { "docs/bot.md": "bot\n" } });
+  const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
+  const shims = `${repo}-shims`;
+  t.after(() => fs.rmSync(shims, { recursive: true, force: true }));
+  const notADir = path.join(shims, "not-a-dir");
+  fs.mkdirSync(shims);
+  fs.writeFileSync(notADir, "");
+  const mktemps = {
+    "mktemp fails": "echo 'mktemp: mkdtemp failed: No space left on device' >&2\nexit 1\n",
+    "git init cannot use the scratch dir": `echo '${notADir}/scratch'\n`,
+  };
+  const problems = [];
+  for (const [how, body] of Object.entries(mktemps)) {
+    const bin = path.join(shims, how.replace(/\W+/g, "-"));
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "mktemp"), `#!/bin/sh\n${body}`, { mode: 0o755 });
+    for (const [when, checked] of checkPull(repo, tip, merge, { PATH: `${bin}:${process.env.PATH}` })) {
+      const out = outputOf(checked);
+      if (checked.status === 0 || !/could not run git's merge/.test(out) || /drops or changes a side|redo the pull/.test(out)) problems.push(`${how}, ${when}: exit ${checked.status}: ${out.trim()}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
 test("verify refuses --range-base without --base", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const head = git(repo, "rev-parse", "HEAD");
