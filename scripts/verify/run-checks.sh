@@ -30,6 +30,9 @@
 # local/dev-build holds) judges only what the merge adds beyond both parents: the base is the automatic merge of the two,
 # with HEAD's side for each conflicted path, since what dev/build brought was judged where it landed. A pass then keys
 # on that base tree, so it never stands for the same tree over HEAD. Any other merge is judged over HEAD.
+# This scope does not see what the merge itself makes stale in lane-side files (a lane doc's cite of a line dev/build
+# moved), nor dev/build content a conflict resolution drops, and the trusted refs are writable by the local user. The
+# push run (--range) and the merge gate judge the merged commit in full, so they are the backstop.
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.

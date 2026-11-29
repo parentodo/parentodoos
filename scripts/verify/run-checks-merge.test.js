@@ -174,6 +174,32 @@ test("a lane edit staged into a clean merge, in a file neither side touched or i
   assert.equal(run.status, 1, run.out);
 });
 
+test("a merge of dev/build that only a remote-tracking ref holds, at its tip or below it, is judged narrowly", (t) => {
+  const r = repo(t);
+  let moved, tip;
+  r.on("dev/build", () => {
+    r.edit(SWIFT + "AppState.swift", shiftDown(2));
+    moved = r.commit("refactor: dev/build moves the code");
+    r.put("data/b.txt", "FORBIDDEN\n");
+    tip = r.commit("feat: dev data");
+  });
+  r.ok("branch", "-D", "dev/build");
+  r.ok("update-ref", "refs/remotes/local/dev-build", tip);
+  assert.equal(r.merge(moved).status, 0);
+  const below = r.staged();
+  assert.deepEqual(drift(below.out), [], below.out);
+  assert.match(below.out, /--staged on the staged content beyond its merge of dev\/build\)/, below.out);
+  assert.equal(below.status, 0, below.out);
+  r.ok("merge", "--abort");
+  r.ok("update-ref", "-d", "refs/remotes/local/dev-build");
+  r.ok("update-ref", "refs/remotes/origin/dev/build", tip);
+  assert.equal(r.merge(tip).status, 0);
+  const atTip = r.staged();
+  assert.doesNotMatch(atTip.out, /DEMO: forbidden text/, atTip.out);
+  assert.match(atTip.out, /--staged on the staged content beyond its merge of dev\/build\)/, atTip.out);
+  assert.equal(atTip.status, 0, atTip.out);
+});
+
 test("a merge of a branch that no dev/build ref holds is judged in full, as a plain commit is", (t) => {
   const r = repo(t);
   r.ok("branch", "other", "dev/build");
