@@ -64,6 +64,16 @@ function assertJudgedNothing(r, cause, what) {
   assert.match(r.output, cause, what + " did not name its cause:\n" + r.output);
 }
 
+test("every mutation runner fails a run that judged nothing", () => {
+  const files = fs
+    .readdirSync(SKILLS)
+    .flatMap((skill) => fs.readdirSync(path.join(SKILLS, skill)).filter((name) => /^mutations.*\.sh$/.test(name)).map((name) => path.join(SKILLS, skill, name)));
+  assert.ok(files.length >= 5, "found " + files.length + " mutation runners");
+  for (const file of files) {
+    assert.match(fs.readFileSync(file, "utf8"), /mutation_runs_verdict/, file + " never fails a run that judged nothing");
+  }
+});
+
 const FILTER = /no mutant numbered/;
 
 for (const skill of RUNNERS) {
