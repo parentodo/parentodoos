@@ -202,13 +202,23 @@ function testReaders(docs, at) {
       }
     }
     const left = docs.filter((doc) => !found.has(doc));
-    const names = [...new Set(left.map((doc) => path.posix.basename(doc)))];
+    const owners = new Map();
+    for (const file of gitOut(cwd, ["ls-tree", "-r", "-z", "--name-only", tree]).split("\0").filter(Boolean)) {
+      const base = path.posix.basename(file);
+      owners.set(base, (owners.get(base) || 0) + 1);
+    }
+    // A basename that several tracked files share (README.md) names none of them, so it counts only with its parent.
+    const nameOf = (doc) => {
+      const base = path.posix.basename(doc);
+      return (owners.get(base) || 0) > 1 ? path.posix.basename(path.posix.dirname(doc)) + "/" + base : base;
+    };
+    const names = [...new Set(left.map(nameOf))];
     const grep = (patterns, paths) => gitOut(cwd, ["grep", "-l", "-z", "-a", "-F", ...patterns.flatMap((p) => ["-e", p]), tree, "--", ...paths], [0, 1])
       .split("\0").filter(Boolean).map((hit) => hit.slice(hit.indexOf(":") + 1));
     const named = names.length ? grep(names, TEST_SOURCES) : [];
     for (const name of named.length ? names : []) {
       const [reader] = grep([name], named);
-      if (reader) for (const doc of left) if (path.posix.basename(doc) === name) mark(doc, reader);
+      if (reader) for (const doc of left) if (nameOf(doc) === name) mark(doc, reader);
     }
   } catch (error) {
     const why = "the files that say which tests read it could not be read (" + error.message + ")";
