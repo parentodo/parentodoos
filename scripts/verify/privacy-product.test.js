@@ -34,8 +34,8 @@ function appFixture(t, files = {}) {
 
 // PRIVACY_SCAN_DEVELOPER_DIR is the Xcode the check compares test support files with; an empty folder means none of them
 // is Xcode's.
-function checkProduct(t, app, environment = {}) {
-  const result = require("node:child_process").spawnSync(process.execPath, [SCANNER, "--built", app], {
+function checkProduct(t, app, environment = {}, mode = "--built") {
+  const result = require("node:child_process").spawnSync(process.execPath, [SCANNER, mode, app], {
     encoding: "utf8",
     env: { ...process.env, MERGE_GATE: "", PRIVACY_SCAN_DEVELOPER_DIR: tempDir(t, "privacy-no-xcode-"), ...environment },
   });
@@ -221,4 +221,30 @@ test("built product: in the merge gate a DEVELOPER_DIR other than xcode-select's
   assert.ok(refused.stderr.includes("DEVELOPER_DIR=" + other) && refused.stderr.includes(selectedXcode()), refused.out);
   const pinned = checkProduct(t, appFixture(t), { MERGE_GATE: "true", DEVELOPER_DIR: selectedXcode() });
   assert.equal(pinned.status, 0, pinned.out);
+});
+
+test("shipped app: --shipped skips nothing, so a file identical to Xcode's test support copy is a hit", (t) => {
+  const { developerDir } = xcodeWithCopy(t, "loc-link.dylib");
+  const app = appFixture(t, { "Frameworks/XCTestCore.framework/XCTestCore": "loc-link.dylib" });
+  const result = checkProduct(t, app, { PRIVACY_SCAN_DEVELOPER_DIR: developerDir }, "--shipped");
+  assertHit(result, /Frameworks\/XCTestCore\.framework\/XCTestCore: otool -L/);
+  assert.doesNotMatch(result.out, /skipped|stands in for Xcode/);
+});
+
+test("shipped app: --shipped fails on a missing app binary or Info.plist without MERGE_GATE, and passes a clean app", (t) => {
+  for (const files of [{ Parentodo: null }, { "Info.plist": null }]) {
+    const app = appFixture(t, files);
+    if (files["Info.plist"] === null) fs.rmSync(path.join(app, "Info.plist"));
+    const result = checkProduct(t, app, {}, "--shipped");
+    assert.equal(result.status, 1, result.out);
+    assert.match(result.stderr, /FAIL: no (app binary|built Info\.plist) at /);
+  }
+  const clean = checkProduct(t, appFixture(t), {}, "--shipped");
+  assert.equal(clean.status, 0, clean.out);
+  assert.match(clean.stdout, /1 Mach-O file in the built app link and load no CoreLocation/);
+});
+
+test("shipped app: a test bundle in a shipped app is a failure naming it, whatever its bytes", (t) => {
+  const result = checkProduct(t, appFixture(t, { "PlugIns/ParentodoTests.xctest/ParentodoTests": "clean" }), {}, "--shipped");
+  assertHit(result, /PlugIns\/ParentodoTests\.xctest: a test bundle in a shipped app/);
 });
