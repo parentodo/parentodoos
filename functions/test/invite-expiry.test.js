@@ -25,7 +25,7 @@ function fakeDb(seed) {
   let clock = 0;
   const put = (path, data) => { docs.set(path, data); versions.set(path, (clock += 1)); };
   Object.entries(seed).forEach(([path, data]) => put(path, data));
-  const commits = { count: 0, attempts: 0, failNext: false, failAt: null, beforeCommit: null };
+  const commits = { count: 0, attempts: 0, failNext: false, failAt: null, beforeCommit: null, beforeTransactionCommit: null };
   const ref = (path) => ({
     path,
     id: path.split("/").pop(),
@@ -67,23 +67,36 @@ function fakeDb(seed) {
     doc: (id) => ref(path + "/" + id),
   });
   const collectionGroup = (name) => query((p) => p.split("/").slice(-2)[0] === name, [], null, null, null);
-  // A transaction reads the live state and applies its writes at the end; a create of an existing document fails.
+  // A transaction reads the live state and applies its writes at the end; a create of an existing document fails, and
+  // so does an update of a missing one. commits.beforeTransactionCommit is a concurrent writer between the callback and
+  // the commit: when it changed a document the transaction read, the callback runs again, as a Firestore retry does.
+  const versionOf = (path) => (docs.has(path) ? versions.get(path) : null);
   const runTransaction = async (fn) => {
-    const writes = [];
-    const transaction = {
-      get: (target) => target.get(),
-      getAll: (...refs) => db.getAll(...refs),
-      create: (r, data) => writes.push(() => {
-        if (docs.has(r.path)) throw Object.assign(new Error("ALREADY_EXISTS: " + r.path), { code: 6 });
-        put(r.path, data);
-      }),
-      set: (r, data) => writes.push(() => put(r.path, data)),
-      update: (r, data) => writes.push(() => put(r.path, { ...docs.get(r.path), ...data })),
-    };
-    const result = await fn(transaction);
-    writes.forEach((write) => write());
-    return result;
+    for (;;) {
+      const writes = [];
+      const read = new Map();
+      const record = (s) => { if (s?.ref && "exists" in s) read.set(s.ref.path, versionOf(s.ref.path)); return s; };
+      const transaction = {
+        get: async (target) => record(await target.get()),
+        getAll: async (...refs) => (await db.getAll(...refs)).map(record),
+        create: (r, data) => writes.push(() => {
+          if (docs.has(r.path)) throw Object.assign(new Error("ALREADY_EXISTS: " + r.path), { code: 6 });
+          put(r.path, data);
+        }),
+        set: (r, data) => writes.push(() => put(r.path, data)),
+        update: (r, data) => writes.push(() => {
+          if (!docs.has(r.path)) throw Object.assign(new Error("NOT_FOUND: " + r.path), { code: 5 });
+          put(r.path, { ...docs.get(r.path), ...data });
+        }),
+      };
+      const result = await fn(transaction);
+      if (commits.beforeTransactionCommit) { const hook = commits.beforeTransactionCommit; commits.beforeTransactionCommit = null; await hook(); }
+      if ([...read].some(([path, version]) => versionOf(path) !== version)) continue;
+      writes.forEach((write) => write());
+      return result;
+    }
   };
+
   const db = {
     collection,
     collectionGroup,
@@ -406,13 +419,39 @@ test("account deletion still deletes the invites when the purge deletes one of t
     ...invite("f1", "live", "222222", later(5), { created_by: "u1" }), ...shortCode("222222", "f1", "live", ago(2)),
   });
   currentDocs = docs;
-  commits.beforeCommit = () => {
+  let raced = false;
+  const purgeOldPair = () => {
+    if (raced) return;
+    raced = true;
     docs.delete("inviteShortCodes/434343");
     docs.delete("family/f1/invites/byu1");
   };
+  commits.beforeCommit = purgeOldPair;
+  commits.beforeTransactionCommit = purgeOldPair;
   await deleteInvitesLikeAccountDeletion(db, "f1", ["byu1", "live"], NOW);
+  assert.ok(raced, "the purge ran between the read of the codes and their commit");
   assert.ok(!docs.has("family/f1/invites/live") && !docs.has("family/f1/invites/byu1"), "both invites are deleted");
   assert.ok(docs.get("inviteShortCodes/222222").reusable_after > NOW, "the live code is quarantined");
+});
+
+test("account deletion does not mark a code that another family took between the read of the codes and their commit", async (t) => {
+  const { db, docs, commits, put } = fakeDb(seedAccountDeletion(ago(31)));
+  currentDb = db;
+  currentDocs = docs;
+  let raced = false;
+  const reassign = () => {
+    if (raced) return;
+    raced = true;
+    docs.delete("inviteShortCodes/434343");
+    Object.entries({ ...invite("f2", "new", "434343", later(7)), ...shortCode("434343", "f2", "new", NOW) })
+      .forEach(([path, data]) => put(path, data));
+  };
+  commits.beforeCommit = reassign;
+  commits.beforeTransactionCommit = reassign;
+  await deleteInvitesLikeAccountDeletion(db, "f1", ["byu1"], NOW).catch(() => {});
+  assert.ok(raced, "the code was reassigned between the read and the commit");
+  assert.equal(docs.get("inviteShortCodes/434343").family_id, "f2");
+  assert.equal(docs.get("inviteShortCodes/434343").reusable_after, undefined, "f2's live code is not quarantined");
 });
 
 // Each createFamilyInvite collision check alone (review finding 2), and the retry past a held code (finding 3).

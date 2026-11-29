@@ -41,7 +41,8 @@ async function clearFamilyUserLinks(db, familyId, userIds, now) {
 // Marks inviteShortCodes/{code} of each invite with reusable_after (server time plus the quarantine), when the code
 // still points at this family. The document stays, so createFamilyInvite treats the code as taken, a lookup by it
 // gets invite_expired, and purgeExpiredInvites deletes it later. Each chunk is read and marked in one transaction, so a
-// code that the purge deletes or another family takes meanwhile is read again and skipped, and the caller never fails.
+// code that the purge deletes or another family takes meanwhile is read again on Firestore's retry and skipped; such a
+// race does not fail the caller.
 async function quarantineInviteShortCodes(db, invites, familyId, now) {
   const reusableAfter = new Date(now.getTime() + INVITE_CODE_QUARANTINE_MS);
   const codeRefs = invites
