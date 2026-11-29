@@ -14,10 +14,10 @@ const baseEnv = { ...process.env };
 for (const name of ["PARENTODO_CHECK_ROOT", "GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"]) delete baseEnv[name];
 
 // A git repo that holds check 13, its script, one document and the source file the document names.
-function sandbox(t) {
+function sandbox(t, more = {}) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-doc-source-paths-"));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
-  const files = { "docs/Foo.md": "# Foo\n\nSource: `" + SOURCE + "`\n", [SOURCE]: "struct Foo {}\n" };
+  const files = { "docs/Foo.md": "# Foo\n\nSource: `" + SOURCE + "`\n", [SOURCE]: "struct Foo {}\n", ...more };
   for (const [file, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.writeFileSync(path.join(repo, file), content);
@@ -70,6 +70,15 @@ test("a dangling path is still one finding per path, with no scan finding beside
   const result = check();
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.equal(result.stdout, "DOC-PATH: the document names a source file that does not exist (" + SOURCE + ") at docs/Foo.md:1. Fix: search the document for that path, then write the new path of the file or delete the reference.\n");
+});
+
+// git ls-files prints a name with a byte over 127 inside quotes with octal escapes, and no such file is on disk.
+test("a document whose name is not ASCII is judged like any other", (t) => {
+  const missing = "parentodo-ios/Parentodo/Sources/Models/Gone.swift";
+  const { check } = sandbox(t, { "docs/제안서.md": "See `" + missing + "`.\n" });
+  const result = check();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.equal(result.stdout, "DOC-PATH: the document names a source file that does not exist (" + missing + ") at docs/제안서.md:1. Fix: search the document for that path, then write the new path of the file or delete the reference.\n");
 });
 
 test("the script leaves no scratch folder behind, on a pass or on a stop", (t) => {

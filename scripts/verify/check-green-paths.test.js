@@ -92,6 +92,13 @@ test("SWALLOWED-RESULT reads script-test-files.sh, the list of script tests the 
   assert.match(result.out, finding("SWALLOWED-RESULT", '"|| true" throws away the exit of find', "scripts/verify/preflight/script-test-files.sh:2"));
 });
 
+test("SWALLOWED-RESULT reads check-doc-source-paths.sh, the scan check 13 runs", (t) => {
+  const file = "scripts/verify/check-doc-source-paths.sh";
+  const result = tree(t, { [file]: "set -euo pipefail\nwhile IFS= read -r doc; do echo \"$doc\"; done < <(git ls-files '*.md')\n" }).run();
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"< <(git ...)" feeds a loop or a command from a process substitution', file + ":2"));
+});
+
 test("SWALLOWED-RESULT is read from the right of ||: exit 0, return 0 and an assignment that keeps no failure", (t) => {
   const tokens = tree(t, { [D + "41-tokens.sh"]: fixture("41-tokens-99c7fa85.sh.fixture") }).run();
   assert.equal(tokens.status, 1, tokens.out);
