@@ -307,18 +307,23 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
   };
   // One item: null (not judged, or right), { note }, { moved } or { fail }. The in-memory re-judge of a Fix passes
   // written = false: a number the Fix writes has no writer yet.
+  // A number of an edited doc that the base doc had is judged against the base; one the change wrote, against the
+  // commit of the push that wrote it (writer). A doc read at another path in the base (renamed) is judged both ways:
+  // the base doc at that path may be another doc, which a merge carried in, with the same number.
   const judge = (cite, item, docEdited = editedDocs.has(cite.doc), written = true) => {
     if (only && !only(cite, item)) return null;
-    let from = base;
-    let fromFile = cite.file;
-    if (docEdited && !baseDoc(cite.doc).keys.has(`${cite.file}:${item.a}-${item.b}`)) {
+    const atWriter = () => {
       const found = written && writer ? writer(cite.doc, cite, item) : null;
-      if (found && found.fail) return found;
-      if (!found) return null;
-      from = found.tree;
-      fromFile = found.file;
-      if (!fromFile) return { fail: `DOC_LINE_DRIFT: ${cite.doc} cites ${cite.cited}:${item.raw}, but in ${found.sha.slice(0, 8)}, the commit that wrote that number, no single tracked file is ${cite.cited}, so the check cannot read what it pointed at, at ${cite.doc}:${cite.line}. Fix: write the cite as the full path of the file that holds the text now, with its line number.` };
-    } else if (!touched.has(cite.file)) return null;
+      if (!found || found.fail) return found;
+      if (!found.file) return { fail: `DOC_LINE_DRIFT: ${cite.doc} cites ${cite.cited}:${item.raw}, but in ${found.sha.slice(0, 8)}, the commit that wrote that number, no single tracked file is ${cite.cited}, so the check cannot read what it pointed at, at ${cite.doc}:${cite.line}. Fix: write the cite as the full path of the file that holds the text now, with its line number.` };
+      return verdict(cite, item, found.tree, found.file);
+    };
+    if (docEdited && !baseDoc(cite.doc).keys.has(`${cite.file}:${item.a}-${item.b}`)) return atWriter();
+    const fromBase = touched.has(cite.file) ? verdict(cite, item, base, cite.file) : null;
+    return fromBase || (docEdited && renamed.has(cite.doc) ? atWriter() : null);
+  };
+  // The judgement of one item against the cited file as it was in one tree.
+  const verdict = (cite, item, from, fromFile) => {
     if (!from.has(fromFile)) return null;
     const before = from.read(fromFile);
     const after = head.has(cite.file) ? head.read(cite.file) : null;
