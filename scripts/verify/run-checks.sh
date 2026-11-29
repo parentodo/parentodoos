@@ -86,15 +86,15 @@ snapshot=""
 scratch=""
 kept=""
 cleanup() {
-  [ -n "$scratch" ] || return 0
   [ -z "$snapshot" ] || [ "$snapshot" = "$kept" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
   rm -rf "$scratch"
 }
 trap cleanup EXIT
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-checks.XXXXXX")"
+scratch="$(cd "$scratch" && pwd -P)"
+mkdir "$scratch/out"
 
 if [ "$mode" != --all ]; then
-  scratch="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-checks.XXXXXX")"
-  scratch="$(cd "$scratch" && pwd -P)"
   if [ "$mode" = --commit ]; then
     head="$(git rev-parse --verify --quiet "$2^{commit}")" || refuse "RUN-CHECKS: $2 is not a commit in this clone, so its content cannot be checked, at scripts/verify/run-checks.sh:1. Fix: git fetch, then run the same git command again."
     tree="$(git rev-parse "$head^{tree}")"
@@ -263,28 +263,43 @@ if [ ${#fresh[@]} -gt 0 ]; then
   "$home/scripts/verify/run-checks.sh" --commit HEAD --only "${delegated:1:${#delegated}-2}" || failed="$failed (the tree checks on HEAD above)"
 fi
 now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
-# Runs one check with the given arguments, in the given slot (all or staged): a recorded pass skips it, a pass of a
-# tree check is kept for recording, and a failure is recorded in $failed.
+jobs="${PARENTODO_CHECK_JOBS:-}"
+[[ "$jobs" =~ ^[1-9][0-9]*$ ]] || jobs=$(( $(sysctl -n hw.logicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2) / 2 ))
+[ "$jobs" -ge 1 ] || jobs=1
+# One check with the given arguments, in the given slot (all or staged), in two stages so that checks can run at once
+# and still report in name order. "start" runs it and leaves its output, exit code and seconds in $scratch/out;
+# "report" prints and counts: a recorded pass skips both stages, a pass of a tree check is kept for recording, and a
+# failure is recorded in $failed. A check that left no exit code (its run was killed) reports as broken.
 run_check() {
-  local slot="$1" check="$2" name="${2##*/}" status=0 output began=""
-  shift 2
+  local stage="$1" slot="$2" check="$3" name="${3##*/}" status=0 output began=""
+  shift 3
   if has_stamp "$slot hit ${name%.sh}"; then
+    [ "$stage" = report ] || return 0
     echo "already passed on tree ${stamp_tree:0:12}: ${name%.sh}"
     hits=$((hits + 1))
     return 0
   fi
+  if [ "$stage" = start ]; then
+    [ "${PARENTODO_CHECKS_TIMING:-}" != 1 ] || began="$(now)"
+    # Descriptor 3 is the terminal: a check writes a progress line there before slow work. GIT_OPTIONAL_LOCKS=0: a
+    # "git status" of one check must not hold the index lock of the tree while another check needs it.
+    (cd "$root" && GIT_OPTIONAL_LOCKS=0 PARENTODO_CHECK_ROOT="$root" "$check" "$@" >"$scratch/out/$name.out" 3>&2 2>&1 9>&-) || status=$?
+    [ -z "$began" ] || perl -e 'printf "%.2f\n", $ARGV[0] - $ARGV[1]' "$(now)" "$began" >"$scratch/out/$name.seconds"
+    echo "$status" >"$scratch/out/$name.exit"
+    return 0
+  fi
   ran=$((ran + 1))
-  [ "${PARENTODO_CHECKS_TIMING:-}" != 1 ] || began="$(now)"
-  # Descriptor 3 is the terminal: a check writes a progress line there before slow work.
-  output="$(cd "$root" && PARENTODO_CHECK_ROOT="$root" "$check" "$@" 3>&2 2>&1 9>&-)" || status=$?
-  [ -z "$began" ] || printf '%s %ss\n' "$name" "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began")" >&2
+  status="$(cat "$scratch/out/$name.exit" 2>/dev/null || echo 99)"
+  output="$(cat "$scratch/out/$name.out" 2>/dev/null || true)"
+  [ ! -f "$scratch/out/$name.seconds" ] || printf '%s %ss\n' "$name" "$(cat "$scratch/out/$name.seconds")" >&2
+  rm -f "$scratch/out/$name".*
   if [ "$status" -eq 0 ]; then
     if has_stamp "$slot tree ${name%.sh}"; then
       if [ "$slot" = staged ]; then passed_staged+=("${name%.sh}"); else passed_all+=("${name%.sh}"); fi
     fi
     return 0
   fi
-  # Messages name files from the top of the repo, never the temporary folder.
+  # Messages name files from the top of the repo, never the folder of the tree under check.
   # macOS prints /var for the folder /private/var, so strip both forms.
   local strip="$snapshot/" bare="${snapshot#/private}/"
   [ -z "$snapshot" ] || output="${output//$strip/}"
@@ -296,6 +311,26 @@ run_check() {
     *) printf 'RUN-CHECKS: %s ended with exit %s, which is a broken check and not a finding, at scripts/verify/checks.d/%s:1. Fix: run scripts/verify/checks.d/%s %s and repair the check.\n' "$name" "$status" "$name" "$name" "$1" >&2 ;;
   esac
   failed="$failed $name"
+}
+# Runs the checks of $batch ("<slot> <path>" each) with the given arguments. The checks the commit hook leaves to
+# pre-push ($push_tier) build, install, link node_modules into the tree or run tests, so each of them runs alone, after
+# the others, which only read the tree and run up to $jobs at once. Reports come in name order as far as they are ready.
+batch=()
+run_batch() {
+  local entry started=0
+  [ ${#batch[@]} -gt 0 ] || return 0
+  for entry in "${batch[@]}"; do
+    [[ "$push_tier" != *",$(basename "${entry#* }" .sh),"* ]] || continue
+    run_check start "${entry%% *}" "${entry#* }" "$@" &
+    started=$((started + 1))
+    [ $((started % jobs)) -ne 0 ] || wait
+  done
+  wait
+  for entry in "${batch[@]}"; do
+    [[ "$push_tier" != *",$(basename "${entry#* }" .sh),"* ]] || run_check start "${entry%% *}" "${entry#* }" "$@"
+    run_check report "${entry%% *}" "${entry#* }" "$@"
+  done
+  batch=()
 }
 later=()
 left=()
@@ -323,15 +358,17 @@ for check in "$dir"/*; do
     continue
   fi
   if [ "$mode" = --range ] && ! declares "$check" push-range; then
-    later+=("$check")
+    later+=("all $check")
     continue
   fi
-  run_check "$(slot_of "$check")" "$check" "${args[@]}"
+  batch+=("$(slot_of "$check") $check")
 done
+run_batch "${args[@]}"
 if [ "${#later[@]}" -gt 0 ]; then
   # The same tree as --commit: HEAD is the pushed commit and nothing is staged.
   git -C "$snapshot" reset --quiet --soft "$pushed"
-  for check in "${later[@]}"; do run_check all "$check" --all; done
+  batch=("${later[@]}")
+  run_batch --all
 fi
 
 # Only a snapshot records a pass: --all hands its tree checks to one, so nothing is kept there.

@@ -9,6 +9,8 @@ const test = require("node:test");
 const stamps = require("./check-stamps");
 
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
+// One check at a time, so the fixture checks write to $RAN in name order (scripts/verify/hook-tiers.test.js covers the runs at once).
+env.PARENTODO_CHECK_JOBS = "1";
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT", "MERGE_GATE"]) delete env[name];
 
 // The run-checks lines of each real check: its first 10 lines that start with "# run-checks: ".
