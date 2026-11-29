@@ -418,5 +418,12 @@
     "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
     "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
     "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
+  },
+  {
+    "file": "scripts/verify/run-checks.test.js",
+    "from": "js: a run leaves the index, the files on disk and the worktree list as they were, and no message names the temporary folder",
+    "to": "js: a run leaves the index and the files on disk as they were, adds only the kept check tree to the worktree list, and no message names that tree",
+    "reason": "run-checks.sh keeps one check tree per worktree (<git-dir>/parentodo-check-snapshot) instead of a temporary one per run, so the worktree list gains that one entry; the test still proves the index, the files on disk and the stash stay as they were and now pins the list to the checkout plus the kept tree.",
+    "commit": "0000000"
   }
 ]

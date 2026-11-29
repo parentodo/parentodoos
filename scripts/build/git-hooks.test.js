@@ -572,11 +572,13 @@ test("git commit refuses forbidden text that is staged over a clean file on disk
   const refused = inWt("commit", "-m", "feat: a");
   assert.notEqual(refused.status, 0, output(refused));
   assert.match(output(refused), /DEMO: forbidden text at data\/a\.txt:1\. Fix: remove it\./);
-  assert.doesNotMatch(output(refused), /parentodo-checks\./);
+  assert.doesNotMatch(output(refused), /parentodo-check/);
   assert.equal(inWt("rev-parse", "HEAD").stdout, head);
   assert.equal(inWt("show", ":data/a.txt").stdout, "FORBIDDEN\n");
   assert.equal(fs.readFileSync(path.join(wt, "data/a.txt"), "utf8"), "clean\n");
-  assert.equal(inWt("worktree", "list").stdout.trim().split("\n").length, 2, "no temporary worktree is left");
+  const trees = inWt("worktree", "list", "--porcelain").stdout.split("\n").filter((line) => line.startsWith("worktree "));
+  assert.equal(trees.length, 3, "the checkout, the worktree and the check tree it keeps: " + trees.join(", "));
+  assert.equal(trees.filter((line) => line.endsWith("/parentodo-check-snapshot")).length, 1, trees.join(", "));
 });
 
 test("git commit takes clean staged content although the file on disk has forbidden text, and keeps that edit", (t) => {

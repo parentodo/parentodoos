@@ -7,8 +7,8 @@
 #   scripts/verify/run-checks.sh --all                # by hand and CI: the files on disk in this checkout
 #   ... --only <id>[,<id>...]                          # after any mode but --commit-msg: only these checks (local-build, verify-arch)
 #   ... --except <id>[,<id>...]                        # the same place: every check but these (the merge gate row, whose other rows run them)
-# All but --all write that content to a temporary git worktree and run the checks it holds there, so an unstaged
-# edit or another checked-out branch cannot change the result.
+# All but --all write that content to a git worktree of its own (<git-dir>/parentodo-check-snapshot, kept between runs)
+# and run the checks it holds there, so an unstaged edit or another checked-out branch cannot change the result.
 # --range: every check still runs. A check gets --all on the pushed commit, exactly as with --commit, unless it
 # declares "# run-checks: push-range" in its first 10 lines. Those checks run first, with --staged, in a tree that has
 # HEAD at <base> and the content of <head> staged, so they see every difference between the two trees as one staged
@@ -84,9 +84,10 @@ clean_tree() {
 args=("$mode")
 snapshot=""
 scratch=""
+kept=""
 cleanup() {
   [ -n "$scratch" ] || return 0
-  [ -z "$snapshot" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
+  [ -z "$snapshot" ] || [ "$snapshot" = "$kept" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
   rm -rf "$scratch"
 }
 trap cleanup EXIT
@@ -140,10 +141,44 @@ if [ "$mode" != --all ]; then
   fi
   # From here every git command is about the snapshot or about the repo as a whole, never the hook's index.
   unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
-  snapshot="$scratch/tree"
-  git worktree add --quiet --detach --no-checkout "$snapshot" "$head" >&2
-  git -C "$snapshot" read-tree "$tree"
-  git -C "$snapshot" checkout-index --all --index
+  # One tree per worktree stays between runs, in the worktree's own git folder, and each run brings it to the content
+  # under check, which writes only the files that differ. It is filled from the tree object, never from the files the
+  # user edits. One run at a time holds it (descriptor 9, closed for the checks); a second run in the worktree, a
+  # machine with no lockf or flock, and a tree that git cannot bring to the content all get a temporary copy.
+  kept="$(cd "$(git rev-parse --absolute-git-dir)" && pwd -P)/parentodo-check-snapshot"
+  # HEAD at $head, the index and the files at $tree, and no other file: a check may leave a file, a link or an edit.
+  fill() {
+    local dirt
+    [ "$(git -C "$kept" rev-parse --show-toplevel 2>/dev/null)" = "$kept" ] || return 1
+    git -C "$kept" update-ref --no-deref HEAD "$head" && git -C "$kept" read-tree --reset -u "$tree" && git -C "$kept" clean -ffdxq || return 1
+    dirt="$(git -C "$kept" status --porcelain --untracked-files=all --ignored)" || return 1
+    [ -z "$dirt" ] || ! grep -qv '^[MADRCT]  ' <<<"$dirt"
+  }
+  keep() {
+    exec 9>"$kept.lock" || return 1
+    if command -v lockf >/dev/null 2>&1; then lockf -s -t 0 9 || return $?
+    elif command -v flock >/dev/null 2>&1; then flock -n 9 || return 75
+    else return 1; fi
+    ! fill >/dev/null 2>&1 || return 0
+    git worktree remove --force "$kept" >/dev/null 2>&1 || true
+    rm -rf "$kept"
+    git worktree prune >/dev/null 2>&1 || true
+    git worktree add --quiet --detach --no-checkout "$kept" "$head" >&2 && fill
+  }
+  busy=0
+  keep || busy=$?
+  if [ "$busy" -eq 0 ]; then
+    snapshot="$kept"
+  else
+    exec 9>&-
+    # 75: lockf could not take the lock at once.
+    if [ "$busy" -eq 75 ]; then busy="in use by another run"; else busy="not usable (no lockf or flock, or git could not fill it; the lines above say why)"; fi
+    echo "run-checks: the kept snapshot of this worktree is $busy, so this run checks a temporary copy." >&2
+    snapshot="$scratch/tree"
+    git worktree add --quiet --detach --no-checkout "$snapshot" "$head" >&2
+    git -C "$snapshot" read-tree "$tree"
+    git -C "$snapshot" checkout-index --all --index
+  fi
   root="$snapshot"
 fi
 
@@ -241,7 +276,7 @@ run_check() {
   ran=$((ran + 1))
   [ "${PARENTODO_CHECKS_TIMING:-}" != 1 ] || began="$(now)"
   # Descriptor 3 is the terminal: a check writes a progress line there before slow work.
-  output="$(cd "$root" && PARENTODO_CHECK_ROOT="$root" "$check" "$@" 3>&2 2>&1)" || status=$?
+  output="$(cd "$root" && PARENTODO_CHECK_ROOT="$root" "$check" "$@" 3>&2 2>&1 9>&-)" || status=$?
   [ -z "$began" ] || printf '%s %ss\n' "$name" "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began")" >&2
   if [ "$status" -eq 0 ]; then
     if has_stamp "$slot tree ${name%.sh}"; then

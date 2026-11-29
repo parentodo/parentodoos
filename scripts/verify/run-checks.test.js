@@ -315,30 +315,31 @@ test("a check finds the tree under check through PARENTODO_CHECK_ROOT, its own p
   fs.writeFileSync(path.join(repo, "data.txt"), "disk version\n");
   assert.equal(run("--staged").status, 0);
   const [envRoot, ownPath, toplevel, cwd, staged, data] = lines()[0].split("|");
-  assert.notEqual(envRoot, repo);
+  assert.equal(envRoot, path.join(repo, ".git", "parentodo-check-snapshot"), "the tree the worktree keeps for its checks");
   assert.deepEqual([ownPath, toplevel, cwd], [envRoot, envRoot, envRoot]);
   assert.equal(staged, "data.txt new.txt ");
   assert.equal(data, "staged version");
-  assert.equal(fs.existsSync(envRoot), false, "the temporary tree is removed");
 
   assert.equal(run("--all").status, 0);
   assert.equal(lines()[1].split("|")[0], repo, "--all runs in the checkout itself");
 });
 
-test("a run leaves the index, the files on disk and the worktree list as they were, and no message names the temporary folder", (t) => {
+test("a run leaves the index and the files on disk as they were, adds only the kept check tree to the worktree list, and no message names that tree", (t) => {
   const { repo, run, git } = sandbox(t, { "10-content.sh": { body: 'echo "DEMO: bad at $PARENTODO_CHECK_ROOT/data.txt:1. Fix: x."; exit 1' } });
   fs.writeFileSync(path.join(repo, "data.txt"), "staged\n");
   git("add", "data.txt");
   fs.writeFileSync(path.join(repo, "data.txt"), "disk\n");
   fs.writeFileSync(path.join(repo, "untracked.txt"), "u\n");
-  const before = [git("status", "--porcelain"), git("write-tree"), git("worktree", "list"), git("stash", "list")];
+  const before = [git("status", "--porcelain"), git("write-tree"), git("stash", "list")];
+  const kept = path.join(repo, ".git", "parentodo-check-snapshot");
   for (const args of [["--staged"], ["--commit", "HEAD"], ["--range", "HEAD", "HEAD"]]) {
     const result = run(...args);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /DEMO: bad at data\.txt:1\./);
-    assert.doesNotMatch(result.stdout + result.stderr, /parentodo-checks\./);
+    assert.doesNotMatch(result.stdout + result.stderr, /parentodo-check/);
   }
-  assert.deepEqual([git("status", "--porcelain"), git("write-tree"), git("worktree", "list"), git("stash", "list")], before);
+  assert.deepEqual([git("status", "--porcelain"), git("write-tree"), git("stash", "list")], before);
+  assert.deepEqual(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")), ["worktree " + repo, "worktree " + kept]);
   assert.equal(fs.readFileSync(path.join(repo, "data.txt"), "utf8"), "disk\n");
   assert.equal(git("worktree", "prune", "--dry-run", "-v"), "");
 });

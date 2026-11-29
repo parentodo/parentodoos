@@ -263,7 +263,7 @@ test("the kept tree holds the staged content alone: nothing a check left behind 
   fs.writeFileSync(path.join(repo, "data.txt"), "FORBIDDEN\n");
   const taken = run(["--staged"]);
   assert.equal(taken.status, 0, taken.stderr);
-  assert.deepEqual(lines(), [".git .gitignore data.txt more.txt scripts ", ".git .gitignore data.txt more.txt scripts "]);
+  assert.deepEqual(lines().map((line) => line.trim()), [".git .gitignore data.txt more.txt scripts", ".git .gitignore data.txt more.txt scripts"]);
   assert.equal(fs.existsSync(path.join(keptOf(git), "scripts/verify/run-checks.sh")), true);
 });
 
