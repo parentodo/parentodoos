@@ -17,10 +17,10 @@ stop() {
     exit 1
 }
 
-git ls-files '*.md' > "$docs" || stop "git could not list the Markdown files"
+git ls-files -z '*.md' > "$docs" || stop "git could not list the Markdown files"
 
 dangling=0
-while IFS= read -r doc; do
+while IFS= read -r -d '' doc; do
     case "$doc" in
         docs/archive/*|docs/data-model-decisions.md|docs/data-model-implementation-gap-report.md) continue ;;
     esac
