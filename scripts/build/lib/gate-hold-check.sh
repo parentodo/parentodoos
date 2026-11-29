@@ -10,9 +10,9 @@
 #     holder record (for a session, in the record of its member lock) is an ancestor of the asker.
 #   - a step of a job that ran before the holder did, because a job that runs is never stopped: an ancestor of the
 #     asker is an entry point (bash running scripts/build/build-slot.sh, local-build.sh or xcodebuild-test.sh, or
-#     scripts/verify/run-checks.sh) that started before the holder.
-# The holder record is text in the lock file. Who rewrites that file forges the pid, so the Bash guard keeps commands
-# off it (DEV-LOCK-TAMPER).
+#     scripts/verify/run-checks.sh) that started before the holder took the lock (the since line of its record).
+# The holder record is text in the lock file. Who rewrites that file forges the pid or the since line, so the Bash
+# guard keeps commands off it (DEV-LOCK-TAMPER).
 set -euo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/flock-unit.sh"
@@ -59,13 +59,7 @@ while read -r lock; do
   # A record from a checkout older than the since line: the taker wrote the file when it took the lock.
   since="$(field since "$record")"
   [[ "$since" =~ ^[0-9]+$ ]] || since="$(stat -f %m "$lock")"
-  # The holder began no later than the kernel started its pid, whatever the record says: a since rewritten into the
-  # future admits nothing. Without that start time (the pid is gone) no job counts as older.
-  began="$(started "$(field pid "$record")")" || began=""
-  if [ -n "$began" ]; then
-    [ "$began" -lt "$since" ] || began="$since"
-    ! job_older_than "$began" || continue
-  fi
+  ! job_older_than "$since" || continue
   echo "GATE-HOLD: a merge gate session $(field label "$record") holds the M4 (holder $(field cwd "$record"), since $(date -r "$since" '+%Y-%m-%d %H:%M:%S')); wait for GATE DONE. Fix: rerun after scripts/build/gate-running.sh exits 1" >&2
   exit 3
 done < <(lock_checked)

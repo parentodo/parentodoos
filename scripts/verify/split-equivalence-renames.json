@@ -411,5 +411,19 @@
     "removed": true,
     "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts. The guard reads no sourced file any more.",
     "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a since line rewritten into the future admits no job that started after the gate",
+    "removed": true,
+    "reason": "Round 12 of fix/fast-path-lock, lead decision: a job counts as older than a gate by the since line of the holder record alone, because the kernel start time of the holder pid stopped a job that started while the gate waited for the lock. A rewritten lock file is the known open floor (A10 to A12), and the Bash guard keeps commands off the file (DEV-LOCK-TAMPER).",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a record whose holder pid is gone admits no job by its age",
+    "removed": true,
+    "reason": "Round 12 of fix/fast-path-lock, lead decision: a job counts as older than a gate by the since line of the holder record alone, because the kernel start time of the holder pid stopped a job that started while the gate waited for the lock. A rewritten lock file is the known open floor (A10 to A12), and the Bash guard keeps commands off the file (DEV-LOCK-TAMPER).",
+    "commit": "0000000"
   }
 ]

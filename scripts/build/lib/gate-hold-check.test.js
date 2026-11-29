@@ -188,31 +188,6 @@ test("a job that started while the gate waited for the lock keeps starting its o
   assertRefused(spawnSync("bash", [script(s.dir, "scripts/build/local-build.sh", 'bash "$1"'), CHECK], { env: s.env, encoding: "utf8" }), GATE, s.dir);
 });
 
-test("a since line rewritten into the future admits no job that started after the gate", async (t) => {
-  const s = scratch(t);
-  const lock = s.env.PARENTODO_DEV_LOCK_PATH;
-  const before = await job(t, s);
-  await nextSecond();
-  await hold(t, s, "gate", GATE);
-  await nextSecond();
-  const record = fs.readFileSync(lock, "utf8");
-  assert.match(record, /^since=\d+$/m);
-  fs.writeFileSync(lock, record.replace(/^since=.*$/m, "since=9999999999"));
-  assertRefused(spawnSync("bash", [script(s.dir, "scripts/build/local-build.sh", 'bash "$1"'), CHECK], { env: s.env, encoding: "utf8" }), GATE, s.dir);
-  assert.equal((await before.again()).status, 0, "the job that ran before the gate was stopped");
-});
-
-test("a record whose holder pid is gone admits no job by its age", async (t) => {
-  const s = scratch(t);
-  const lock = s.env.PARENTODO_DEV_LOCK_PATH;
-  const before = await job(t, s);
-  await nextSecond();
-  await hold(t, s, "gate", GATE);
-  const gone = spawnSync("bash", ["-c", "echo $$"], { encoding: "utf8" }).stdout.trim();
-  fs.writeFileSync(lock, fs.readFileSync(lock, "utf8").replace(/^pid=.*$/m, "pid=" + gone));
-  assertRefused(await before.again(), GATE, s.dir);
-});
-
 test("a lock path of its own does not start a job beside the gate of this Mac, however the command sets it", async (t) => {
   const m = onThisMac(t);
   await hold(t, m, "gate", GATE);
