@@ -18,11 +18,12 @@ rm -f $mark
 # On HUP, TERM or INT the trap stops the whole child tree and still ends the log with "exit=<128+signal>".
 descendants() { local p; for p in $(pgrep -P $1); do descendants $p; done; echo $1; }
 alive() { local p; for p in "$@"; do [[ $(ps -o stat= -p $p 2>/dev/null) == [^Z]* ]] && return 0; done; return 1; }
-# The ending opti-run reads: "# ended <date> pid=<pid>" on a line of its own, then "exit=<code>" as the last line.
+# The ending opti-run reads: "# ended <date> pid=<pid>", then "exit=<code>". One write, so output from a child the job
+# left behind cannot land between the two lines.
 ending() {
-  [ -z "$(tail -c 1 $J/$name.log)" ] || echo
-  echo "# ended $(date -u +%FT%TZ) pid=$$${2:+ (signal $2)}"
-  echo "exit=$1"
+  local nl=
+  [ -z "$(tail -c 1 $J/$name.log)" ] || nl=$'\n'
+  printf '%s# ended %s pid=%s%s\nexit=%s\n' "$nl" "$(date -u +%FT%TZ)" $$ "${2:+ (signal $2)}" $1
 }
 stop() {
   trap '' HUP INT TERM
