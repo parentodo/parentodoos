@@ -89,10 +89,10 @@ test("the gate runs and the landing push of a session start, and a command besid
   const push = run(s.env, member, LOCK_LIB, CHECK, "0");
   assert.equal(push.status, 0, push.stderr);
   // Every process of the row holds its stdout, so the pipe closes only when the last of them has ended.
-  const running = spawn("bash", ["-c", member, LOCK_LIB, CHECK, "600"], { env: s.env, stdio: ["ignore", "pipe", "ignore"] });
+  const running = spawn("bash", ["-c", member, LOCK_LIB, CHECK, "600"], { env: s.env, stdio: ["ignore", "pipe", "ignore"], detached: true });
   let closed = false;
   running.on("close", () => { closed = true; });
-  t.after(() => running.kill("SIGKILL"));
+  t.after(() => process.kill(-running.pid, "SIGKILL"));
   t.after(async () => {
     try {
       if (!closed) await once(running, "close", { signal: AbortSignal.timeout(300e3) });

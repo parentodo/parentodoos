@@ -465,11 +465,11 @@ test("a process the dependency install leaves behind does not hold the lock afte
   const npm = path.join(l.dir, "bin/npm");
   const pidFile = path.join(l.dir, "left.pid");
   fs.writeFileSync(npm, fs.readFileSync(npm, "utf8").replace("#!/bin/sh\n", "#!/bin/sh\nsleep 600 </dev/null >/dev/null 2>&1 &\necho $! > '" + pidFile + "'\n"));
-  const left = () => Number(fs.readFileSync(pidFile, "utf8"));
-  t.after(() => process.kill(left(), "SIGKILL"));
   const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  const leftPid = Number(fs.readFileSync(pidFile, "utf8"));
+  t.after(() => process.kill(leftPid, "SIGKILL"));
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.doesNotThrow(() => process.kill(left(), 0), "the process npm left behind is gone, so it proves nothing");
+  assert.doesNotThrow(() => process.kill(leftPid, 0), "the process npm left behind is gone, so it proves nothing");
   assert.equal(takeLock(l, "0").status, 0, "a process npm left behind holds the lock after the gate");
 });
 
