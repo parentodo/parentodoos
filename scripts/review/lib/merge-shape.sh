@@ -36,7 +36,7 @@ is_clean_merge() { # <merge> <first parent> <merged parent>
   # shellcheck disable=SC2046
   tree="$(unset GIT_ATTR_SOURCE $(git rev-parse --local-env-vars)
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1
-    git init -q --bare "$scratch" 2>/dev/null && printf '%s\n' "$objects" >"$scratch/objects/info/alternates" \
+    git init -q --bare --template= "$scratch" 2>/dev/null && printf '%s\n' "$objects" >"$scratch/objects/info/alternates" \
       && GIT_DIR="$scratch" git -c core.attributesFile=/dev/null merge-tree --write-tree "$2" "$3" 2>/dev/null)" || tree=""
   rm -rf "$scratch"
   [ -n "$tree" ] && [ "$tree" = "$(git rev-parse "$1^{tree}")" ]
