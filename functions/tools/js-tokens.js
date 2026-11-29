@@ -143,7 +143,8 @@ const TEST_WORDS = new Set(["test", "it"]);
 const GROUP_WORDS = new Set(["describe", "suite"]);
 const MODIFIERS = new Set(["only", "skip", "todo"]);
 const OPTION_OFF = new Set(["skip", "todo"]);
-const OPTION_FALSE = /^(?:false|null|undefined)$/;
+const OPTION_ON = new Set(["false", "undefined"]);
+const NAMES_OPTION_OFF = /\b(?:skip|todo)\b/;
 const STATEMENT_START = new Set([";", "{", "}", "=>"]);
 
 // The static text of the template that starts at tokens[at], each "${...}" as "${}"; { name, last } with last the index of its
@@ -161,32 +162,58 @@ function templateTitle(tokens, at, file) {
   return name;
 }
 
-// Whether the value token after "skip:" or "todo:" leaves the test on: false, null, undefined, a number that starts with 0, or
-// an empty quoted string. A string such as "false" is truthy to node:test, which skips the test.
-function plainlyFalse(value) {
-  if (value?.type === "id") return OPTION_FALSE.test(value.value);
-  if (value?.type === "num") return /^0(?!\w)/.test(value.value);
-  return value?.type === "str" && value.raw === "";
-}
+const isPunc = (token, value) => token?.type === "punc" && token.value === value;
 
-// A second argument { skip: ..., todo: ... } switches the test off unless the value is plainly false (shorthand switches it off).
-function optionsOff(tokens, from, to) {
-  if (tokens[from]?.value !== "{") return false;
+// Index of the first "," outside every bracket in tokens[from, to), or to.
+function topComma(tokens, from, to) {
   let depth = 0;
   for (let k = from; k < to; k += 1) {
     const t = tokens[k];
-    if (t.type === "punc" && t.value in OPEN) depth += 1;
+    if (t.type !== "punc") continue;
+    if (t.value in OPEN) depth += 1;
+    else if (t.value === ")" || t.value === "]" || t.value === "}") depth -= 1;
+    else if (t.value === "," && depth === 0) return k;
+  }
+  return to;
+}
+
+// Whether the arguments after the title, tokens[from, to), switch the test off. node:test judges a test only when skip
+// and todo are absent, false or undefined: with { skip: 0 }, null or "" a failing body still ends the run green. So the
+// options of an object literal leave the test on only when every property is "key: value" or a shorthand name, with skip
+// and todo absent or exactly false or undefined. Anything else in it is off: a spread, a computed key, a getter or a
+// method, __proto__, a key written with an escape, and skip or todo named anywhere else inside the object. Options that
+// are no object literal (a variable, a call) are not read and leave the test on: the repo passes a shared timeout that
+// way, and a test left out of the titles could be deleted unseen.
+function optionsOff(tokens, from, to) {
+  if (!isPunc(tokens[from], "{")) return false;
+  const end = matchingClose(tokens, from);
+  if (end !== topComma(tokens, from, to) - 1) return true;
+  const named = (t) => ["id", "str", "tpl", "regex"].includes(t.type) && NAMES_OPTION_OFF.test(t.value);
+  let depth = 0;
+  let startsProperty = true;
+  for (let k = from + 1; k < end; k += 1) {
+    const t = tokens[k];
+    if (startsProperty) {
+      startsProperty = false;
+      const isKey = t.type === "id" || t.type === "num" || (t.type === "str" && !t.raw.includes("\\"));
+      const shorthand = t.type === "id" && (k + 1 === end || isPunc(tokens[k + 1], ","));
+      if (!isKey || !(shorthand || isPunc(tokens[k + 1], ":")) || t.value === "__proto__") return true;
+      if (!named(t)) continue;
+      const value = tokens[k + 2];
+      const valueEnds = k + 3 === end || isPunc(tokens[k + 3], ",");
+      if (shorthand || !OPTION_OFF.has(t.value) || value.type !== "id" || !OPTION_ON.has(value.value) || !valueEnds) return true;
+      k += 2;
+    } else if (t.type === "punc" && t.value in OPEN) depth += 1;
     else if (t.type === "punc" && (t.value === ")" || t.value === "]" || t.value === "}")) depth -= 1;
-    else if (depth === 1 && (t.type === "id" || t.type === "str") && OPTION_OFF.has(t.value) && [",", "{"].includes(tokens[k - 1].value)) {
-      if (tokens[k + 1].value !== ":" || !plainlyFalse(tokens[k + 2])) return true;
-    }
+    else if (isPunc(t, ",") && depth === 0) startsProperty = true;
+    else if (named(t)) return true;
   }
   return false;
 }
 
 // Titles of the active tests of a JavaScript file, in source order, one per call: test("x") / it('x') / test(`x ${y}`), also
-// t.test(...) when it starts a statement or a line (a regex's .test(...) is no test). A test disabled by .skip, .todo or a skip/todo
-// option, a describe/suite disabled the same way, and every call inside either are left out. A title is its text as
+// t.test(...) when it starts a statement or a line (a regex's .test(...) is no test). A test disabled by .skip, .todo or its
+// options (optionsOff), a describe/suite disabled the same way, and every call inside either are left out. A title is its text as
 // written; a backtick title has each interpolation as "${}", so test(`D7 ${reason} ...`) in a loop is one identity.
 function jsTestTitles(source, file) {
   const tokens = tokenize(source);
@@ -212,14 +239,7 @@ function jsTestTitles(source, file) {
     if (isTest && first?.type !== "str" && first?.type !== "tpl") continue;
     let close = matchingClose(tokens, open);
     if (close === -1) close = tokens.length;
-    let comma = open + 1;
-    for (let depth = 0; comma < close; comma += 1) {
-      const t = tokens[comma];
-      if (t.type === "punc" && t.value in OPEN) depth += 1;
-      else if (t.type === "punc" && (t.value === ")" || t.value === "]" || t.value === "}")) depth -= 1;
-      else if (t.type === "punc" && t.value === "," && depth === 0) break;
-    }
-    const off = modifier === "skip" || modifier === "todo" || optionsOff(tokens, comma + 1, close);
+    const off = modifier === "skip" || modifier === "todo" || optionsOff(tokens, topComma(tokens, open + 1, close) + 1, close);
     const inside = k < offUntil;
     if (off) offUntil = Math.max(offUntil, close);
     if (!isTest || off || inside) continue;

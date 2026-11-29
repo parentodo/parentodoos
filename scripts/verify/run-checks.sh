@@ -62,6 +62,9 @@ esac
 home="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 caller_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"  # green-ok: git failing reads as "another repo called", which unsets the variables below; the checks then read this repo
 [ "$caller_top" = "$home" ] || unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+# A pathspec switch the caller exports changes what a check's own git pathspec matches: under GIT_LITERAL_PATHSPECS a
+# "*.md" lists nothing, and the check passes with nothing judged.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 cd "$home"
 
 root="$home"
