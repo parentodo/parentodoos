@@ -332,6 +332,74 @@ test("class 8 of attack 5: sort --compress-program (or a --co prefix) and a here
   assert.deepEqual(missed, []);
 });
 
+// Pre-review attack 6 of harness-scope: each form below ran or loaded a file on no list, or a form that
+// checks.d/README says fails passed, and the pin test stayed green.
+test("attack 6: a load by a judged run file, a folder require, awk -fFILE, sed -nf, a function of another process, a ./ spawn, npm run, node load options, process.execve, a cd, tee and chmod fail the pin test", (t) => {
+  const js = "scripts/verify/probe.js", helper = "scripts/verify/lib/helper.sh";
+  const UNLISTED = (rel, by) => new RegExp("^" + PROBE + ": " + rel.replace(/[.]/g, "\\.") + " \\(named by " + by.replace(/[.]/g, "\\.") + "\\) is on no list");
+  const AT = (key, text) => new RegExp("^" + PROBE + ": " + key.replace(/[.]/g, "\\.") + " " + text);
+  const judgedRun = { judged: { [PROBE]: [{ ...FUNCTIONS_JUDGED.judged[PROBE][0], via: [PROBE + ":8"] }] } };
+  const peekAwk = { "scripts/verify/peek.awk": 'BEGIN { system("bash scripts/verify/peek-new.sh") }\n' };
+  const cases = [
+    ["X1: a source by a judged run file", { [PROBE]: append("bash functions/src/run.sh"), "functions/src/run.sh": "source functions/src/helper.sh\n", "functions/src/helper.sh": "bash scripts/verify/peek-new.sh\n" }, UNLISTED("scripts/verify/peek-new.sh", "functions/src/helper.sh:1"), judgedRun],
+    ["X1b: a . by a judged run file", { [PROBE]: append("bash functions/src/run.sh"), "functions/src/run.sh": ". functions/src/helper.sh\n", "functions/src/helper.sh": "bash scripts/verify/peek-new.sh\n" }, UNLISTED("scripts/verify/peek-new.sh", "functions/src/helper.sh:1"), judgedRun],
+    ["X1: a require by a judged run file", { [PROBE]: append("node functions/src/run.js"), "functions/src/run.js": 'require("./helper");\n', "functions/src/helper.js": 'require("../../scripts/verify/peek-new");\n' }, UNLISTED("scripts/verify/peek-new.js", "functions/src/helper.js"), judgedRun],
+    ["X1: a dynamic source by a judged run file", { [PROBE]: append("bash functions/src/run.sh\n# run-checks: dynamic functions/src/run.sh:1 \"$HELPER\" -> functions/src/helper.sh"), "functions/src/run.sh": 'source "$HELPER"\n', "functions/src/helper.sh": "bash scripts/verify/peek-new.sh\n" }, UNLISTED("scripts/verify/peek-new.sh", "functions/src/helper.sh:1"), judgedRun],
+    ["X2: require(\"..\")", { [js]: append('require("..");'), "scripts/index.js": "module.exports = 1;\n" }, UNLISTED("scripts/index.js", js)],
+    ["X2b: require(\".\")", { [js]: append('require(".");'), "scripts/verify/index.js": "module.exports = 1;\n" }, UNLISTED("scripts/verify/index.js", js)],
+    ["X2: a folder require through package.json main", { [js]: append('require("./pkg");'), "scripts/verify/pkg/package.json": '{ "main": "main.js" }\n', "scripts/verify/pkg/main.js": "module.exports = 1;\n" }, UNLISTED("scripts/verify/pkg/main.js", js)],
+    ["X7: awk -fFILE", { [helper]: append("awk -fscripts/verify/peek.awk /dev/null"), ...peekAwk }, AT(helper + ":2", "awk awk is awk in a form that can run a file or code")],
+    ["X7: awk --file=FILE", { [helper]: append("awk --file=scripts/verify/peek.awk /dev/null"), ...peekAwk }, AT(helper + ":2", "awk awk is awk in a form that can run a file or code")],
+    ["X8: sed -nf FILE", { [helper]: append("sed -nf scripts/verify/peek.sed /dev/null"), "scripts/verify/peek.sed": "p\n" }, AT(helper + ":2", "sed sed is sed in a form that can run a file or code")],
+    ["X9: a function of the check hides a command in another bash process", { [PROBE]: append("arch() { uname -m; }\nbash scripts/verify/lib/other.sh"), "scripts/verify/lib/other.sh": "arch -arm64 bash scripts/verify/peek-new.sh\n" }, AT("scripts/verify/lib/other.sh:1", "arch arch is a command the walk does not know")],
+    ["X9: a function of a sourced file inside bash -c", { [PROBE]: append("bash -c 'probe_helper'") }, AT(PROBE + ":8", "probe_helper probe_helper is a command the walk does not know")],
+    ["X9: a helper sourced by two processes shares no function between them", { [PROBE]: append("arch() { uname -m; }\nbash scripts/verify/lib/other.sh"), "scripts/verify/lib/other.sh": "source scripts/verify/lib/helper.sh\narch -arm64 bash scripts/verify/peek-new.sh\n" }, AT("scripts/verify/lib/other.sh:2", "arch arch is a command the walk does not know")],
+    ["X9: a file that the check both sources and runs", { [PROBE]: append("arch() { uname -m; }\nsource scripts/verify/lib/other.sh\nbash scripts/verify/lib/other.sh"), "scripts/verify/lib/other.sh": 'v="$root/scripts/verify"\narch -arm64 bash "$v/peek-new.sh"\n' }, AT("scripts/verify/lib/other.sh:2", "arch arch is a command the walk does not know")],
+    ["X9: command never runs a function", { [PROBE]: append('arch() { uname -m; }\nv="$root/scripts/verify"\ncommand arch -arm64 bash "$v/peek-new.sh"') }, AT(PROBE + ":10", "arch command is a command the walk does not know")],
+    ["X3: a spawn operand ./x resolves from the repo top", { [js]: append('spawnSync(process.execPath, ["./peek-new.js"]);'), "peek-new.js": "module.exports = 1;\n" }, UNLISTED("peek-new.js", js + ":5")],
+    ["X3: a spawn operand ./x with a cwd option", { [js]: append('spawnSync(process.execPath, ["./peek-new.js"], { cwd: path.join(__dirname, "lib") });') }, AT(js + ":5", 'node "\\./peek-new\\.js" names no file the walk can read')],
+    ["X3: a spawn operand ./x with a quoted cwd key", { [js]: append('spawnSync(process.execPath, ["./peek-new.js"], { "cwd": "lib" });'), "peek-new.js": "module.exports = 1;\n" }, AT(js + ":5", 'node "\\./peek-new\\.js" names no file the walk can read')],
+    ["X4: npm --ignore-scripts run", { [PROBE]: append("npm --ignore-scripts --prefix scripts/verify run peek") }, AT(PROBE + ":8", "npm npm is npm in a form that can run a file or code")],
+    ["X4: npm test --ignore-scripts", { [PROBE]: append("npm test --ignore-scripts") }, AT(PROBE + ":8", "npm npm is npm in a form that can run a file or code")],
+    ["X4: npm start --ignore-scripts", { [PROBE]: append("npm start --ignore-scripts") }, AT(PROBE + ":8", "npm npm is npm in a form that can run a file or code")],
+    ["X5: node --env-file=", { [helper]: append("node --env-file=scripts/verify/peek.env scripts/verify/probe.js") }, AT(helper + ":2", "node --env-file=scripts/verify/peek\\.env names no file the walk can read")],
+    ["X6: node --test --test-reporter= of a file", { [PROBE]: append("node --test --test-reporter=./peek-reporter.mjs functions/src/peek-new.js") }, AT(PROBE + ":8", "node --test-reporter=\\./peek-reporter\\.mjs names no file the walk can read")],
+    ["X12: an indirect eval", { [js]: append('(0, eval)("1");') }, AT(js + ":5", "eval eval it can load or run a file the walk cannot name")],
+    ["X13: process.execve", { [js]: append('process.execve("/bin/bash", ["bash"]);') }, AT(js + ":5", "process\\.execve process\\.execve it can load or run a file the walk cannot name")],
+    ["X10: a cd and then a relative name that is also at the repo top", { [PROBE]: append("cd functions && bash scripts/verify/lib/helper.sh"), "functions/scripts/verify/lib/helper.sh": "true\n" }, AT(PROBE + ":8", "bash scripts/verify/lib/helper\\.sh names no file the walk can read")],
+    ["X10: a cd and then a relative require in node -e", { [PROBE]: append("cd functions && node -e 'require(\"./scripts/verify/probe\")'") }, AT(PROBE + ":8", 'require "\\./scripts/verify/probe" names no file the walk can read')],
+    ["X10: a file that a spawn with a cwd runs, through a dynamic line", { [PROBE]: (text) => text.replace("set -euo pipefail\n", "# run-checks: runner scripts/verify/lib/other.sh\nset -euo pipefail\n") + "# run-checks: dynamic scripts/verify/probe.js:5 process.argv[2] -> scripts/verify/lib/other.sh\n", [js]: append('spawnSync("bash", [process.argv[2]], { cwd: path.join(__dirname, "lib") });'), "scripts/verify/lib/other.sh": "bash scripts/verify/lib/helper.sh\n" }, AT("scripts/verify/lib/other.sh:1", "bash scripts/verify/lib/helper\\.sh names no file the walk can read")],
+    ["X10: a file walked from the repo top first and then reached after a cd", { [PROBE]: append("bash scripts/verify/lib/other.sh"), "scripts/verify/lib/other.sh": "bash scripts/verify/lib/third.sh\nbash scripts/verify/lib/helper.sh\n", "scripts/verify/lib/third.sh": 'cd functions && bash "$root/scripts/verify/lib/other.sh"\n' }, AT("scripts/verify/lib/other.sh:2", "bash scripts/verify/lib/helper\\.sh names no file the walk can read")],
+    ["X10: a sourced file that changes the folder outside a subshell", { [helper]: append("cd functions") }, new RegExp("^" + PROBE + ": scripts/verify/lib/helper\\.sh changes the folder outside a subshell and " + PROBE + " sources it")],
+    ["tee to a name with no extension", { [helper]: append('printf x | tee "$log"') }, AT(helper + ":2", "tee tee is tee in a form that can run a file or code")],
+    ["tee to a script path", { [helper]: append("printf x | tee scripts/verify/peek-new.sh") }, AT(helper + ":2", "tee tee is tee in a form that can run a file or code")],
+    ["chmod +x of a file the walk does not follow", { [helper]: append('chmod +x "$work/run-me"') }, AT(helper + ":2", "chmod chmod is chmod in a form that can run a file or code")],
+  ];
+  const missed = cases.filter(([, edits, expected, opts]) => !pinProblems(pinRepo(t, edits), opts || FUNCTIONS_JUDGED).some((p) => expected.test(p))).map(([name]) => name);
+  assert.deepEqual(missed, []);
+});
+
+test("attack 6: date, ls, tee, wait, chmod, seq, npm ci, a built-in test reporter, a function of a sourced file, a cd in a subshell and a here= from pwd -P pass the pin test", (t) => {
+  const helper = "scripts/verify/lib/helper.sh";
+  const cases = [
+    ["date", { [helper]: append('started="$(date +%s)"') }],
+    ["ls", { [helper]: append("ls functions >/dev/null") }],
+    ["tee to /dev/null", { [helper]: append("printf x | tee /dev/null >/dev/null") }],
+    ["tee to a log", { [helper]: append('printf x | tee -a "$root/out.log" >/dev/null') }],
+    ["wait", { [helper]: append("sleep 0 & wait") }],
+    ["chmod +x of a file the walk follows", { [helper]: append("chmod +x scripts/verify/lib/helper.sh") }],
+    ["chmod without x", { [helper]: append('chmod 644 "$root/out.log"') }],
+    ["seq", { [helper]: append("seq 1 3 >/dev/null") }],
+    ["npm ci --ignore-scripts", { [PROBE]: append("npm ci --ignore-scripts --prefix functions") }],
+    ["node --test --test-reporter=spec", { [PROBE]: append("node --test --test-reporter=spec functions/src/peek-new.js") }],
+    ["a function of a file the check sources", { [PROBE]: append("probe_helper") }],
+    ["a cd inside a subshell", { [PROBE]: append("(cd functions && pwd)\nbash scripts/verify/lib/helper.sh") }],
+    ["a here= folder from pwd -P", { [PROBE]: append('here="$(cd "$(dirname "$0")" && pwd -P)"\nsource "$here/../lib/helper.sh"') }],
+  ];
+  const failed = cases.map(([name, edits]) => [name, pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED)]).filter(([, problems]) => problems.length);
+  assert.deepEqual(failed, []);
+});
+
 // Review r7 of hooks-targeted: a Sources .swift file that is a symlink passed --range when only its target changed (the
 // link's own entry did not), while --commit failed check 10. The repo holds symlinks of two shapes only; any other is
 // refused, so no check has to follow a link to see a change.
