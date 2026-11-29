@@ -22,20 +22,21 @@ if [ -f $f ]; then
   h=$(sed -n 's/^# pid=//p' $f | head -1); state=gone
   if [ -z "$h" ]; then
     s=$(sed -n "s/^# opti-job $n head=//p" $f | head -1)
-    pgrep -f "[o]pti-job $n $s" >/dev/null
+    pgrep -f "opti-job $n $s" >/dev/null
     case $? in 0) state=oldlive;; 1) state=oldgone;; *) state=unknown;; esac
   elif [ "$(LC_ALL=C TZ=UTC ps -o lstart= -p ${h%% *} 2>/dev/null)" = "${h#* }" ]; then state=running; fi
 fi
 EOF
 }
-# The --wait read: the state, then the exit code of a job that is gone (only when the log ends with "# ended" and an
-# exit= line, as opti-job writes them), then a delimiter and the log, so hc's output cap cuts only the log and nothing
-# the job prints can pass for a marker.
+# The --wait read: the state, then the exit code of a job that is gone, then a delimiter and the log, so hc's output cap
+# cuts only the log and nothing the job prints can pass for a marker. The exit code counts only from the ending opti-job
+# writes as the last two lines: "# ended <date> pid=<the pid line's pid>" and "exit=<code>". An older opti-job wrote no
+# pid and wrote "# ended" after the job's output on the same line when that output had no final newline.
 remote_wait() {
   remote_state "$1"
   cat <<'EOF'
 echo OPTI-RUN-STATE=$state
-case $state in gone|oldgone) awk '{ p2 = p1; p1 = $0 } END { if (p2 ~ /^# ended / && p1 ~ /^exit=[0-9]+$/) print "OPTI-RUN-" p1 }' $f;; esac
+case $state in gone|oldgone) awk -v p="${h%% *}" '{ p2 = p1; p1 = $0 } END { e = p == "" ? "# ended [0-9T:Z-]+$" : "^# ended [0-9T:Z-]+ pid=" p "( |$)"; if (p2 ~ e && p1 ~ /^exit=[0-9]+$/) print "OPTI-RUN-" p1 }' $f;; esac
 echo OPTI-RUN-LOG-FOLLOWS
 [ $state = nojob ] || cat $f
 EOF
