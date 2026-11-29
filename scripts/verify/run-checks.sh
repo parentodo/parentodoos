@@ -17,9 +17,9 @@
 # all the same when the range changes its own file or a file on one of its "# run-checks: runner <path>" lines (in its
 # first 10 lines), since that changes how it runs. A range that changes the check harness (isHarness in
 # scripts/verify/lib/changed-paths.js) runs every check --all on the pushed commit instead, as --commit does.
-# Known limits of --range, by design. Through run-checks.sh the merge gate runs only checks 10, 11, 14 and 15 (verify-arch.sh,
-# design and full tiers) and 50 (local-build's functions phase, full tier), and a push of dev/build runs every check only
-# after the landing, so these can reach dev/build:
+# Known limits of --range, by design. The design and full merge gates close them: each runs a run-checks.sh row that
+# runs every check the other rows of its tier do not (diff-risk.js GATES, pinned by hook-tiers.test.js), and a push of
+# dev/build runs every check only after the landing. The limits:
 # a push-range check sees only the inputs its --staged triggers, its runner list or the harness list name; a tool
 # upgrade is in no key; check 43 under --commit compares with HEAD^ only. Symlinks are limited to two shapes by 14-symlinks.sh.
 # A check that declares "# run-checks: tree" and that passed on the same input before prints

@@ -645,7 +645,6 @@ test("git commit -a and git commit <path> are checked on the content they are ab
   assert.equal(inWt("rev-parse", "HEAD").stdout, head);
 });
 
-// One slot: the second push must not start its checks while the first runs them.
 test("git push holds a check slot for its checks: a second push waits, names the holder, and runs when the first ends", async (t) => {
   const { repo, wt, inWt } = armedRepo(t);
   const slots = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-slots-"));

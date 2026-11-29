@@ -64,13 +64,13 @@ Who calls it, and on what content
 
 Tiers
 - scripts/verify/check-tiers.txt lists the checks the commit hook leaves to pre-push, one "<check-id><TAB><reason>"
-  per line, "#" for a comment. Today: 11-architecture, 32-arch-baseline-sites, 43-formal-model, 50-functions-tests
-  (they build, run the checker over the whole tree, run TLC or run tests). hook-tiers.test.js pins that set.
+  per line, "#" for a comment. Today it names the checks that build, run the checker over the whole tree, run TLC or
+  run tests; hook-tiers.test.js pins that set.
 - A check that is not listed is commit tier and runs at every commit, so a new check loses nothing by default. List a
   check only when it is too slow for a commit and no docs-tier change can trigger it: a docs-tier landing has no gate.
-- The tiers nest. --staged and --commit-msg run the commit tier and print "run-checks: pre-push runs <ids>
-  (scripts/verify/check-tiers.txt)". --commit, --range and --all run every check, and so does the merge gate. "--only"
-  with --staged runs the named checks whatever their tier.
+- The tiers nest. --staged runs the commit tier and prints "run-checks: pre-push runs <ids>
+  (scripts/verify/check-tiers.txt)"; --commit-msg runs only the checks that declare commit-msg. --commit, --range and
+  --all run every check, and so does the merge gate. "--only" with --staged runs the named checks whatever their tier.
 - The runner reads the list from the tree under check. A line of another form, or an id with no check, fails the run.
 - Commit-tier checks of a batch run at once, up to PARENTODO_CHECK_JOBS (default: half the logical cpus, at least 1);
   a listed check runs alone, after them. A --range run has two batches, the push-range checks and then the rest.

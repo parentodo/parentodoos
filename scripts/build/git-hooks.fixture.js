@@ -66,9 +66,9 @@ function hookTree(t) {
   fs.copyFileSync(path.join(scriptsRoot, "verify/check-split-equivalence.js"), path.join(tree, "scripts/verify/check-split-equivalence.js"));
   fs.mkdirSync(path.join(tree, "scripts/verify/lib"));
   fs.copyFileSync(path.join(scriptsRoot, "verify/lib/changed-paths.js"), path.join(tree, "scripts/verify/lib/changed-paths.js"));
-  // $0 is the link in this tree, so every tree's stub has the same body and writes its own ran.txt.
   fs.mkdirSync(path.join(tree, "scripts/build/lib"));
   fs.copyFileSync(path.join(scriptsRoot, "build/lib/hook-slots.sh"), path.join(tree, "scripts/build/lib/hook-slots.sh"));
+  // $0 is the link in this tree, so every tree's stub has the same body and writes its own ran.txt.
   linkBody(path.join(tree, "scripts/verify/run-checks.sh"), '#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../../ran.txt"\n');
   const ran = path.join(tree, "ran.txt");
   return { hooks: path.join(tree, "scripts/build/git-hooks"), ranModes: () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []) };
