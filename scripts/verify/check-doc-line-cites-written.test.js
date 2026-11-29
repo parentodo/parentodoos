@@ -713,3 +713,58 @@ test("--all: a renamed doc is read at the landing parent it came from, whatever 
   const push = right.all();
   assert.equal(push.status, 0, push.stdout + push.stderr);
 });
+
+// A doc paired at a landing parent is judged against that parent's code too, not the base's: dev/build may have moved
+// the code since and the lane moved it back (attack on 92ad09d6, P1). A doc dev/build deleted at its own path is read
+// at the landing parent the same way (P7).
+test("--all: a doc read at its landing parent is judged against that parent's code", (t) => {
+  const prose = (rewritten) => Array.from({ length: 12 }, (_, i) => (i < rewritten ? `new rewritten sentence ${i} with other words entirely` : `prose line ${i} about the guide flow`)).join("\n");
+  const merge = (r) => spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-commit", "dev/build"], { cwd: r.dir, env });
+  const r = repo(t);
+  r.put("docs/a.md", `see src/a.js:10\n${prose(0)}\n`);
+  r.commit("a right cite lands");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.sh("mv", "docs/a.md", "docs/b.md");
+  r.commit("the lane renames the doc");
+  r.put("docs/b.md", `see src/a.js:10\n${prose(6)}\n`);
+  r.commit("the lane rewrites it");
+  r.sh("checkout", "-q", "dev/build");
+  r.put("src/a.js", code(10));
+  r.put("docs/a.md", `see src/a.js:7\n${prose(0)}\n`);
+  r.commit("dev/build moves the code and fixes its doc");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "lane");
+  merge(r);
+  r.sh("rm", "-q", "-f", "--ignore-unmatch", "docs/a.md");
+  r.put("src/a.js", code(10));
+  r.put("docs/b.md", `see src/a.js:7\n${prose(6)}\n`);
+  r.commit("merge dev/build");
+  r.put("src/a.js", withHelper(10));
+  r.put("docs/b.md", `see src/a.js:10\n${prose(6)}\n`);
+  r.commit("the lane puts the helper back, and b.md cites line 10 again (right)");
+  let push = r.all();
+  assert.equal(push.status, 0, push.stdout + push.stderr);
+
+  for (const cite of ["10", "7"]) {
+    const d = repo(t);
+    d.put("docs/b.md", `see src/a.js:10\n${prose(0)}\n`);
+    d.commit("a right cite lands");
+    d.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    d.sh("checkout", "-q", "-b", "lane");
+    d.put("src/a.js", code(10));
+    d.put("docs/b.md", `see src/a.js:${cite}\n${prose(0)}\n`);
+    d.commit("the lane moves the code");
+    d.sh("checkout", "-q", "dev/build");
+    d.sh("rm", "-q", "docs/b.md");
+    d.commit("dev/build deletes the doc");
+    d.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    d.sh("checkout", "-q", "lane");
+    merge(d);
+    d.put("docs/b.md", `see src/a.js:${cite}\n${prose(0)}\n`);
+    d.commit("merge dev/build, keep the doc");
+    push = d.all();
+    assert.equal(push.status, cite === "10" ? 1 : 0, `deleted ${cite}: ${push.stdout}${push.stderr}`);
+    if (cite === "10") assert.match(push.stdout, /DOC_LINE_DRIFT: .*docs\/b\.md cites as src\/a\.js:10.*at docs\/b\.md:1\./);
+  }
+});
