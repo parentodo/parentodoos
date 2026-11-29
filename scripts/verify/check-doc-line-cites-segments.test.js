@@ -227,3 +227,15 @@ test("a dev/build push: diff-risk.js at a stamped tip cannot reach the check's p
     assert.equal(out.status, 1, `${escape}: ${out.stdout}${out.stderr}`);
   }
 });
+
+// Inside the merge gate (MERGE_GATE=true) check 14 judges from the landing base and reads no stamp, so the gate's own
+// run is the full judgement that its stamp then stands for (check 76, GATE-NO-SKIP).
+test("the merge gate's own check 14 reads no stamp", (t) => {
+  const r = repo(t, "x\n");
+  trainOne(r, { first: true, repoint: "see src/a.js:10 (line10)\n", stamped: true });
+  r.put("notes.txt", "train 2\n");
+  r.commit("train 2");
+  const out = spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: r.dir, encoding: "utf8",
+    env: { ...env, MERGE_GATE: "true", PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: r.base }, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  assert.equal(out.status, 1, out.stdout + out.stderr);
+});
