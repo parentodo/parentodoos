@@ -291,6 +291,96 @@ test("a local package dependency the scan cannot read is a hit, never a skip", (
   }
 });
 
+// XcodeGen copies a build script's text as written, so only a script string where XcodeGen reads build script text may
+// hold an unexpanded ${NAME}. A build setting, config or Info.plist property named script is spec.
+const appSpec = (fields) => "name: Parentodo\ntargets:\n" + APP_TARGET + fields;
+const NOT_SCRIPT_TEXT = {
+  "a build setting named script": appSpec("    settings:\n      base:\n        script: \"${PLIST}\"\n        INFOPLIST_FILE: $(script)\n"),
+  "a config named script": "name: Parentodo\nconfigs:\n  Debug: debug\n  script: release\ntargets:\n" + APP_TARGET + "    configFiles:\n      script: \"${XCC}\"\n",
+  "an Info.plist property shaped like a build script list": appSpec("    info:\n      path: Parentodo/Info.plist\n      properties:\n        preBuildScripts:\n          - script: \"${MODE}\"\n"),
+};
+for (const [name, yml] of Object.entries(NOT_SCRIPT_TEXT)) {
+  test("a variable in " + name + " is a hit", (t) => {
+    const { hits } = scan(iosFixture(t, yml, WIDGET));
+    assert.ok(hits.some((hit) => /^project\.yml: an environment variable decides /.test(hit)), JSON.stringify(hits));
+  });
+}
+
+const SCRIPT = "        script: cp \"${SRCROOT}/a\" \"${SRCROOT}/b\"\n";
+const SCRIPT_TEXT = {
+  "a pre-build script": appSpec("    preBuildScripts:\n      - name: a\n" + SCRIPT),
+  "a post-compile and a post-build script": appSpec("    postCompileScripts:\n      - name: a\n" + SCRIPT + "    postBuildScripts:\n      - name: b\n" + SCRIPT),
+  "a build rule": appSpec("    buildRules:\n      - filePattern: \"*.txt\"\n" + SCRIPT + "        outputFiles: [\"$(DERIVED_FILE_DIR)/x\"]\n"),
+  "a target scheme action": appSpec("    scheme:\n      preActions:\n        - name: a\n  " + SCRIPT),
+  "a scheme action": appSpec("schemes:\n  Parentodo:\n    build:\n      targets:\n        Parentodo: all\n      preActions:\n        - name: a\n  " + SCRIPT),
+  "an aggregate target build script": appSpec("aggregateTargets:\n  Gen:\n    targets: [Parentodo]\n    buildScripts:\n      - name: a\n" + SCRIPT),
+};
+for (const [name, yml] of Object.entries(SCRIPT_TEXT)) {
+  test("a variable in " + name + " is the script's own, not a hit", (t) => {
+    assert.deepEqual(scan(iosFixture(t, yml, WIDGET)).hits, [], "a build script's shell expands its variables at build time");
+  });
+}
+
+const DEEP_PACKAGE = {
+  "Packages/Deep/Package.swift": "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Deep\", targets: [.target(name: \"D\")])\n",
+  "Packages/Deep/Sources/D/D.swift": "let m = CLLocationManager()\n",
+};
+const DEEP_HIT = "Packages/Deep/Sources/D/D.swift: CLLocationManager";
+const geoFixture = (t, manifests, extra = {}) => iosFixture(t, "name: Parentodo\npackages:\n  Geo:\n    path: Packages/Geo\ntargets:\n" + APP_TARGET,
+  { ...WIDGET, ...DEEP_PACKAGE, "Packages/Geo/Code/Geo.swift": "", ...manifests, ...extra });
+const geoManifest = (deps) => ({ "Packages/Geo/Package.swift": GEO_PACKAGE(", dependencies: [" + deps + "]") });
+
+// SwiftPM reads labels, strings and comments as Swift does, so the url: or id: that makes a dependency remote must be an
+// argument label of the .package call itself, never text inside a string, a comment or a nested call. SwiftPM picks
+// Package@swift-<V>.swift for the highest V the toolchain meets unless Package.swift's own tools version is at least V
+// (probe7-spm.log), so which manifest counts depends on the toolchain, and the scan reads them all.
+const FOLLOWED = {
+  "a path string holding ,url:": [geoManifest(".package(path: \"../Deep,url:x\")"), { "Packages/Deep,url:x/Package.swift": DEEP_PACKAGE["Packages/Deep/Package.swift"],
+    "Packages/Deep,url:x/Sources/D/D.swift": "let m = CLLocationManager()\n" }, "Packages/Deep,url:x/Sources/D/D.swift: CLLocationManager"],
+  "url: in a line comment inside the call": [geoManifest(".package(path: \"../Deep\" // was: , url: \"https://example.com/x\"\n)"), {}, DEEP_HIT],
+  "url: in a nested block comment inside the call": [geoManifest(".package(path: \"../Deep\" /* old /* older */ , url: \"https://example.com/x\" */)"), {}, DEEP_HIT],
+  "a backticked .`package`": [geoManifest(".`package`(path: \"../Deep\")"), {}, DEEP_HIT],
+  "a comment between .package and its parenthesis": [geoManifest(".package /* local */ (path: \"../Deep\")"), {}, DEEP_HIT],
+  "a version-specific manifest": [{ "Packages/Geo/Package.swift": GEO_PACKAGE(""), "Packages/Geo/Package@swift-6.swift": GEO_PACKAGE(", dependencies: [.package(path: \"../Deep\")]") }, {}, DEEP_HIT],
+};
+for (const [name, [manifests, extra, hit]] of Object.entries(FOLLOWED)) {
+  test("the scan follows a local package dependency with " + name, (t) => {
+    const { hits } = scan(geoFixture(t, manifests, extra));
+    assert.ok(hits.includes(hit), "missed " + hit + ": " + JSON.stringify(hits));
+  });
+}
+
+const UNREADABLE = {
+  "url: as a label of a call inside the path": ".package(path: pick(\"../Deep\", url: \"https://example.com/x\"))",
+  "id: as the first label of a call inside the path": ".package(path: local(id: \"../Deep\"))",
+  "a raw string path": ".package(path: #\"../Deep\"#)",
+};
+for (const [name, dep] of Object.entries(UNREADABLE)) {
+  test("a dependency with " + name + " is a hit, never remote", (t) => {
+    const { hits } = scan(geoFixture(t, geoManifest(dep)));
+    assert.ok(hits.some((hit) => /Packages\/Geo\/Package\.swift/.test(hit) && /cannot read/.test(hit)), JSON.stringify(hits));
+  });
+}
+
+test("a registry (id:) or source control (url:) dependency is remote, so the scan does not read it", (t) => {
+  const remote = ".package(id: \"example.geo\", from: \"1.0.0\"), .package(url: \"https://example.com/r.git\", from: \"1.0.0\")";
+  assert.deepEqual(scan(geoFixture(t, geoManifest(remote))).hits, []);
+});
+
+// What xcodegen 2.46.0 puts in a Sources phase (probe7-ext.log), and the headers and module maps those files include.
+const COMPILED_EXT = ["c", "cc", "cp", "cpp", "cxx", "S", "metal", "iig", "gyb", "h", "hh", "hpp", "hxx", "pch", "inc", "def", "modulemap"];
+for (const ext of COMPILED_EXT) {
+  test("the scan reads a ." + ext + " file in a source folder", (t) => {
+    const rel = "Parentodo/Sources/Geo/geo." + ext;
+    const { hits } = scan(iosFixture(t, appSpec(""), { [rel]: "objc_getClass(\"CLLocationManager\");\n" }));
+    assert.deepEqual(hits, [rel + ": CLLocationManager"]);
+  });
+}
+
+test("a Markdown note in a source folder is not a source", (t) => {
+  assert.deepEqual(scan(iosFixture(t, appSpec(""), { "Parentodo/Sources/Notes/AGENTS.md": "CLLocationManager\n" })).hits, []);
+});
+
 for (const [layout, [yml, files, links, hit]] of Object.entries(LAYOUTS)) {
   test("the scan reads " + layout, (t) => {
     const { hits } = scan(iosFixture(t, yml, files, links));
