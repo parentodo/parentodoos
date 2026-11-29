@@ -1,6 +1,6 @@
 # Files the AccountDeletion model describes. Read by scripts/verify/check-formal-sync.js.
-# sync = the commit at which the model was last checked against these files (its parent, for a commit that
-# changes both). TLC runs on opti; results in SKILL.md. r1 (2026-11-26): the code moved to the model.
+# fingerprint = the covered files and the model when the model was last checked against them (FORMAL_SYNC).
+# Print it with node scripts/verify/check-formal-sync.js --fingerprint formal-account-deletion after git add. TLC runs on opti; results in SKILL.md. r1 (2026-11-26): the code moved to the model.
 # parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits").
 # fix/op-identity-mismatch: member-cascade.js now drives an existing epoch archive operation instead of throwing
 # operation_identity_mismatch, and ensureMemberArchiveCascade lost its catch for it. The model keeps one Todo per
@@ -10,7 +10,9 @@
 # fix/restore-replay-123: members.js names the member-restore operation by the Member and its archived revision, not
 # the Member alone. The model does not model restoreMember (SKILL.md, "Limits"), so no model action changes. TLC was
 # not rerun for this change.
-sync cbaa0f87
+# 2026-11-29 (lane fix/formal-sync-silent-greens): the sync line (sync cbaa0f87) became this fingerprint line. The value is the
+# covered files and model at the lane head that replaced it, where FORMAL_SYNC by sync commit passed with no baseline entry.
+fingerprint 5abfa2869b85749c806fd43d0cc965c385eb17ef921d2ee17a8b39a1f13e3668
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js

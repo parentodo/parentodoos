@@ -20,6 +20,8 @@ The design is lane design-msync-v2 (2026-11-23), kept outside the repo. The mode
 
 Exit 2 means the toolchain is missing: Java, or `tla2tools.jar` with sha256 `936a2620...e88` (TLC 2.19, set `TLA2TOOLS` to use another path). Both scripts use `-workers 4 -Xmx6g` (`TLC_WORKERS`, `TLC_XMX` override). Measured on the 8-core 16 GB Mac (Java 21), 2026-11-23: `check.sh` 41 runs in about 630 s, `mutations.sh` 18 mutants in 40 s. Another session's TLC run shared the machine at times, which can triple a run's time (MissedShiftFaults took 732 s once and 223 s alone).
 
+`coverage.txt` lists the files the model describes and a `fingerprint` line, the hash of those files and the model when the model was last checked (FORMAL_SYNC). After a re-check, `git add` and write the value of `node scripts/verify/check-formal-sync.js --fingerprint formal-sync-scheduler` into it. Today its value is that of `6fb1b65f`, and the model lags since (`scripts/verify/formal-sync-baseline.json`).
+
 ## FIX switches
 
 `FIX = {"Q09"}` is the code today (codetoday): Q09 landed in SR-083 (12a82b16, d2f05fd5). The decided cfgs set `FIX` to all of `FixNames`:

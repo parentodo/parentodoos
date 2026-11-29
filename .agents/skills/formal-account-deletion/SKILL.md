@@ -14,7 +14,7 @@ Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/acco
 - `reach-race.cfg`, `reach-resume.cfg`, `reach-stray.cfg`: each lists one `Never...` invariant that must be violated. They show that the states the replay seeds end in are states of the model.
 - `check.sh [out-dir] [cfg ...]`: runs TLC on the cfgs (default: all seven) with 4 workers (`TLC_WORKERS`). Exit 0: the four decided cfgs PASS and the three `reach-*.cfg` are VIOLATED on their one invariant (XFAIL).
 - `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 13 mutants. Each copies the folder, applies its from/to pairs, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script. `MUTATIONS_PARSE_ONLY=1` stops before TLC and runs SANY on each mutant.
-- `coverage.txt`: the server files the model describes and the sync commit (FORMAL_SYNC).
+- `coverage.txt`: the server files the model describes and the fingerprint of those files and the model when the model was last checked (FORMAL_SYNC). After a re-check, `git add` and write the value of `node scripts/verify/check-formal-sync.js --fingerprint formal-account-deletion` into its fingerprint line.
 - Replay: `functions/test/formal-account-deletion-replay.integration.test.js`.
 
 ## How to run

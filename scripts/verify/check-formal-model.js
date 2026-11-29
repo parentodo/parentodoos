@@ -15,7 +15,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { REPO_ROOT, git } = require("./lib/repo-files");
 const { changedPaths } = require("./lib/changed-paths");
-const { parseCoverage } = require("./check-formal-sync");
+const { parseCoverage, entryMatcher } = require("./check-formal-sync");
 
 const crypto = require("node:crypto");
 const os = require("node:os");
@@ -79,8 +79,8 @@ function coveredFiles(root) {
 // The checker, its parser and its hook wrapper count too: a lane push runs only --staged (checks.d/README, "Slow checks").
 const OWN = ["scripts/verify/check-formal-model.js", "scripts/verify/check-formal-sync.js", "scripts/verify/checks.d/43-formal-model.sh"];
 function triggers(files, covered) {
-  const set = new Set([...covered, ...OWN]);
-  return files.filter((f) => set.has(f) || f.startsWith(SKILL + "/") || f.startsWith(TRACES));
+  const matchers = covered.map(entryMatcher);
+  return files.filter((f) => OWN.includes(f) || matchers.some((m) => m(f)) || f.startsWith(SKILL + "/") || f.startsWith(TRACES));
 }
 
 function toolsMissing(id, script, output, root, env) {

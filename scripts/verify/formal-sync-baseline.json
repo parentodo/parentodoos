@@ -1,12 +1,15 @@
 {
-  "comment": "Old lag for FORMAL_SYNC. An entry is needed while a covered file changed after the sync sha in commits made before the check: their own tree had no checks.d/40-formal-sync.sh and their committer date is not after GUARDED_SINCE in check-formal-sync.js. The merges in OLD_JOINED joined covered changes from both sides before the join rule and count as old lag. Commits made under the check are never allowed here. Re-sync the model (/maintain-formal-verification-skill), move the sync line, then delete the entry.",
+  "comment": "Models known to lag behind their code, for FORMAL_SYNC. An entry passes only while its reason is set and its fingerprint equals the fingerprint of the covered files and model today; any later change to them fails. Re-check the model (/maintain-formal-verification-skill), write the new fingerprint in coverage.txt, then delete the entry.",
   "formal-scheduler": {
-    "reason": "Model last re-run at 6c271eb. 4 commits since then changed notification permission handling in the covered RescheduleCoordinator files (audit 2026-11-20, W0-5); the model was not re-run."
+    "reason": "Model last re-run at 6c271eb. 4 commits since then changed notification permission handling in the covered RescheduleCoordinator files (audit 2026-11-20, W0-5); the model was not re-run.",
+    "fingerprint": "5c651e480204183a6a044ef6715cc44ca8abb6102276a3be6b9db9c1ca2f0038"
   },
   "formal-date-scheduler": {
-    "reason": "Model last re-synced at 138c2281. Merges 6cd0634e and 3bc59590 each joined covered changes from both sides (chain-shift.js on one, ScheduleShiftService and ScheduleEditViewModel on the other); before the join rule they passed, and the model was not re-run on the joined code."
+    "reason": "Model last re-synced at 138c2281. Merges 6cd0634e and 3bc59590 each joined covered changes from both sides (chain-shift.js on one, ScheduleShiftService and ScheduleEditViewModel on the other); before the join rule they passed, and the model was not re-run on the joined code.",
+    "fingerprint": "4709519866a286bb4734487b3294a0b1af85045f865b29801ffba12fe411352b"
   },
   "formal-sync-scheduler": {
-    "reason": "Model last re-synced at 6fb1b65f. Merges 6cd0634e, 3bc59590 and b14df71d each joined covered changes from both sides (chain-shift.js and index-todos.js on one, the iOS TodoRepository and lifecycle-shift.js files on the other), and 4dd6fdf4 joined dev/build's chain-shift.js and index-todos.js with the lane's lib.sh runner fix; before the join rule they passed, and the model was not re-run on the joined code."
+    "reason": "Model last re-synced at 6fb1b65f. Merges 6cd0634e, 3bc59590 and b14df71d each joined covered changes from both sides (chain-shift.js and index-todos.js on one, the iOS TodoRepository and lifecycle-shift.js files on the other), and 4dd6fdf4 joined dev/build's chain-shift.js and index-todos.js with the lane's lib.sh runner fix; before the join rule they passed, and the model was not re-run on the joined code.",
+    "fingerprint": "68303cda696215105fa69b9529650ca93c7d68bab8128bc8b331aa50627feeea"
   }
 }

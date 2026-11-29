@@ -37,7 +37,7 @@ function fixture({ current = true } = {}) {
   g(root, "config", "user.name", "t");
   put(root, "src/planner.js", "v1\n");
   put(root, "src/screen.js", "v1\n");
-  put(root, SKILL + "/coverage.txt", "# covered\nsync abc1234\nsrc/planner.js\n");
+  put(root, SKILL + "/coverage.txt", `# covered\nfingerprint ${"0".repeat(64)}\nsrc/planner.js\n`);
   put(root, SKILL + "/FuzzyDateScheduler.tla", "model v1\n");
   put(root, TRACES + "tlc/tlc-0001.json", "{}\n");
   put(root, SKILL + "/export-traces.sh", `PINNED_JAR_SHA256=${sha256(JAR_BYTES)} # the stub jar\n`);

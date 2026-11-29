@@ -1,9 +1,12 @@
 # Files the AnchorReplay model describes. Read by scripts/verify/check-formal-sync.js.
-# sync = the last commit at which the model was re-run and found true to these files.
+# fingerprint = the covered files and the model when the model was last re-run and found true to them (FORMAL_SYNC).
+# Print it with node scripts/verify/check-formal-sync.js --fingerprint formal-anchor-replay after git add.
 # 2026-11-23 (lane formal/anchor-model-tla, build plan step 5): the skeleton has actions and no invariant. Its op
 # phases (gen0, gen1, running, supersede on a stale fingerprint or a terminal member) are transcribed from the two
 # files below, read at this sync commit. The check needs a coverage.txt for every formal-* folder, so this file
 # starts small; build plan step 15 widens it to the list in design-manchor-v2 section 8.3.
-sync 4cd3da47
+# 2026-11-29 (lane fix/formal-sync-silent-greens): the sync line (sync 4cd3da47) became this fingerprint line. The value is the
+# covered files and model at the lane head that replaced it, where FORMAL_SYNC by sync commit passed with no baseline entry.
+fingerprint 5fb6b78c22ebc46668a0c81fd42118e78ec27a714acff5f7ece844f0afa6c04a
 functions/src/anchor-recalculation.js
 functions/src/anchor-recalculation-writes.js

@@ -29,7 +29,7 @@ The TLA+ model checks all interleavings of:
   - `parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift`
   - `parentodo-ios/Parentodo/Sources/Models/PromotedTodoScheduler.swift`
   - `parentodo-ios/Parentodo/Sources/Models/SlotAllocator.swift`
-- **Sync Commit**: `6c271eb` — last commit touching the covered files. If `git log <sync>..HEAD -- <covered files>` is non-empty, the sync is stale: re-run the check before claiming verification.
+- **Fingerprint**: the `fingerprint` line in `coverage.txt` is the hash of the covered files and the model when the model was last checked (FORMAL_SYNC). Its value is that of `6c271eb`, and the model lags since (`scripts/verify/formal-sync-baseline.json`): re-run the check before claiming verification.
 
 ## How to Run
 
@@ -57,4 +57,4 @@ This model proves ordering/lifecycle invariants. It intentionally abstracts away
 If the notification lifecycle changes:
 1. Update `RescheduleCoordinator.tla` to reflect the new state transitions or properties.
 2. Confirm that the model fails on a broken implementation (Able to fail) — mutate the spec in a scratch copy under `/tmp`, never edit the checked-in spec to prove it can fail.
-3. Run `.agents/skills/formal-scheduler/check.sh` and update the sync commit and state count above.
+3. Run `.agents/skills/formal-scheduler/check.sh`, update the state count above, `git add`, and write the value of `node scripts/verify/check-formal-sync.js --fingerprint formal-scheduler` into the fingerprint line of `coverage.txt`.

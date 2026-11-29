@@ -16,7 +16,7 @@ Status 2026-11-23: build plan steps 6, 7, 10 and 14 of the M-ANCHOR design (`/Vo
 - `codetoday.cfg`: `recalc.cfg` with every fix flag FALSE, the code as it is. It must fail.
 - `check.sh [out-dir] [cfg ...]`: runs the cfgs (default: all five) with 4 workers (`TLC_WORKERS`). Exit 0: the four decided cfgs PASS and codetoday.cfg is VIOLATED (XFAIL). A clean pass of codetoday.cfg fails the script: then every fix has landed and the cfg must become a must-pass.
 - `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 44 mutants. Each copies the folder, applies its from/to pairs to an action, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script.
-- `coverage.txt`: for now only the two recalculation files. Step 15 widens it.
+- `coverage.txt`: for now only the two recalculation files, and the fingerprint of those files and the model when the model was last checked (FORMAL_SYNC; `node scripts/verify/check-formal-sync.js --fingerprint formal-anchor-replay` prints it after `git add`). Step 15 widens it.
 - `AnchorGraph.tla`, `AnchorGraph-{shift,recalc,shapes}.cfg`: the edge export (see "Anchor graph export" below). AnchorGraph extends AnchorReplay and does not change it.
 - `export-anchor-graph.sh [out-dir] [cfg ...]`, `export-anchor-graph.js`: write the graphs to `parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/{shift,recalc,shapes}/`.
 - `check-anchor-graph-current.sh`: compares the three graph folders only (`swift-known-differences.txt` beside them is not export output). Exit 0 when the committed graphs equal a fresh export, 1 when they differ or the export fails, 2 when Java, node or the pinned tla2tools.jar 2.19 is missing.

@@ -411,5 +411,131 @@
     "to": "js: a merge that joins covered changes from both sides is drift until a later commit re-syncs; a hand edit inside the merge is drift",
     "reason": "Review tombstone-m silent green 1: a clean merge of two re-synced sides is now drift until a later re-sync. The test keeps both of its old setups and its hand-edit case, and now asserts the clean merge fails and a re-sync to the merge passes.",
     "commit": "263d4a667f196c701fd41366374847a3deb28f74"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: parseCoverage reads the sync sha and skips comments",
+    "to": "js: parseCoverage reads the fingerprint and skips comments",
+    "reason": "The sync line became a fingerprint line (lead decision 2026-11-29); the test still proves the parser reads the one value line and skips comments, and now also that two value lines give none.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a covered file that changed after the sync fails and names the fix",
+    "to": "js: a covered file that changed without a fingerprint update fails and names the fix",
+    "reason": "There is no sync commit to change after; the test still proves a covered edit made without a model re-check fails in both modes and names the Fix text.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: old lag from before the check needs a reason; a commit made under the check fails even with one",
+    "to": "js: a lagging model passes only with a reason and its frozen fingerprint; a further change fails",
+    "reason": "Old lag is no longer told apart by commit date; a baseline entry freezes the lagging content by fingerprint. The test still proves an empty reason fails, a recorded lag passes, and a later covered change on the lagging model fails.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: staged: a covered file without a moved sync line fails; following the Fix text passes in both modes",
+    "to": "js: staged: a covered file without a fingerprint update fails; following the Fix text passes in both modes",
+    "reason": "The Fix text now writes the printed fingerprint instead of moving the sync line; the test still proves the staged red, that a coverage.txt touch is not an update, and that following the Fix text passes in both modes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: merging an old branch that changed a covered file before the check existed needs no baseline edit",
+    "removed": true,
+    "reason": "The commit-date rule for old lag (GUARDED_SINCE) is gone: a fingerprint compares content, so a merge that changes covered content needs a new fingerprint whatever the commit dates (tested by the joined-merge test).",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a covered edit made after GUARDED_SINCE on a pre-check fork fails when merged; a truly old one on the same fork passes",
+    "removed": true,
+    "reason": "GUARDED_SINCE and the commit-date split between old lag and guarded drift are gone with the history walk; lagging content is frozen by fingerprint in the baseline instead.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a cutoff that does not parse guards every commit",
+    "removed": true,
+    "reason": "GUARDED_SINCE, the cutoff this test parsed, no longer exists.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: renaming the check without CHECK_REL fails instead of counting every commit as old",
+    "removed": true,
+    "reason": "CHECK_REL only told guarded commits from old ones by whether their tree held the check; the fingerprint check reads no history, so the constant and the case are gone.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a branch named like the short sync sha does not replace the sync commit",
+    "removed": true,
+    "reason": "The sync sha is gone; a fingerprint is a value, not a name git resolves, so no ref can stand in for it.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a joined merge with an old date is still made under the check",
+    "removed": true,
+    "reason": "Commit dates no longer decide anything; a joined merge changes the content and fails until the fingerprint is updated (the joined-merge test).",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a merge that joins one side's code with the other side's model claims is drift; a SKILL.md edit is not model",
+    "removed": true,
+    "reason": "Covered by 'a merge that joins one side's code with the other side's model is drift' and 'a model change without a fingerprint update fails; prose and coverage.txt comments do not count' (expected.txt and nested scripts count, SKILL.md and other *.md do not).",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a re-sync names exactly the parent commit, in both modes",
+    "removed": true,
+    "reason": "The rule that a re-sync names its parent is gone with the sync line; only the content counts.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a re-synced commit rebased onto a base with no covered change passes; onto a covered change it fails",
+    "removed": true,
+    "reason": "Covered by the two-commit rebase test, which keeps both cases.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a rebased two-commit lane stays green when main is merged into it and when it lands with --no-ff",
+    "removed": true,
+    "reason": "Covered by 'after a rewrite, a fresh clone and a gc that drops the old commits still pass', which lands the rewritten lane with --no-ff; merging main without a covered change keeps the content.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a sync commit that is not an ancestor of HEAD fails",
+    "removed": true,
+    "reason": "The ancestor rule is gone with the sync line; a fingerprint names content, not a commit.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a sync line that names no newer ancestor is not a re-sync, in both modes",
+    "removed": true,
+    "reason": "The sync line is gone; a fingerprint either equals the content or fails.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: a sync that names another lane's commit on the same parent is not an amend",
+    "removed": true,
+    "reason": "The amend and author-date rules are gone with the sync line; a copied coverage.txt fails unless its fingerprint equals this content.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-formal-sync.test.js",
+    "from": "js: staged: moving a covered file away needs a re-sync",
+    "removed": true,
+    "reason": "Covered by 'a covered file that was moved fails', which checks git mv in --staged and --all.",
+    "commit": "0000000"
   }
 ]

@@ -1,7 +1,8 @@
 # Files the FuzzyDateScheduler model describes. Read by scripts/verify/check-formal-sync.js.
-# sync = the last commit at which the model was re-run and found true to these files.
-# When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
-# then move the sync line to the new commit.
+# fingerprint = the covered files and the model when the model was last re-run and found true to them (FORMAL_SYNC).
+# Print it with node scripts/verify/check-formal-sync.js --fingerprint formal-date-scheduler after git add.
+# When a listed file or the model changes and this line does not, the check fails. Run
+# /maintain-formal-verification-skill, then write the new fingerprint in the same commit.
 # 2026-11-22 (lane formal/resync, round 2): moved from 5421f22 to the merge of dev/build f0e38921 into formal/resync.
 # Every commit after 5421f22 that touched these files was classified (/Volumes/Build/Work/lanes/formal-resync.md),
 # and at this commit check.sh, mutations.sh, check-traces-current.sh, the Node replay and the Swift replay of every
@@ -112,7 +113,9 @@
 # Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
 # the train-2 block (sync 138c2281) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
 # integ fixup commit compared the covered files: each one at the merge equals the file of one side, and none changed later in the train. The sync line keeps the train-2 value, and check-formal-sync --all passes on the train head.
-sync 138c228184e36e811b0c6ce78397bb5afd5c442a
+# 2026-11-29 (lane fix/formal-sync-silent-greens): the sync line (sync 138c228184e36e811b0c6ce78397bb5afd5c442a) became this fingerprint line. The value is the
+# covered files and model at 138c2281, where the model was last checked; it lags since (formal-sync-baseline.json).
+fingerprint 4f3a7af0a49e049f7bdc9af8240eeef6be5459a1d3987c529cc9de54a967847b
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift

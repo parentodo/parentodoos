@@ -1,8 +1,11 @@
 # Files the RescheduleCoordinator model describes. Read by scripts/verify/check-formal-sync.js.
-# sync = the last commit at which the model was re-run and found true to these files.
-# When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
-# then move the sync line to the new commit.
-sync 6c271eb
+# fingerprint = the covered files and the model when the model was last re-run and found true to them (FORMAL_SYNC).
+# Print it with node scripts/verify/check-formal-sync.js --fingerprint formal-scheduler after git add.
+# When a listed file or the model changes and this line does not, the check fails. Run
+# /maintain-formal-verification-skill, then write the new fingerprint in the same commit.
+# 2026-11-29 (lane fix/formal-sync-silent-greens): the sync line (sync 6c271eb) became this fingerprint line. The value is the
+# covered files and model at 6c271eb, where the model was last checked; it lags since (formal-sync-baseline.json).
+fingerprint 6625d3bbb39d19e67fd8c2406a9416cf1174e8e0a3251fb30b9198ebdfd55b2f
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift
 parentodo-ios/Parentodo/Sources/Models/PromotedTodoScheduler.swift
