@@ -1,4 +1,4 @@
-// End-to-end proof that checks.d entries 30 and 31 run from the real commit hooks and 32 from the pre-push path (review swiftrules-r2, should-fix 4).
+// End-to-end proof that checks.d entries 30 and 31 run from the real commit hooks and 32 from the pre-push path.
 // Each test makes a real "git commit" in a scratch worktree of HEAD. core.hooksPath is relative, so the worktree
 // runs scripts/build/git-hooks, which call scripts/verify/run-checks.sh. A refused commit leaves HEAD where it was.
 // Checks 31 and 32 run the architecture checker (31's commit stages the baseline, so check 32 runs 11-architecture.sh).

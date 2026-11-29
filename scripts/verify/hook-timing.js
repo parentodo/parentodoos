@@ -16,8 +16,9 @@ function parse(text) {
   let unread = 0;
   for (const line of text.split("\n")) {
     if (!line) continue;
-    const [time, hook, tree, mode, checks, seconds, wait, exit] = line.split("\t");
-    if (line.split("\t").length !== 8 || ![checks, seconds, wait, exit].every((value) => NUMBER.test(value))) unread += 1;
+    const fields = line.split("\t");
+    const [time, hook, tree, mode, checks, seconds, wait, exit] = fields;
+    if (fields.length !== 8 || ![checks, seconds, wait, exit].every((value) => NUMBER.test(value))) unread += 1;
     else rows.push({ time, hook, tree, mode, checks: Number(checks), seconds: Number(seconds), wait: Number(wait), exit: Number(exit) });
   }
   return { rows, unread };

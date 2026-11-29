@@ -126,7 +126,6 @@ test("pre-push checks a lane branch once, against the tree its remote ref or the
   assert.deepEqual(pushes(), [`--range ${ok("rev-parse", "lane~1")} ${second}`, `--range ${devBuild} ${ok("rev-parse", "solo")}`, `--range ${second} ${ok("rev-parse", "lane~1")}`]);
 });
 
-// The interim M4 rule: whole-tree work in one lock, small ranges in another. The hook picks the class per run.
 test("pre-push runs a range in a short check slot and every check on the whole tree in a long one", (t) => {
   const { hooks } = hookTree(t);
   const { repo, git, ok, commit } = repoWithRemote(t);

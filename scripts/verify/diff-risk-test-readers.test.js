@@ -8,8 +8,6 @@ const { classify } = require("./diff-risk");
 const { checkStaged, checkPush } = require("./merge-gate");
 const { git, put, here, GATE, repoWithLane } = require("./merge-gate.fixture");
 
-// The lead's selection gap: a merge that changed only schedule-shift-rules.md got the docs tier, so no gate ran, while
-// four calendar oracle suites that pin its SHA-256 failed on the merged tree.
 test("schedule-shift-rules.md, which the calendar oracle tests read, classifies full on this tree, not docs", () => {
   const result = classify(["docs/policies/domain/schedule-shift-rules.md"], [], { cwd: path.resolve(__dirname, "../.."), tree: "HEAD" });
   assert.equal(result.tier, "full");

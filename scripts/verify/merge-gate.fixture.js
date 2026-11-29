@@ -1,5 +1,4 @@
 "use strict";
-// Shared by merge-gate.test.js and diff-risk-test-readers.test.js.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
