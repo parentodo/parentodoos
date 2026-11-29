@@ -136,3 +136,9 @@ test("agent-command-base holds exactly the 4 dev/build 70570070 reader files, by
     assert.equal(crypto.createHash("sha256").update(bytes).digest("hex"), sha256, name + " differs from git show 70570070:scripts/verify/" + name);
   }
 });
+
+test("each agent-command-base file is a regular file, not a symbolic link", () => {
+  for (const name of Object.keys(FROZEN)) {
+    assert.ok(fs.lstatSync(path.join(BASE, name)).isFile(), name + " is not a regular file in agent-command-base");
+  }
+});
