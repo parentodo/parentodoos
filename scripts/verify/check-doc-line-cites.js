@@ -34,10 +34,13 @@
 //   that commit). It is never checked against the text the author meant: a number wrong when written, and a number
 //   the staged change writes (--staged), are checked only against the end of the file. A number removed and written
 //   again later in the push is judged at its first write, so it can stay red when right (the by-hand message).
-// - In --all the newest tip on HEAD's first-parent line whose gate stamp (lib/gate-stamps.js) ran the row
-//   "scripts/verify/run-checks.sh --all" (GATES[tier] in diff-risk.js at that commit) is the landing base, so a cite
-//   that a train re-pointed there is judged from that tip on. A cite stale at that tip passes: that gate's check 14
-//   judged the tip. A stamp is a ref any local process can write, the same trust as check 74 (MERGE-GATE).
+// - In --all a stamped tip on HEAD's first-parent line (lib/gate-stamps.js) is the landing base when its gate ran the
+//   row "scripts/verify/run-checks.sh --all" (GATES[tier] in diff-risk.js at that commit) against the landing base it
+//   records (refs/gates/base/<tier>/<tree>), and that is the landing base or the previous such tip; the newest tip of
+//   that unbroken chain counts. A cite that a train re-pointed there is then judged from that tip on, and a cite stale
+//   at that tip passes: that gate's check 14 judged it. A stamp with no recorded base (an old stamp) is not used. A
+//   stamp is a ref any local process can write, the same trust as check 74 (MERGE-GATE), and lib/gate-stamps.js
+//   runs the push's diff-risk.js when stamps exist, as check 74 does.
 // - In a shallow clone a number the push wrote fails ("this clone is shallow"): its writer may be cut off. With no
 //   landing base at all (a clone too shallow to reach dev/build) --all judges HEAD^ only and notes it on descriptor 3.
 // - A bare-name or suffix cite that the base doc already had, to a file the change moves and edits, resolves to the
@@ -692,18 +695,23 @@ function run(root, mode, rev) {
     head = openTree(root, "disk");
     const parents = hasHead ? parentsOf(root, "HEAD") : [];
     const found = hasHead ? pushBases(root, parents) : { commits: [] };
-    // The newest tip on HEAD's first-parent line whose gate ran every check (check 14 too) against its own landing
-    // base stands in for the landing base: that gate judged the push up to it. A stamp is a ref any local process can
-    // write, the same trust as check 74's; a stamp without the all-checks row is not used.
-    // lib/gate-stamps.js loads diff-risk.js of the working tree (its RANK), which is code of the push, so it is loaded
-    // only when there are stamps at all.
-    const stamps = found.commits.length === 1 && !found.why && gitOk(root, ["for-each-ref", "--count=1", "refs/gates/"]).stdout.trim() !== "";
-    // With no landing base, or two (diverged dev/build tips), no tip stands in; nor does a tip that does not hold the
-    // landing base (a lane commit from before the lane merged dev/build).
-    const trusted = stamps ? require("./lib/gate-stamps.js").stampedSegments(root, found.commits[0])
-      .filter(({ tip, tier }) => tier !== null && gitOk(root, ["merge-base", "--is-ancestor", found.commits[0], tip]).status === 0
-        && (gateRowsAt(root, tip, tier) || []).includes(ALL_CHECKS_ROW)).pop() : null;
-    if (trusted) found.commits = [trusted.tip];
+    // A stamped tip on HEAD's first-parent line stands in for the landing base when its gate ran every check (check 14
+    // too) against the landing base it records (refs/gates/base/<tier>/<tree>), and that recorded base is the landing
+    // base or the previous such tip: the chain of judged segments is unbroken, so those gates judged the push up to it.
+    // The newest tip of the unbroken chain stands in. A stamp with no recorded base, without the all-checks row, or
+    // whose recorded base is any other commit (a dev/build commit no gate judged, or a lane commit from before the lane
+    // merged dev/build) ends the chain. With no landing base, or two (diverged dev/build tips), no tip stands in. A stamp
+    // is a ref any local process can write, the same trust as check 74's. lib/gate-stamps.js loads diff-risk.js of the
+    // working tree (its RANK), which is code of the push, so it is loaded only when there are stamps at all.
+    let trusted = null;
+    if (found.commits.length === 1 && !found.why && gitOk(root, ["for-each-ref", "--count=1", "refs/gates/"]).stdout.trim() !== "") {
+      for (const { tip, tree, tier } of require("./lib/gate-stamps.js").stampedSegments(root, found.commits[0])) {
+        const judgedFrom = tier === null ? null : gitOk(root, ["rev-parse", "--verify", "--quiet", `refs/gates/base/${tier}/${tree}^{commit}`]).stdout.trim();
+        if (!judgedFrom || judgedFrom !== (trusted || found.commits[0]) || !(gateRowsAt(root, tip, tier) || []).includes(ALL_CHECKS_ROW)) break;
+        trusted = tip;
+      }
+    }
+    if (trusted) found.commits = [trusted];
     if (found.why) note(`DOC_LINE_DRIFT note: no landing base (${found.why}), so drift is read for HEAD's own commit only; run git fetch origin dev/build to check the whole push.`);
     const pushed = process.env.PARENTODO_PUSH_BASE;
     policyBase = isCommit(root, pushed) ? openTree(root, pushed) : found.commits.length ? openTree(root, found.commits[0]) : null;
