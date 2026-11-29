@@ -127,17 +127,41 @@ test("the download in the Fix text is the release whose bytes export-traces.sh p
 test("no formal skill keeps its own jar pin: every one takes PINNED_JAR_SHA256 from scripts/verify/lib/tla-toolchain.sh", () => {
   const skills = fs.readdirSync(path.join(REPO, ".agents/skills")).filter((n) => n.startsWith("formal-"));
   assert.ok(skills.length >= 2, "both formal skills are found");
+  const offenders = [];
   for (const skill of skills) {
     // Every file under the skill, subfolders too (formal-sync-scheduler/landed/).
     for (const name of fs.readdirSync(path.join(REPO, ".agents/skills", skill), { recursive: true })) {
       if (!fs.statSync(path.join(REPO, ".agents/skills", skill, name)).isFile()) continue;
       const text = fs.readFileSync(path.join(REPO, ".agents/skills", skill, name), "utf8");
       assert.doesNotMatch(text, /PINNED_JAR_SHA256=[0-9a-f]{64}/, `.agents/skills/${skill}/${name} pins a jar of its own`);
-      if (name.endsWith(".sh") && /tlc2\.TLC|PINNED_JAR_SHA256/.test(text)) {
-        assert.match(text, /scripts\/verify\/lib\/tla-toolchain\.sh/, `.agents/skills/${skill}/${name} runs TLC without the shared toolchain`);
+      if (!name.endsWith(".sh")) continue;
+      if (/tlc2\.TLC|tla2sany|PINNED_JAR_SHA256/.test(text) && !/scripts\/verify\/lib\/tla-toolchain\.sh/.test(text)) {
+        offenders.push(`.agents/skills/${skill}/${name} runs TLC or SANY without the shared toolchain`);
+      }
+      // A check.sh run from a copied folder finds the toolchain only through an exported TLA_TOOLCHAIN (sourcing exports it).
+      if (/\bcp\b[^\n]*check\.sh/.test(text) && !/^\s*(source "\$TLA_TOOLCHAIN"|export TLA_TOOLCHAIN=)/m.test(text)) {
+        offenders.push(`.agents/skills/${skill}/${name} copies check.sh but neither sources nor exports TLA_TOOLCHAIN`);
       }
     }
   }
+  assert.deepEqual(offenders, []);
+});
+
+// Pre-review attack t5-m86 F1: the copied check.sh looked for <tmp>/../../../scripts/verify/lib/tla-toolchain.sh and every mutant exited 2.
+test("formal-account-deletion/mutations.sh runs its copied check.sh past the toolchain lookup", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ad-mutations-"));
+  const jar = path.join(dir, "tla2tools.jar");
+  fs.writeFileSync(jar, JAR_BYTES);
+  const e = { ...process.env, TMPDIR: dir, JAVA: stubJava(dir, false), TLA2TOOLS: jar };
+  delete e.TLA_TOOLCHAIN;
+  delete e.MUTATIONS_PARSE_ONLY;
+  const out = path.join(dir, "out");
+  const r = spawnSync("bash", [path.join(REPO, ".agents/skills/formal-account-deletion/mutations.sh"), out, "1"], { env: e, encoding: "utf8" });
+  const stdouts = fs.readdirSync(out).filter((n) => n.endsWith(".stdout"));
+  assert.equal(stdouts.length, 1, r.stdout + r.stderr);
+  const mutant = fs.readFileSync(path.join(out, stdouts[0]), "utf8");
+  assert.doesNotMatch(mutant, /toolchain file is missing/);
+  assert.match(mutant, /ERROR: no working Java \(set JAVA\)/, "the copy found the toolchain and stopped only at the stub Java");
 });
 
 test("a tree whose model changed but that has no check-traces-current.sh refuses", () => {
