@@ -608,3 +608,56 @@ test("--all: a renamed doc whose merge took another doc's text, then got its own
     if (cite === "10") assert.match(push.stdout, /DOC_LINE_DRIFT: .*docs\/b\.md cites as src\/a\.js:10.*at docs\/b\.md:1\./);
   }
 });
+
+// A doc dev/build edits at its old path (a typo fix the lane merges) is still the same doc: the landing-side path
+// pairs it, and an old cite left stale through a rename and a later rewrite fails (attack on dc5a4d3c, G1).
+test("--all: a renamed doc stays paired with its old path after dev/build edits the doc there", (t) => {
+  const prose = (rewritten) => Array.from({ length: 12 }, (_, i) => (i < rewritten ? `new rewritten sentence ${i} with other words entirely` : `prose line ${i} about the guide flow`)).join("\n");
+  for (const cite of ["10", "7"]) {
+    const r = repo(t);
+    r.put("docs/a.md", `see src/a.js:10\n${prose(0)}\n`);
+    r.commit("a right cite lands");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("src/a.js", code(10));
+    r.commit("the code moves");
+    r.sh("mv", "docs/a.md", "docs/b.md");
+    r.commit("a pure rename");
+    r.put("docs/b.md", `see src/a.js:${cite}\n${prose(6)}\n`);
+    r.commit("a rewrite of six prose lines");
+    r.sh("checkout", "-q", "dev/build");
+    r.put("docs/a.md", `see src/a.js:10\n${prose(0).replace("prose line 11 about", "prose line 11 regarding")}\n`);
+    r.commit("dev/build fixes a typo in the doc");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "lane");
+    spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-commit", "dev/build"], { cwd: r.dir, env });
+    r.sh("rm", "-q", "--cached", "--ignore-unmatch", "docs/a.md");
+    fs.rmSync(path.join(r.dir, "docs/a.md"), { force: true });
+    r.put("docs/b.md", `see src/a.js:${cite}\n${prose(6).replace("prose line 11 about", "prose line 11 regarding")}\n`);
+    r.commit("merge dev/build");
+    assert.equal(r.sh("rev-list", "--parents", "-n", "1", "HEAD").split(" ").length, 3);
+    const push = r.all();
+    assert.equal(push.status, cite === "10" ? 1 : 0, `${cite}: ${push.stdout}${push.stderr}`);
+    if (cite === "10") assert.match(push.stdout, /DOC_LINE_DRIFT: .*docs\/b\.md cites as src\/a\.js:10.*at docs\/b\.md:1\./);
+  }
+});
+
+// A renamed doc's old cite is judged at the base and at its writer. When the two disagree (the code moved with the
+// rename and moved back later), the check cannot know which one the doc means: it fails by hand, with no Fix that
+// would turn a right number wrong (attack on dc5a4d3c, X1).
+test("--all: a renamed doc whose code moved and moved back fails by hand, with no automatic Fix", (t) => {
+  const r = repo(t);
+  r.put("docs/a.md", "see src/a.js:10\np1\np2\np3\np4\np5\np6\n");
+  r.commit("a right cite lands");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("src/a.js", code(10));
+  r.sh("mv", "docs/a.md", "docs/b.md");
+  r.commit("the code moves and the doc is renamed");
+  r.put("src/a.js", withHelper(10));
+  r.commit("the code moves back");
+  const push = r.all();
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  assert.match(push.stdout, /at docs\/b\.md:1\. No safe automatic fix/);
+  assert.doesNotMatch(push.stdout, /Fix: in docs\/b\.md/);
+});
