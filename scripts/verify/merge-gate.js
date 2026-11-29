@@ -30,7 +30,8 @@ function git(cwd, args, allowFail = false, env = process.env) {
 const paths = (cwd, a, b) => changedPaths({ root: cwd, from: a + "..." + b });
 
 function stamped(cwd, tier, tree) {
-  return Object.keys(RANK).some((t) => RANK[t] >= RANK[tier] && git(cwd, ["rev-parse", "--verify", "--quiet", "refs/gates/" + t + "/" + tree], true));
+  // show-ref takes the full ref name only, so a branch or tag named refs/gates/... is no stamp.
+  return Object.keys(RANK).some((t) => RANK[t] >= RANK[tier] && git(cwd, ["show-ref", "--verify", "--quiet", "refs/gates/" + t + "/" + tree], true) !== null);
 }
 
 // docs has no gate rows, so it needs no stamp. land-ff.sh asks this for a fast-forward of dev/build.

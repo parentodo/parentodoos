@@ -55,13 +55,13 @@ const land = (repo, head = "lane", cwd = repo) =>
   spawnSync("bash", [path.join(repo, "scripts/verify/land-ff.sh"), head], { cwd, encoding: "utf8", env: sealedEnv() });
 
 // A refusal exits 1, leaves dev/build where it was, and names one fix.
-function assertRefused(repo, result, pattern) {
+function assertRefused(repo, result, pattern, head = "lane") {
   const before = git(repo, "rev-parse", "dev/build^{commit}");
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, pattern);
   assert.equal(result.stderr.match(/Fix:/g)?.length, 1, result.stderr);
   assert.equal(git(repo, "rev-parse", "refs/heads/dev/build"), before);
-  assert.notEqual(before, git(repo, "rev-parse", "lane"));
+  assert.notEqual(before, git(repo, "rev-parse", head));
 }
 
 test("lands a logic change whose exact tree has a full stamp, by fast-forward", () => {
@@ -77,13 +77,13 @@ test("lands a logic change whose exact tree has a full stamp, by fast-forward", 
 
 test("refuses a logic change with no stamp for its tree", () => {
   const repo = repoWithLane([LOGIC]);
-  assertRefused(repo, land(repo), /TIER=full needs a passed full gate .*refs\/gates\/<full or higher>\/[0-9a-f]{12}/);
+  assertRefused(repo, land(repo), /TIER=full .*needs a passed full gate .*refs\/gates\/<full or higher>\/[0-9a-f]{12}/);
 });
 
 test("refuses a logic change whose tree has only a lower-rank design stamp", () => {
   const repo = repoWithLane([LOGIC]);
   stamp(repo, "design");
-  assertRefused(repo, land(repo), /TIER=full needs a passed full gate/);
+  assertRefused(repo, land(repo), /TIER=full .*needs a passed full gate/);
 });
 
 test("refuses a stamp of another tree: the lane commit before the head", () => {
@@ -93,7 +93,7 @@ test("refuses a stamp of another tree: the lane commit before the head", () => {
   put(repo, LOGIC, "after the gate\n");
   git(repo, "commit", "-qam", "edit after the gate");
   git(repo, "checkout", "-q", "dev/build");
-  assertRefused(repo, land(repo), /TIER=full needs a passed full gate/);
+  assertRefused(repo, land(repo), /TIER=full .*needs a passed full gate/);
 });
 
 test("a higher-rank stamp covers a design change, and a docs change needs none", () => {
@@ -149,7 +149,7 @@ test("takes tier names and ranks from diff-risk.js, also a tier the script has n
   const tools = { ...TOOLS, "scripts/verify/diff-risk.js": fake };
   const low = repoWithLane([LOGIC], tools);
   stamp(low, "design");
-  assertRefused(low, land(low), /TIER=calendar needs a passed calendar gate/);
+  assertRefused(low, land(low), /TIER=calendar .*needs a passed calendar gate/);
   stamp(low, "calendar");
   assert.equal(land(low).status, 0);
   const high = repoWithLane([LOGIC], tools);
@@ -164,7 +164,7 @@ test("reads the gate from the dev/build checkout, not from the head it lands", (
   put(repo, "scripts/verify/diff-risk.js", fs.readFileSync(here("diff-risk.js"), "utf8").replace(/return \{ tier, reasons, gate: GATES\[tier\] \};/, "return { tier: 'docs', reasons: [], gate: [] };"));
   git(repo, "commit", "-qam", "lane weakens the gate");
   git(repo, "checkout", "-q", "dev/build");
-  assertRefused(repo, land(repo), /TIER=full needs a passed full gate/);
+  assertRefused(repo, land(repo), /TIER=full .*needs a passed full gate/);
 });
 
 test("runs from a subfolder of the checkout", () => {
@@ -173,4 +173,50 @@ test("runs from a subfolder of the checkout", () => {
   const result = land(repo, "lane", path.join(repo, "scripts"));
   assert.equal(result.status, 0, result.stderr);
   assert.equal(git(repo, "rev-parse", "dev/build"), git(repo, "rev-parse", "lane"));
+});
+
+// pre-push judges every commit since the remote dev/build on the pushed tree, so land-ff takes the tier from there:
+// lane A (logic, stamped) lands, then lane B (docs only) on top of it before a push.
+test("a second landing before a push needs a stamp that covers the first one, and what lands passes pre-push", () => {
+  const repo = repoWithLane([LOGIC]);
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", "dev/build");
+  const remote = git(repo, "rev-parse", "dev/build");
+  stamp(repo, "full");
+  assert.equal(land(repo).status, 0);
+  git(repo, "checkout", "-qb", "laneB");
+  put(repo, "docs/b.md", "b\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "B docs");
+  git(repo, "checkout", "-q", "dev/build");
+  assertRefused(repo, land(repo, "laneB"), /TIER=full \(dev\/build [0-9a-f]{12}\.\.[0-9a-f]{12}\) needs a passed full gate/, "laneB");
+  stamp(repo, "full", "laneB");
+  assert.equal(land(repo, "laneB").status, 0);
+  const prePush = spawnSync("node", ["scripts/verify/merge-gate.js", "--all"], {
+    cwd: repo, encoding: "utf8", env: sealedEnv({ PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: remote }),
+  });
+  assert.equal(prePush.status, 0, prePush.stderr);
+});
+
+test("after a push of dev/build, the next landing is judged from the new remote tip", () => {
+  const repo = repoWithLane([LOGIC]);
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", "dev/build");
+  stamp(repo, "full");
+  assert.equal(land(repo).status, 0);
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", "dev/build");
+  git(repo, "checkout", "-qb", "laneB");
+  put(repo, "docs/b.md", "b\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "B docs");
+  git(repo, "checkout", "-q", "dev/build");
+  const result = land(repo, "laneB");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /TIER=docs/);
+});
+
+test("a branch or a tag named like a stamp is no stamp", () => {
+  const repo = repoWithLane([LOGIC]);
+  const tree = git(repo, "rev-parse", "lane^{tree}");
+  git(repo, "branch", "refs/gates/full/" + tree, "lane");
+  git(repo, "tag", "refs/gates/design/" + tree, "lane");
+  assertRefused(repo, land(repo), /TIER=full .*needs a passed full gate/);
 });
