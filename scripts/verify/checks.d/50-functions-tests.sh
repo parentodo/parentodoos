@@ -27,8 +27,8 @@
 # run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:148 "$deps" -> scripts/verify/functions-test-deps.js
 # run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:149 tools/unit-tests.js -> functions/tools/unit-tests.js
 # run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:150 "$deps" -> scripts/verify/functions-test-deps.js
-# run-checks: dynamic scripts/verify/functions-test-deps.js:122 --require -> scripts/verify/functions-test-trace.js
-# run-checks: dynamic scripts/verify/functions-test-deps.js:123 '...tests.map((test) => path.relative("functions", test))' -> functions/test/*.test.js
+# run-checks: dynamic scripts/verify/functions-test-deps.js:156 --require -> scripts/verify/functions-test-trace.js
+# run-checks: dynamic scripts/verify/functions-test-deps.js:157 '...tests.map((test) => path.relative("functions", test))' -> functions/test/*.test.js
 # run-checks: dynamic scripts/verify/functions-test-trace.js:24 "node:module" -> none
 # run-checks: dynamic scripts/verify/functions-test-trace.js:25 "node:child_process" -> none
 # run-checks: dynamic scripts/verify/functions-test-trace.js:27 "node:worker_threads" -> none

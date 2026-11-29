@@ -92,7 +92,7 @@ const JUDGED = {
     { re: /^\.agents\/skills\/formal-date-scheduler\//, why: "the model folder, whose scripts the checker runs; any change there triggers its --staged (check-formal-model.js triggers)", via: ["scripts/verify/check-formal-model.js:93"] },
   ],
   "scripts/verify/checks.d/50-functions-tests.sh": [
-    { re: /^functions\/(src|test)\//, why: "the functions code it tests; its --staged selects the tests that read a changed file (functions-test-deps.txt)", via: ["scripts/verify/functions-test-deps.js:123", "functions/tools/unit-tests.js:27"], opaque: "the read tracer records what each test reads, and functions-test-deps.js selects the full set when the tracer or the selector changes" },
+    { re: /^functions\/(src|test)\//, why: "the functions code it tests; its --staged selects the tests that read a changed file (functions-test-deps.txt)", via: ["scripts/verify/functions-test-deps.js:157", "functions/tools/unit-tests.js:27"], opaque: "the read tracer records what each test reads, and functions-test-deps.js selects the full set when the tracer or the selector changes" },
   ],
 };
 const MUST_REACH = {

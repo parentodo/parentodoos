@@ -258,11 +258,15 @@ Slow checks (the rest take under a second; measured on the M4)
   prints one line that names them and the reason. scripts/verify/functions-test-deps.txt lists, per test file, every
   repo path it loads or reads; scripts/verify/functions-test-deps.js --select picks the tests with a changed path in
   their lines (or under a folder they list), every staged test file, and every test file without lines. A change no
-  test reads runs none. A change to the harness (functions/package.json, package-lock.json, functions/tools/, the
-  selector, the tracer, the list, this check, scripts/build/lib/functions-deps.sh) runs the full set, and so does a
+  test reads runs none. A change to the list selects the tests whose entries differ from the list at HEAD (the full
+  set when HEAD's list cannot be read); a graph replay among them is checked at the merge gate only. A change to the harness (functions/package.json, package-lock.json,
+  functions/tools/, the selector, the tracer, this check, scripts/build/lib/functions-deps.sh) runs the full set, and so does a
   file that changes how node finds or reads a module (any package.json under functions/, an .npmrc, .nvmrc or
-  .node-version, any node_modules path) and any selector error. The full set (25 files with the graph and trace replays) takes minutes; a selection without the
-  replays takes seconds.
+  .node-version, any node_modules path) and any selector error. The full set runs every test, the graph replays among
+  them, and takes minutes. A selection never runs a graph replay (a test file named *-graph-replay.test.js): it
+  leaves them to the merge gate, which runs every test, and prints one more line that names the ones the change
+  selected ("FUNCTIONS: graph replays left to the merge gate, ..."). A change that only graph replays read runs none.
+  A selection without them takes seconds.
   The list is recorded, never written by hand: node scripts/verify/functions-test-deps.js --record [<test>...] runs
   the tests under scripts/verify/functions-test-trace.js (a --require preload that reaches every test process, worker
   thread and node child) and writes what they load, read, and the names a relative require tried before the file it
