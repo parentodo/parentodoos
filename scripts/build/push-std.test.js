@@ -516,6 +516,11 @@ test("a worktree folder or a push option that holds a line break gives a push no
     assert.match(r.stderr, /^dev-build-lock: the kind, the label or the folder of this taker holds a line break, /, how);
     assert.equal(fs.existsSync(lock), false, how + ": the refused taker wrote a record");
   }
+  // The id of --lead-dev-build goes into the record after the lock is taken, so lock_take never sees it.
+  const forged = push(repo, "--lead-dev-build", landed + "\nkind=gate-session\nlabel=train-c");
+  assert.equal(forged.status, 2, "--lead-dev-build with a line break: " + output(forged));
+  assert.match(forged.stderr, /^push-std: --lead-dev-build needs the commit id of the local dev\/build, and what it got holds something other than hex digits, so it would add lines to the lock record, at scripts\/build\/push-std\.sh:\d+\. Fix: /);
+  assert.equal(fs.existsSync(lock), false, "the refused push wrote a record");
   assert.equal(tip("dev/build"), before);
 });
 
