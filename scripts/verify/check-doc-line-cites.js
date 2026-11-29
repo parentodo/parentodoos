@@ -35,12 +35,16 @@
 //   the staged change writes (--staged), are checked only against the end of the file. A number removed and written
 //   again later in the push is judged at its first write, so it can stay red when right (the by-hand message).
 // - In --all a stamped tip on HEAD's first-parent line (lib/gate-stamps.js) is the landing base when its gate ran the
-//   row "scripts/verify/run-checks.sh --all" (GATES[tier] in diff-risk.js at that commit) against the landing base it
-//   records (refs/gates/base/<tier>/<tree>), and that is the landing base or the previous such tip; the newest tip of
-//   that unbroken chain counts. A cite that a train re-pointed there is then judged from that tip on, and a cite stale
-//   at that tip passes: that gate's check 14 judged it. A stamp with no recorded base (an old stamp) is not used. A
-//   stamp is a ref any local process can write, the same trust as check 74 (MERGE-GATE), and lib/gate-stamps.js
-//   runs the push's diff-risk.js when stamps exist, as check 74 does.
+//   row "scripts/verify/run-checks.sh --all" (GATES[tier] in diff-risk.js at that commit, read in a context of its
+//   own) against the landing base it records (refs/gates/base/<tier>/<tree>), that base is the landing base or the
+//   previous such tip, and the stamp points at that tip (or the tip is a --no-ff merge of the stamped commit onto that
+//   base: a stamp is keyed by tree, but drift depends on history); the newest tip of that unbroken chain counts. A
+//   cite that a train re-pointed there is then judged from that tip on, and a cite stale at that tip passes: that
+//   gate's check 14 judged it. A stamp with no recorded base (an old stamp) is not used, and the first link that fails
+//   ends the chain, so a lane stamp from before the lane merged dev/build also hides a later right one (red when
+//   right). A stamp is a ref any local process can write, the same trust as check 74 (MERGE-GATE). When any ref is
+//   under refs/gates/, lib/gate-stamps.js loads the working tree's diff-risk.js in this process, as check 74 loads it,
+//   so code there can end the check; a loop in diff-risk.js at a stamped tip hangs it, as in any hook code.
 // - In a shallow clone a number the push wrote fails ("this clone is shallow"): its writer may be cut off. With no
 //   landing base at all (a clone too shallow to reach dev/build) --all judges HEAD^ only and notes it on descriptor 3.
 // - A bare-name or suffix cite that the base doc already had, to a file the change moves and edits, resolves to the
@@ -659,16 +663,15 @@ function pushBases(root, parents) {
 }
 
 // The rows the gate of a stamp ran: GATES[tier] of scripts/verify/diff-risk.js at the stamped commit (the gate
-// refuses a dirty tree, so that file is what ran). The file runs in its own context with no process (no exit, no
-// environment) and only node:path and ./lib/changed-paths to require; null when it cannot be read or loaded there.
+// refuses a dirty tree, so that file is what ran). The file runs in a context of its own that holds no object of this
+// process (its require returns an empty object, and only a JSON string comes back); null when it cannot be read or
+// loaded there, or lists no rows for tier.
 function gateRowsAt(root, tip, tier) {
   const shown = gitOk(root, ["show", `${tip}:scripts/verify/diff-risk.js`]);
   if (shown.status !== 0) return null;
-  const allowed = { "node:path": path, path, "./lib/changed-paths": require("./lib/changed-paths.js") };
-  const loaded = { exports: {} };
-  const context = { module: loaded, exports: loaded.exports, require: (name) => { if (!(name in allowed)) throw new Error(name); return allowed[name]; } };
-  try { require("node:vm").runInNewContext(shown.stdout, context); } catch { return null; }
-  const rows = loaded.exports.GATES && loaded.exports.GATES[tier];
+  const source = `var module = { exports: {} }; var exports = module.exports; var require = function () { return {}; };\n${shown.stdout.replace(/^#!.*/, "")}\n;JSON.stringify(module.exports && module.exports.GATES && module.exports.GATES[${JSON.stringify(tier)}])`;
+  let rows;
+  try { rows = JSON.parse(require("node:vm").runInNewContext(source, Object.create(null)) ?? "null"); } catch { return null; }
   return Array.isArray(rows) ? rows : null;
 }
 
@@ -706,8 +709,13 @@ function run(root, mode, rev) {
     let trusted = null;
     if (found.commits.length === 1 && !found.why && gitOk(root, ["for-each-ref", "--count=1", "refs/gates/"]).stdout.trim() !== "") {
       for (const { tip, tree, tier } of require("./lib/gate-stamps.js").stampedSegments(root, found.commits[0])) {
-        const judgedFrom = tier === null ? null : gitOk(root, ["rev-parse", "--verify", "--quiet", `refs/gates/base/${tier}/${tree}^{commit}`]).stdout.trim();
-        if (!judgedFrom || judgedFrom !== (trusted || found.commits[0]) || !(gateRowsAt(root, tip, tier) || []).includes(ALL_CHECKS_ROW)) break;
+        const ref = (name) => (tier === null ? "" : gitOk(root, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`]).stdout.trim());
+        const from = trusted || found.commits[0];
+        const gated = ref(`refs/gates/${tier}/${tree}`);
+        // The stamp is keyed by tree, but drift depends on history: it counts for the commit its gate ran on, or for a
+        // --no-ff merge of that commit onto its recorded base.
+        const ranOn = gated === tip || (gated !== "" && parentsOf(root, tip).join(" ") === `${from} ${gated}`);
+        if (!ranOn || ref(`refs/gates/base/${tier}/${tree}`) !== from || !(gateRowsAt(root, tip, tier) || []).includes(ALL_CHECKS_ROW)) break;
         trusted = tip;
       }
     }
