@@ -136,6 +136,58 @@ test("range mode refuses a lane that merges dev/build with -s ours and drops a r
 // With dev/build at origin's tip, the lane merge has the graph of a pull of origin.
 test("range mode refuses a lane that merges dev/build at origin's tip with -s ours", (t) => refusesOursMerge(t, { atOriginTip: true }));
 
+// The lane is cut at the range start, origin's tip, while local dev/build already holds a receipted code-lane, and
+// pre-push judges start..docs-lane for git push origin docs-lane:dev/build.
+test("range mode refuses a lane cut at the range start that merges a dev/build ahead of origin with -s ours", (t) => {
+  const shapes = {
+    "a fast-forward landing": { landing: ["--ff-only"], docs: { "docs/b.md": "b\n" } },
+    "a --no-ff landing": { landing: ["--no-ff", "-m", "merge code-lane"], docs: { "docs/b.md": "b\n" } },
+    "a fast-forward landing and a conflicting docs file": { landing: ["--ff-only"], docs: { "docs/b.md": "b\n", "docs/d.md": "d from docs-lane\n" } },
+  };
+  const problems = [];
+  for (const [how, { landing, docs }] of Object.entries(shapes)) {
+    const repo = integrationRepo(t, "dev/build");
+    const start = commitFiles(repo, "setup", { "functions/src/c.js": "module.exports = 1;\n", "docs/d.md": "d\n" });
+    git(repo, "update-ref", "refs/remotes/origin/dev/build", start);
+    git(repo, "checkout", "-q", "-b", "code-lane");
+    const reviewed = commitFiles(repo, "code-lane", { "functions/src/c.js": "module.exports = 2;\n", "docs/d.md": "d from code-lane\n" });
+    assert.equal(record(repo, `${start}..${reviewed}`).status, 0);
+    git(repo, "checkout", "-q", "dev/build");
+    assert.equal(sh(repo, ...HOOKLESS, "merge", "-q", ...landing, "code-lane").status, 0, how);
+    git(repo, "checkout", "-q", "-b", "docs-lane", start);
+    commitFiles(repo, "docs-lane", docs);
+    assert.equal(sh(repo, ...HOOKLESS, "merge", "-q", "-s", "ours", "-m", "merge dev/build into docs-lane", "dev/build").status, 0, how);
+    const merge = git(repo, "rev-parse", "HEAD");
+    assert.match(git(repo, "diff", "--name-only", reviewed, merge), /functions\/src\/c\.js/, `${how}: pushing docs-lane to dev/build reverts code-lane`);
+    const checked = checkRange(repo, `${start}..docs-lane`);
+    if (checked.status === 0 || !outputOf(checked).includes(short(merge))) problems.push(`${how}: exit ${checked.status}: ${outputOf(checked).trim()}`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+// A push to origin failed because origin moved, so the train is rebuilt on origin's new tip while local dev/build still
+// holds the old train.
+test("range mode accepts a train rebuilt on origin's tip while local dev/build holds the old train", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const start = commitFiles(repo, "setup", { "functions/src/c.js": "module.exports = 1;\n" });
+  git(repo, "checkout", "-q", "-b", "code-lane");
+  const reviewed = commitFiles(repo, "code-lane", { "functions/src/c.js": "module.exports = 2;\n" });
+  assert.equal(record(repo, `${start}..${reviewed}`).status, 0);
+  git(repo, "checkout", "-q", "-b", "integ/old", start);
+  const old = land(repo, "code-lane");
+  git(repo, "checkout", "-q", "-b", "origin-tip", start);
+  const tip = commitFiles(repo, "bot: weekly", { "docs/bot.md": "bot\n" });
+  assert.equal(recordSelf(repo, `${start}..${tip}`).status, 0);
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", tip);
+  git(repo, "checkout", "-q", "-b", "integ/new", tip);
+  const rebuilt = land(repo, "code-lane");
+  for (const [when, devBuild] of Object.entries({ "dev/build at the old train": old, "dev/build at the rebuilt train": rebuilt })) {
+    git(repo, "update-ref", "refs/heads/dev/build", devBuild);
+    const checked = checkRange(repo, `${tip}..integ/new`);
+    assert.equal(checked.status, 0, `${when}: ${outputOf(checked)}`);
+  }
+});
+
 // A non-fast-forward pull: origin/dev/build moved to tip while local dev/build made a docs commit of its own.
 function pullRepo(t, { origin, originReceipt = "self", setup = { "docs/a.md": "a\n" }, local = { "docs/l.md": "l\n" } }) {
   const repo = integrationRepo(t, "dev/build");
@@ -442,6 +494,23 @@ test("range mode refuses a pull whose merge check cannot run, and says the check
     }
   }
   assert.deepEqual(problems, []);
+});
+
+test("the merge check never removes a scratch dir it did not make", (t) => {
+  const { repo, tip } = pullRepo(t, { origin: { "docs/bot.md": "bot\n" } });
+  const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
+  const outside = `${repo}-outside`;
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const victim = path.join(outside, "victim");
+  fs.mkdirSync(victim, { recursive: true });
+  fs.writeFileSync(path.join(victim, "keep.txt"), "keep\n");
+  const bin = path.join(outside, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "mktemp"), "#!/bin/sh\necho 'mktemp: nope' >&2\nexit 1\n", { mode: 0o755 });
+  for (const [when, checked] of checkPull(repo, tip, merge, { PATH: `${bin}:${process.env.PATH}`, scratch: victim })) {
+    assert.notEqual(checked.status, 0, `${when}: ${outputOf(checked)}`);
+    assert.ok(fs.existsSync(path.join(victim, "keep.txt")), `${when}: an inherited $scratch was deleted`);
+  }
 });
 
 test("verify refuses --range-base without --base", (t) => {
