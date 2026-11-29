@@ -16,8 +16,10 @@ gives the O7 zones other offsets or transitions over the guard range than the fi
 with (the zone and the first differing instant are named). The header records nothing about the
 host (no Python version, no tz release name), so every machine whose zones agree writes the same
 bytes. The header records a digest of the generator modules (GENERATOR_SOURCES), so a code change
-that alters only chunk rows still changes every header. --check-quick also refuses a chunk file
-whose header is not the current one.
+that alters only chunk rows still changes every header. Every mode runs with the environment cleared
+(KEPT_ENV) and refuses to read a repo file other than those, the Guides, the doc and the generated
+fixtures (confine), so no input the header misses can shape a row. --check-quick also refuses a
+chunk file whose header is not the current one.
 
 Before writing, the generator refuses unless: the integer days_from_civil/civil_from_days
 cross-check passes over 1600-01-01..2400-12-31; the 28-year periodicity self-check passes for
@@ -27,6 +29,7 @@ Fixtures: parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/. Row formats: op
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -37,6 +40,79 @@ import zoneinfo
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+OUT_REL = os.path.join("parentodo-ios", "ParentodoTests", "Fixtures", "CalendarOracle")
+DOC_REL = os.path.join("docs", "policies", "domain", "schedule-shift-rules.md")
+GUIDES_REL = os.path.join("parentodo-ios", "Parentodo", "Resources", "guides")
+GENERATOR = "calendar-oracle 1"
+# The files of this folder a run may read; generator_sources_sha256 covers them. confine() refuses
+# a read of any other file in the repo except the Guides, the doc and the fixtures this tool owns.
+GENERATOR_SOURCES = ("calendar-oracle.py", "goldens.py", "guide_rules.py", "ops.py", "primitives.py", "rules.py")
+# The fixture files this generator owns. The fixture folder also holds files other tools write
+# (ios-known.json, wire-requests.json); --check compares and tz-checks only these.
+GENERATED = ("anchored.json", "digests.json", "goldens.json", "sequences.json", "small.json", "wire-expect.json")
+# Where tempfile puts the shard files; no row depends on it. Every other variable is removed.
+KEPT_ENV = ("TMPDIR",)
+
+
+class UncoveredRead(RuntimeError):
+    pass
+
+
+def confine(argv):
+    """Make the environment and the repo files outside the header digests unreadable to this run.
+    The audit hook sees every open(), the source reads of imports included, so a module or a data
+    file no digest covers raises where it is read, in the forked shards too."""
+    for key in [k for k in os.environ if k not in KEPT_ENV]:
+        del os.environ[key]
+    real = os.path.realpath
+    root = real(ROOT)
+    covered = {real(os.path.join(HERE, n)) for n in GENERATOR_SOURCES}
+    covered.add(real(os.path.join(ROOT, DOC_REL)))
+    if argv[1:2] in (["--check"], ["--check-quick"], ["--rows"]):
+        covered |= {real(os.path.join(ROOT, OUT_REL, n)) for n in GENERATED}
+    covered |= {real(p) for p in argv[2:3] if argv[1:2] == ["--table"]}
+    here, guides = real(HERE), real(os.path.join(ROOT, GUIDES_REL))
+    allowed_dirs = [real(d) for d in (sys.base_prefix, sys.prefix, *zoneinfo.TZPATH)]
+    own = set()
+
+    def under(p, dirs):
+        return any(p == d or p.startswith(d + os.sep) for d in dirs)
+
+    def refuse(p):
+        raise UncoveredRead("calendar-oracle reads %s, which no header digest covers; name it in GENERATOR_SOURCES"
+                            " or remove the read" % (os.path.relpath(p, root) if under(p, [root]) else p))
+
+    def check(path):
+        p = real(path)
+        if under(p, [root]) and "__pycache__" in p.split(os.sep):
+            p = importlib.util.source_from_cache(p)
+        if not (p in covered or os.path.dirname(p) == guides or under(p, allowed_dirs) or under(p, own)):
+            refuse(p)
+
+    def hook(event, args):
+        if event == "open" and isinstance(args[0], (str, bytes)):
+            path, mode, flags = os.fsdecode(args[0]), args[1] or "", args[2] or 0
+            if "w" in mode or "x" in mode or flags & (os.O_TRUNC | os.O_EXCL):
+                own.add(real(path))
+            elif mode == "a" or mode == "ab" or flags & os.O_ACCMODE == os.O_WRONLY:
+                pass
+            else:
+                check(path)
+        elif event == "import" and isinstance(args[1], str):
+            check(args[1])
+        elif event in ("os.listdir", "os.scandir") and isinstance(args[0], (str, bytes)):
+            p = real(os.fsdecode(args[0]))
+            if under(p, [root]) and p not in (here, guides) and not under(p, own):
+                refuse(p)
+        elif event == "tempfile.mkdtemp":
+            own.add(real(args[0]))
+
+    sys.addaudithook(hook)
+
+
+if __name__ == "__main__":
+    confine(sys.argv)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
@@ -44,12 +120,6 @@ import goldens  # noqa: E402
 import ops  # noqa: E402
 import primitives as P  # noqa: E402
 
-ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
-OUT_REL = os.path.join("parentodo-ios", "ParentodoTests", "Fixtures", "CalendarOracle")
-DOC_REL = os.path.join("docs", "policies", "domain", "schedule-shift-rules.md")
-GENERATOR = "calendar-oracle 1"
-# Every module this file loads, itself included (test_check.py pins the set to the import closure).
-GENERATOR_SOURCES = ("calendar-oracle.py", "goldens.py", "guide_rules.py", "ops.py", "primitives.py", "rules.py")
 CR_IDS = ["CR-001", "CR-002", "CR-005", "CR-006", "CR-010", "CR-013", "CR-014", "CR-022", "CR-030", "CR-031",
           "CR-042", "CR-043", "CR-075", "CR-080", "CR-RANGE"]
 ROW_FORMATS = {
@@ -267,9 +337,6 @@ def _wire_guide():
     return {"today": ops.WIRE_TODAY, "rules": ops.WIRE_RULES, "cases": cases, "rows": ops.wire_guide_rows(cases)}
 
 
-# The fixture files this generator owns. The fixture folder also holds files other tools write
-# (ios-known.json, wire-requests.json); --check compares and tz-checks only these.
-GENERATED = ("anchored.json", "digests.json", "goldens.json", "sequences.json", "small.json", "wire-expect.json")
 # The generated files that need no chunk enumeration: --check-quick rebuilds and compares these in seconds.
 QUICK = ("goldens.json", "small.json", "wire-expect.json")
 

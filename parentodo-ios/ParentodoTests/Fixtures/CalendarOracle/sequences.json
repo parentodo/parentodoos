@@ -289,7 +289,7 @@
    "CR-RANGE"
   ],
   "generator": "calendar-oracle 1",
-  "generator_sources_sha256": "201eb1c12ebc81f6454703b503c597496bc6731c1be8e57cf70fdd8ac0cb104f",
+  "generator_sources_sha256": "766661c4a21b99adc8ba6495d1bedb7853b0c7c00c10d0f586629832207bbb64",
   "schedule_shift_rules_sha256": "96cf206c157489c0566d5266ce683b932c5729fa5deb94ce728f40d2dee29d8c",
   "tz_offsets": {
    "range": "2026-01-01T00:00:00Z..2031-01-01T00:00:00Z",

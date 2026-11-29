@@ -9,7 +9,6 @@ which is what the real generator gives when the plain --check exits 0, so a case
 not the full regeneration. The real regeneration is the plain --check run.
 """
 
-import ast
 import contextlib
 import copy
 import hashlib
@@ -262,79 +261,6 @@ def _():
     return code == 1 and named == list(CLI.GENERATED) or (code, named, out[-600:], err[-400:])
 
 
-def local_import_closure(name="calendar-oracle.py"):
-    seen, todo = set(), [name]
-    while todo:
-        f = todo.pop()
-        if f in seen:
-            continue
-        seen.add(f)
-        with open(os.path.join(HERE, f), encoding="utf-8") as fh:
-            tree = ast.parse(fh.read())
-        for node in ast.walk(tree):
-            mods = [a.name for a in node.names] if isinstance(node, ast.Import) else \
-                [node.module] if isinstance(node, ast.ImportFrom) and node.module else []
-            todo += [m + ".py" for m in mods if os.path.exists(os.path.join(HERE, m + ".py"))]
-    return sorted(seen)
-
-
-@case("the generator digest covers every module calendar-oracle.py loads, and only those")
-def _():
-    want = local_import_closure()
-    return sorted(CLI.GENERATOR_SOURCES) == want or (sorted(CLI.GENERATOR_SOURCES), want)
-
-
-# What the six hashed modules may read at run time besides each other, by (module, function).
-# The Guides, schedule-shift-rules.md and the tz database have their own header digests; the rest
-# are not generator inputs.
-ALLOWED_OPEN_SITES = {
-    ("calendar-oracle.py", "tz_release"): "the tz database release name (tzdata.zi, +VERSION); tz_offsets covers the tz database",
-    ("calendar-oracle.py", "sha256_file"): "the hashed modules and schedule-shift-rules.md, each into its own header digest",
-    ("calendar-oracle.py", "run_sharded"): "the generator's own shard results, written by its forked workers",
-    ("calendar-oracle.py", "write_files"): "writes the fixtures",
-    ("calendar-oracle.py", "load_dir"): "the committed fixtures, read to compare against",
-    ("calendar-oracle.py", "main"): "--table input and output files named on the command line, never a fixture",
-    ("ops.py", "bundle_rules"): "the bundled Guides; bundle_rules_sha256 covers them",
-}
-# zoneinfo reads the tz database without open(); the tz_offsets header field covers what it reads.
-ALLOWED_STDLIB_IMPORTS = {"datetime", "functools", "hashlib", "json", "os", "re", "shutil", "sys",
-                          "tempfile", "time", "zoneinfo"}
-LOADER_BUILTINS = {"open", "exec", "eval", "compile", "__import__", "__builtins__"}
-
-
-def runtime_loads(names):
-    """Each import outside the hashed set and allowed stdlib, each loader builtin outside
-    ALLOWED_OPEN_SITES, and the (module, function) of every open() found."""
-    hashed = {n[:-3] for n in names}
-    bad, open_sites = [], set()
-    for f in names:
-        with open(os.path.join(HERE, f), encoding="utf-8") as fh:
-            tree = ast.parse(fh.read())
-
-        def walk(node, fn):
-            for ch in ast.iter_child_nodes(node):
-                inner = ch.name if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)) else fn
-                mods = [a.name for a in ch.names] if isinstance(ch, ast.Import) else \
-                    [ch.module or "."] if isinstance(ch, ast.ImportFrom) else []
-                for m in mods:
-                    if m.split(".")[0] not in hashed | ALLOWED_STDLIB_IMPORTS or getattr(ch, "level", 0):
-                        bad.append("%s:%d imports %s" % (f, ch.lineno, m))
-                if isinstance(ch, ast.Name) and ch.id in LOADER_BUILTINS:
-                    if ch.id == "open" and (f, fn) in ALLOWED_OPEN_SITES:
-                        open_sites.add((f, fn))
-                    else:
-                        bad.append("%s:%d %s in %s" % (f, ch.lineno, ch.id, fn))
-                walk(ch, inner)
-        walk(tree, "<module>")
-    return bad, open_sites
-
-
-@case("the hashed modules load no code or data outside the hashed set but the named reads")
-def _():
-    bad, sites = runtime_loads(CLI.GENERATOR_SOURCES)
-    return not bad and sites == set(ALLOWED_OPEN_SITES) or (bad, sorted(set(ALLOWED_OPEN_SITES) - sites))
-
-
 def git_bytes(name):
     """The bytes git holds for HERE/name at HEAD, or None outside git or for an uncommitted edit.
     A module git calls unchanged whose checkout bytes differ (autocrlf, a filter) gives the blob."""
@@ -402,8 +328,9 @@ def _():
     return code == 0 and "same as the committed" in err or (code, err[-400:])
 
 
-@case("--check-quick refuses a data file the generator reads that no header digest covers (anchors.json through load_dir)")
-def _():
+def data_file_landing(read):
+    """A row-neutral landing whose main() reads a sidecar anchors.json through read(path), with
+    the headers restamped; then only the data file changes. Returns the --check-quick run."""
     d = tempfile.mkdtemp(prefix="calendar-oracle-data-")
     try:
         tool = scratch_root(d)
@@ -412,8 +339,8 @@ def _():
             fh.write('{"first": "2020-01-01"}\n')
         edit_file(os.path.join(tool, "calendar-oracle.py"), "    rules_list = ops.bundle_rules(ROOT)\n",
                   "    rules_list = ops.bundle_rules(ROOT)\n"
-                  "    first = load_dir(HERE, (\"anchors.json\",))[\"anchors.json\"][\"first\"]\n"
-                  "    ops.CORE_CYCLE[:] = [s for s in ops.CORE_CYCLE if s >= first]\n")
+                  "    first = json.loads(%s)[\"first\"]\n"
+                  "    ops.CORE_CYCLE[:] = [s for s in ops.CORE_CYCLE if s >= first]\n" % read)
         restamp(tool)
         with open(data, "w", encoding="utf-8") as fh:
             fh.write('{"first": "2021-01-01"}\n')
@@ -421,7 +348,17 @@ def _():
         rows = run_script(tool, "--rows", "O8", "r00|2020s|m1")[2] if code == 0 else ""
     finally:
         shutil.rmtree(d, ignore_errors=True)
-    return code == 1 and "anchors.json" in err or (code, out[-300:], err[-400:], rows[-200:])
+    return code == 1 and "calendar-oracle/anchors.json, which no header digest covers" in err or (code, out[-300:], err[-400:], rows[-200:])
+
+
+@case("--check-quick refuses a data file the generator reads that no header digest covers (anchors.json through load_dir)")
+def _():
+    return data_file_landing('json.dumps(load_dir(HERE, ("anchors.json",))["anchors.json"])')
+
+
+@case("--check-quick refuses a data file the generator reads in r+ mode (an open that can write is still a read)")
+def _():
+    return data_file_landing('open(os.path.join(HERE, "anchors.json"), "r+").read()')
 
 
 @case("--check-quick refuses a package that shadows a generator module (ops/__init__.py beside ops.py)")
@@ -435,6 +372,36 @@ def _():
     finally:
         shutil.rmtree(d, ignore_errors=True)
     return code == 1 and os.path.join("ops", "__init__.py") in err or (code, out[-300:], err[-400:])
+
+
+@case("--check-quick refuses an extension module in the tool folder (loaded without an open of its bytes)")
+def _():
+    lib = os.path.dirname(importlib.util.find_spec("array").origin)
+    so = next(n for n in os.listdir(lib) if n.startswith("array."))
+    d = tempfile.mkdtemp(prefix="calendar-oracle-ext-")
+    try:
+        tool = scratch_root(d)
+        edit_file(os.path.join(tool, "ops.py"), "import hashlib\n", "import array  # noqa: F401\nimport hashlib\n")
+        restamp(tool)
+        shutil.copy(os.path.join(lib, so), os.path.join(tool, so))
+        code, out, err = run_script(tool, "--check-quick")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return code == 1 and "calendar-oracle/%s, which no header digest covers" % so in err or (code, out[-300:], err[-400:])
+
+
+@case("--check-quick refuses a directory listing in the repo that no header digest covers")
+def _():
+    d = tempfile.mkdtemp(prefix="calendar-oracle-list-")
+    try:
+        tool = scratch_root(d)
+        edit_file(os.path.join(tool, "ops.py"), "import hashlib\n",
+                  "import hashlib\nimport os as _os\n_TOOLS = _os.listdir(_os.path.join(_os.path.dirname(__file__), '..'))\n")
+        restamp(tool)
+        code, out, err = run_script(tool, "--check-quick")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return code == 1 and "reads scripts/tools, which no header digest covers" in err or (code, out[-300:], err[-400:])
 
 
 @case("files other tools write (ios-known.json, wire-requests.json, a new one) are not compared: --check exits 0")
