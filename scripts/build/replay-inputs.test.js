@@ -182,6 +182,7 @@ const RUN_TIME_FORMS = [
   ["a folder listing", 'let all = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)'],
   // Review of 72b4ed60, findings 4 and 6.
   ["a space after a hole", 'let f = URL(fileURLWithPath: "\\(dir.path)/designs/Screen Design.fig")'],
+  ["an extension inside the fixed text", 'let f = dir.appendingPathComponent("\\(stem).json backup")'],
   ["Korean letters after a hole", 'let f = URL(fileURLWithPath: "\\(dir.path)/문서/가이드.md")'],
   ['more ".." than any folder of the repo holds', 'let f = dir.appendingPathComponent("../../../../../../../functions/src/shift.js")'],
 ];
@@ -222,7 +223,7 @@ test("run-time strings that are no repo path, or sit in a file without #filePath
     ["a #filePath helper in a private type", DRIVER, 'private enum Root {\n    static func url(from testFile: String = #filePath) -> URL { URL(fileURLWithPath: testFile) }\n}'],
     ["a test whose #filePath root stays local", DRIVER, 'func readsTwin() throws {\n    let root = URL(fileURLWithPath: #filePath)\n    _ = try Data(contentsOf: root.appendingPathComponent("../../functions/src/shift.js"))\n}'],
     ["a helper that returns what it read, not the path", DRIVER, 'enum Twin {\n    static func text(from testFile: String = #filePath) throws -> Data { try Data(contentsOf: URL(fileURLWithPath: testFile)) }\n    static let copy = try? text()\n}'],
-    ["a parameter, a local or a label that shares a #filePath member's name", DRIVER, 'enum Days {\n    private static func json(file: String = #filePath) -> URL { URL(fileURLWithPath: file) }\n    static func offset(_ json: Any?) -> [String: Int] { json as? [String: Int] ?? [:] }\n    static let full: [Int] = { var out: [Int] = []; for json in [1] { out.append(json) }; return out }()\n    static let sizes = [1].map { json in json + 1 }\n    static func call() -> [String: Int] { offset(json: 1) }\n}'],
+    ["a parameter, a local or a label that shares a #filePath member's name", DRIVER, 'enum Days {\n    private static func json(file: String = #filePath) -> URL { URL(fileURLWithPath: file) }\n    static func offset(_ json: Any?) -> [String: Int] { json as? [String: Int] ?? [:] }\n    struct Row { func json() -> [Int] { [] } }\n    static let full: [Int] = { var out: [Int] = []; for json in [1] { out.append(json) }; return out }()\n    static let sizes = [1].map { json in json + 1 }\n    static func call() -> [String: Int] { offset(json: 1) }\n}'],
     ["an XCTest-style helper whose #filePath is a StaticString", DRIVER, 'func expectRows(_ rows: [Int], _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {}'],
   ]) {
     const found = problems(makeRepo(t, { extra: { [file]: FILES[file] + line + "\n" } }));
@@ -258,6 +259,7 @@ test("a #filePath root that code outside its file can reach is a fault", (t) => 
     ["a root as URLComponents", "func repo(file: String = #filePath) -> URLComponents? { // root\n    URLComponents(string: file)\n}\n"],
     ["a root in a type of another file", "func repo(file: String = #filePath) -> SharedPaths { // root\n    SharedPaths(file)\n}\n"],
     ["a stored root of a type of another file", "extension GraphDriver {\n    static let paths: SharedPaths = SharedPaths(#filePath) // root\n}\n"],
+    ["a root as a String", "func repoPath(_ file: String = #filePath) -> String { // root\n    file\n}\n"],
     ["a root read through Self while a parameter shares its name", "enum RepoRoot {\n    private static let base = URL(fileURLWithPath: #filePath)\n    static func url(base: Int) -> URL { Self.base } // root\n}\n"],
     // Finding 7: Swift Testing's SourceLocation holds the same path.
     ["a root from a SourceLocation", "func repo(_ location: SourceLocation = #_sourceLocation) -> URL { // root\n    URL(fileURLWithPath: location.filePath)\n}\n"],
@@ -323,19 +325,26 @@ test('a ".." path counts from every folder, and one that reaches no file is a fa
 test("an exemption stops silencing its line when the code that builds what the line reads changes", (t) => {
   const EXEMPT = "scripts/build/replay-not-repo-paths.json";
   const line = "let all = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)";
-  const lister = ({ folder = "Fixtures/Graph", call = "base", unrelated = "1", attribute = "[1]" } = {}) => FILES[DRIVER] + [
+  const lister = ({ folder = "Fixtures/Graph", call = "base", unrelated = "1", attribute = "[1]", located = "Fixtures/Graph" } = {}) => FILES[DRIVER] + [
+    "private struct Locator {",
+    "    init() {}",
+    `    subscript(_ at: Int) -> URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("${located}") }`,
+    "}",
     "enum Lister {",
     "    private static let base = URL(fileURLWithPath: #filePath).deletingLastPathComponent()",
     `        .appendingPathComponent("${folder}")`,
+    `    static func unrelated() -> Int { ${unrelated} }`,
     `    @Test(arguments: ${attribute})`,
     "    static func count(seed: Int) throws {",
     `        _ = try names(under: ${call})`,
+    "    }",
+    "    static func viaLocator() throws {",
+    "        _ = try names(under: Locator()[0])",
     "    }",
     "    private static func names(under root: URL) throws -> [URL] {",
     "        " + line,
     "        return all?.allObjects as? [URL] ?? []",
     "    }",
-    `    static func unrelated() -> Int { ${unrelated} }`,
     "}",
     "",
   ].join("\n");
@@ -345,16 +354,28 @@ test("an exemption stops silencing its line when the code that builds what the l
   const run = (options) => problems(makeRepo(t, { extra: { [DRIVER]: lister(options), [EXEMPT]: JSON.stringify([entry]) } }));
   assert.deepEqual(run(), [], "the entry silences the line it was judged on");
   assert.deepEqual(run({ unrelated: "2" }), [], "an edit to a member the line does not reach");
-  const listing = DRIVER + ":" + (DRIVER_NEXT_LINE + 8) + " builds a repo path at run time (a folder listing)";
+  const listing = DRIVER + ":" + (DRIVER_NEXT_LINE + 16) + " builds a repo path at run time (a folder listing)";
   for (const [why, options] of [
     ["the folder edited on another line", { folder: "Fixtures" }],
     ["a caller that passes another folder", { call: "base.deletingLastPathComponent()" }],
     ["an attribute of a caller", { attribute: "[2]" }],
+    ["the init of a type a caller names", { located: "Fixtures" }],
   ]) {
     const found = run(options);
     assert.ok(found.some((fault) => fault.startsWith(listing)), why + ": " + (found.join("\n") || "no fault"));
     assert.ok(found.some((fault) => fault.startsWith(EXEMPT + ": the entry for " + DRIVER)), why + ": the entry is stale");
   }
+});
+
+// A line outside every member (an attribute above the first member of a type) is pinned to the whole file.
+test("an exempted line outside every member is pinned to the whole file", (t) => {
+  const EXEMPT = "scripts/build/replay-not-repo-paths.json";
+  const graphs = (other) => FILES[DRIVER] + "struct Graphs {\n    @Test(arguments: [stem + \".json\"])\n    func reads(name: String) {}\n    static let other = " + other + "\n}\n";
+  const pin = (/"pin": "([0-9a-f]+)"/.exec(problems(makeRepo(t, { extra: { [DRIVER]: graphs(1) } })).join("\n")) || [])[1];
+  const entry = { file: DRIVER, line: '@Test(arguments: [stem + ".json"])', reason: "a test argument, not a path", pin };
+  assert.deepEqual(problems(makeRepo(t, { extra: { [DRIVER]: graphs(1), [EXEMPT]: JSON.stringify([entry]) } })), []);
+  const edited = problems(makeRepo(t, { extra: { [DRIVER]: graphs(2), [EXEMPT]: JSON.stringify([entry]) } }));
+  assert.ok(edited.some((fault) => fault.startsWith(DRIVER + ":" + (DRIVER_NEXT_LINE + 1) + " builds a repo path at run time")), edited.join("\n") || "no fault");
 });
 
 // lib/replay-table.sh reads the table for the build, in bash; this file's parser reads it for the check.
