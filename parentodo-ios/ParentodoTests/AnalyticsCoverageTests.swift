@@ -1,3 +1,4 @@
+// replay-pin: 5df26df83247
 import Foundation
 import Testing
 @testable import Parentodo
@@ -142,6 +143,7 @@ struct AnalyticsCoverageTests {
             .replacingOccurrences(of: "\"(?:[^\"\\\\]|\\\\.)*\"", with: "\"\"", options: .regularExpression)
     }
 
+    // replay-path: parentodo-ios/Parentodo/Sources
     private static func sourcesRoot(from testFile: String = #filePath) throws -> URL {
         var dir = URL(fileURLWithPath: testFile).deletingLastPathComponent()
         for _ in 0..<6 {

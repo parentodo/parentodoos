@@ -1,3 +1,4 @@
+// replay-pin: a60e966d283c
 import Foundation
 import Testing
 @testable import Parentodo
@@ -44,6 +45,7 @@ struct FirestoreFactoryTests {
         return code.contains("Firestore.firestore(")
     }
 
+    // replay-path: parentodo-ios/Parentodo/Sources
     private static func sourcesRoot(from testFile: String = #filePath) throws -> URL {
         let root = URL(fileURLWithPath: testFile)
             .deletingLastPathComponent().deletingLastPathComponent()

@@ -13,18 +13,15 @@
 // in the repo from the Swift file's folder or any folder above it, as #filePath code builds it. A bare name counts too,
 // since a test can walk up the folders looking for "firestore.rules". A Bundle resource name that is no file of
 // ParentodoTests or Parentodo/Resources is a fault too: the test bundle then reads a resource from somewhere the key
-// may not hold. A file that reaches the repo through #filePath and builds a path at run time is a fault as well,
-// since the check cannot tell which file it reads (namedPaths lists the forms); scripts/build/replay-not-repo-paths.json
-// names each such line that reads no repo file, with the reason and the pin of the code it was judged on (pinOf), and an
-// entry that silences nothing is a fault.
+// may not hold. Code that reaches the repo through the path of its Swift file (#filePath and the like) or climbs from a
+// path to another one is a fault too, unless it is one of the few forms the check proves or a "// replay-path:" marker
+// names what it reaches (namedPaths lists the forms and the marker rules).
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const TABLE = "scripts/build/replay-suites.txt";
-// Lines that build a path at run time but read no repo file: [{file, line (the trimmed line), reason, pin (pinOf)}].
-const EXEMPT = "scripts/build/replay-not-repo-paths.json";
 const IOS = "parentodo-ios";
 const TESTS = IOS + "/ParentodoTests";
 const RESOURCES = IOS + "/Parentodo/Resources";
@@ -135,13 +132,29 @@ function scanSwift(text) {
         value += "\0";
         i += 1;
       } else if (text.startsWith(escape, i)) {
-        value += text.slice(i, i + escape.length + 1);
-        i += escape.length + 1;
+        // The value is the text Swift builds: \u{…}, \n, \t, \\ and quotes are decoded, and a backslash at the end of a
+        // line of a multi-line string joins the next line (\u0001 until the indentation is gone).
+        const after = text.slice(i + escape.length);
+        const unicode = /^u\{([0-9A-Fa-f]{1,8})\}/.exec(after);
+        if (unicode) {
+          value += String.fromCodePoint(parseInt(unicode[1], 16));
+          i += escape.length + unicode[0].length;
+        } else {
+          value += { n: "\n", t: "\t", r: "\r", 0: "\uFFFD", "\n": "\u0001\n" }[after[0]] ?? after[0];
+          i += escape.length + 1;
+        }
       } else {
         value += text[i];
         i += 1;
       }
     }
+    if (quote.startsWith('"""')) {
+      // Swift drops the line break after the opening quotes and the one before the closing quotes, and the indentation of
+      // the closing line from every line.
+      const indent = /[ \t]*$/.exec(text.slice(text.lastIndexOf("\n", i) + 1, i))[0];
+      value = value.replace(/^[ \t]*\n/, "").split("\n").map((line) => line.startsWith(indent) ? line.slice(indent.length) : line.trimStart()).join("\n").replace(/\n$/, "");
+    }
+    value = value.replace(/\u0001\n?/g, "");
     const end = Math.min(text.length, i + quote.length);
     blank(from, end, bare);
     strings.push({ text: value, start, end, line: lineAt(start) });
@@ -152,208 +165,188 @@ function scanSwift(text) {
   return { code: code.join(""), bare: bare.join(""), strings };
 }
 
-// The declarations of one Swift file with the brace depth at each offset of bare. around(at) walks back from at and
-// takes, at each brace depth, the nearest declaration: the chain of declarations around at. Its member is the outermost
-// func, init, subscript, var or let in that chain, so a local belongs to its member.
-function outline(bare) {
-  const depth = [];
-  let level = 0;
-  for (const c of bare) {
-    if (c === "}") level -= 1;
-    depth.push(level);
-    if (c === "{") level += 1;
+// Tokens of bare (comments and string text blanked, the code inside \( ) holes kept). A token is {kind, text, line}
+// and, for a string, its literal: kind is "string" (at the opening quote), "name" (backticks dropped), "hash" (#filePath),
+// "number", "newline" or "punct".
+function tokenize(bare, strings) {
+  const byStart = new Map(strings.map((literal) => [literal.start, literal]));
+  const tokens = [];
+  let line = 1;
+  for (let i = 0; i < bare.length;) {
+    const rest = bare.slice(i, i + 64);
+    const word = /^`?([A-Za-z_][A-Za-z0-9_]*)`?/.exec(rest);
+    if (byStart.has(i)) {
+      tokens.push({ kind: "string", text: "", line, literal: byStart.get(i) });
+      i += 1;
+    } else if (bare[i] === "\n") {
+      tokens.push({ kind: "newline", text: "\n", line });
+      line += 1;
+      i += 1;
+    } else if (/\s/.test(bare[i])) {
+      i += 1;
+    } else if (word) {
+      tokens.push({ kind: "name", text: word[1], line });
+      i += word[0].length;
+    } else if (/^#[A-Za-z_]\w*/.test(rest)) {
+      const hash = /^#[A-Za-z_]\w*/.exec(rest)[0];
+      tokens.push({ kind: "hash", text: hash, line });
+      i += hash.length;
+    } else if (/^[0-9$]/.test(rest)) {
+      const number = /^[$0-9][\w.]*/.exec(rest)[0].replace(/\.+$/, "");
+      tokens.push({ kind: "number", text: number, line });
+      i += number.length;
+    } else {
+      const punct = /^(?:->|==|!=|\.\.\.|\.\.<|&&|\|\||\?\?|[^\s\w])/.exec(rest)[0];
+      tokens.push({ kind: "punct", text: punct, line });
+      i += punct.length;
+    }
   }
-  // A name may be backticked, a func may be an operator, and an enum case counts as a let.
-  const declarations = [...bare.matchAll(/\b(?:(func)\s+(`?[A-Za-z_]\w*`?|[-+*\/%<>=!&|^~?.]+)|(var|let|case)\s+(?!(?:let|var)\b)(`?[A-Za-z_]\w*`?)|(?<![.\w])(init)[?!]?\s*[(<]|(subscript)\s*[(<]|(?:struct|class|enum|actor|extension|protocol)\s+([A-Za-z_][\w.]*))/g)]
-    .map((match) => {
-      const statement = bare.slice(Math.max(bare.lastIndexOf("\n", match.index), bare.lastIndexOf(";", match.index)) + 1, match.index);
-      const kind = match[1] || (match[3] && (match[3] === "case" ? "let" : match[3])) || match[5] || (match[6] && "func") || "type";
-      const written = match[2] || match[4];
-      const name = (written && written.replace(/`/g, "")) || (match[7] && match[7].split(".").at(-1)) || null;
-      const nameAt = written ? match.index + match[0].lastIndexOf(name) : match.index + match[0].length;
-      return { at: match.index, kind, name, nameAt, hidden: /\b(?:private|fileprivate)\b(?!\s*\(set\))/.test(statement) };
-    });
-  const around = (at) => {
-    const chain = [];
-    const taken = new Set();
-    let floor = depth[at];
-    let k = at;
-    for (const declaration of declarations.filter((other) => other.at < at).reverse()) {
-      for (; k > declaration.at; k -= 1) floor = Math.min(floor, depth[k]);
-      if (depth[declaration.at] !== floor || taken.has(floor)) continue;
-      taken.add(floor);
-      chain.push(declaration);
-    }
-    let member = chain.filter((declaration) => declaration.kind !== "type").at(-1);
-    // A use in an attribute after a member belongs to the declaration the attribute is on.
-    if (member && [...bare.slice(member.at, at).matchAll(/\n\s*@/g)].some((line) => depth[member.at + line.index + line[0].length - 1] === depth[member.at])) {
-      const next = declarations.find((other) => other.at > at && depth[other.at] === depth[member.at]);
-      return next && next.kind !== "type" ? around(next.at + 1) : null;
-    }
-    const outside = chain.slice(chain.indexOf(member));
-    return member && { member, types: outside.filter((declaration) => declaration.kind === "type"), hidden: outside.some((declaration) => declaration.hidden) };
-  };
-  return { depth, declarations, around };
+  return tokens;
 }
 
-// What reaches the repo as #filePath does: #filePath itself, and SourceLocation.filePath (#_sourceLocation).
-const ROOT = /#filePath\b|\.filePath\b/g;
-
-// The members of one Swift file that hand a #filePath root to code outside the file. A member holds the root when it
-// uses it or names a member that holds it (bare, or after Self., self. or its type's name). It hands the root out
-// unless it or a type around it is private or fileprivate (private(set) is not), or its type cannot hold a path and it
-// takes no path in: a func or subscript with no result or one of NO_PATH and no parameter that could hold a path, a
-// var or let written as one of NO_PATH. Every other type carries one (a custom struct, a tuple, URLComponents, a type
-// of another file), and so do an init, an enum case and a var or let with no written type. A parameter takes a path in
-// unless its type is one of NO_PATH or StaticString, or its default is #filePath, #line or another source-location
-// literal. The root passes on only through a member that carries it. A use of the root in no member is a fault too.
-// Returns the offsets to report.
-const NO_PATH = /^(?:Void|\(\s*\)|Bool|Int|UInt|Double|Data|Date|Never)$/;
-const noPath = (type) => {
-  const plain = type.trim().replace(/[?!]+$/, "").trim();
-  const collection = /^\[\s*(.+?)\s*(?::\s*(.+?)\s*)?\]$/.exec(plain);
-  return collection ? noPath(collection[1]) && (collection[2] === undefined || noPath(collection[2])) : NO_PATH.test(plain);
-};
-function filePathEscapes(bare, { depth, declarations, around }) {
-  const parameters = (member) => {
-    const rest = bare.slice(member.at);
-    let at = rest.indexOf("(");
-    const from = at;
-    for (let open = 0; at !== -1 && at < rest.length; at += 1) {
-      if (rest[at] === "(") open += 1;
-      else if (rest[at] === ")" && --open === 0) break;
-    }
-    return { list: from === -1 || /[{=]/.test(rest.slice(0, from)) ? "" : rest.slice(from + 1, at), after: rest.slice(at + 1) };
-  };
-  const carries = (member) => {
-    if (member.kind === "init") return true;
-    if (member.kind === "func") {
-      const result = /^[^{]*?->\s*([^{\n]*)/.exec(parameters(member).after);
-      return result !== null && !noPath(result[1].replace(/\bwhere\b.*/, ""));
-    }
-    const written = /^\w+\s+\w+\s*:\s*([^={\n]*)/.exec(bare.slice(member.at));
-    return written === null || !noPath(written[1]);
-  };
-  const takesPath = (member) => member.kind === "func" && parameters(member).list.split(/,(?![^(\[<]*[)\]>])/).some((parameter) => {
-    const typed = /:\s*([^=]*?)\s*(?:=\s*(.*))?$/.exec(parameter.trim());
-    if (!typed) return parameter.trim() !== "";
-    return !(noPath(typed[1].replace(/^inout\s+/, "")) || /^StaticString\b/.test(typed[1]) || /^#(?:filePath|fileID|file|line|column|function|_sourceLocation)\b/.test(typed[2] || ""));
+// The braces of a token list: close maps each "{" to its "}", inner[k] is the "{" of the innermost block around token k,
+// and member(k) is the outermost block around k that no type declaration opens (a func, init, accessor or closure
+// body), so a local belongs to the body of its member.
+function blocks(tokens) {
+  const close = new Map();
+  const inner = [];
+  const stack = [];
+  tokens.forEach((token, k) => {
+    if (token.text === "}" && stack.length > 0) close.set(stack.pop(), k);
+    inner[k] = stack.at(-1);
+    if (token.text === "{") stack.push(k);
   });
-  // A parameter shadows a name in its whole member. A local shadows a use after it in the block that holds its
-  // declaration (let, var, guard let, a closure parameter), or, for for, if let and while let, in the block that opens
-  // after it.
-  const blockEnd = (open) => { let k = open + 1; while (k < bare.length && !(bare[k] === "}" && depth[k] === depth[open])) k += 1; return k; };
-  const shadows = (found, name, at) => {
-    if (!found) return false;
-    const from = found.member.at;
-    const { list } = parameters(found.member);
-    if ((found.member.kind === "func" || found.member.kind === "init") && new RegExp("(?:^|,)\\s*(?:\\w+\\s+)?" + name + "\\s*:").test(list)) return true;
-    const local = new RegExp("\\b(?:(for(?:\\s+case)?\\s+(?:let\\s+|var\\s+)?|(?:if|while)\\s+(?:case\\s+)?(?:let|var)\\s+)|(?:guard\\s+(?:case\\s+)?)?(?:let|var)\\s+)" + name + "\\b|(\\{)\\s*\\(?\\s*(?:\\w+\\s*,\\s*)*" + name + "\\s*(?:,\\s*\\w+\\s*)*\\)?\\s*in\\b", "g");
-    for (const match of bare.slice(from).matchAll(local)) {
-      const p = from + match.index;
-      if (p >= at) break;
-      const named = new RegExp(name + "\\b").exec(match[0]);
-      if (named && p + named.index + name.length === at) return true;
-      let open;
-      if (match[1]) {
-        open = p;
-        while (open < at && !(bare[open] === "{" && depth[open] === depth[p])) open += 1;
-      } else if (match[2]) {
-        open = p;
-      } else {
-        open = p;
-        while (open > from && !(bare[open] === "{" && depth[open] === depth[p] - 1)) open -= 1;
-      }
-      if (bare[open] === "{" && open < at && at < blockEnd(open)) return true;
+  const TYPE_WORDS = new Set(["struct", "class", "enum", "actor", "extension", "protocol"]);
+  const opensType = (open) => {
+    let depth = 0;
+    for (let k = open - 1; k >= 0; k -= 1) {
+      const text = tokens[k].text;
+      if (text === ")" || text === "]") depth += 1;
+      else if (text === "(" || text === "[") { if (depth === 0) return false; depth -= 1; }
+      else if (depth === 0 && (text === "{" || text === "}" || text === ";")) return false;
+      else if (depth === 0 && tokens[k].kind === "name" && TYPE_WORDS.has(text)) return true;
     }
     return false;
   };
-  const holding = new Map();
-  const orphans = [];
-  let uses = [...bare.matchAll(ROOT)].map((match) => match.index);
-  while (uses.length > 0) {
-    const fresh = [];
-    for (const use of uses) {
-      const found = around(use);
-      if (!found) {
-        orphans.push(use);
-        continue;
-      }
-      if (holding.has(found.member)) continue;
-      holding.set(found.member, found.hidden);
-      if (found.member.name && carries(found.member)) {
-        const name = found.member.name.replace(/[^\w]/g, "\\$&");
-        const owner = found.types[0] ? "|" + found.types[0].name.replace(/\W/g, "") : "";
-        const reference = new RegExp("(?:(?:^|[^.\\w])|\\b(?:Self|self" + owner + ")\\.)`?" + name + "(?![\\w" + (/\w/.test(found.member.name) ? "" : "\\/%<>=!&|^~?.+*-") + "])", "g");
-        // A declaration of the same name, an argument label (name:) and a bare name that a parameter or local of the
-        // member around it shadows are no use of the member.
-        for (const match of bare.matchAll(reference)) {
-          const at = match.index + match[0].length;
-          const nameAt = at - found.member.name.length;
-          if (declarations.some((other) => other.nameAt === nameAt) || /^`?:/.test(bare.slice(at))) continue;
-          if (!/\.`?$/.test(match[0].slice(0, -found.member.name.length)) && shadows(around(at), found.member.name, at)) continue;
-          fresh.push(at);
-        }
-      }
+  const member = (k) => {
+    let found = null;
+    for (let open = inner[k]; open !== undefined; open = inner[open]) {
+      if (opensType(open)) break;
+      found = open;
     }
-    uses = fresh;
-  }
-  return [...holding].filter(([member, hidden]) => !hidden && (carries(member) || takesPath(member))).map(([member]) => member.at).concat(orphans);
+    return found === null ? null : { open: found, close: close.has(found) ? close.get(found) : tokens.length };
+  };
+  return { close, inner, member };
 }
 
-// The pin of the code an exempted line depends on: the first 12 hex digits of the SHA-256 of its file's code, comments
-// blanked and white space collapsed. What a line reads can be built anywhere in its file (a call closed on its own
-// line, an enum case, a subscript, an operator), so any edit to the file makes its entries faults until someone judges
-// each reason again and sets the new pin.
-const pinOf = (code) => crypto.createHash("sha256").update(code.replace(/\s+/g, " ")).digest("hex").slice(0, 12);
+// A statement ends at ";", "}", the end of the file, or a line break that the next line does not continue (Swift
+// continues a statement on a line that starts with "." or another operator).
+function ended(tokens, j) {
+  if (!tokens[j] || [";", "}"].includes(tokens[j].text)) return true;
+  if (tokens[j].kind !== "newline") return false;
+  let n = j;
+  while (tokens[n] && tokens[n].kind === "newline") n += 1;
+  return !tokens[n] || tokens[n].kind !== "punct" || ["}", "@"].includes(tokens[n].text);
+}
+const startsStatement = (tokens, k) => k === 0 || ["newline", "{", ";"].includes(tokens[k - 1].kind === "newline" ? "newline" : tokens[k - 1].text);
 
-// What one Swift file names outside MODULE_INPUTS: named maps each file or folder to how the file names it (a null
-// target is a resource name the checker cannot find), and built lists the lines that build a path at run time.
-//
-// A string is a path when it is one from the Swift file's folder or any folder above it, as #filePath code builds it;
-// a string that climbs with ".." counts from every folder of the repo, and one that reaches no file is a fault in any
-// file. A path in another letter case or Unicode normalization names the path it matches, as the Mac file system
-// reads it.
-// A test reaches a repo file outside its bundle only from #filePath or SourceLocation.filePath (ROOT). So the root must
-// stay in its file: a member that hands it to other files is a fault (filePathEscapes), and in a file whose code holds
-// ROOT these forms build a path the check cannot follow, and each is a fault ("built"):
-//   - a string with a \( ) hole or a String(format:) specifier whose fixed text holds a "/" or an extension (a "."
-//     between two holes counts), unless the text before the first hole ends in a folder that is a path (that folder is
-//     then named, so the row must cover all of it), or starts with "/" and is not joined to something before it;
-//   - a bare extension string (".rules"), and a path-like string or "." next to "+", "+=", .append( or .appending(
-//     that is no path itself;
-//   - .appendingPathExtension(, conformingTo:, .joined( whose separator could be part of a file name, and a folder
-//     listing (.enumerator(, .contentsOfDirectory(, .subpaths().
-//   - in a path API (appendingPathComponent(, appending(path:, fileURLWithPath:, atPath:, contentsOfFile:, FilePath()
-//     a holed string is judged whatever its fixed text holds, and appendingPathComponent( and appending(path: join it
-//     to the URL before it, so a leading "/" does not make it absolute.
-// An exemption holds the pin of its file's code, so any edit to the file (the folder a listing gets, a caller that
-// passes another one) makes the line a fault again.
-// This is a bounded contract, not data flow. It does not follow a root a member passes as an argument, a closure or
-// an inout parameter to code of another file, a root stored by assignment (a setUp() that fills a stored property), a private root read
-// through another instance (shared.base), a tuple-destructured let, a root an exempted member hands to other files
-// (its exemption gives the reason; a caller in another file is not in its pin), a path from an environment variable, FileManager.currentDirectoryPath, a path read from a
-// file, a gitignored file, a path inside a longer string with no hole, or Swift source the scanner misreads (a regex
-// literal holding a quote). The train gate and the nightly run still run every replay without the cache.
-const PATH_TEXT = /^[A-Za-z0-9_.\/+-]+$/;
-const EXTENSION = /\.[A-Za-z][A-Za-z0-9]*$/;
+// The path steps after tokens[j - 1]: .appendingPathComponent("…") and .appending(path: "…") with a literal that has no
+// hole, .standardizedFileURL, and, when up is set, .deletingLastPathComponent(). A step may start the next line.
+function pathSteps(tokens, j, up) {
+  const steps = [];
+  const text = (n) => tokens[n] && tokens[n].text;
+  const plain = (n) => tokens[n] && tokens[n].kind === "string" && !tokens[n].literal.text.includes("\0");
+  for (;;) {
+    let n = j;
+    while (tokens[n] && tokens[n].kind === "newline") n += 1;
+    if (text(n) !== ".") return { steps, next: j };
+    const name = text(n + 1);
+    if (up && name === "deletingLastPathComponent" && text(n + 2) === "(" && text(n + 3) === ")") {
+      steps.push(null);
+      j = n + 4;
+    } else if (name === "standardizedFileURL") {
+      j = n + 2;
+    } else if (name === "appendingPathComponent" && text(n + 2) === "(" && plain(n + 3) && text(n + 4) === ")") {
+      steps.push(tokens[n + 3].literal.text);
+      j = n + 5;
+    } else if (name === "appending" && text(n + 2) === "(" && text(n + 3) === "path" && text(n + 4) === ":" && plain(n + 5) && text(n + 6) === ")") {
+      steps.push(tokens[n + 5].literal.text);
+      j = n + 7;
+    } else {
+      return { steps, next: j };
+    }
+  }
+}
+
+// The repo path a URL reaches from base after steps, or null when it leaves the repo. null in steps is
+// .deletingLastPathComponent().
+function walk(base, steps) {
+  let at = base;
+  for (const step of steps) {
+    if (at === null) return null;
+    at = step === null ? (at === "." ? null : path.posix.dirname(at)) : path.posix.normalize(path.posix.join(at, step)).replace(/\/$/, "");
+    if (at !== null && (at === ".." || at.startsWith("../"))) return null;
+  }
+  return at;
+}
+
+// What reaches the repo outside the bundle: the path of the Swift file (#filePath, #file, a SourceLocation from
+// #_sourceLocation, a .filePath or .sourceLocation member, URL(filePath:), a #sourceLocation directive that changes
+// #filePath), and the working directory. What climbs from a path to another one: these calls (and their mutating forms), a "." or ".."
+// string that is not compared with == or !=, and a ".." part next to a hole.
+const ROOT_HASH = new Set(["#filePath", "#file", "#_sourceLocation", "#sourceLocation"]);
+const ROOT_NAME = new Set(["filePath", "_filePath", "currentDirectoryPath", "currentDirectory"]);
+const CLIMB_NAME = new Set(["deletingLastPathComponent", "deleteLastPathComponent", "deletingPathExtension", "deletePathExtension", "appendingPathExtension", "appendPathExtension", "pathComponents"]);
 const CLIMB = /(?:^|\/)\.\.(?:\/|$)/;
 // The Mac file system ignores letter case and Unicode normalization.
 const caseless = (target) => target.normalize("NFC").toLowerCase();
-// Code before a literal that joins it to a string built before it, code before a literal that a path API appends to a
-// URL, and code before a literal that a path API reads.
-const JOINED = /(?:\+=?|\.append(?:ing)?\((?:\s*contentsOf:)?)\s*$/;
-const PATH_JOIN = /(?:\.appendingPathComponent\(|\.appending\(\s*(?:path|component|components):)\s*$/;
-const PATH_ARGUMENT = /(?:\.appendingPathComponent\(|\.appending\(\s*(?:path|component|components):|fileURLWithPath:|atPath:|contentsOfFile:|FilePath\()\s*$/;
-const FORMAT = /%(?:\d+\$)?[-+ 0#]*\d*(?:\.\d+)?(?:hh|h|ll|l|q|L|z|t|j)?[@dDiuUxXoOfFeEgGcCsSpaA]/g;
-const pathLike = (text) => PATH_TEXT.test(text) && !/^[.\/]*$/.test(text) && (text.includes("/") || EXTENSION.test(text));
 
-function namedPaths(files, index, file, { source, code, bare, strings }) {
+// The pin of a file's code: the first 12 hex digits of the SHA-256 of its code with comments and string text blanked and
+// white space collapsed, then the text of each string. Comments, so the markers and the pin itself, are not in it.
+const pinOf = ({ bare, strings }) => crypto.createHash("sha256")
+  .update(bare.replace(/\s+/g, " ").trim() + "\0" + [...strings].sort((a, b) => a.start - b.start).map((literal) => literal.text).join("\0"))
+  .digest("hex").slice(0, 12);
+
+// What one Swift file names outside MODULE_INPUTS, and the faults in how it reaches the repo. named maps each file or
+// folder to how the file names it (a null target is a resource name the checker cannot find); faults lists
+// {line, rule}.
+//
+// A string names a path when it is one from the Swift file's folder or any folder above it, as #filePath code builds it.
+// A string that climbs with ".." counts from every folder of the repo, and one that reaches no file is a fault. The end
+// of an absolute path that is a repo path of two or more parts names it. A path in another letter case or Unicode
+// normalization names the path it matches, as the Mac file system reads it.
+//
+// The check does not follow data. It proves a small set of forms and fails closed on the rest. Every root (ROOT_HASH,
+// ROOT_NAME, .sourceLocation) and every climb (CLIMB_NAME, a "." or ".." string, a ".." next to a hole) must sit in one
+// of these forms:
+//   1. let X = URL(fileURLWithPath: R) or URL(filePath: R), as a statement of its own in a function body, followed only
+//      by .deletingLastPathComponent(), .standardizedFileURL and .appendingPathComponent("…") or .appending(path: "…")
+//      with a literal that has no hole. R is #filePath, or a String parameter of the function that defaults to #filePath
+//      and that no call passes, so it is the path of each caller's file. The check computes the URL from that file.
+//   2. Each other use of X in its member is one of: let Y = X followed by the same literal steps (Y is then judged as
+//      X is), String(contentsOf: X…), Data(contentsOf: X…), fileExists(atPath: X….path), enumerator(at: X…) and
+//      contentsOfDirectory(at: X…). Each names the path it computes, which must exist; a folder must be covered whole.
+//      Any other use of the name, a shadow or a label of the same name included, fails the proof.
+//   3. A StaticString parameter that defaults to #filePath or #file, or a SourceLocation that defaults to
+//      #_sourceLocation, that the function only passes as file:, filePath: or sourceLocation: to #expect, #require,
+//      Issue.record, withKnownIssue or an XCT assertion.
+// Anything else is a fault until a marker covers it: "// replay-path: <path>, …" names every repo path the code reaches
+// through it, anywhere, and "// replay-path: none (<reason>)" says it reaches none. A marker at the end of a line
+// covers that line; a marker on its own line covers the declaration or statement below it, its body included. The
+// check verifies that each named path exists, and it names the path, so every row must cover it. A file with a marker
+// holds "// replay-pin: <pin>" (pinOf), so an edit anywhere in the file makes the markers faults until someone judges
+// them again. A marker that covers no fault is a fault too.
+// This is a bounded contract. A marked path is a reviewed claim the check cannot prove; a caller in another file of a
+// marked member is not in its pin, but it can only go below the marked path without a climb, and a climb is judged in
+// every file. Not followed: a path from an environment variable or the process arguments, a path string edited at
+// run time (dropLast, replacingOccurrences) in a file with no root, a ".." that code assembles from other strings, a
+// symbolic link, a gitignored file, and Swift source the scanner misreads (a regex literal holding a quote). The train
+// gate and the nightly run still run every replay without the cache.
+function namedPaths(files, index, file, scan, module) {
+  const { source, code, strings, tokens } = scan;
   const folders = [];
   for (let folder = path.posix.dirname(file); folders.at(-1) !== "."; folder = path.posix.dirname(folder)) folders.push(folder);
-  // A literal resolves from each folder above the Swift file, or, when it climbs with "..", from every folder of the
-  // repo, since the code may have pointed it anywhere first. The Mac file system ignores letter case, so a literal that
-  // names no path in its own case names the paths it matches in any case.
+  const lookup = (target) => index.known.has(target) ? [target] : index.caseless.get(caseless(target)) || [];
   const resolve = (literal) => {
     const targets = (CLIMB.test(literal) ? index.folders : folders)
       .map((base) => path.posix.normalize(path.posix.join(base, literal)).replace(/\/$/, ""))
@@ -362,13 +355,8 @@ function namedPaths(files, index, file, { source, code, bare, strings }) {
     return exact.length > 0 ? [...new Set(exact)] : [...new Set(targets.flatMap((target) => index.caseless.get(caseless(target)) || []))];
   };
   const named = new Map();
-  const built = [];
-  const lineAt = (at) => source.slice(0, at).split("\n").length;
-  const pin = pinOf(code);
-  const build = (at, rule) => {
-    const line = lineAt(at);
-    built.push({ file, line, text: source.split("\n")[line - 1].trim(), rule, pin });
-  };
+  const faults = [];
+  const judged = [];
 
   const resources = new Set();
   for (const listed of files) {
@@ -382,49 +370,236 @@ function namedPaths(files, index, file, { source, code, bare, strings }) {
     if (!resources.has(resource)) named.set(null, 'forResource: "' + resource + '", which is no file or folder of ParentodoTests or Parentodo/Resources');
   }
 
-  for (const literal of strings) {
-    const { text } = literal;
-    if (/^[.\/]*$/.test(text) || text.includes("\0")) continue;
+  tokens.forEach((token, k) => {
+    if (token.kind !== "string") return;
+    const { text, line } = token.literal;
+    const pieces = text.split("\0");
+    pieces.forEach((piece, at) => {
+      if (at === 0 && !piece.startsWith("/")) return;
+      for (let slash = piece.indexOf("/"); slash !== -1; slash = piece.indexOf("/", slash + 1)) {
+        const tail = piece.slice(slash + 1).replace(/\/+$/, "");
+        if (tail.includes("/")) for (const target of lookup(tail)) named.set(target, 'the end of the path "' + text.replace(/\0/g, "\\(…)") + '"');
+      }
+    });
+    if (/^[.\/]*$/.test(text)) {
+      const compared = ["==", "!="].includes(tokens[k - 1] && tokens[k - 1].text) || ["==", "!="].includes(tokens[k + 1] && tokens[k + 1].text);
+      if (text.includes(".") && !compared) judged.push({ line, rule: 'the string "' + text + '"' });
+      return;
+    }
+    if (text.includes("\0")) {
+      if (CLIMB.test(text.replace(/\0/g, "x"))) judged.push({ line, rule: 'a ".." next to a hole in "' + text.replace(/\0/g, "\\(…)") + '"' });
+      return;
+    }
     const targets = resolve(text);
     for (const target of targets) named.set(target, 'the string "' + text + '"');
-    if (targets.length === 0 && CLIMB.test(text)) build(literal.start, 'the ".." path "' + text + '", which reaches no file from any folder');
+    if (targets.length === 0 && CLIMB.test(text)) judged.push({ line, rule: 'the ".." path "' + text + '", which reaches no file from any folder' });
+  });
+
+  const { close, member } = scan.blocks;
+  const text = (n) => tokens[n] && tokens[n].text;
+  const accounted = new Set();
+  // The list of a declaration's parameters around token k: {open, closeAt, name (the func's, or null), body (the "{")}.
+  const declarationAround = (k) => {
+    let depth = 0;
+    let open = k;
+    for (; open >= 0; open -= 1) {
+      if (text(open) === ")") depth += 1;
+      else if (text(open) === "(" && depth-- === 0) break;
+    }
+    if (open < 0) return null;
+    let closeAt = open;
+    for (let d = 0; closeAt < tokens.length; closeAt += 1) {
+      if (text(closeAt) === "(") d += 1;
+      else if (text(closeAt) === ")" && --d === 0) break;
+    }
+    let body = closeAt + 1;
+    while (body < tokens.length && !["{", "}", ";"].includes(text(body))) body += 1;
+    const named = tokens[open - 1] && tokens[open - 1].kind === "name" && text(open - 2) === "func" ? text(open - 1) : null;
+    return text(body) === "{" ? { open, closeAt, name: named, body, end: close.get(body) } : null;
+  };
+
+  // Proves a local let at token from (form 1 and 2) for each base, the repo path X holds for one caller. Returns the
+  // tokens it accounts for, or the reason it fails.
+  const proveLocal = (from, name, bases, used) => {
+    const around = member(from);
+    if (!around || !startsStatement(tokens, from)) return "the root is not a let of its own in a function body";
+    if (bases.some((base) => base === null)) return "the URL leaves the repo";
+    for (let u = around.open + 1; u < around.close; u += 1) {
+      if (u === from + 1 || tokens[u].kind !== "name" || tokens[u].text !== name) continue;
+      const { steps, next } = pathSteps(tokens, u + 1, false);
+      const targets = bases.map((base) => walk(base, steps));
+      const p = (n) => text(u - n);
+      let how = null;
+      if (p(1) === "=" && tokens[u - 2].kind === "name" && p(3) === "let" && startsStatement(tokens, u - 3) && ended(tokens, next)) {
+        const why = proveLocal(u - 3, p(2), targets, used);
+        if (why) return why;
+        continue;
+      }
+      if (p(1) === ":" && p(2) === "contentsOf" && p(3) === "(" && ["String", "Data"].includes(p(4)) && [",", ")"].includes(text(next))) how = "read";
+      else if (p(1) === ":" && p(2) === "atPath" && p(3) === "(" && p(4) === "fileExists" && text(next) === "." && text(next + 1) === "path" && [",", ")"].includes(text(next + 2))) how = "tested";
+      else if (p(1) === ":" && p(2) === "at" && p(3) === "(" && ["enumerator", "contentsOfDirectory"].includes(p(4)) && [",", ")"].includes(text(next))) how = "listed";
+      if (!how) return "line " + tokens[u].line + " uses " + name + " in a form the check cannot prove";
+      for (const target of targets) {
+        if (target === null) return "line " + tokens[u].line + " leaves the repo";
+        const found = lookup(target);
+        if (found.length === 0) return "line " + tokens[u].line + " reaches " + target + ", which is no file or folder of the repo";
+        for (const each of found) used.push([each, how + " at line " + tokens[u].line]);
+      }
+    }
+    return null;
+  };
+  // Form 1: the let whose URL starts at root token k, with R = the token at k.
+  const head = (k) => {
+    const from = k - 7;
+    if (text(from) !== "let" || !tokens[from + 1] || tokens[from + 1].kind !== "name" || text(from + 2) !== "=" || text(from + 3) !== "URL" || text(from + 4) !== "(" ||
+      !["fileURLWithPath", "filePath"].includes(text(from + 5)) || text(from + 6) !== ":" || text(from + 8) !== ")") return null;
+    const { steps, next } = pathSteps(tokens, from + 9, true);
+    return ended(tokens, next) ? { from, name: text(from + 1), steps, tokens: [from + 5, k, ...range(from + 9, next)] } : null;
+  };
+  const prove = (k, bases) => {
+    const found = head(k);
+    if (!found) return { why: "not a let X = URL(fileURLWithPath: …) with literal steps" };
+    const used = [];
+    const why = proveLocal(found.from, found.name, bases.map((base) => walk(base, found.steps)), used);
+    return why ? { why } : { used, tokens: found.tokens };
+  };
+  const accept = (proof) => {
+    for (const [target, how] of proof.used) named.set(target, "the URL it " + how);
+    for (const k of proof.tokens) accounted.add(k);
+  };
+  const PASS_LABELS = new Set(["file", "filePath", "sourceLocation"]);
+  const passesThrough = (u) => {
+    if (text(u - 1) !== ":" || !PASS_LABELS.has(text(u - 2)) || ![",", ")"].includes(text(u + 1))) return false;
+    let depth = 0;
+    let open = u - 3;
+    for (; open >= 0; open -= 1) {
+      if (text(open) === ")") depth += 1;
+      else if (text(open) === "(" && depth-- === 0) break;
+    }
+    const callee = text(open - 1);
+    return ["#expect", "#require"].includes(callee) || /^XCT/.test(callee) || callee === "withKnownIssue" || callee === "record" && text(open - 2) === "." && text(open - 3) === "Issue";
+  };
+
+  const order = range(0, tokens.length);
+  order.sort((a, b) => (tokens[b].kind === "hash") - (tokens[a].kind === "hash") || a - b);
+  for (const k of order) {
+    const token = tokens[k];
+    const root = token.kind === "hash" ? ROOT_HASH.has(token.text) : token.kind === "name" && (ROOT_NAME.has(token.text) || token.text === "sourceLocation" && text(k - 1) === ".");
+    const climb = token.kind === "name" && CLIMB_NAME.has(token.text);
+    if (!root && !climb) continue;
+    if (accounted.has(k)) continue;
+    let why = null;
+    if (token.text === "#filePath" && text(k - 7) === "let") {
+      const proof = prove(k, [file]);
+      if (proof.why) why = proof.why;
+      else accept(proof);
+    } else if (ROOT_HASH.has(token.text) && text(k - 1) === "=" && text(k - 3) === ":" && tokens[k - 4] && tokens[k - 4].kind === "name" && [",", ")"].includes(text(k + 1 + (text(k + 1) === "\n" ? 1 : 0)))) {
+      const parameter = text(k - 4);
+      const type = text(k - 2);
+      const declaration = declarationAround(k);
+      if (!declaration) why = "a root parameter of no function";
+      else if (type === "String" && token.text === "#filePath") {
+        // Form 1 with R a parameter: the path of each caller's file.
+        const label = tokens[k - 5].kind === "name" ? text(k - 5) : parameter;
+        const uses = range(declaration.body + 1, declaration.end).filter((u) => tokens[u].kind === "name" && tokens[u].text === parameter);
+        const calls = [];
+        if (!declaration.name) why = "a root parameter of an init, subscript or closure";
+        else if (label === "_") why = "a root parameter without a label";
+        else {
+          for (const [other, { tokens: theirs }] of module) {
+            theirs.forEach((call, c) => {
+              if (call.kind !== "name" || call.text !== declaration.name || other === file && c === declaration.open - 1) return;
+              if (theirs[c + 1] && theirs[c + 1].text === "(") {
+                let depth = 0;
+                for (let a = c + 1; a < theirs.length; a += 1) {
+                  if (["(", "[", "{"].includes(theirs[a].text)) depth += 1;
+                  else if ([")", "]", "}"].includes(theirs[a].text) && --depth === 0) break;
+                  else if (depth === 1 && theirs[a].text === label && theirs[a + 1] && theirs[a + 1].text === ":") why = "a call at " + other + ":" + call.line + " passes " + label + ":";
+                }
+                calls.push(other);
+              } else {
+                why = why || declaration.name + " at " + other + ":" + call.line + " is not a call";
+              }
+            });
+          }
+        }
+        if (!why && uses.length === 0) why = "the root parameter is not used";
+        const proofs = why ? [] : uses.map((u) => prove(u, [...new Set(calls)]));
+        why = why || (proofs.find((proof) => proof.why) || {}).why || null;
+        if (!why) proofs.forEach(accept);
+      } else if ((type === "StaticString" && ["#filePath", "#file"].includes(token.text)) || (type === "SourceLocation" && token.text === "#_sourceLocation")) {
+        // Form 3.
+        const label = (u) => text(u + 1) === ":" && ["(", ","].includes(text(u - 1));
+        const uses = range(declaration.body + 1, declaration.end).filter((u) => tokens[u].kind === "name" && tokens[u].text === parameter && !label(u));
+        const leak = uses.find((u) => !passesThrough(u));
+        if (leak !== undefined) why = "line " + tokens[leak].line + " uses " + parameter + " in a form the check cannot prove";
+      } else {
+        why = "a root parameter of type " + type;
+      }
+    } else {
+      why = root ? "not a form the check proves" : "a path that climbs";
+    }
+    if (why) judged.push({ line: token.line, rule: token.text + ": " + why });
+    else accounted.add(k);
   }
 
-  if (!new RegExp(ROOT.source).test(bare)) return { named, built };
-  for (const literal of strings) {
-    const holed = literal.text.replace(FORMAT, "\0");
-    const shown = holed.replace(/\0/g, "\\(…)");
-    if (holed.includes("\0")) {
-      const pieces = holed.split("\0");
-      const dotted = (piece, at) => piece === "." && at > 0 && at < pieces.length - 1;
-      const before = bare.slice(0, literal.start);
-      const joined = JOINED.test(before) || PATH_JOIN.test(before);
-      const pathy = PATH_ARGUMENT.test(before) || pieces.some((piece, at) => piece.includes("/") || /\.[A-Za-z][A-Za-z0-9]*(?=\s|$)/.test(piece) || dotted(piece, at));
-      if (holed.startsWith("/") && !joined || !pathy) continue;
-      const folder = pieces[0].slice(0, pieces[0].lastIndexOf("/") + 1);
-      const targets = folder && !holed.startsWith("/") ? resolve(folder) : [];
-      for (const target of targets) named.set(target, 'the folder before the hole in "' + shown + '"');
-      if (targets.length === 0) build(literal.start, 'a hole in "' + shown + '"');
-    } else if (/^\.[A-Za-z][A-Za-z0-9]*$/.test(literal.text)) {
-      build(literal.start, 'the extension "' + literal.text + '"');
-    } else if (literal.text === "." || pathLike(literal.text) && resolve(literal.text).length === 0) {
-      const before = bare.slice(0, literal.start);
-      const after = bare.slice(literal.end);
-      if (JOINED.test(before) || /^\s*\+(?!=)/.test(after)) build(literal.start, '"+" or .appending next to "' + literal.text + '"');
+  // Markers: "// replay-path: …" in a comment, and the file's "// replay-pin: …".
+  const lines = source.split("\n");
+  const codeLines = code.split("\n");
+  const markers = [];
+  const pins = [];
+  lines.forEach((sourceLine, at) => {
+    for (const [word, list] of [["replay-path:", markers], ["replay-pin:", pins]]) {
+      const offset = sourceLine.indexOf(word);
+      if (offset === -1 || codeLines[at][offset] !== " ") continue;
+      list.push({ line: at + 1, claim: sourceLine.slice(offset + word.length).trim(), trailing: codeLines[at].trim() !== "", used: false });
+    }
+  });
+  for (const marker of markers) {
+    if (marker.trailing) {
+      marker.from = marker.to = marker.line;
+    } else {
+      let s = tokens.findIndex((token) => token.line > marker.line && token.kind !== "newline");
+      if (s === -1) continue;
+      marker.from = tokens[s].line;
+      while (text(s) === "@") {
+        s += 2;
+        if (text(s) === "(") { for (let d = 0; s < tokens.length; s += 1) { if (text(s) === "(") d += 1; else if (text(s) === ")" && --d === 0) break; } s += 1; }
+        while (tokens[s] && tokens[s].kind === "newline") s += 1;
+      }
+      let depth = 0;
+      for (; s < tokens.length; s += 1) {
+        if (["(", "["].includes(text(s))) depth += 1;
+        else if ([")", "]"].includes(text(s))) depth -= 1;
+        else if (text(s) === "{" && depth === 0) { s = close.has(s) ? close.get(s) : tokens.length - 1; break; }
+        else if (depth === 0 && ended(tokens, s)) break;
+      }
+      marker.to = tokens[Math.min(s, tokens.length - 1)].line;
+    }
+    const none = /^none\s*\((.*\S.*)\)$/.exec(marker.claim);
+    const claimed = none || /^none\b/.test(marker.claim) ? [] : marker.claim.split(/[,\s]+/).filter(Boolean);
+    if (!none && claimed.length === 0) faults.push({ line: marker.line, rule: 'a marker with no path, and no "none (<reason>)"' });
+    for (const target of claimed) {
+      if (index.known.has(target.replace(/\/+$/, ""))) named.set(target.replace(/\/+$/, ""), "the marker at line " + marker.line);
+      else faults.push({ line: marker.line, rule: "the marker names " + target + ", which is no file or folder of the repo" });
     }
   }
-  for (const match of bare.matchAll(/\.appendingPathExtension\s*\(/g)) build(match.index, ".appendingPathExtension");
-  for (const match of bare.matchAll(/\.joined\s*\(/g)) {
-    const open = match.index + match[0].length;
-    const separator = strings.find((literal) => /^\s*separator:\s*$/.test(bare.slice(open, literal.start)));
-    const safe = separator && /^\s*\)/.test(bare.slice(separator.end)) && separator.text !== "" && !PATH_TEXT.test(separator.text);
-    if (!safe) build(match.index, ".joined with a separator a file name can hold");
+  for (const { line, rule } of judged) {
+    const covering = markers.filter((marker) => marker.from <= line && line <= marker.to);
+    covering.forEach((marker) => { marker.used = true; });
+    if (covering.length === 0) faults.push({ line, rule, marker: true });
   }
-  for (const match of bare.matchAll(/\bconformingTo\s*:/g)) build(match.index, "conformingTo:");
-  for (const match of bare.matchAll(/\.(?:enumerator|contentsOfDirectory|subpathsOfDirectory|subpaths)\s*\(/g)) build(match.index, "a folder listing");
-  for (const at of filePathEscapes(bare, outline(bare))) build(at, "a #filePath root that code outside the file can reach");
-  return { named, built };
+  for (const marker of markers) if (!marker.used) faults.push({ line: marker.line, rule: "a marker that covers no root or climb. Delete it" });
+  const pin = pinOf(scan);
+  if (markers.length > 0 && !pins.some((other) => other.claim === pin)) {
+    faults.push({ line: (pins[0] || markers[0]).line, rule: pins.length > 0 ? "the code of the file changed since its markers were judged. Judge each again" : "a file with markers and no pin", pin });
+  }
+  if (markers.length === 0) for (const other of pins) faults.push({ line: other.line, rule: "a pin in a file with no marker. Delete it" });
+  for (const fault of faults) if (fault.marker || fault.pin) fault.pin = pin;
+  return { named, faults };
 }
+
+const range = (from, to) => Array.from({ length: Math.max(0, to - from) }, (_, at) => from + at);
 
 // One line per fault; an empty list means every row lists its module inputs and every file outside them that a test
 // file names.
@@ -437,13 +612,16 @@ function problems(repo) {
   const swift = files.filter((file) => file.startsWith(TESTS + "/") && file.endsWith(".swift"));
   const scanned = new Map(swift.map((file) => {
     const source = fs.readFileSync(path.join(repo, file), "utf8");
-    return [file, { source, ...scanSwift(source) }];
+    const scan = { source, ...scanSwift(source) };
+    scan.tokens = tokenize(scan.bare, scan.strings);
+    scan.blocks = blocks(scan.tokens);
+    return [file, scan];
   }));
   const known = new Set(files.flatMap((file) => file.split("/").map((_, at, parts) => parts.slice(0, at + 1).join("/"))));
   const folded = new Map();
   for (const target of known) folded.set(caseless(target), [...(folded.get(caseless(target)) || []), target]);
   const index = { known, caseless: folded, folders: [".", ...new Set(files.flatMap((file) => file.split("/").slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join("/"))))] };
-  const scans = swift.map((file) => [file, namedPaths(files, index, file, scanned.get(file))]);
+  const scans = swift.map((file) => [file, namedPaths(files, index, file, scanned.get(file), scanned)]);
   const named = new Map(scans.map(([file, scan]) => [file, scan.named]));
   for (const row of rows) {
     const fault = (text) => found.push(row.id + ": " + text + ". Add an in=<path> column to its row in " + TABLE);
@@ -465,22 +643,11 @@ function problems(repo) {
       }
     }
   }
-  const exempt = fs.existsSync(path.join(repo, EXEMPT)) ? JSON.parse(fs.readFileSync(path.join(repo, EXEMPT), "utf8")) : [];
-  const used = new Set();
-  const lineOf = new Map();
-  for (const built of scans.flatMap(([, scan]) => scan.built)) {
-    const same = exempt.filter((other) => other.file === built.file && other.line === built.text);
-    const entry = same.find((other) => other.pin === built.pin && [undefined, built.line].includes(lineOf.get(other)));
-    if (entry) {
-      used.add(entry);
-      lineOf.set(entry, built.line);
+  for (const [file, scan] of scans) {
+    for (const { line, rule, pin } of scan.faults) {
+      found.push(file + ":" + line + " builds a repo path at run time (" + rule + "), which the replay key cannot follow" + (pin === undefined ? "" :
+        '. Name each repo path it reaches in "// replay-path: <path>, …", or write "// replay-path: none (<reason>)", above its declaration or at the end of the line, and set "// replay-pin: ' + pin + '" in the file'));
     }
-    else found.push(built.file + ":" + built.line + " builds a repo path at run time (" + built.rule + "), which the replay key cannot follow. " +
-      (same.length > 0 ? "Its entry in " + EXEMPT + " was judged on other code. Judge the reason again against the code now, then set " :
-        "Name the file as one string literal, or add the line to " + EXEMPT + " with the reason it reads no repo file and ") + '"pin": "' + built.pin + '"');
-  }
-  for (const entry of exempt) {
-    if (!used.has(entry)) found.push(EXEMPT + ": the entry for " + entry.file + ' "' + entry.line + '" silences no fault. Delete it');
   }
   return found;
 }

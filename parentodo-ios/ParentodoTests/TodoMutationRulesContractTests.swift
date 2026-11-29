@@ -1,3 +1,4 @@
+// replay-pin: b1dca6fd3087
 import Foundation
 import Testing
 @testable import Parentodo
@@ -84,6 +85,7 @@ struct TodoMutationRulesContractTests {
 
     /// Walks up from this test file to the worktree's `parentodo-ios/firestore.rules`, so the
     /// contract test follows the checkout it was built from instead of an absolute path.
+    // replay-path: parentodo-ios/firestore.rules
     private static func rulesDocument(testFile: String = #filePath) throws -> TodoMutationRulesDocument {
         var directory = URL(fileURLWithPath: testFile).deletingLastPathComponent()
         var searched: [String] = []

@@ -39,7 +39,10 @@ const FILES = {
     '    let table = Bundle.main.url(forResource: "Table", withExtension: "json")',
     '    let graph = Bundle(for: GraphDriver.self).url(forResource: "Fixtures", withExtension: nil)?.appendingPathComponent("Graph")',
     '    let ja = Bundle.main.path(forResource: "Guides", ofType: nil)',
-    '    private let twin = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../functions/src/shift.js")',
+    "    func twin() throws -> Data {",
+    "        let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()",
+    '        return try Data(contentsOf: here.appendingPathComponent("../../functions/src/shift.js"))',
+    "    }",
     "}",
     "",
   ].join("\n"),
@@ -153,11 +156,13 @@ test("check prints one line per fault and exits 1; a complete table exits 0", (t
   assert.equal(spawnSync("node", [SCRIPT], { encoding: "utf8" }).status, 2);
 });
 
-// A path a test builds at run time names no file the check can follow, so the check cannot say what the row must
-// list. In a file that reaches the repo through #filePath, each such form is a fault until the line names its file as
-// one literal or the exemption file says why it reads no repo file.
+// A path a test builds at run time names no file the check can follow. So the check proves a few forms (namedPaths in
+// replay-inputs.js lists them) and fails closed on every other form that holds a root or climbs, until a marker names
+// what it reaches. The corpus below is every silent green the reviews and attack passes found, round 1 to round 3.
 const DRIVER = TESTS + "/GraphDriver.swift";
-const DRIVER_NEXT_LINE = FILES[DRIVER].split("\n").length;
+const OTHER = TESTS + "/OtherTests.swift";
+const runTime = (found) => found.filter((fault) => / builds a repo path at run time /.test(fault));
+// Each form of rounds 1 and 2 (RUN_TIME_FORMS) runs in a function whose local dir is the repo, a root of the proven form.
 const RUN_TIME_FORMS = [
   ["interpolation", 'let rules = dir.appendingPathComponent("\\(Self.stem).rules")'],
   ["interpolation with a quote inside the hole", 'let f = dir.appendingPathComponent("\\(flag ? "a" : "b").json")'],
@@ -191,56 +196,7 @@ const RUN_TIME_FORMS = [
   ["Korean letters after a hole", 'let f = URL(fileURLWithPath: "\\(dir.path)/문서/가이드.md")'],
   ['more ".." than any folder of the repo holds', 'let f = dir.appendingPathComponent("../../../../../../../functions/src/shift.js")'],
 ];
-
-test("a path a #filePath file builds at run time is a fault, whatever form builds it", (t) => {
-  const silent = [];
-  for (const [form, line] of RUN_TIME_FORMS) {
-    const found = problems(makeRepo(t, { extra: { [DRIVER]: FILES[DRIVER] + line + "\n" } }));
-    const wanted = new RegExp("^" + DRIVER + ":" + DRIVER_NEXT_LINE + " builds a repo path at run time \\(.+\\), which the replay key cannot follow");
-    if (!found.some((fault) => wanted.test(fault))) silent.push(form + ": " + (found.join(" | ") || "no fault"));
-  }
-  assert.deepEqual(silent, []);
-});
-
-test("the fixed folder before a hole is a path the row must cover", (t) => {
-  const line = 'private let f = URL(fileURLWithPath: #filePath).appendingPathComponent("../../functions/test/\\(name).json")\n';
-  const extra = { "functions/test/a.json": "{}\n", [DRIVER]: FILES[DRIVER] + line };
-  assert.match(problems(makeRepo(t, { extra })).join("\n"), /GraphDriver\.swift names functions\/test \(.*\), which the row does not cover/);
-  assert.deepEqual(problems(makeRepo(t, { extra, inputs: [...ROW_INPUTS, "functions/test"] })), []);
-  const inModule = 'private let f = URL(fileURLWithPath: #filePath).appendingPathComponent("Fixtures/Graph/\\(name).json")\n';
-  assert.deepEqual(problems(makeRepo(t, { extra: { [DRIVER]: FILES[DRIVER] + inModule } })), []);
-});
-
-test("run-time strings that are no repo path, or sit in a file without #filePath, are no fault", (t) => {
-  const other = TESTS + "/OtherTests.swift";
-  for (const [where, file, line] of [
-    ["a Firestore path", other, 'let doc = "families/\\(id)/todos/\\(todo)"'],
-    ["an export name", other, 'let png = out.appendingPathComponent("\\(name).png")'],
-    ["+ without #filePath", other, 'let png = name + ".png"'],
-    ["joined without #filePath", other, 'let key = parts.joined(separator: "/")'],
-    ["appendingPathExtension without #filePath", other, 'let png = out.appendingPathComponent(name).appendingPathExtension("png")'],
-    ["an absolute path", DRIVER, 'let tmp = URL(fileURLWithPath: "/tmp/parentodo-\\(UUID().uuidString)/Sources")'],
-    ["a message", DRIVER, 'let why = "searched \\(dirs.count) folders: \\(dirs.joined(separator: ", "))"'],
-    ["a hex digest", DRIVER, 'let hex = bytes.map { String(format: "%02x", $0) }.joined(separator: "\\n")'],
-    ["a private #filePath helper", DRIVER, 'private func root(from testFile: String = #filePath, depth: Int) -> URL { URL(fileURLWithPath: testFile) }'],
-    ["a #filePath helper that returns Bool", DRIVER, 'func twinExists(from testFile: String = #filePath) -> Bool { FileManager.default.fileExists(atPath: testFile) }'],
-    ["a #filePath helper that returns nothing", DRIVER, 'func touchTwin(from testFile: String = #filePath) throws { _ = try Data(contentsOf: URL(fileURLWithPath: testFile)) }'],
-    ["a #filePath helper in a private type", DRIVER, 'private enum Root {\n    static func url(from testFile: String = #filePath) -> URL { URL(fileURLWithPath: testFile) }\n}'],
-    ["a test whose #filePath root stays local", DRIVER, 'func readsTwin() throws {\n    let root = URL(fileURLWithPath: #filePath)\n    _ = try Data(contentsOf: root.appendingPathComponent("../../functions/src/shift.js"))\n}'],
-    ["a helper that returns what it read, not the path", DRIVER, 'enum Twin {\n    static func text(from testFile: String = #filePath) throws -> Data { try Data(contentsOf: URL(fileURLWithPath: testFile)) }\n    static let copy = try? text()\n}'],
-    ["a parameter, a local or a label that shares a #filePath member's name", DRIVER, 'enum Days {\n    private static func json(file: String = #filePath) -> URL { URL(fileURLWithPath: file) }\n    static func offset(_ json: Any?) -> [String: Int] { json as? [String: Int] ?? [:] }\n    struct Row { func json() -> [String] { [] } }\n    static let full: [String] = { var out: [String] = []; for json in [1] { out.append(String(json)) }; return out }()\n    static let sizes = [1].map { json in json + 1 }\n    static func call() -> [String: Int] { offset(json: 1) }\n}'],
-    ["an XCTest-style helper whose #filePath is a StaticString", DRIVER, 'func expectRows(_ rows: [Int], _ count: Int?, file: StaticString = #filePath, line: UInt = #line) {}'],
-  ]) {
-    const found = problems(makeRepo(t, { extra: { [file]: FILES[file] + line + "\n" } }));
-    assert.deepEqual(found, [], where);
-  }
-});
-
-// Attack passes on d22611be (S6) and 5d00a62d (S1-S6): a #filePath root that leaves its file lets another file build
-// the path where no rule looks, so the member that hands it out is the fault.
-test("a #filePath root that code outside its file can reach is a fault", (t) => {
-  const missed = [];
-  for (const [why, root] of [
+const ROOT_ESCAPES = [
     ["a stored root", "extension GraphDriver {\n    static let here = URL(fileURLWithPath: #filePath) // root\n}\n"],
     ["a global root func", "func repoRoot(_ file: String = #filePath) -> URL { // root\n    URL(fileURLWithPath: file)\n}\n"],
     ["a root over two lines", "enum RepoRoot {\n    static func url( // root\n        from testFile: String = #filePath\n    ) -> URL { URL(fileURLWithPath: testFile) }\n}\n"],
@@ -279,110 +235,127 @@ test("a #filePath root that code outside its file can reach is a fault", (t) => 
     ["an operator func after a private member", "extension URL {\n    private static let seed = 1\n    static func / (lhs: URL, rhs: String) -> URL { URL(fileURLWithPath: #filePath) } // root\n}\n"],
     // Finding 7: Swift Testing's SourceLocation holds the same path.
     ["a root from a SourceLocation", "func repo(_ location: SourceLocation = #_sourceLocation) -> URL { // root\n    URL(fileURLWithPath: location.filePath)\n}\n"],
-  ]) {
-    const line = DRIVER_NEXT_LINE + root.split("\n").findIndex((text) => text.endsWith("// root"));
-    const wanted = DRIVER + ":" + line + " builds a repo path at run time (a #filePath root that code outside the file can reach)";
-    const found = problems(makeRepo(t, { extra: { [DRIVER]: FILES[DRIVER] + root } })).filter((fault) => fault.includes("a #filePath root"));
-    if (found.length !== 1 || !found[0].startsWith(wanted)) missed.push(why + ": " + (found.join(" | ") || "no fault"));
+];
+const inFunction = (line) => "func probe() throws {\n    var name = \"guide\"\n    let stem = \"guide\", ext = \"json\", tool = \"Gemfile\", flag = true, dirs = [\"a\"]\n" +
+  "    let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()\n    " + line + "\n}\n";
+const CORPUS = [
+  ...RUN_TIME_FORMS.filter(([, line]) => /\bdir\b|#filePath/.test(line)).map(([form, line]) => ["round 1-2 form: " + form, { [DRIVER]: FILES[DRIVER] + inFunction(line) }]),
+  ...ROOT_ESCAPES.map(([why, root]) => ["round 1-2 escape: " + why, { [DRIVER]: FILES[DRIVER] + root }]),
+  // Review of 9b771a90, finding 1: a shorthand unwrap reads the member it seems to shadow.
+  ["r2-1 if let shorthand", { [TESTS + "/ProbeA.swift"]: "enum ProbeRoot {\n    private static var root: URL? = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n    static func repo() -> URL? { if let root { return root }; return nil }\n}\n",
+    [TESTS + "/ProbeB.swift"]: 'enum ProbePkg: String { case functions }\nfunc readPkg(_ p: ProbePkg) throws -> Data { try Data(contentsOf: ProbeRoot.repo()!.appendingPathComponent(p.rawValue).appendingPathComponent("package.json")) }\n' }],
+  ["r2-1 guard let shorthand", { [TESTS + "/ProbeA.swift"]: "enum ProbeRoot {\n    private static var root: URL? = URL(fileURLWithPath: #filePath)\n    static func repo() -> URL? { guard let root else { return nil }; return root }\n}\n" }],
+  ["r2-1 let base = base", { [TESTS + "/ProbeA.swift"]: "enum ProbeRoot {\n    private static let base = URL(fileURLWithPath: #filePath)\n    static func repo() -> URL { let base = base; return base }\n}\n" }],
+  ["r2-1 a local root returned through a shorthand unwrap", { [TESTS + "/ProbeA.swift"]: "enum ProbeRoot {\n    static func repo() -> URL? {\n        let root: URL? = URL(fileURLWithPath: #filePath)\n        if let root { return root }\n        return nil\n    }\n}\n" }],
+  // Finding 2: type(of:), a comma list, a typealias of the owner.
+  ["r2-2 type(of: self).base", { [TESTS + "/ProbeA.swift"]: "final class ProbeRoot {\n    private static let base = URL(fileURLWithPath: #filePath)\n    func repo() -> URL { type(of: self).base }\n}\n" }],
+  ["r2-2 a comma list", { [TESTS + "/ProbeA.swift"]: "enum ProbeRoot {\n    private static let marker = 1, base = URL(fileURLWithPath: #filePath)\n    static func repoRoot() -> URL { base }\n}\n" }],
+  ["r2-2 a typealias of the owner", { [TESTS + "/ProbeA.swift"]: "typealias AdvB = ProbeRoot\nenum ProbeRoot {\n    private static let base = URL(fileURLWithPath: #filePath)\n    static func repoRoot() -> URL { AdvB.base }\n}\n" }],
+  ["r2-2 a local in a comma list", { [TESTS + "/ProbeA.swift"]: "func probe() throws -> Data {\n    let seed = 1, root = URL(fileURLWithPath: #filePath)\n    return try Data(contentsOf: root.appendingPathComponent(String(seed)))\n}\n" }],
+  // Finding 3: a segment from no literal, then a literal that resolves nowhere.
+  ["r2-3 an enum raw value as a segment", { [TESTS + "/ProbeA.swift"]: 'enum Pkg: String, CaseIterable { case functions }\nfunc probe() throws {\n    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()\n    for pkg in Pkg.allCases { _ = try Data(contentsOf: root.appendingPathComponent(pkg.rawValue).appendingPathComponent("src/anchors.js")) }\n}\n' }],
+  ["r2-3 String(describing:) as a segment", { [TESTS + "/ProbeA.swift"]: 'func probe() throws -> Data {\n    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()\n    let next = root.appendingPathComponent(String(describing: Pkg.self))\n    return try Data(contentsOf: next.appendingPathComponent("src/shift.js"))\n}\n' }],
+  // Finding 4: URL(filePath:).
+  ["r2-4 URL(filePath:relativeTo:)", { [DRIVER]: FILES[DRIVER] + inFunction('let f = URL(filePath: "\\(tool)", relativeTo: dir)') }],
+  ["r2-4 URL(filePath:) as the root", { [TESTS + "/ProbeA.swift"]: 'func probe(_ tool: String) -> URL { URL(filePath: #filePath).appending(path: tool) }\n' }],
+  // Finding 8: a holed climb passed to an exempted or marked member from a file with no root.
+  ["r2-8 a holed climb in a file with no root", { [OTHER]: FILES[OTHER] + 'let f = CalendarOracle.fixtureURL("../../../../functions/\\(n)")\n' }],
+  // Review of 72b4ed60, findings 1-4 and 7, in their round-3 shapes.
+  ["r1-2 a lister called with a climbed root", { [TESTS + "/ProbeA.swift"]: 'func probe(sourcesRoot: URL) throws {\n    _ = try grepSwift(pattern: "UIPasteboard", under: sourcesRoot.deletingLastPathComponent().deletingLastPathComponent())\n}\n' }],
+  ["r1-3 a root in a custom result type", { [TESTS + "/ProbeA.swift"]: "struct RepoPath { let path: String }\nenum RepoLocator {\n    static func repo(file: String = #filePath) -> RepoPath { RepoPath(path: file) }\n}\n",
+    [TESTS + "/ProbeB.swift"]: 'func probe(name: String) -> URL { URL(fileURLWithPath: "\\(RepoLocator.repo().path)/functions/\\(name).json") }\n' }],
+  ["r1-4 a space after a hole", { [TESTS + "/ProbeA.swift"]: 'func repoRoot(_ file: String = #filePath) -> URL { URL(fileURLWithPath: file) }\nfunc probe() -> URL { URL(fileURLWithPath: "\\(repoRoot().path)/designs/Screen Design.fig") }\n' }],
+  ["r1-7 SourceLocation.filePath", { [TESTS + "/ProbeA.swift"]: 'func probe(_ location: SourceLocation = #_sourceLocation) -> URL { URL(fileURLWithPath: location.filePath) }\n' }],
+  // Forms outside every earlier corpus (round 3).
+  ["a SourceLocation passed to a helper that is no assertion", { [TESTS + "/ProbeA.swift"]: 'func probe(_ location: SourceLocation = #_sourceLocation) { helper(sourceLocation: location) }\n' }],
+  ["a StaticString #filePath turned into a String", { [TESTS + "/ProbeA.swift"]: 'func probe(file: StaticString = #filePath) -> String { "\\(file)" }\n' }],
+  ["the current folder", { [TESTS + "/ProbeA.swift"]: 'func probe() throws -> Data { try Data(contentsOf: URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("functions/src/anchors.js")) }\n' }],
+  ["a #sourceLocation directive", { [TESTS + "/ProbeA.swift"]: '#sourceLocation(file: "/repo/functions/src/anchors.js", line: 1)\nfunc probe() {}\n#sourceLocation()\n' }],
+  ["a root parameter a caller passes", { [TESTS + "/ProbeA.swift"]: 'private func load(from testFile: String = #filePath) throws -> Data {\n    let here = URL(fileURLWithPath: testFile).deletingLastPathComponent()\n    return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n}\nfunc probe() throws { _ = try load(from: "/elsewhere/x.swift") }\n' }],
+  ["a root parameter used as a value", { [TESTS + "/ProbeA.swift"]: 'private func load(from testFile: String = #filePath) throws -> Data {\n    let here = URL(fileURLWithPath: testFile).deletingLastPathComponent()\n    return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n}\nlet loader = load\n' }],
+  ["a proven root passed to a helper", { [TESTS + "/ProbeA.swift"]: 'func probe() throws -> Data {\n    let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n    return try readAny(here)\n}\n' }],
+  ["a proven root stored by assignment", { [TESTS + "/ProbeA.swift"]: 'final class Probe {\n    var stored: URL?\n    func setUp() {\n        let here = URL(fileURLWithPath: #filePath)\n        stored = here\n    }\n}\n' }],
+  ["a mutating climb", { [TESTS + "/ProbeA.swift"]: 'func probe(_ url: URL) -> URL { var up = url; up.deleteLastPathComponent(); return up }\n' }],
+  ["a climb through pathComponents", { [OTHER]: FILES[OTHER] + 'func probe(_ url: URL) -> String { url.pathComponents.dropLast(3).joined(separator: "/") }\n' }],
+  ['a ".." string joined at run time', { [OTHER]: FILES[OTHER] + 'func probe(_ url: URL) -> URL { url.appendingPathComponent("..").appendingPathComponent("functions") }\n' }],
+  ["a climb in a file with no root", { [OTHER]: FILES[OTHER] + 'func probe(_ url: URL) -> URL { url.deletingLastPathComponent().deletingLastPathComponent() }\n' }],
+];
+
+test("every form outside the proven ones that holds a root or climbs is a fault (the round 1-3 corpus)", (t) => {
+  const silent = [];
+  for (const [why, extra] of CORPUS) {
+    const found = problems(makeRepo(t, { extra: { "functions/src/anchors.js": "new\n", ...extra } }));
+    if (found.length === 0) silent.push(why);
   }
-  assert.deepEqual(missed, []);
+  assert.deepEqual(silent, []);
+});
+
+// Review of 9b771a90, findings 5 and 6: the check reads a literal as Swift builds it, and the end of an absolute path names
+// the repo path it holds.
+test("a path in an escape, a multi-line string or at the end of an absolute path is named", (t) => {
+  for (const [why, line] of [
+    ["a \\u{2F} escape", 'let f = "functions\\u{2F}src\\u{2F}anchors.js"'],
+    ["a multi-line string", 'let f = """\n    functions/src/anchors.js\n    """'],
+    ["an absolute path to a checkout", 'let f = "/Users/designer/work/parentodoos/functions/src/anchors.js"'],
+    ["an absolute path after a hole", 'let f = "\\(home)/work/parentodoos/functions/src/anchors.js"'],
+  ]) {
+    const found = problems(makeRepo(t, { extra: { "functions/src/anchors.js": "new\n", [OTHER]: FILES[OTHER] + line + "\n" } }));
+    assert.ok(found.some((fault) => fault.includes(" functions/src/anchors.js ")), why + ": " + (found.join("\n") || "no fault"));
+  }
+});
+
+test("the forms the check proves are no fault, and each names the path it computes", (t) => {
+  for (const [why, file, source] of [
+    ["a local root read through a literal", DRIVER, FILES[DRIVER]],
+    ["a root bound again, tested, read and listed", TESTS + "/ProbeA.swift", 'func probe() throws -> Bool {\n    let here = URL(fileURLWithPath: #filePath)\n        .deletingLastPathComponent()\n        .appendingPathComponent("Fixtures")\n    let graph = here.appending(path: "Graph").standardizedFileURL\n    let all = FileManager.default.enumerator(at: graph, includingPropertiesForKeys: nil)\n    _ = try String(contentsOf: graph.appendingPathComponent("graph.json"), encoding: .utf8)\n    return FileManager.default.fileExists(atPath: graph.path) && all != nil\n}\n'],
+    ["a private root parameter no call passes", TESTS + "/ProbeA.swift", 'enum Probe {\n    static func use() throws { _ = try Self.load(named: "x") }\n    private static func load(named: String, from testFile: String = #filePath) throws -> Data {\n        let here = URL(fileURLWithPath: testFile).deletingLastPathComponent()\n        return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n    }\n}\n'],
+    ["a SourceLocation and a StaticString passed to assertions", TESTS + "/ProbeA.swift", 'func check(_ ok: Bool, sourceLocation: SourceLocation = #_sourceLocation) {\n    #expect(ok, sourceLocation: sourceLocation)\n    if !ok { Issue.record("no", sourceLocation: sourceLocation) }\n}\nfunc legacy(_ ok: Bool, file: StaticString = #filePath, line: UInt = #line) {\n    XCTAssertTrue(ok, file: file, line: line)\n}\n'],
+    ['".." compared, and run-time strings that hold no root', OTHER, FILES[OTHER] + 'let safe = parts.allSatisfy { $0 != ".." && $0 != "." }\nlet doc = "families/\\(id)/todos/\\(todo)"\nlet png = out.appendingPathComponent("\\(name).png")\nlet key = parts.joined(separator: "/")\nlet range = "\\(a)..\\(b)"\n'],
+  ]) {
+    assert.deepEqual(problems(makeRepo(t, { extra: { [file]: source } })), [], why);
+  }
+  const reads = (literal) => problems(makeRepo(t, { extra: { "functions/test/a.json": "{}\n", [TESTS + "/ProbeA.swift"]:
+    `func probe() throws -> Data {\n    let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n    return try Data(contentsOf: here.appendingPathComponent("${literal}"))\n}\n` } }));
+  assert.match(reads("../../functions/test/a.json").join("\n"), /ProbeA\.swift names functions\/test\/a\.json \(.*\), which the row does not cover/);
+  assert.match(runTime(reads("../../functions/test/none.json")).join("\n"), /ProbeA\.swift:2 .*reaches functions\/test\/none\.json, which is no file or folder of the repo/);
+  // A root parameter is the path of each caller's file, so a caller in a deeper folder reaches another path.
+  const callers = (extra) => runTime(problems(makeRepo(t, { inputs: [...ROW_INPUTS, "parentodo-ios/x.json"], extra: { "parentodo-ios/x.json": "{}\n", ...extra,
+    [TESTS + "/ProbeA.swift"]: 'func load(from testFile: String = #filePath) throws -> Data {\n    let here = URL(fileURLWithPath: testFile).deletingLastPathComponent()\n    return try Data(contentsOf: here.appendingPathComponent("../x.json"))\n}\n',
+    [TESTS + "/Deep/ProbeB.swift"]: "func probeB() throws { _ = try load() }\n" } })));
+  assert.match(callers({}).join("\n"), /ProbeA\.swift:1 .*reaches parentodo-ios\/ParentodoTests\/x\.json, which is no file/);
+  assert.deepEqual(callers({ [TESTS + "/x.json"]: "{}\n" }), []);
+});
+
+test("a marker names what a form reaches, holds the pin of its file, and fails when stale", (t) => {
+  const root = 'func probe() throws -> Data {\n    var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n    dir.deleteLastPathComponent()\n    return try Data(contentsOf: dir.appendingPathComponent("../functions/src/shift.js"))\n}\n';
+  const marked = (claim, body = root) => "// replay-path: " + claim + "\n" + body;
+  const run = (source, extra = {}) => problems(makeRepo(t, { extra: { [TESTS + "/ProbeA.swift"]: source, ...extra } }));
+  const unpinned = run(marked("functions/src/shift.js"));
+  assert.equal(unpinned.length, 1, unpinned.join("\n"));
+  assert.match(unpinned[0], /ProbeA\.swift:1 builds a repo path at run time \(a file with markers and no pin\)/);
+  const pin = /"\/\/ replay-pin: ([0-9a-f]{12})"/.exec(unpinned[0])[1];
+  const pinned = (source) => "// replay-pin: " + pin + "\n" + source;
+  assert.deepEqual(run(pinned(marked("functions/src/shift.js"))), [], "a pinned marker");
+  assert.deepEqual(run(pinned(marked("functions/src/shift.js").replace("{\n", "{ // a comment\n"))), [], "a comment is not code");
+  assert.match(run(pinned(marked("functions/src/shift.js").replace("../functions", "../functions/../functions"))).join("\n"), /code of the file changed since its markers were judged/);
+  assert.match(run(pinned(marked("functions/src/shift.js")) + 'let label = "a  b"\n').join("\n"), /code of the file changed/, "a string is code");
+  assert.match(run(pinned(marked("functions/src/gone.js"))).join("\n"), /the marker names functions\/src\/gone\.js, which is no file/);
+  assert.match(problems(makeRepo(t, { extra: { "docs/x.md": "x\n", [TESTS + "/ProbeA.swift"]: pinned(marked("functions/src/shift.js, docs/x.md")) } })).join("\n"),
+    /ProbeA\.swift names docs\/x\.md \(the marker at line 2\), which the row does not cover/);
+  assert.match(run(pinned(marked("none"))).join("\n"), /a marker with no path/);
+  assert.deepEqual(run(pinned(marked("none (a dump folder, written, not read)"))), []);
+  const trailing = run("// replay-pin: " + pin + "\n" + 'func probe(_ url: URL) -> URL { url.deletingLastPathComponent() } // replay-path: none (a bundle folder)\n');
+  assert.ok(trailing.every((fault) => /changed since/.test(fault)) && trailing.length === 1, trailing.join("\n"));
+  assert.match(run(pinned("// replay-path: none (nothing here)\nfunc idle() {}\n")).join("\n"), /a marker that covers no root or climb/);
+  assert.match(run("// replay-pin: " + pin + "\nfunc idle() {}\n").join("\n"), /a pin in a file with no marker/);
+  assert.ok(run(pinned(marked("functions/src/shift.js")).replace("// replay-path:", "let s = \"// replay-path:")).length > 0, "a marker inside a string is no marker");
 });
 
 // Attack pass on d22611be, finding S7: Swift block comments nest, and a quote inside one must not start a string.
 test("a quote inside a nested block comment hides no path", (t) => {
-  const line = '/* old: /* see */ the "x */\nlet c = URL(fileURLWithPath: #filePath).appendingPathComponent("../../functions/src/anchors.js")\nlet d = "y"\n';
+  const line = '/* old: /* see */ the "x */\nlet c = "../../functions/src/anchors.js"\nlet d = "y"\n';
   const found = problems(makeRepo(t, { extra: { "functions/src/anchors.js": "new\n", [DRIVER]: FILES[DRIVER] + line } }));
   assert.ok(found.some((fault) => fault.includes(" functions/src/anchors.js ")), found.join("\n") || "no fault");
-});
-
-test("the exemption file silences the line it names, and an entry that silences nothing is a fault", (t) => {
-  const EXEMPT = "scripts/build/replay-not-repo-paths.json";
-  const line = 'try data.write(to: out.appendingPathComponent(name + ".json"))';
-  const unexempted = problems(makeRepo(t, { extra: { [DRIVER]: FILES[DRIVER] + "    " + line + "\n" } }));
-  const pin = (/"pin": "([0-9a-f]+)"/.exec(unexempted.join("\n")) || [])[1];
-  const entry = { file: DRIVER, line, reason: "a dump write under a temp folder, not a repo read", pin };
-  const extra = { [DRIVER]: FILES[DRIVER] + "    " + line + "\n", [EXEMPT]: JSON.stringify([entry]) };
-  assert.deepEqual(problems(makeRepo(t, { extra })), []);
-  const both = FILES[DRIVER] + "    " + line + "\n    " + line + "\n";
-  const bothPin = (/"pin": "([0-9a-f]+)"/.exec(problems(makeRepo(t, { extra: { [DRIVER]: both } })).join("\n")) || [])[1];
-  const twice = problems(makeRepo(t, { extra: { [DRIVER]: both, [EXEMPT]: JSON.stringify([{ ...entry, pin: bothPin }]) } }));
-  assert.equal(twice.length, 1, "one entry silences one line: " + twice.join("\n"));
-  assert.match(twice[0], new RegExp("^" + DRIVER + ":" + (DRIVER_NEXT_LINE + 1) + " builds a repo path at run time"));
-  const stale = problems(makeRepo(t, { extra: { ...extra, [DRIVER]: FILES[DRIVER] } }));
-  assert.equal(stale.length, 1, stale.join("\n"));
-  assert.match(stale[0], /^scripts\/build\/replay-not-repo-paths\.json: the entry for parentodo-ios\/ParentodoTests\/GraphDriver\.swift ".*" silences no fault/);
-});
-
-// Review of 72b4ed60, finding 7: Swift Testing's SourceLocation.filePath reaches the repo as #filePath does, so a file that
-// reads it is judged like one that holds #filePath.
-test("a file that reaches the repo through SourceLocation.filePath is judged like a #filePath file", (t) => {
-  const file = TESTS + "/Located.swift";
-  const source = 'func located(_ location: SourceLocation = #_sourceLocation) -> Bool {\n    let f = URL(fileURLWithPath: location.filePath).appendingPathComponent("\\(stem).json")\n    return f.isFileURL\n}\n';
-  const found = problems(makeRepo(t, { extra: { [file]: source } }));
-  assert.ok(found.some((fault) => fault.startsWith(file + ":2 builds a repo path at run time")), found.join("\n") || "no fault");
-});
-
-// Review of 72b4ed60, finding 6 and the fixtureURL residual: a ".." path climbs from wherever the code points it, so it
-// counts from every folder of the repo, in every file of the test module, and one that reaches no file is a fault.
-test('a ".." path counts from every folder, and one that reaches no file is a fault in any test file', (t) => {
-  const other = TESTS + "/OtherTests.swift";
-  const climb = (literal) => problems(makeRepo(t, { extra: { [other]: FILES[other] + "let f = CalendarOracle.fixtureURL(\"" + literal + "\")\n" } }));
-  const line = FILES[other].split("\n").length;
-  assert.ok(climb("../../../../../../../functions/src/shift.js").some((fault) => fault.startsWith(other + ":" + line + " builds a repo path at run time")), "a climb above the repo");
-  const deeper = problems(makeRepo(t, { inputs: ROW_INPUTS.filter((input) => input !== "functions/src/shift.js"),
-    extra: { [other]: FILES[other] + 'let f = CalendarOracle.fixtureURL("../../../../functions/src/shift.js")\n' } }));
-  assert.ok(deeper.some((fault) => fault.includes(" functions/src/shift.js ")), "a climb from a folder below the Swift file: " + (deeper.join("\n") || "no fault"));
-  assert.deepEqual(climb("../Graph/graph.json"), [], "a climb that reaches a file of the module");
-});
-
-// Review of 72b4ed60, findings 1 and 2: an entry is judged on the code that builds what its line reads, so the entry
-// holds a pin of its file's code. An edit there makes the line a fault again until someone judges the reason again and
-// sets the new pin.
-test("an exemption stops silencing its line when the code that builds what the line reads changes", (t) => {
-  const EXEMPT = "scripts/build/replay-not-repo-paths.json";
-  const line = "let all = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)";
-  const lister = ({ folder = "Fixtures/Graph", call = "base", unrelated = "1", attribute = "[1]", located = "Fixtures/Graph" } = {}) => FILES[DRIVER] + [
-    "private struct Locator {",
-    "    init() {}",
-    `    subscript(_ at: Int) -> URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("${located}") }`,
-    "}",
-    "enum Lister {",
-    "    private static let base = URL(fileURLWithPath: #filePath).deletingLastPathComponent()",
-    `        .appendingPathComponent("${folder}")`,
-    `    static func unrelated() -> Int { ${unrelated} }`,
-    `    @Test(arguments: ${attribute})`,
-    "    static func count(seed: Int) throws {",
-    `        _ = try names(under: ${call})`,
-    "    }",
-    "    static func viaLocator() throws {",
-    "        _ = try names(under: Locator()[0])",
-    "    }",
-    "    private static func names(under root: URL) throws -> [URL] {",
-    "        " + line,
-    "        return all?.allObjects as? [URL] ?? []",
-    "    }",
-    "}",
-    "",
-  ].join("\n");
-  const first = problems(makeRepo(t, { extra: { [DRIVER]: lister() } }));
-  const pin = (/"pin": "([0-9a-f]+)"/.exec(first.join("\n")) || [])[1];
-  const entry = { file: DRIVER, line, reason: "lists Fixtures/Graph, inside the test module", pin };
-  const run = (options) => problems(makeRepo(t, { extra: { [DRIVER]: lister(options), [EXEMPT]: JSON.stringify([entry]) } }));
-  assert.deepEqual(run(), [], "the entry silences the line it was judged on");
-  const listing = DRIVER + ":" + (DRIVER_NEXT_LINE + 16) + " builds a repo path at run time (a folder listing)";
-  for (const [why, options] of [
-    ["the folder edited on another line", { folder: "Fixtures" }],
-    ["a caller that passes another folder", { call: "base.deletingLastPathComponent()" }],
-    ["an attribute of a caller", { attribute: "[2]" }],
-    ["the init of a type a caller names", { located: "Fixtures" }],
-    // Attack pass on 3794ec32, S1-S4: the code a line depends on can sit anywhere in the file (a call closed on its
-    // own line, an enum case, a subscript, an operator), so the pin covers the whole file.
-    ["an edit to a member the line does not name", { unrelated: "2" }],
-  ]) {
-    const found = run(options);
-    assert.ok(found.some((fault) => fault.startsWith(listing)), why + ": " + (found.join("\n") || "no fault"));
-    assert.ok(found.some((fault) => fault.startsWith(EXEMPT + ": the entry for " + DRIVER)), why + ": the entry is stale");
-  }
 });
 
 // lib/replay-table.sh reads the table for the build, in bash; this file's parser reads it for the check.

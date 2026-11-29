@@ -1,3 +1,4 @@
+// replay-pin: 01ef0b2162a9
 import CryptoKit
 import Foundation
 @testable import Parentodo
@@ -36,6 +37,7 @@ enum CalendarOracle {
 
     // MARK: - Fixtures
 
+    // replay-path: parentodo-ios/ParentodoTests/Fixtures/CalendarOracle
     static func fixtureURL(_ name: String, testFile: String = #filePath) -> URL {
         URL(fileURLWithPath: testFile).deletingLastPathComponent()
             .appendingPathComponent("Fixtures/CalendarOracle").appendingPathComponent(name)

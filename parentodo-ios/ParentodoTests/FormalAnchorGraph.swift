@@ -1,3 +1,4 @@
+// replay-pin: b82a72981607
 import CryptoKit
 import Foundation
 @testable import Parentodo
@@ -211,6 +212,7 @@ struct AnchorState {
 }
 
 extension FormalGraphBundle {
+    // replay-path: none (the Fixtures folder of the test bundle, a copy of parentodo-ios/ParentodoTests/Fixtures)
     static var fixtures: URL? {
         folder?.deletingLastPathComponent()
     }

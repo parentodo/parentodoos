@@ -1,3 +1,4 @@
+// replay-pin: 7c671db756eb
 import SwiftUI
 import Testing
 import UIKit
@@ -91,6 +92,7 @@ enum DSCapture {
         let data = try #require(rendered.image.pngData(), "\(name) encodes as PNG")
         guard let root = ProcessInfo.processInfo.environment["DS_CAPTURE_OUT"], !root.isEmpty else { return }
         let file = URL(fileURLWithPath: root, isDirectory: true).appendingPathComponent("\(name).png")
+        // replay-path: none (the folder of a PNG it writes under DS_CAPTURE_OUT; it reads nothing)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: file)
     }

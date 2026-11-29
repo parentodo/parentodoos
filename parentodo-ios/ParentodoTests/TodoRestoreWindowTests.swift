@@ -1,3 +1,4 @@
+// replay-pin: b7c73c781537
 import Foundation
 import Testing
 @testable import Parentodo
@@ -18,6 +19,7 @@ struct TodoRestoreWindowTests {
 
     static let rows: [Row] = (try? loadRows()) ?? []
 
+    // replay-path: functions/test/fixtures/restore-window.json
     private static func fixtureURL(from testFile: String = #filePath) throws -> URL {
         var dir = URL(fileURLWithPath: testFile).deletingLastPathComponent()
         for _ in 0..<6 {

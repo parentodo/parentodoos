@@ -1,3 +1,4 @@
+// replay-pin: 501c0a4a65b8
 import Foundation
 import Testing
 @testable import Parentodo
@@ -37,6 +38,7 @@ struct FormalStateGraphReplayTests {
     /// listed signature into another (a refusal into an applied move, say) fails its shard. A shard with no rule edge
     /// is absent. Rebuild the file from the STATE-GRAPH-SWIFT-RULES lines of a unit run after the graph changes.
     nonisolated static let ruleCensus: [String: [String: Int]]? = {
+        // replay-path: none (the Fixtures folder of the test bundle, a copy of parentodo-ios/ParentodoTests/Fixtures)
         guard let url = FormalGraphBundle.folder?.deletingLastPathComponent()
                 .appendingPathComponent("FormalStateGraphRuleCensus.json"),
               let data = try? Data(contentsOf: url),

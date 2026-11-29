@@ -1,3 +1,4 @@
+// replay-pin: 8fa6413a3a55
 import Foundation
 @testable import Parentodo
 
@@ -96,6 +97,7 @@ enum OracleGoldens {
         return (results, oracle)
     }
 
+    // replay-path: none (a window text such as 2027-03-01..2027-03-31, not a path)
     private static func win(_ row: String) -> String {
         row.hasPrefix("!") ? "refused:" + row.dropFirst() : row.replacingOccurrences(of: ",", with: "..")
     }
@@ -182,6 +184,7 @@ enum OracleGoldens {
                     anchorDates: anchor.map { [todo.id: $0] } ?? [:], today: OracleRows.plannerToday
                 ).first else { return "refused:no_rows" }
                 todo = moved
+                // replay-path: none (a window text such as 2027-03-01..2027-03-31, not a path)
                 return moved.windowStart + ".." + moved.windowEnd
             } catch {
                 return "refused:" + OracleRows.code(error)

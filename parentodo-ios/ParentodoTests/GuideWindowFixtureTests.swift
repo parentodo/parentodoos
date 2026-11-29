@@ -1,3 +1,4 @@
+// replay-pin: 02c0cc47db0f
 import Foundation
 import Testing
 @testable import Parentodo
@@ -27,6 +28,7 @@ struct GuideWindowFixtureTests {
 
     static let rows: [Row] = (try? loadRows()) ?? []
 
+    // replay-path: functions/test/fixtures/guide-window-fixture.json
     static func fixtureURL(from testFile: String = #filePath) throws -> URL {
         var dir = URL(fileURLWithPath: testFile).deletingLastPathComponent()
         for _ in 0..<6 {

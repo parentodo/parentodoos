@@ -1,3 +1,4 @@
+// replay-pin: 9b1f24bcbe28
 import Foundation
 import Testing
 
@@ -86,6 +87,7 @@ struct ForbiddenAPIsTests {
     // MARK: - Helpers
 
     /// Walks up from this test file to locate `parentodo-ios/Parentodo/Sources/`.
+    // replay-path: parentodo-ios/Parentodo/Sources
     private static func sourcesRoot(from testFile: String = #filePath) throws -> URL {
         var dir = URL(fileURLWithPath: testFile).deletingLastPathComponent()
         // parentodo-ios/ParentodoTests/ → parentodo-ios/ → Parentodo/Sources
@@ -102,6 +104,7 @@ struct ForbiddenAPIsTests {
     }
 
     /// Walks up from this test file to locate `parentodo-ios/ParentodoUITests/`.
+    // replay-path: parentodo-ios/ParentodoUITests
     private static func uiTestsRoot(from testFile: String = #filePath) throws -> URL {
         var dir = URL(fileURLWithPath: testFile).deletingLastPathComponent()
         for _ in 0..<6 {

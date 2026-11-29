@@ -1,3 +1,4 @@
+// replay-pin: f4bb42a5cb8f
 import Foundation
 import Testing
 @testable import Parentodo
@@ -27,6 +28,7 @@ struct AnchoredGuideShiftFixtureTests {
 
     static let vectors: [Vector] = (try? loadVectors()) ?? []
 
+    // replay-path: functions/test/fixtures/anchored-guide-shift.json
     private static func loadVectors() throws -> [Vector] {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         for _ in 0..<6 {
