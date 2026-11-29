@@ -13,7 +13,7 @@ childProcess.spawnSync = (command, args, options = {}) => {
 };
 
 const test = require("node:test");
-const { git, run, commitFiles, record, recordSelf, mergeThroughHook, sh, checkerPath, gitEnv, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
+const { git, run, commitFiles, record, recordSelf, receiptDir, mergeThroughHook, sh, checkerPath, gitEnv, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
 
 // A train lands several lanes on integ/train one after another; dev/build fast-forwards to it only at the end.
 const HOOKLESS = ["-c", "core.hooksPath=/dev/null"];
@@ -379,6 +379,26 @@ test("range mode judges the commit that lands, not the one a replace ref shows",
     git(repo, "update-ref", "refs/heads/dev/build", start);
     const refusal = new RegExp(short(merge));
     for (const [when, checked] of Object.entries(checkBeforeAndAfterFastForward(repo, start, merge))) refused(`unreceipted lane merge shown as a receipted one, ${when}`, checked, refusal);
+  }
+  assert.deepEqual(problems, []);
+});
+
+// A clone cut at the merge base has no history past it, so git's merge must stop at the same boundary.
+test("range mode judges a pull in a shallow clone cut at the merge base", (t) => {
+  const problems = [];
+  const pulls = { "a clean pull": [["--no-ff"], true], "a -s ours pull": [["-s", "ours"], false] };
+  for (const [how, [args, accepted]] of Object.entries(pulls)) {
+    const { repo, tip } = pullRepo(t, { origin: { "docs/a.md": "a from origin\n", "docs/bot.md": "bot\n" } });
+    const merge = pullMerge(repo, ...args, "-m", "pull origin dev/build", tip);
+    const clone = `${repo}-shallow`;
+    t.after(() => fs.rmSync(clone, { recursive: true, force: true }));
+    git(path.dirname(repo), "clone", "-q", "--no-local", "--depth", "3", "--single-branch", "--branch", "dev/build", `file://${repo}`, clone);
+    assert.equal(fs.readFileSync(path.join(clone, ".git/shallow"), "utf8").trim(), git(repo, "merge-base", `${merge}^1`, tip), `${how}: the clone stops at the merge base`);
+    git(clone, "update-ref", "refs/remotes/origin/dev/build", tip);
+    for (const [when, checked] of checkPull(clone, tip, merge, { PARENTODO_REVIEW_RECEIPTS_DIR: receiptDir(repo) })) {
+      const verdict = accepted ? checked.status === 0 : checked.status !== 0 && /git's clean merge/.test(outputOf(checked));
+      if (!verdict) problems.push(`${how}, ${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
+    }
   }
   assert.deepEqual(problems, []);
 });
