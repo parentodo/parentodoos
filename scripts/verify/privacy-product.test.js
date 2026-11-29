@@ -297,3 +297,77 @@ test("built product: the Firebase log line that names the AdSupport framework is
   const result = checkProduct(t, appFixture(t, { Parentodo: Buffer.concat([binary("clean"), Buffer.from("\0" + line + "\0")]) }));
   assert.equal(result.status, 0, result.out);
 });
+
+const gateEnv = (extra = {}) => ({ MERGE_GATE: "true", DEVELOPER_DIR: selectedXcode(), ...extra });
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+test("merge gate: PlugIns/<T>.xctest of a project.yml test target is skipped, with one SKIP line per bundle naming the target", (t) => {
+  const app = appFixture(t, {
+    "PlugIns/ParentodoTests.xctest/ParentodoTests": "loc-link.dylib",
+    "PlugIns/ParentodoTests.xctest/Frameworks/Inner.framework/Inner": "loc-class.dylib",
+    "PlugIns/ParentodoTests.xctest/Info.plist": Buffer.from(LOCATION_PLIST),
+    "PlugIns/ParentodoUITests.xctest/ParentodoUITests": "loc-link.dylib",
+  });
+  const gate = checkProduct(t, app, gateEnv());
+  assert.equal(gate.status, 0, gate.out);
+  const skips = gate.stdout.match(/^privacy-code-scan: SKIP .*$/gm) || [];
+  assert.equal(skips.length, 2, gate.out);
+  assert.match(skips.join("\n"), /PlugIns\/ParentodoTests\.xctest: the project\.yml test target ParentodoTests \(bundle\.unit-test\)/);
+  assert.match(skips.join("\n"), /PlugIns\/ParentodoUITests\.xctest: the project\.yml test target ParentodoUITests \(bundle\.ui-testing\)/);
+});
+
+test("merge gate: everything in PlugIns beside a skipped test target's bundle is read", (t) => {
+  const app = appFixture(t, { "PlugIns/ParentodoTests.xctest/ParentodoTests": "loc-link.dylib", "PlugIns/Widget.appex/Widget": "loc-class.dylib" });
+  const gate = checkProduct(t, app, gateEnv());
+  assertHit(gate, /PlugIns\/Widget\.appex\/Widget: nm -u: _OBJC_CLASS_\$_CLLocationManager/);
+  assert.doesNotMatch(gate.stderr, /ParentodoTests\.xctest/);
+});
+
+test("merge gate: a bundle that is not PlugIns/<T>.xctest of a project.yml test target is read, whatever its name", (t) => {
+  for (const rel of [
+    "PlugIns/ParentodoSnapshotTests.xctest/ParentodoSnapshotTests",
+    "PlugIns/ParentodoTestsHelper.xctest/ParentodoTestsHelper",
+    "PlugIns/Parentodo.xctest/Parentodo",
+    "PlugIns/parentodotests.xctest/parentodotests",
+    "PlugIns/ParentodoTests.xctest.bak/ParentodoTests",
+    "PlugIns/ParentodoTests/ParentodoTests",
+    "PlugIns/ParentodoTests.xctest",
+    "Frameworks/ParentodoTests.xctest/ParentodoTests",
+    "PlugIns/Widget.appex/PlugIns/ParentodoTests.xctest/ParentodoTests",
+  ]) {
+    const gate = checkProduct(t, appFixture(t, { [rel]: "loc-link.dylib" }), gateEnv());
+    assertHit(gate, new RegExp(escaped(rel) + ": otool -L"));
+    assert.doesNotMatch(gate.stdout, /SKIP/, rel);
+  }
+});
+
+test("merge gate: a test target's bundle that is a symlink, or holds one, never hides a file outside it", (t) => {
+  const linked = appFixture(t, { "Zed.bundle/Zed": "loc-link.dylib" });
+  fs.mkdirSync(path.join(linked, "PlugIns"));
+  fs.symlinkSync("../Zed.bundle", path.join(linked, "PlugIns/ParentodoTests.xctest"));
+  assertHit(checkProduct(t, linked, gateEnv()), /Zed: otool -L/);
+  const holding = appFixture(t, { "PlugIns/ParentodoTests.xctest/ParentodoTests": "clean", "Zed.bundle/Zed": "loc-link.dylib" });
+  fs.symlinkSync("../../Zed.bundle", path.join(holding, "PlugIns/ParentodoTests.xctest/Hidden"));
+  assertHit(checkProduct(t, holding, gateEnv()), /Zed: otool -L/);
+});
+
+test("merge gate: the test targets come from xcodegen on PATH, never PREFLIGHT_XCODEGEN, and a failed dump fails the gate", (t) => {
+  const bin = tempDir(t, "privacy-xcodegen-");
+  const fake = path.join(bin, "fake-xcodegen");
+  fs.writeFileSync(fake, "#!/bin/sh\necho '{\"targets\":{\"ParentodoSnapshotTests\":{\"type\":\"bundle.unit-test\"}}}'\n", { mode: 0o755 });
+  const app = appFixture(t, { "PlugIns/ParentodoSnapshotTests.xctest/ParentodoSnapshotTests": "loc-link.dylib" });
+  assertHit(checkProduct(t, app, gateEnv({ PREFLIGHT_XCODEGEN: fake })), /ParentodoSnapshotTests: otool -L/);
+  fs.writeFileSync(path.join(bin, "xcodegen"), "#!/bin/sh\necho broken >&2\nexit 1\n", { mode: 0o755 });
+  const broken = checkProduct(t, appFixture(t, { "PlugIns/ParentodoTests.xctest/ParentodoTests": "loc-link.dylib" }), gateEnv({ PATH: bin + ":" + process.env.PATH }));
+  assert.notEqual(broken.status, 0, broken.out);
+  assert.match(broken.stderr, /xcodegen dump failed/);
+  assert.doesNotMatch(broken.stdout, /SKIP/);
+});
+
+test("shipped app: --shipped skips nothing in a test target's bundle, even with MERGE_GATE=true, and refuses it", (t) => {
+  const app = appFixture(t, { "PlugIns/ParentodoTests.xctest/ParentodoTests": "loc-link.dylib" });
+  const shipped = checkProduct(t, app, gateEnv(), "--shipped");
+  assertHit(shipped, /PlugIns\/ParentodoTests\.xctest\/ParentodoTests: otool -L/);
+  assert.match(shipped.stderr, /PlugIns\/ParentodoTests\.xctest: a test bundle in a shipped app/);
+  assert.doesNotMatch(shipped.out, /SKIP/);
+});
