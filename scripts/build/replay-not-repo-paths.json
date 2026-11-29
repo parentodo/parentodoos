@@ -2,61 +2,139 @@
   {
     "file": "parentodo-ios/ParentodoTests/AccountDeletionContractTests.swift",
     "line": "let enumerator = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))",
-    "reason": "lists parentodo-ios/Parentodo/Sources (the literal on the line above), inside the app (MODULE_INPUTS)"
+    "reason": "lists parentodo-ios/Parentodo/Sources (the literal on the line above), inside the app (MODULE_INPUTS)",
+    "pin": "7c55346fdac9"
   },
   {
     "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
     "line": "guard let enumerator = FileManager.default.enumerator(",
-    "reason": "lists the folder its callers pass: Parentodo/Sources and Sources/Views, inside the app (MODULE_INPUTS)"
+    "reason": "lists the folder its callers pass: Parentodo/Sources and Sources/Views, inside the app (MODULE_INPUTS)",
+    "pin": "bc503a499f3a"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnchoredGuideShiftFixtureTests.swift",
+    "line": "static let vectors: [Vector] = (try? loadVectors()) ?? []",
+    "reason": "the decoded rows of functions/test/fixtures/anchored-guide-shift.json, which loadVectors names by a literal; a Vector holds fixture values, no path",
+    "pin": "84223fc75096"
   },
   {
     "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
-    "line": "static func fixtureURL(_ name: String, testFile: String = #filePath) -> URL {",
-    "reason": "joins name under Fixtures/CalendarOracle, which is inside the test module (MODULE_INPUTS); callers pass a bare fixture name"
+    "line": "return \"CALENDAR_ORACLE:STALE_FIXTURES: schedule-shift-rules.md has SHA-256 \\(actual), fixtures were made from \"",
+    "reason": "the stale-fixture message docDigestProblem returns, not a path",
+    "pin": "13074e8db000"
   },
   {
     "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
-    "line": "static func docDigestProblem(_ header: Header, testFile: String = #filePath) throws -> String? {",
-    "reason": "returns a digest mismatch message, not a path; it reads docs/policies/domain/schedule-shift-rules.md by a literal the check names"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
-    "line": "let actual = SHA256.hash(data: try Data(contentsOf: doc)).map { String(format: \"%02x\", $0) }.joined()",
-    "reason": "joins the hex bytes of a SHA-256 digest, not a path"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
-    "line": "hasher.finalize().map { String(format: \"%02x\", $0) }.joined().prefix(16).description",
-    "reason": "joins the hex bytes of a SHA-256 digest, not a path"
+    "line": "+ \"\\(header.scheduleShiftRulesSha256). Fix: python3 -I scripts/tools/calendar-oracle/calendar-oracle.py\"",
+    "reason": "the stale-fixture message docDigestProblem returns; it names the generator script for the reader, and nothing reads it",
+    "pin": "13074e8db000"
   },
   {
     "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
     "line": "try data.write(to: directory.appendingPathComponent(String(safe) + \".json\"))",
-    "reason": "a dump write under the CALENDAR_ORACLE_DUMP folder, not a repo read"
+    "reason": "a dump write under the CALENDAR_ORACLE_DUMP folder, not a repo read",
+    "pin": "13074e8db000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
+    "line": "let actual = SHA256.hash(data: try Data(contentsOf: doc)).map { String(format: \"%02x\", $0) }.joined()",
+    "reason": "joins the hex bytes of a SHA-256 digest, not a path",
+    "pin": "13074e8db000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
+    "line": "hasher.finalize().map { String(format: \"%02x\", $0) }.joined().prefix(16).description",
+    "reason": "joins the hex bytes of a SHA-256 digest, not a path",
+    "pin": "13074e8db000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
+    "line": "static func fixtureURL(_ name: String, testFile: String = #filePath) -> URL {",
+    "reason": "joins name under Fixtures/CalendarOracle, which is inside the test module (MODULE_INPUTS); callers pass a bare fixture name",
+    "pin": "13074e8db000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
+    "line": "static func docDigestProblem(_ header: Header, testFile: String = #filePath) throws -> String? {",
+    "reason": "returns a digest mismatch message, not a path; it reads docs/policies/domain/schedule-shift-rules.md by a literal the check names",
+    "pin": "13074e8db000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
+    "line": "static func json(_ name: String) throws -> [String: Any] {",
+    "reason": "returns the parsed JSON of a Fixtures/CalendarOracle file (fixtureURL), not its path",
+    "pin": "13074e8db000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/CalendarOracleSupport.swift",
+    "line": "static func decode<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {",
+    "reason": "returns the decoded Fixtures/CalendarOracle file (fixtureURL), not its path",
+    "pin": "13074e8db000"
   },
   {
     "file": "parentodo-ios/ParentodoTests/FirestoreFactoryTests.swift",
     "line": "let enumerator = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))",
-    "reason": "lists parentodo-ios/Parentodo/Sources (sourcesRoot), inside the app (MODULE_INPUTS)"
+    "reason": "lists parentodo-ios/Parentodo/Sources (sourcesRoot), inside the app (MODULE_INPUTS)",
+    "pin": "5d080424a081"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "line": "\"\"\"",
+    "reason": "the failure message of the pasteboard test, not a path",
+    "pin": "10ec61296e2f"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "line": "return \"Could not locate Parentodo/Sources/ starting from \\(testFile)\"",
+    "reason": "the error text when Parentodo/Sources is not found, not a path read",
+    "pin": "10ec61296e2f"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "line": "return \"Could not locate ParentodoUITests/ starting from \\(testFile)\"",
+    "reason": "the error text when ParentodoUITests is not found, not a path read",
+    "pin": "10ec61296e2f"
   },
   {
     "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
     "line": "guard let enumerator = FileManager.default.enumerator(",
-    "reason": "grepSwift lists the folder its callers pass: Parentodo/Sources (sourcesRoot), inside the app (MODULE_INPUTS)"
+    "reason": "grepSwift lists the folder its callers pass: Parentodo/Sources (sourcesRoot), inside the app (MODULE_INPUTS)",
+    "pin": "10ec61296e2f"
   },
   {
     "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
     "line": "guard let enumerator = FileManager.default.enumerator(",
-    "reason": "lists parentodo-ios/ParentodoUITests (uiTestsRoot), which the check names from the literal \"ParentodoUITests\""
+    "reason": "lists parentodo-ios/ParentodoUITests (uiTestsRoot), which the check names from the literal \"ParentodoUITests\"",
+    "pin": "10ec61296e2f"
   },
   {
     "file": "parentodo-ios/ParentodoTests/GuideWindowFixtureTests.swift",
     "line": "static func fixtureURL(from testFile: String = #filePath) throws -> URL {",
-    "reason": "fixtureURL is called only in this file (line 41); it names functions/test/fixtures/guide-window-fixture.json by a literal"
+    "reason": "fixtureURL is called only in this file (line 41); it names functions/test/fixtures/guide-window-fixture.json by a literal",
+    "pin": "0e6bb1fa5de3"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/GuideWindowFixtureTests.swift",
+    "line": "static let rows: [Row] = (try? loadRows()) ?? []",
+    "reason": "the decoded rows of functions/test/fixtures/guide-window-fixture.json, which fixtureURL names by a literal; a Row holds fixture values, no path",
+    "pin": "0e6bb1fa5de3"
   },
   {
     "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
     "line": "let enumerator = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))",
-    "reason": "lists parentodo-ios/Parentodo/Sources (the literal on the line above), inside the app (MODULE_INPUTS)"
+    "reason": "lists parentodo-ios/Parentodo/Sources (the literal on the line above), inside the app (MODULE_INPUTS)",
+    "pin": "41baae36d8b2"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoMutationRulesContractTests.swift",
+    "line": "\"Could not find firestore.rules from #filePath \\(testFile). Searched: \\(searched.joined(separator: \", \"))\"",
+    "reason": "the error text when firestore.rules is not found, not a path read",
+    "pin": "7d4eea4e7366"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoRestoreWindowTests.swift",
+    "line": "static let rows: [Row] = (try? loadRows()) ?? []",
+    "reason": "the rows parsed from functions/test/fixtures/restore-window.json, which fixtureURL names by a literal; a Row holds fixture values, no path",
+    "pin": "3c182933daa6"
   }
 ]

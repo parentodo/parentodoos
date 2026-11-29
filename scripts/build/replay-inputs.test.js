@@ -89,6 +89,8 @@ test("a suite that starts reading a file outside its row is reported, however it
     ["a path relative to parentodo-ios", { ...fresh("parentodo-ios/fastlane/Fastfile"), [driver]: FILES[driver] + 'let lane = "fastlane/Fastfile"\n' }, "parentodo-ios/fastlane/Fastfile"],
     // The suite does not run OtherTests, but Swift links it into the same binary: the key covers what the module names.
     ["a path in another file of the test module", { ...fresh("docs/policies/shift.md"), [other]: FILES[other] + 'let rules = "docs/policies/shift.md"\n' }, "docs/policies/shift.md"],
+    // Review of 72b4ed60, finding 5: the Mac file system ignores letter case, so a path in another case reads the file.
+    ["a path in another letter case", { ...fresh("functions/src/anchors.js"), [driver]: FILES[driver] + 'let other = URL(fileURLWithPath: #filePath).appendingPathComponent("../../Functions/src/Anchors.js")\n' }, "functions/src/anchors.js"],
   ]) {
     const found = problems(makeRepo(t, { extra }));
     assert.ok(found.some((line) => line.includes(" " + wanted + " ")), `${why}: ${found.join("\n") || "no fault"}`);
@@ -178,6 +180,10 @@ const RUN_TIME_FORMS = [
   ["appendingPathComponent(_:conformingTo:)", 'let f = dir.appendingPathComponent("guide-window-fixture", conformingTo: .json)'],
   ['a "/" string after +', 'let f = URL(fileURLWithPath: dir.path + "/\\(Self.stem).rules")'],
   ["a folder listing", 'let all = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)'],
+  // Review of 72b4ed60, findings 4 and 6.
+  ["a space after a hole", 'let f = URL(fileURLWithPath: "\\(dir.path)/designs/Screen Design.fig")'],
+  ["Korean letters after a hole", 'let f = URL(fileURLWithPath: "\\(dir.path)/문서/가이드.md")'],
+  ['more ".." than any folder of the repo holds', 'let f = dir.appendingPathComponent("../../../../../../../functions/src/shift.js")'],
 ];
 
 test("a path a #filePath file builds at run time is a fault, whatever form builds it", (t) => {
@@ -211,9 +217,12 @@ test("run-time strings that are no repo path, or sit in a file without #filePath
     ["a message", DRIVER, 'let why = "searched \\(dirs.count) folders: \\(dirs.joined(separator: ", "))"'],
     ["a hex digest", DRIVER, 'let hex = bytes.map { String(format: "%02x", $0) }.joined(separator: "\\n")'],
     ["a private #filePath helper", DRIVER, 'private func root(from testFile: String = #filePath, depth: Int) -> URL { URL(fileURLWithPath: testFile) }'],
+    ["a #filePath helper that returns Bool", DRIVER, 'func twinExists(from testFile: String = #filePath) -> Bool { FileManager.default.fileExists(atPath: testFile) }'],
+    ["a #filePath helper that returns nothing", DRIVER, 'func touchTwin(from testFile: String = #filePath) throws { _ = try Data(contentsOf: URL(fileURLWithPath: testFile)) }'],
     ["a #filePath helper in a private type", DRIVER, 'private enum Root {\n    static func url(from testFile: String = #filePath) -> URL { URL(fileURLWithPath: testFile) }\n}'],
     ["a test whose #filePath root stays local", DRIVER, 'func readsTwin() throws {\n    let root = URL(fileURLWithPath: #filePath)\n    _ = try Data(contentsOf: root.appendingPathComponent("../../functions/src/shift.js"))\n}'],
     ["a helper that returns what it read, not the path", DRIVER, 'enum Twin {\n    static func text(from testFile: String = #filePath) throws -> Data { try Data(contentsOf: URL(fileURLWithPath: testFile)) }\n    static let copy = try? text()\n}'],
+    ["a parameter, a local or a label that shares a #filePath member's name", DRIVER, 'enum Days {\n    private static func json(file: String = #filePath) -> URL { URL(fileURLWithPath: file) }\n    static func offset(_ json: Any?) -> [String: Int] { json as? [String: Int] ?? [:] }\n    static let full: [Int] = { var out: [Int] = []; for json in [1] { out.append(json) }; return out }()\n    static let sizes = [1].map { json in json + 1 }\n    static func call() -> [String: Int] { offset(json: 1) }\n}'],
     ["an XCTest-style helper whose #filePath is a StaticString", DRIVER, 'func expectRows(_ rows: [Int], _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {}'],
   ]) {
     const found = problems(makeRepo(t, { extra: { [file]: FILES[file] + line + "\n" } }));
@@ -243,6 +252,15 @@ test("a #filePath root that code outside its file can reach is a fault", (t) => 
     ["a subscript", "struct Repo {\n    subscript(name: String, file: String = #filePath) -> URL { URL(fileURLWithPath: file) } // root\n}\n"],
     ["a private base made with .init", "enum RepoRoot {\n    private static let base: URL = .init(fileURLWithPath: #filePath)\n    static var url: URL { base } // root\n}\n"],
     ["a root that follows another declaration on its line", "extension GraphDriver {\n    static let seed = 1; static let here = URL(fileURLWithPath: #filePath) // root\n}\n"],
+    // Review of 72b4ed60, finding 3: a result type carries a path unless it is one that cannot hold one.
+    ["a root in a struct that holds a String", "struct RepoPath {\n    let path: String\n}\nfunc repo(file: String = #filePath) -> RepoPath { // root\n    RepoPath(path: file)\n}\n"],
+    ["a root in a tuple", "func repo(file: String = #filePath) -> (URL, Int) { // root\n    (URL(fileURLWithPath: file), 1)\n}\n"],
+    ["a root as URLComponents", "func repo(file: String = #filePath) -> URLComponents? { // root\n    URLComponents(string: file)\n}\n"],
+    ["a root in a type of another file", "func repo(file: String = #filePath) -> SharedPaths { // root\n    SharedPaths(file)\n}\n"],
+    ["a stored root of a type of another file", "extension GraphDriver {\n    static let paths: SharedPaths = SharedPaths(#filePath) // root\n}\n"],
+    ["a root read through Self while a parameter shares its name", "enum RepoRoot {\n    private static let base = URL(fileURLWithPath: #filePath)\n    static func url(base: Int) -> URL { Self.base } // root\n}\n"],
+    // Finding 7: Swift Testing's SourceLocation holds the same path.
+    ["a root from a SourceLocation", "func repo(_ location: SourceLocation = #_sourceLocation) -> URL { // root\n    URL(fileURLWithPath: location.filePath)\n}\n"],
   ]) {
     const line = DRIVER_NEXT_LINE + root.split("\n").findIndex((text) => text.endsWith("// root"));
     const wanted = DRIVER + ":" + line + " builds a repo path at run time (a #filePath root that code outside the file can reach)";
@@ -262,15 +280,81 @@ test("a quote inside a nested block comment hides no path", (t) => {
 test("the exemption file silences the line it names, and an entry that silences nothing is a fault", (t) => {
   const EXEMPT = "scripts/build/replay-not-repo-paths.json";
   const line = 'try data.write(to: out.appendingPathComponent(name + ".json"))';
-  const entry = { file: DRIVER, line, reason: "a dump write under a temp folder, not a repo read" };
+  const unexempted = problems(makeRepo(t, { extra: { [DRIVER]: FILES[DRIVER] + "    " + line + "\n" } }));
+  const pin = (/"pin": "([0-9a-f]+)"/.exec(unexempted.join("\n")) || [])[1];
+  const entry = { file: DRIVER, line, reason: "a dump write under a temp folder, not a repo read", pin };
   const extra = { [DRIVER]: FILES[DRIVER] + "    " + line + "\n", [EXEMPT]: JSON.stringify([entry]) };
   assert.deepEqual(problems(makeRepo(t, { extra })), []);
-  const twice = problems(makeRepo(t, { extra: { ...extra, [DRIVER]: FILES[DRIVER] + "    " + line + "\n    " + line + "\n" } }));
+  const both = FILES[DRIVER] + "    " + line + "\n    " + line + "\n";
+  const bothPin = (/"pin": "([0-9a-f]+)"/.exec(problems(makeRepo(t, { extra: { [DRIVER]: both } })).join("\n")) || [])[1];
+  const twice = problems(makeRepo(t, { extra: { [DRIVER]: both, [EXEMPT]: JSON.stringify([{ ...entry, pin: bothPin }]) } }));
   assert.equal(twice.length, 1, "one entry silences one line: " + twice.join("\n"));
   assert.match(twice[0], new RegExp("^" + DRIVER + ":" + (DRIVER_NEXT_LINE + 1) + " builds a repo path at run time"));
   const stale = problems(makeRepo(t, { extra: { ...extra, [DRIVER]: FILES[DRIVER] } }));
   assert.equal(stale.length, 1, stale.join("\n"));
   assert.match(stale[0], /^scripts\/build\/replay-not-repo-paths\.json: the entry for parentodo-ios\/ParentodoTests\/GraphDriver\.swift ".*" silences no fault/);
+});
+
+// Review of 72b4ed60, finding 7: Swift Testing's SourceLocation.filePath reaches the repo as #filePath does, so a file that
+// reads it is judged like one that holds #filePath.
+test("a file that reaches the repo through SourceLocation.filePath is judged like a #filePath file", (t) => {
+  const file = TESTS + "/Located.swift";
+  const source = 'func located(_ location: SourceLocation = #_sourceLocation) -> Bool {\n    let f = URL(fileURLWithPath: location.filePath).appendingPathComponent("\\(stem).json")\n    return f.isFileURL\n}\n';
+  const found = problems(makeRepo(t, { extra: { [file]: source } }));
+  assert.ok(found.some((fault) => fault.startsWith(file + ":2 builds a repo path at run time")), found.join("\n") || "no fault");
+});
+
+// Review of 72b4ed60, finding 6 and the fixtureURL residual: a ".." path climbs from wherever the code points it, so it
+// counts from every folder of the repo, in every file of the test module, and one that reaches no file is a fault.
+test('a ".." path counts from every folder, and one that reaches no file is a fault in any test file', (t) => {
+  const other = TESTS + "/OtherTests.swift";
+  const climb = (literal) => problems(makeRepo(t, { extra: { [other]: FILES[other] + "let f = CalendarOracle.fixtureURL(\"" + literal + "\")\n" } }));
+  const line = FILES[other].split("\n").length;
+  assert.ok(climb("../../../../../../../functions/src/shift.js").some((fault) => fault.startsWith(other + ":" + line + " builds a repo path at run time")), "a climb above the repo");
+  const deeper = problems(makeRepo(t, { inputs: ROW_INPUTS.filter((input) => input !== "functions/src/shift.js"),
+    extra: { [other]: FILES[other] + 'let f = CalendarOracle.fixtureURL("../../../../functions/src/shift.js")\n' } }));
+  assert.ok(deeper.some((fault) => fault.includes(" functions/src/shift.js ")), "a climb from a folder below the Swift file: " + (deeper.join("\n") || "no fault"));
+  assert.deepEqual(climb("../Graph/graph.json"), [], "a climb that reaches a file of the module");
+});
+
+// Review of 72b4ed60, findings 1 and 2: an entry is judged on the code that builds what its line reads, so the entry
+// holds a pin of that code, the members of the file that the line's member names or is named by. An edit there makes
+// the line a fault again until someone judges the reason again and sets the new pin.
+test("an exemption stops silencing its line when the code that builds what the line reads changes", (t) => {
+  const EXEMPT = "scripts/build/replay-not-repo-paths.json";
+  const line = "let all = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)";
+  const lister = ({ folder = "Fixtures/Graph", call = "base", unrelated = "1", attribute = "[1]" } = {}) => FILES[DRIVER] + [
+    "enum Lister {",
+    "    private static let base = URL(fileURLWithPath: #filePath).deletingLastPathComponent()",
+    `        .appendingPathComponent("${folder}")`,
+    `    @Test(arguments: ${attribute})`,
+    "    static func count(seed: Int) throws {",
+    `        _ = try names(under: ${call})`,
+    "    }",
+    "    private static func names(under root: URL) throws -> [URL] {",
+    "        " + line,
+    "        return all?.allObjects as? [URL] ?? []",
+    "    }",
+    `    static func unrelated() -> Int { ${unrelated} }`,
+    "}",
+    "",
+  ].join("\n");
+  const first = problems(makeRepo(t, { extra: { [DRIVER]: lister() } }));
+  const pin = (/"pin": "([0-9a-f]+)"/.exec(first.join("\n")) || [])[1];
+  const entry = { file: DRIVER, line, reason: "lists Fixtures/Graph, inside the test module", pin };
+  const run = (options) => problems(makeRepo(t, { extra: { [DRIVER]: lister(options), [EXEMPT]: JSON.stringify([entry]) } }));
+  assert.deepEqual(run(), [], "the entry silences the line it was judged on");
+  assert.deepEqual(run({ unrelated: "2" }), [], "an edit to a member the line does not reach");
+  const listing = DRIVER + ":" + (DRIVER_NEXT_LINE + 8) + " builds a repo path at run time (a folder listing)";
+  for (const [why, options] of [
+    ["the folder edited on another line", { folder: "Fixtures" }],
+    ["a caller that passes another folder", { call: "base.deletingLastPathComponent()" }],
+    ["an attribute of a caller", { attribute: "[2]" }],
+  ]) {
+    const found = run(options);
+    assert.ok(found.some((fault) => fault.startsWith(listing)), why + ": " + (found.join("\n") || "no fault"));
+    assert.ok(found.some((fault) => fault.startsWith(EXEMPT + ": the entry for " + DRIVER)), why + ": the entry is stale");
+  }
 });
 
 // lib/replay-table.sh reads the table for the build, in bash; this file's parser reads it for the check.
