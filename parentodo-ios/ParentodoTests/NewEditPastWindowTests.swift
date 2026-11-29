@@ -7,7 +7,8 @@ import Testing
 struct NewEditPastWindowTests {
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+        /// The host zone, because the edit prefill parses the stored day in the process time zone.
+        calendar.timeZone = .current
         return calendar
     }()
 
