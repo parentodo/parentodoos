@@ -370,4 +370,20 @@ test("--all: a written cite is followed through non-doc paths, and a new doc at 
   reused.commit("doc2 at doc1's old path cites the new line 10");
   const push = reused.all();
   assert.equal(push.status, 0, push.stdout + push.stderr);
+  // A train merges a lane that wrote the cite and renamed its doc, after another lane moved the code: the merge adds
+  // docs/b.md against its first parent, and the walk goes on into the lane.
+  const train = repo(t);
+  train.sh("checkout", "-q", "-b", "mover");
+  train.put("src/a.js", code(10));
+  train.commit("another lane moves the code");
+  train.sh("checkout", "-q", "-b", "lane", "dev/build");
+  train.put("docs/a.md", "see src/a.js:10\n");
+  train.commit("the lane writes a right cite on its tree");
+  train.sh("mv", "docs/a.md", "docs/b.md");
+  train.commit("the lane renames the doc");
+  train.sh("checkout", "-q", "-b", "integ", "dev/build");
+  for (const lane of ["mover", "lane"]) train.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "-m", `merge ${lane}`, lane);
+  const trainPush = train.all();
+  assert.equal(trainPush.status, 1, trainPush.stdout + trainPush.stderr);
+  assert.match(trainPush.stdout, stale, "train");
 });
