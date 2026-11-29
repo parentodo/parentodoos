@@ -26,9 +26,9 @@ Who calls it, and on what content
   or prod/build, or a merge gate row that runs it, below), not at the push. A commit pushed to several refs at once gets the strongest run any of them needs, once:
   dev/build, then --commit, then --range.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
-- Known limits of the targeted lane push (by design). The merge gate does not close them: through run-checks.sh it
-  runs only checks 10, 11, 14 and 15 (verify-arch.sh, design and full tiers) and 50 (local-build's functions phase, full
-  tier) on the tree that lands, and a push of dev/build runs every check only after the landing: a push-range check sees only the inputs its --staged trigger list or the harness list
+- Known limits of the targeted lane push (by design). Only the full merge gate closes them, with its run-checks.sh --all
+  row on the tree that lands. Through run-checks.sh the design gate runs only checks 10, 11, 14 and 15 (verify-arch.sh),
+  a docs-tier merge runs none, and a push of dev/build runs every check only after the landing: a push-range check sees only the inputs its --staged trigger list or the harness list
   names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
   the CHANGED_PATHS guard reads one line at a time. Symlinks are limited to two shapes (check 14, below) so that no
   check has to follow a link.
@@ -84,7 +84,8 @@ A check runs once per tree
 - Each record also prunes the store: a ref whose last pass is older than 14 days, and every ref past the newest
   1000, goes. A pruned pass only means the check runs again.
 - The merge gate records the same passes and reads none (MERGE_GATE=true): local-build's functions phase is check 50
-  and verify-arch.sh runs checks 10, 11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]".
+  and verify-arch.sh runs checks 10, 11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]", and the
+  full gate also runs every check through its "run-checks.sh --all" row.
 
 Contract for one check
 - Path: scripts/verify/checks.d/<NN>-<name>.sh, two digits, lowercase name, executable bit committed (git add --chmod=+x).
