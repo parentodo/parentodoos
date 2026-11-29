@@ -665,6 +665,8 @@ functions/test/invite-expiry.test.js	functions/src/adapter-core
 functions/test/invite-expiry.test.js	functions/src/adapter-core.js
 functions/test/invite-expiry.test.js	functions/src/family-purge
 functions/test/invite-expiry.test.js	functions/src/family-purge.js
+functions/test/invite-expiry.test.js	functions/src/invites
+functions/test/invite-expiry.test.js	functions/src/invites.js
 functions/test/invite-expiry.test.js	functions/src/lifecycle
 functions/test/invite-expiry.test.js	functions/src/lifecycle-dates
 functions/test/invite-expiry.test.js	functions/src/lifecycle-dates.js
