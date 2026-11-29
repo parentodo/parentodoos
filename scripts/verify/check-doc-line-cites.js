@@ -60,12 +60,13 @@
 //   more than half in one commit, a doc moved over (or swapped with) a doc it is less than half different from, or one
 //   where both docs are under 400 bytes (then read as that doc), a doc whose text another doc takes in when git pairs
 //   that doc with a closer source (a short doc appended to a long one, or two docs joined into a new one: the short
-//   doc's cites count as written in the result), a copy of a doc that the same commit does not edit (a docs/archive/**
-//   doc copied to a live doc; git finds those only with --find-copies-harder), and a doc deleted in one commit and
-//   added at another path in a later one, when the diff from the landing base does not pair the two (its text changed
-//   by more than half). A reading at an older landing parent leaves a number that the landing base's own doc has (on
-//   any line) to the reading at the landing base, because dev/build may have renumbered it; so an old number put back
-//   where the base doc has the same number right on another line passes.
+//   doc's cites count as written in the result), a doc moved with git mv -f over a doc from a path outside docs/ and
+//   .agents/ (read as the overwritten doc), a copy of a doc that the same commit does not edit (a docs/archive/** doc
+//   copied to a live doc; git finds those only with --find-copies-harder), and a doc deleted in one commit and added at
+//   another path in a later one, when the diff from the landing base does not pair the two (its text changed by more
+//   than half). A reading at an older landing parent leaves a number to the landing base when the landing base's own
+//   doc has the same line with it, because dev/build may have renumbered it; a reworded line that keeps such a number,
+//   which the older doc had on another line, can stay red when right (by hand).
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
@@ -338,7 +339,7 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
   // failure is by hand, with no Fix.
   const judge = (cite, item, docEdited = editedDocs.has(cite.doc), written = true) => {
     if (only && !only(cite, item)) return null;
-    if (renamed.get(cite.doc)?.vouched?.has(`${cite.file}:${item.a}-${item.b}`)) return null;
+    if (renamed.get(cite.doc)?.vouched?.has(`${cite.text}\0${cite.file}:${item.a}-${item.b}`)) return null;
     const atWriter = () => {
       const found = written && writer ? writer(cite.doc, cite, item) : null;
       if (!found || found.fail) return found;
@@ -653,11 +654,11 @@ function run(root, mode, rev) {
       for (const { sha, file } of writer ? writer.landed(doc) : []) {
         if (file === own && sha === at.commit) continue;
         if (!landedTrees.has(sha)) { const tree = openTree(root, sha); landedTrees.set(sha, { tree, resolve: resolver(tree.paths) }); }
-        // In an older landing parent, a number the landing base's own doc has is dev/build's (it may have renumbered
-        // it since), so that reading leaves it to the reading at the landing base.
+        // In an older landing parent, a number on a doc line that the landing base's own doc has as it is, is
+        // dev/build's (it may have renumbered it since), so that reading leaves it to the reading at the landing base.
         if (sha !== at.commit && own !== null && !vouched) {
           if (!at.resolve) at.resolve = resolver(at.tree.paths);
-          vouched = new Set(parseCites(doc, at.tree.read(own) || "", at.resolve).flatMap((cite) => cite.items.map((item) => `${cite.file}:${item.a}-${item.b}`)));
+          vouched = new Set(parseCites(doc, at.tree.read(own) || "", at.resolve).flatMap((cite) => cite.items.map((item) => `${cite.text}\0${cite.file}:${item.a}-${item.b}`)));
         }
         readings.push({ file, ...landedTrees.get(sha), vouched: sha !== at.commit ? vouched : null });
       }
