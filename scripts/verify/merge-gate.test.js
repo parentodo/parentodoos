@@ -439,7 +439,7 @@ test("judges code edited inside a pull-only merge commit on a docs-only lane (re
   assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .*edits made inside a merge commit.* \(functions\/src\/index\.js\).* Fix: .*run-merge-gate\.sh/);
   // review r4 nit 3: the same verdict fires for a conflict resolved on dev/build, so the Fix says how to move it to the lane.
   // The Fix prescribes the lane path and never sends anyone to gate a dev/build checkout.
-  assert.match(violation || "", /Resolve the conflict in the lane: undo the unpushed merge .*run 'git merge dev\/build' in the lane, resolve the conflict there, run the gate in the lane, then merge the lane again\.$/);
+  assert.match(violation || "", / If a merge commit on dev\/build resolved a conflict, the prescribed path is the lane: undo the unpushed merge .*run 'git merge dev\/build' in the lane, resolve the conflict there, run the gate in the lane, then merge the lane again\.$/);
   assert.doesNotMatch(violation || "", /run the gate on dev\/build|--base origin\/dev\/build|dev\/build checkout/);
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
   assert.deepEqual(checkPush(repo, env), []);
