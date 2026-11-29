@@ -67,13 +67,20 @@ function hookTree(t) {
   fs.mkdirSync(path.join(tree, "scripts/verify/lib"));
   fs.copyFileSync(path.join(scriptsRoot, "verify/lib/changed-paths.js"), path.join(tree, "scripts/verify/lib/changed-paths.js"));
   // $0 is the link in this tree, so every tree's stub has the same body and writes its own ran.txt.
+  fs.mkdirSync(path.join(tree, "scripts/build/lib"));
+  fs.copyFileSync(path.join(scriptsRoot, "build/lib/hook-slots.sh"), path.join(tree, "scripts/build/lib/hook-slots.sh"));
   linkBody(path.join(tree, "scripts/verify/run-checks.sh"), '#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../../ran.txt"\n');
   const ran = path.join(tree, "ran.txt");
   return { hooks: path.join(tree, "scripts/build/git-hooks"), ranModes: () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []) };
 }
 
+// The check slots of this test run, not the machine's: a real push that holds those must not make a fixture push wait.
+const slotDir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-slot-pool-"));
+process.on("exit", () => fs.rmSync(slotDir, { recursive: true, force: true }));
 const env = {
   ...process.env,
+  PARENTODO_HOOK_SLOT_DIR: slotDir,
+  PARENTODO_HOOK_SLOTS: "64",
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "Hook Test",
@@ -161,7 +168,7 @@ function buildArmedRepo(dir) {
   };
   linkHooks(path.join(repo, "scripts/build/git-hooks"));
   for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", "review/lib/self-eligible.sh", "review/lib/covering-candidates.sh", "review/lib/report-rules.sh", "review/lib/direct-exempt.sh",
-    "verify/check-split-equivalence.js", "verify/lib/changed-paths.js", "verify/checks.d/README"]) copy(file);
+    "verify/check-split-equivalence.js", "verify/lib/changed-paths.js", "verify/checks.d/README", "build/lib/hook-slots.sh"]) copy(file);
   for (const file of ["verify/run-checks.sh", "verify/checks.d/80-commit-subject.sh"]) linkScript(path.join(repo, "scripts", file), file);
   linkBody(path.join(repo, "scripts/verify/checks.d/10-data.sh"), [
     "#!/usr/bin/env bash",

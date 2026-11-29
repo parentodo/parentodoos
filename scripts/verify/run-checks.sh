@@ -175,7 +175,8 @@ if [ "$mode" != --all ]; then
     [ -z "$dirt" ] || ! grep -qv '^[MADRCT]  ' <<<"$dirt"
   }
   keep() {
-    exec 9>"$kept.lock" || return 1
+    { : >>"$kept.lock"; } 2>/dev/null || return 1
+    exec 9>>"$kept.lock"
     if command -v lockf >/dev/null 2>&1; then lockf -s -t 0 9 || return $?
     elif command -v flock >/dev/null 2>&1; then flock -n 9 || return 75
     else return 1; fi
