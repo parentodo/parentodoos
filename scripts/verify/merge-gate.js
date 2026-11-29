@@ -44,7 +44,7 @@ function pulled(cwd, commit, base = "") {
 // A conflict resolved inside a merge commit on dev/build puts new content on dev/build that no lane gate saw. The Fix
 // prescribes the lane path, so no flow gates a dev/build checkout.
 const ON_INTEGRATION_EDIT =
-  " Resolve the conflict in the lane: undo the unpushed merge (git reset --keep HEAD^ when it is the last commit), " +
+  " If a merge commit on dev/build resolved a conflict, the prescribed path is the lane: undo the unpushed merge (git reset --keep HEAD^ when it is the last commit), " +
   "run 'git merge dev/build' in the lane, resolve the conflict there, run the gate in the lane, then merge the lane again.";
 
 function verdict(cwd, label, files, tree, also = "") {
