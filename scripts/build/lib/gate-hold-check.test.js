@@ -40,6 +40,19 @@ async function hold(t, { dir, env, lib = LOCK_LIB }, kind, label) {
   return holder;
 }
 
+// child: spawned with stdout as a pipe, which every process it starts inherits.
+function untilEveryProcessHoldingStdoutExits(child) {
+  let closed = false;
+  child.on("close", () => { closed = true; });
+  return async () => {
+    try {
+      if (!closed) await once(child, "close", { signal: AbortSignal.timeout(300e3) });
+    } finally {
+      child.stdout.destroy();
+    }
+  };
+}
+
 const run = (env, command, ...args) => spawnSync("bash", ["-c", command, ...args], { env, encoding: "utf8" });
 const check = (env) => run(env, 'bash "$0"', CHECK);
 const refusal = (label, holder) =>
@@ -88,18 +101,9 @@ test("the gate runs and the landing push of a session start, and a command besid
   const member = '. "$0"; _lock_member=train-c; lock_take push "git push origin lane" && bash -c \'exec 195>&-; bash "$0" && sleep "$1"\' "$1" "$2"';
   const push = run(s.env, member, LOCK_LIB, CHECK, "0");
   assert.equal(push.status, 0, push.stderr);
-  // Every process of the row holds its stdout, so the pipe closes only when the last of them has ended.
   const running = spawn("bash", ["-c", member, LOCK_LIB, CHECK, "600"], { env: s.env, stdio: ["ignore", "pipe", "ignore"], detached: true });
-  let closed = false;
-  running.on("close", () => { closed = true; });
   t.after(() => process.kill(-running.pid, "SIGKILL"));
-  t.after(async () => {
-    try {
-      if (!closed) await once(running, "close", { signal: AbortSignal.timeout(300e3) });
-    } finally {
-      running.stdout.destroy();
-    }
-  });
+  t.after(untilEveryProcessHoldingStdoutExits(running));
   while (!fs.existsSync(s.env.PARENTODO_DEV_LOCK_PATH + ".session") || !fs.readFileSync(s.env.PARENTODO_DEV_LOCK_PATH + ".session", "utf8").includes("pid=" + running.pid)) await new Promise((r) => setTimeout(r, 50));
   assertRefused(check(s.env), "train-c", s.dir);
 });

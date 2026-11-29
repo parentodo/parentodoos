@@ -397,8 +397,6 @@ test("push-std.sh --lead-dev-build sends dev/build only when its commit id is th
   assert.equal(tip("main"), landed);
 });
 
-// The armed clone beside copies of push-std.sh and the lock unit for which the lock of this Mac is a file of the test
-// (lib/lock-fixture.js). hold takes that lock as a process that is no ancestor of the push.
 function onThisMac(t) {
   const fixture = armed(t);
   const dir = path.dirname(fixture.repo);
@@ -419,8 +417,6 @@ function onThisMac(t) {
   return { ...fixture, lib, pushStd, noPath, hold, tip };
 }
 
-// Pre-review attack r8, R8-B1: under PARENTODO_DEV_LOCK_PATH pre-push asked only the moved lock, so a push ran beside
-// the gate that held the lock of this Mac. The path adds a lock for a push too.
 test("a push under a lock path of its own does not run beside the gate or the gate session that holds the lock of this Mac", async (t) => {
   const m = onThisMac(t);
   const push = (branch) => spawnSync("bash", [m.pushStd, "fixture", "lane:refs/heads/" + branch], { cwd: m.repo, encoding: "utf8", env: lockEnv });
@@ -445,9 +441,7 @@ test("a push under a lock path of its own does not run beside the gate or the ga
   assert.deepEqual([m.tip("beside-push"), m.tip("gap"), m.tip("row")], [m.lane, m.lane, m.lane]);
 });
 
-// Pre-review attack r8, R8-B1: git runs the receive side as a shell command before it runs pre-push, and --receive-pack,
-// --exec or remote.<name>.receivepack choose that command. The push then goes where the command sends it, not to the
-// URL pre-push judges. git takes every unique prefix of an option, with "=" or with the value as the next argument.
+// git takes every unique prefix of an option, with "=" or with the value as the next argument.
 const RECEIVER_FLAGS = (command) => [["--receive-pack=" + command], ["--receive-pack", command], ["--rece=" + command], ["--exec=" + command], ["--exec", command], ["--e=" + command], ["--ex", command]];
 
 test("push-std.sh refuses --receive-pack and --exec in every spelling, before git runs the command they name", (t) => {
@@ -480,7 +474,6 @@ test("pre-push refuses a push whose git process or remote names the command that
   };
   for (const flags of RECEIVER_FLAGS(into(origin))) refused(flags[0] + " to the remote behind another URL", byHand(["push", ...flags, "decoy", "lane"]));
   refused("into this clone itself", byHand(["push", "--receive-pack=" + into(repo), "decoy", ":refs/heads/victim"]));
-  // The remote named fixture is exempt from the lead rule under a lock path of the test's own.
   ok("remote", "set-url", "fixture", path.join(dir, "decoy.git"));
   refused("dev/build through the remote named fixture", byHand(["push", "--receive-pack=" + into(path.join(dir, "landing.git")), "fixture", "lane:refs/heads/dev/build"]));
   ok("remote", "set-url", "fixture", origin);
@@ -500,8 +493,6 @@ test("pre-push refuses a push whose git process or remote names the command that
   assert.equal(spawnSync("git", ["rev-parse", "lane"], { cwd: path.join(dir, "decoy.git"), encoding: "utf8", env }).stdout.trim(), lane);
 });
 
-// Pre-review attack r8, R8-B2: the lock record has one field a line, and the folder of the taker went into it as it was.
-// A worktree folder named "w<line break>lead=<id>" gave the push the lead's id without --lead-dev-build.
 test("a worktree folder or a push option that holds a line break gives a push no lead= line", (t) => {
   const { repo, ok, commit, tip } = withRemotes(t);
   ok("checkout", "-q", "dev/build");
@@ -516,7 +507,6 @@ test("a worktree folder or a push option that holds a line break gives a push no
     assert.match(r.stderr, /^dev-build-lock: the kind, the label or the folder of this taker holds a line break, /, how);
     assert.equal(fs.existsSync(lock), false, how + ": the refused taker wrote a record");
   }
-  // The id of --lead-dev-build goes into the record after the lock is taken, so lock_take never sees it.
   const forged = push(repo, "--lead-dev-build", landed + "\nkind=gate-session\nlabel=train-c");
   assert.equal(forged.status, 2, "--lead-dev-build with a line break: " + output(forged));
   assert.match(forged.stderr, /^push-std: --lead-dev-build needs the commit id of the local dev\/build, and what it got holds something other than hex digits, so it would add lines to the lock record, at scripts\/build\/push-std\.sh:\d+\. Fix: /);

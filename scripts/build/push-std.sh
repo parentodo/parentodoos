@@ -27,7 +27,6 @@ while :; do
   esac
 done
 
-# The id goes into the lock record as one line (lead=), after lock_take checked the other fields.
 [ -z "$lead" ] || [[ "$lead" =~ ^[0-9a-fA-F]+$ ]] || { echo "push-std: --lead-dev-build needs the commit id of the local dev/build, and what it got holds something other than hex digits, so it would add lines to the lock record, at scripts/build/push-std.sh:$LINENO. Fix: run git rev-parse dev/build and pass that id." >&2; exit 2; }
 
 for arg in "$@"; do

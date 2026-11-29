@@ -114,8 +114,6 @@ test("lock_mine is true only in a process that inherited the held lock", async (
   assert.ok(fs.existsSync(lock));
 });
 
-// Pre-review attack r8, R8-B2: the record has one field a line, so text after a line break in a field read as a field
-// of its own: lead= made a push the lead's, kind=gate made a push a gate.
 test("lock_take refuses a kind, a label or a folder that holds a line break, and takes no lock", (t) => {
   const { dir, lock, env } = ownLock(t);
   const folder = path.join(dir, "w\nlead=0123");

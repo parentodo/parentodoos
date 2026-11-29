@@ -76,7 +76,6 @@ if [ -n "${PARENTODO_DEV_LOCK_PATH:-}" ]; then
   [ "$(same_repo "${url#file://}")" != "$(same_repo "$PWD")" ] || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and this push goes into this clone itself ('$url'), so it can move the local dev/build or main beside a merge gate, at scripts/build/git-hooks/pre-push:$LINENO. Fix: unset PARENTODO_DEV_LOCK_PATH, then push with scripts/build/push-std.sh and the same arguments. Only tests that push to a bare repo of their own set it."
 fi
 lock_mine || refuse "PUSH-LOCK: this push does not hold the dev/build lock $(lock_path), so it can run beside a merge gate or another push, at scripts/build/git-hooks/pre-push:$LINENO. Fix: push with scripts/build/push-std.sh and the same arguments (scripts/build/push-std.sh -u origin HEAD); it waits for the lock and holds it while git push runs."
-# The path adds a lock. The lock of this Mac is asked by the rule every heavy job is asked by.
 if [ -n "${PARENTODO_DEV_LOCK_PATH:-}" ]; then
   held="$(bash "$hold_check" 2>&1 195>&-)" || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and a merge gate that did not start this push holds the lock of this Mac, so the push would run beside that gate, at scripts/build/git-hooks/pre-push:$LINENO. Fix: wait until scripts/build/gate-running.sh exits 1, then push again. Only tests set PARENTODO_DEV_LOCK_PATH; their pushes run while no gate holds the lock, or as rows of the gate." "$held"
 fi
