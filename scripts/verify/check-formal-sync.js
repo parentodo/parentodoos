@@ -123,7 +123,7 @@ function driftCommits(root, sync, files, coverageRel) {
     if (parents.length !== 1) return true;
     const at = syncCommit(root, syncAt(show(root, `${sha}:${coverageRel}`)));
     const before = syncCommit(root, syncAt(show(root, `${parents[0]}:${coverageRel}`)));
-    return !at || at === before || !(attests(root, at, parents[0], joined) || amendedFrom(root, at, parents[0]));
+    return !at || at === before || !(attests(root, at, parents[0], joined) || amendedFrom(root, at, sha, parents[0]));
   });
 }
 
@@ -131,9 +131,11 @@ const parentsOf = (root, sha) => git(["rev-list", "--parents", "-n", "1", sha], 
 // A sync value attests to the code a commit builds on when it names the parent, or a commit with the same covered files
 // and model as the parent (the parent before a rebase or cherry-pick onto a base that changed none of them).
 const attests = (root, at, parent, joined) => at === parent || !differs(root, at, parent, joined);
-// A commit on the same parent: the commit an amend replaced, which is HEAD when --staged asks for the sync. It counts only
-// in a commit that changes a covered file, because only such a commit claims the model was re-run on its own code.
-const amendedFrom = (root, at, parent) => parentsOf(root, at).join(" ") === parent;
+// The commit an amend replaced (HEAD when --staged asked for the sync): on the same parent, with the same author and
+// author date, which an amend keeps. A sibling from another lane has another author date. It counts only in a commit that
+// changes a covered file, because only such a commit claims the model was re-run on its own code.
+const author = (root, sha) => git(["show", "-s", "--format=%an%x00%ae%x00%ai", sha], root);
+const amendedFrom = (root, at, sha, parent) => parentsOf(root, at).join(" ") === parent && author(root, at) === author(root, sha);
 
 // The commit the drift is counted from. A sync commit that HEAD does not hold is the old copy of a rebased, cherry-picked
 // or amended commit. It counts only when the commit that set the line to it is not a merge and attests to its parent (or
@@ -144,9 +146,10 @@ function syncBase(root, synced, coverageRel, files) {
   for (const sha of git(["log", "--full-history", "--format=%H", "HEAD", "--", coverageRel], root).split("\n").filter(Boolean)) {
     if (syncCommit(root, syncAt(show(root, `${sha}:${coverageRel}`))) !== synced) continue;
     const parents = parentsOf(root, sha);
+    // a commit or merge that took the line from a parent did not set it
+    if (parents.some((p) => syncCommit(root, syncAt(show(root, `${p}:${coverageRel}`))) === synced)) continue;
     if (parents.length !== 1) return null;
-    if (syncCommit(root, syncAt(show(root, `${parents[0]}:${coverageRel}`))) === synced) continue;
-    const amended = amendedFrom(root, synced, parents[0]) && differs(root, parents[0], sha, files);
+    const amended = amendedFrom(root, synced, sha, parents[0]) && differs(root, parents[0], sha, files);
     return attests(root, synced, parents[0], joined) || amended ? parents[0] : null;
   }
   return null;

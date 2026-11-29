@@ -200,15 +200,17 @@ test("a sync commit that is not an ancestor of HEAD fails", () => {
   g(root, "commit", "-qam", "planner v2, no re-sync");
   const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
   g(root, "checkout", "-q", "-b", "side");
-  // the side commit holds code HEAD never had; a side commit with HEAD's code would attest to it (see the rebase tests)
+  // the side commit holds code HEAD never had; a side commit with HEAD's code would attest to it (see the rebase tests).
+  // Both commits share an author date, as an amend would, so only "the commit changes no covered file" refuses it.
+  const sameAuthorDate = (...a) => execFileSync("git", a, { cwd: root, env: { ...process.env, GIT_AUTHOR_DATE: "2026-11-29T10:00:00Z" } });
   fs.writeFileSync(path.join(root, "src/planner.js"), "side\n");
   fs.writeFileSync(path.join(root, "README.md"), "side\n");
   g(root, "add", "-A");
-  g(root, "commit", "-qm", "side");
+  sameAuthorDate("commit", "-qm", "side");
   const side = g(root, "rev-parse", "--short", "HEAD");
   g(root, "checkout", "-q", main);
   fs.writeFileSync(path.join(root, cov), `sync ${side}\nsrc/planner.js\n`);
-  g(root, "commit", "-qam", "point sync at the side branch");
+  sameAuthorDate("commit", "-qam", "point sync at the side branch");
   const problems = checkAll(root);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /sync commit [0-9a-f]+ is not an ancestor of HEAD/);
@@ -427,6 +429,53 @@ test("an amend that follows the Fix text passes in both modes, for a plain commi
     g(root, "commit", "-qam", "later planner edit");
     assert.match(checkAll(root)[0] || "", /made under this check[\s\S]*later planner edit/, first);
   }
+});
+
+// Attack pass 3 finding 1: the merge that lands a rewritten lane, or brings main into it, carries the sync line from a parent.
+test("a rebased two-commit lane stays green when main is merged into it and when it lands with --no-ff", () => {
+  for (const merge of ["main into the lane", "the lane into main"]) {
+    const { root, mainMovesOn, main } = twoCommitLane();
+    mainMovesOn(false);
+    g(root, "checkout", "-q", "lane");
+    g(root, "rebase", "-q", main);
+    if (merge === "main into the lane") {
+      g(root, "checkout", "-q", main);
+      fs.writeFileSync(path.join(root, "README.md"), "main again\n");
+      g(root, "commit", "-qam", "main moves on again");
+      g(root, "checkout", "-q", "lane");
+      g(root, "merge", "-q", "--no-edit", main);
+    } else {
+      g(root, "checkout", "-q", main);
+      g(root, "merge", "-q", "--no-ff", "--no-edit", "lane");
+    }
+    assert.deepEqual(checkAll(root), [], merge);
+    fs.writeFileSync(path.join(root, "src/planner.js"), "later, no re-sync\n");
+    g(root, "commit", "-qam", "later planner edit");
+    assert.match(checkAll(root)[0] || "", /made under this check[\s\S]*later planner edit/, merge);
+  }
+});
+
+// Attack pass 3 finding 3: an amend keeps the author date; a lane on the same fork that copies an amended lane's
+// coverage.txt does not, and its code was never modelled.
+test("a sync that names another lane's commit on the same parent is not an amend", () => {
+  const { root } = fixture();
+  const cov = ".agents/skills/formal-demo/coverage.txt";
+  const at = (date, ...a) => execFileSync("git", a, { cwd: root, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: date } });
+  const fork = g(root, "rev-parse", "HEAD");
+  const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
+  fs.writeFileSync(path.join(root, "src/planner.js"), "A v1\n");
+  fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\n`);
+  at("2026-11-29T10:00:00Z", "commit", "-qam", "A planner with re-sync");
+  fs.writeFileSync(path.join(root, "src/planner.js"), "A v2\n");
+  fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\n`);
+  g(root, "commit", "-qa", "--amend", "--no-edit");
+  assert.deepEqual(checkAll(root), []);
+  g(root, "checkout", "-q", "-b", "laneB", fork);
+  fs.writeFileSync(path.join(root, "src/planner.js"), "B, never modelled\n");
+  g(root, "checkout", main, "--", cov);
+  g(root, "add", "-A");
+  at("2026-11-29T11:00:00Z", "commit", "-qm", "B planner, coverage.txt copied from lane A");
+  assert.match(checkAll(root)[0] || "", /is not an ancestor of HEAD/);
 });
 
 // N3: the model is more than .tla and .cfg (expected.txt, mutations.txt, the runner scripts); only the prose is not.
