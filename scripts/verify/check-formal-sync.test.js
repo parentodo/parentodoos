@@ -142,8 +142,9 @@ test("a cutoff that does not parse guards every commit", () => {
   assert.ok(Date.parse(GUARDED_SINCE) > Date.parse(OLD), "GUARDED_SINCE parses");
 });
 
-// Both sides re-synced their own covered change; the merge only joins them and must not count as drift.
-test("a merge of two re-synced branches is not drift, but a hand edit to a covered file inside the merge is", () => {
+// Review tombstone-m silent green 1: both sides re-synced their own covered change, but nobody checked the model
+// against the joined code. A merge whose covered files equal no parent's is drift until a later commit re-syncs to it.
+test("a merge that joins covered changes from both sides is drift until a later commit re-syncs; a hand edit inside the merge is drift", () => {
   const { root } = fixture();
   const cov = ".agents/skills/formal-demo/coverage.txt";
   fs.writeFileSync(path.join(root, "src/other.js"), "o1\n");
@@ -163,13 +164,88 @@ test("a merge of two re-synced branches is not drift, but a hand edit to a cover
   resyncedEdit("src/other.js", "o2\n");
   g(root, "checkout", "-q", main);
   g(root, "merge", "-q", "--no-edit", "lane");
-  assert.deepEqual(checkAll(root), []);
-  g(root, "reset", "-q", "--hard", "HEAD^");
+  const merge = g(root, "rev-parse", "--short", "HEAD");
+  assert.match(checkAll(root)[0] || "", /changed in 1 commit\(s\) made under this check[\s\S]*Merge branch 'lane'/);
+  fs.writeFileSync(path.join(root, cov), `sync ${merge}\nsrc/planner.js\nsrc/other.js\n`);
+  g(root, "commit", "-qam", "re-sync after the merge");
+  assert.deepEqual(checkAll(root), [], "a re-sync to the merge clears it");
+  g(root, "reset", "-q", "--hard", "HEAD^^");
   g(root, "merge", "-q", "--no-commit", "lane");
   fs.writeFileSync(path.join(root, "src/planner.js"), "hand edit in the merge\n");
   g(root, "add", "-A");
   g(root, "commit", "-qm", "merge with a hand edit");
   assert.match(checkAll(root)[0], /changed in 1 commit\(s\) made under this check[\s\S]*merge with a hand edit/);
+});
+
+test("a merge that brings covered changes from one side only needs no re-sync", () => {
+  const { root } = fixture();
+  const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
+  g(root, "checkout", "-q", "-b", "lane");
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+  fs.writeFileSync(path.join(root, ".agents/skills/formal-demo/coverage.txt"), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\n`);
+  g(root, "commit", "-qam", "planner v2 with re-sync");
+  g(root, "checkout", "-q", main);
+  fs.writeFileSync(path.join(root, "README.md"), "x\n");
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "unrelated");
+  g(root, "merge", "-q", "--no-edit", "lane");
+  assert.deepEqual(checkAll(root), []);
+});
+
+// Review tombstone-m silent green 2: X..HEAD hides every commit reachable from X, so a sync on another branch hides drift.
+test("a sync commit that is not an ancestor of HEAD fails", () => {
+  const { root } = fixture();
+  const cov = ".agents/skills/formal-demo/coverage.txt";
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+  g(root, "commit", "-qam", "planner v2, no re-sync");
+  const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
+  g(root, "checkout", "-q", "-b", "side");
+  fs.writeFileSync(path.join(root, "README.md"), "side\n");
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "side");
+  const side = g(root, "rev-parse", "--short", "HEAD");
+  g(root, "checkout", "-q", main);
+  fs.writeFileSync(path.join(root, cov), `sync ${side}\nsrc/planner.js\n`);
+  g(root, "commit", "-qam", "point sync at the side branch");
+  const problems = checkAll(root);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /sync commit [0-9a-f]+ is not an ancestor of HEAD/);
+});
+
+// Review tombstone-m silent green 3: any edit of the sync line counted as a re-sync.
+test("a sync line that names no newer ancestor is not a re-sync, in both modes", () => {
+  for (const pick of ["same commit, longer", "older commit", "not a commit"]) {
+    const { root, sync } = fixture();
+    const cov = ".agents/skills/formal-demo/coverage.txt";
+    fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+    const value = {
+      "same commit, longer": g(root, "rev-parse", sync),
+      "older commit": g(root, "rev-parse", "--short", `${sync}`),
+      "not a commit": g(root, "rev-parse", "HEAD:src"),
+    }[pick];
+    if (pick === "older commit") {
+      // move the line forward once, honestly, so the edit under test moves it back
+      fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\n`);
+      g(root, "commit", "-qam", "planner v2 with re-sync");
+      fs.writeFileSync(path.join(root, "src/planner.js"), "v3\n");
+    }
+    fs.writeFileSync(path.join(root, cov), `sync ${value}\nsrc/planner.js\n`);
+    g(root, "add", "-A");
+    assert.match(checkStaged(root, ["src/planner.js", cov])[0] || "", /not re-synced in this commit/, pick);
+    g(root, "commit", "-qm", `planner edit, sync line: ${pick}`);
+    assert.ok(checkAll(root).length > 0, pick);
+  }
+});
+
+// Review tombstone-m silent green 4: --staged read the covered-file list from the working tree.
+test("staged: the covered-file list comes from the index, not the working tree", () => {
+  const { root } = fixture();
+  const cov = ".agents/skills/formal-demo/coverage.txt";
+  const { sync } = parseCoverage(fs.readFileSync(path.join(root, cov), "utf8"));
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+  g(root, "add", "src/planner.js");
+  fs.writeFileSync(path.join(root, cov), `sync ${sync}\n# planner.js dropped, not staged\nsrc/other.js\n`);
+  assert.match(checkStaged(root, ["src/planner.js"])[0] || "", /src\/planner\.js is covered by the formal-demo formal model/);
 });
 
 test("an entry for a model that no longer lags must be deleted", () => {

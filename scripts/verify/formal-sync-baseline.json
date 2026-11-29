@@ -1,6 +1,12 @@
 {
-  "comment": "Old lag for FORMAL_SYNC. An entry is needed while a covered file changed after the sync sha in commits made before the check: their own tree had no checks.d/40-formal-sync.sh and their committer date is not after GUARDED_SINCE in check-formal-sync.js. Commits made under the check are never allowed here. Re-sync the model (/maintain-formal-verification-skill), move the sync line, then delete the entry.",
+  "comment": "Old lag for FORMAL_SYNC. An entry is needed while a covered file changed after the sync sha in commits made before the check: their own tree had no checks.d/40-formal-sync.sh and their committer date is not after GUARDED_SINCE in check-formal-sync.js. Merges that only joined covered changes from both sides count as old lag when committed up to JOINED_SINCE. Commits made under the check are never allowed here. Re-sync the model (/maintain-formal-verification-skill), move the sync line, then delete the entry.",
   "formal-scheduler": {
     "reason": "Model last re-run at 6c271eb. 4 commits since then changed notification permission handling in the covered RescheduleCoordinator files (audit 2026-11-20, W0-5); the model was not re-run."
+  },
+  "formal-date-scheduler": {
+    "reason": "Model last re-synced at 138c2281. Merges 6cd0634e and 3bc59590 each joined covered changes from both sides (chain-shift.js on one, ScheduleShiftService and ScheduleEditViewModel on the other); before the join rule they passed, and the model was not re-run on the joined code."
+  },
+  "formal-sync-scheduler": {
+    "reason": "Model last re-synced at 6fb1b65f. Merges 6cd0634e, 3bc59590 and b14df71d each joined covered changes from both sides (chain-shift.js and index-todos.js on one, the iOS TodoRepository and lifecycle-shift.js files on the other); before the join rule they passed, and the model was not re-run on the joined code."
   }
 }
