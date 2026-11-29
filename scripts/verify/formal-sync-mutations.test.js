@@ -8,8 +8,7 @@ const test = require("node:test");
 
 const SKILL = path.resolve(__dirname, "../../.agents/skills/formal-sync-scheduler");
 
-// A missing jar stops mutations.sh at find_toolchain (exit 2), the first step after the parse, so no TLC runs.
-function parse(dir) {
+function runWithoutJar(dir) {
   const out = path.join(os.tmpdir(), `sync-mutations-out-${process.pid}`);
   const run = spawnSync("bash", [path.join(dir, "mutations.sh"), out], {
     encoding: "utf8",
@@ -25,7 +24,7 @@ function assertParsed(result) {
 }
 
 test("the committed mutations.txt parses", () => {
-  assertParsed(parse(SKILL));
+  assertParsed(runWithoutJar(SKILL));
 });
 
 test("a block whose to: line has no value parses (a mutant that deletes its from text)", () => {
@@ -40,7 +39,7 @@ test("a block whose to: line has no value parses (a mutant that deletes its from
     "",
   ].join("\n"));
   try {
-    assertParsed(parse(dir));
+    assertParsed(runWithoutJar(dir));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

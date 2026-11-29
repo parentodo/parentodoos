@@ -81,16 +81,18 @@ The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert
 
 | Scenario | Script | Faults (decided and codetoday) | Decided: distinct, s | Codetoday must fail (expected.txt) |
 |---|---|---|---|---|
-| ShiftOnly | d1: chain t1 +1 | offline 1, loss 1, ack 1, day 1 | 5,535, 2 | N3, N7, I16, I17, N2, dead end (I12 holds since Q09 landed) |
+| ShiftOnly | d1: chain t1 +1 | offline 1, loss 1, ack 1, day 1 | 5,201, 7 | N3, N7, I16, I17, N2, dead end (I12 holds since Q09 landed) |
 | Deactivate (decided and liveness only) | as ShiftOnly, plus one Deactivate | as ShiftOnly; deact 1 | 16,794 (decided; opti, 79c89057, 4 s), 16,794 (liveness, opti, 79c89057; the halves without LC5e and without LC5s: 16,010 and 15,142, all no error) | - (without LC5e the liveness run fails N1: the drain re-sends forever) |
-| ToggleOnly | d2: complete t2, revert t2 | offline 1, loss 1, ack 1 | 14,571, 2 | I1, I6, N3, N7, N4, N2, dead end |
+| ToggleOnly | d2: complete t2, revert t2 | offline 1, loss 1, ack 1 | 14,709, 7 | I1, I6, N3, N7, N4, N2, dead end |
 | ToggleDeny (decided only) | as ToggleOnly | no other fault; one Rules denial of an active parent's status write (`MaxOtherDenial` 1, outcome "permissionOther": the device does not end the op, the drain rejects it). TLC passed it on opti at 85369870: decided no error (1,521 distinct, 1 s), probe reached (478 distinct, 1 s) | 1,521 | - |
-| ScopeChange | d1: chain t1 +1; d2: complete t2 | loss 1 | 559,216, 47 | N3, I12, N4, dead end |
-| MissedShift | t2 starts done; d1: chain t1 +1; d2: revert t2 | ack 1 | 528,519, 30 | N3, I12, I15, N4, dead end |
-| Reorder | t1, t2 start on day 5; d1: chain t1 +1; d2: chain t2 -1 | none | 333,993, 49 | N3, N6, dead end |
-| ScopeChangeFaults (decided only) | as ScopeChange | loss 1, ack 1, day 1 | 1,981,928, 175 | - |
-| MissedShiftFaults (decided only) | as MissedShift | loss 1, ack 1, day 1 | 3,989,384, 223 | - |
-| CreateDenied | d1: create (a Guide), complete t1; another parent may archive the create's child | none | 1,008, 11 (opti) | N1 (liveness, #108) |
+| ScopeChange | d1: chain t1 +1; d2: complete t2 | loss 1 | 436,205, 194 | N3, I12, N4, dead end |
+| MissedShift | t2 starts done; d1: chain t1 +1; d2: revert t2 | ack 1 | 312,367, 103 | N3, I12, I15, N4, dead end |
+| Reorder | t1, t2 start on day 5; d1: chain t1 +1; d2: chain t2 -1 | none | 203,245, 90 | N3, N6, dead end |
+| ScopeChangeFaults (decided only) | as ScopeChange | loss 1, ack 1, day 1 | 1,582,659, 462 | - |
+| MissedShiftFaults (decided only) | as MissedShift | loss 1, ack 1, day 1 | 3,107,463, 314 | - |
+| CreateDenied | d1: create (a Guide), complete t1; another parent may archive the create's child | none | 1,008, 3 | N1 (liveness, #108) |
+
+The decided numbers without a commit are from check.sh on opti at 79c89057 (2026-11-29). opti was heavily loaded, so the seconds are not comparable with older runs.
 
 "Dead end" is `DeadEndIsQuiet`: today an op doc can stay queued with nothing left to drain it (D2 and D4 shapes) until some later launch or reconnect schedules a drain.
 

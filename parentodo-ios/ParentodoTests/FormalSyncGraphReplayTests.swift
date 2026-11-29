@@ -236,8 +236,6 @@ struct FormalSyncGraphReplayTests {
         await driver.tearDown()
     }
 
-    /// A wait that reaches the deadline is a difference even when the holds match in its last samples: a step whose
-    /// code flaps between holds must not pass as settled.
     @Test("a settle wait that reaches its deadline reports a difference, also when the holds match at the end")
     func settleDeadlineIsADifference() async throws {
         let graph = try FormalSyncGraph.shared("ShiftOnly")
