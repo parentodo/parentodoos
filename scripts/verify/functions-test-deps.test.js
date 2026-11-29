@@ -270,15 +270,16 @@ test("the recorded list names every unit test of today and no test that is gone,
 });
 
 // diff-risk.js sends a docs or design change to a gate that does not run check 50, so a path that defers a graph replay
-// has to be a full-tier change: the full gate runs check 50 --check, and with it the replay.
+// has to select a gate that holds every full-gate row: the full local-build row runs check 50 --all, and with it the replay.
 test("every path a graph replay reads is a full-tier change, so the merge gate that runs the replay sees it", () => {
-  const { tierOf } = require("./diff-risk");
+  const { tierOf, GATES } = require("./diff-risk");
   const outside = [];
   for (const [one, paths] of deps.parseManifest(REAL)) {
     if (!deps.isGraphReplay(one)) continue;
     for (const entry of paths) {
       const probe = entry === "*" ? "docs/any.md" : entry.endsWith("/") ? entry + "any.json" : entry;
-      if (tierOf(probe).tier !== "full") outside.push(one + " reads " + entry + " (" + tierOf(probe).tier + ")");
+      const { tier } = tierOf(probe);
+      if (!GATES.full.every((row) => GATES[tier].includes(row))) outside.push(one + " reads " + entry + " (" + tier + ")");
     }
   }
   assert.deepEqual(outside, [], "a change to these paths would leave a graph replay to a gate that does not run it");
