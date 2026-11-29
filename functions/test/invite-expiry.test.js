@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const adapterCore = require("../src/adapter-core");
 const { purgeExpiredInvitesInDb } = require("../src/maintenance");
+const { quarantineInviteShortCodes } = require("../src/family-purge");
 
 let currentDb = null;
 adapterCore.dbFor = () => currentDb;
@@ -88,19 +89,22 @@ function fakeDb(seed) {
     runTransaction,
     getAll: async (...refs) => refs.map(snap),
     batch() {
-      const deletes = [];
+      const writes = [];
       return {
-        delete: (r, precondition) => { deletes.push({ path: r.path, precondition }); },
+        delete: (r, precondition) => { writes.push({ path: r.path, precondition }); },
+        update: (r, data, precondition) => { writes.push({ path: r.path, data, precondition }); },
         commit: async () => {
-          assert.ok(deletes.length <= 500, "a batch holds at most 500 writes");
+          assert.ok(writes.length <= 500, "a batch holds at most 500 writes");
           commits.attempts += 1;
           if (commits.beforeCommit) { const hook = commits.beforeCommit; commits.beforeCommit = null; hook(); }
           if (commits.failNext || commits.attempts === commits.failAt) { commits.failNext = false; throw new Error("commit_failed"); }
-          const stale = deletes.find(({ path, precondition }) => precondition?.lastUpdateTime
+          const stale = writes.find(({ path, precondition }) => precondition?.lastUpdateTime
             && (!docs.has(path) || versions.get(path) !== precondition.lastUpdateTime.version));
           if (stale) throw Object.assign(new Error("FAILED_PRECONDITION: " + stale.path), { code: 9 });
+          const missing = writes.find(({ path, data }) => data && !docs.has(path));
+          if (missing) throw Object.assign(new Error("NOT_FOUND: " + missing.path), { code: 5 });
           commits.count += 1;
-          deletes.forEach(({ path }) => docs.delete(path));
+          writes.forEach(({ path, data }) => (data ? put(path, { ...docs.get(path), ...data }) : docs.delete(path)));
         },
       };
     },
@@ -328,4 +332,98 @@ test("the purge never deletes a live invite or its code, whatever the code's age
       assert.ok(docs.has("family/f1/invites/live") && docs.has("inviteShortCodes/616161"), expires.toISOString() + " " + codeAge);
     }
   }
+});
+
+// Account deletion step 3 and purgeFamily (issue #140) free a family's invites through quarantineInviteShortCodes:
+// the invites go, the code documents stay marked with reusable_after, server time plus the quarantine.
+async function deleteInvitesLikeAccountDeletion(db, familyId, tokens, now) {
+  const inviteSnaps = await db.getAll(...tokens.map((token) => db.collection("family").doc(familyId).collection("invites").doc(token)));
+  await quarantineInviteShortCodes(db, inviteSnaps, familyId, now);
+  for (const snap of inviteSnaps) currentDocs.delete(snap.ref.path);
+}
+let currentDocs = null;
+
+function seedAccountDeletion(expiresAt) {
+  return {
+    ...seedFamily("f1", "u1"), ...seedFamily("f2", "u2"),
+    ...invite("f1", "byu1", "434343", expiresAt, { created_by: "u1" }),
+    ...shortCode("434343", "f1", "byu1", new Date(expiresAt.getTime() - 7 * DAY)),
+  };
+}
+
+for (const [label, expiresAt] of [["a live invite", later(6)], ["an invite expired 29 days ago", ago(29)]]) {
+  test(`after an account deletion frees ${label}, its code is not handed out inside 30 days and a lookup gets invite_expired`, async (t) => {
+    const { db, docs } = fakeDb(seedAccountDeletion(expiresAt));
+    currentDb = db;
+    currentDocs = docs;
+    await deleteInvitesLikeAccountDeletion(db, "f1", ["byu1"], NOW);
+    assert.ok(!docs.has("family/f1/invites/byu1"), "the invite itself is deleted");
+    await assert.rejects(lookupFamilyInvite("db", { shortCode: "434343" }, NOW), /invite_expired/);
+    pinShortCode(t, "434343");
+    const justBefore = new Date(later(QUARANTINE_DAYS).getTime() - 1);
+    for (const at of [NOW, later(1), justBefore]) {
+      await purgeExpiredInvitesInDb(db, at);
+      assert.ok(docs.has("inviteShortCodes/434343"), "the purge keeps the code at " + at.toISOString());
+      await assert.rejects(createFamilyInvite("db", { uid: "u2", familyId: "f2" }, at), /invite_short_code_exhausted/, at.toISOString());
+      await assert.rejects(lookupFamilyInvite("db", { shortCode: "434343" }, at), /invite_expired/, at.toISOString());
+    }
+    assert.equal(docs.get("inviteShortCodes/434343").family_id, "f1");
+  });
+}
+
+test("a code quarantined by account deletion is freed by the purge once reusable_after and the scan cutoff have passed", async (t) => {
+  const { db, docs } = fakeDb(seedAccountDeletion(ago(29)));
+  currentDb = db;
+  currentDocs = docs;
+  await deleteInvitesLikeAccountDeletion(db, "f1", ["byu1"], NOW);
+  await purgeExpiredInvitesInDb(db, later(QUARANTINE_DAYS));
+  assert.ok(!docs.has("inviteShortCodes/434343"), "the purge frees the code");
+  pinShortCode(t, "434343");
+  const created = await createFamilyInvite("db", { uid: "u2", familyId: "f2" }, later(QUARANTINE_DAYS));
+  assert.equal(created.shortCode, "434343");
+});
+
+test("account deletion does not mark a code that another family took between the read and the write", async () => {
+  const { db, docs, commits, put } = fakeDb(seedAccountDeletion(later(6)));
+  currentDocs = docs;
+  commits.beforeCommit = () => {
+    docs.delete("inviteShortCodes/434343");
+    Object.entries({ ...invite("f2", "new", "434343", later(7)), ...shortCode("434343", "f2", "new", NOW) })
+      .forEach(([path, data]) => put(path, data));
+  };
+  await assert.rejects(deleteInvitesLikeAccountDeletion(db, "f1", ["byu1"], NOW), /FAILED_PRECONDITION/);
+  assert.equal(docs.get("inviteShortCodes/434343").reusable_after, undefined, "f2's live code is not quarantined");
+});
+
+// Each createFamilyInvite collision check alone (review finding 2), and the retry past a held code (finding 3).
+test("createFamilyInvite refuses an orphan code inside its 37 days by the code document alone", async (t) => {
+  const { db, docs } = fakeDb({
+    ...seedFamily("f2", "u2"),
+    ...shortCode("515151", "f1", "gone", new Date(NOW.getTime() - (37 * DAY - 1))),
+  });
+  currentDb = db;
+  await purgeExpiredInvitesInDb(db, NOW);
+  pinShortCode(t, "515151");
+  await assert.rejects(createFamilyInvite("db", { uid: "u2", familyId: "f2" }, NOW), /invite_short_code_exhausted/);
+  assert.equal(docs.get("inviteShortCodes/515151").family_id, "f1");
+});
+
+test("createFamilyInvite refuses a code that an invite holds without a code document, by the invite query alone", async (t) => {
+  const { db, docs } = fakeDb({ ...seedFamily("f2", "u2"), ...invite("f1", "nocode", "626262", later(3)) });
+  currentDb = db;
+  pinShortCode(t, "626262");
+  await assert.rejects(createFamilyInvite("db", { uid: "u2", familyId: "f2" }, NOW), /invite_short_code_exhausted/);
+  assert.ok(!docs.has("inviteShortCodes/626262"), "no code document is written for the held code");
+});
+
+test("createFamilyInvite retries past a held code and returns the next free one", async (t) => {
+  const { db, docs } = fakeDb(seedQuarantined(1));
+  currentDb = db;
+  const draws = ["424242", "737373"];
+  t.mock.method(crypto, "randomInt", () => Number(draws.shift()));
+  const created = await createFamilyInvite("db", { uid: "u2", familyId: "f2" }, NOW);
+  assert.equal(created.shortCode, "737373");
+  assert.equal(draws.length, 0, "the held code was drawn first");
+  assert.equal(docs.get("inviteShortCodes/424242").family_id, "f1", "the held code is untouched");
+  assert.equal(docs.get("inviteShortCodes/737373").family_id, "f2");
 });
