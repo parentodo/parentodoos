@@ -26,17 +26,19 @@ merge_shape() { # <first parent> <merged parent>
 
 # -s ours, or the local copy of a file origin changed, shows no --cc content of its own but reverts origin's change,
 # so a pull has to be exactly the tree git's own merge makes from one merge base. A conflict resolved by hand fails too.
-# The merge runs in a scratch repo over this one's objects: a merge driver, merge.default, GIT_ATTR_SOURCE or
+# The merge runs in a scratch repo over this one's objects and shallow boundary: a merge driver, merge.default, GIT_ATTR_SOURCE or
 # .git/info/attributes (which no flag switches off in place) would make git's merge here agree with a pull that drops a side.
 is_clean_merge() { # <merge> <first parent> <merged parent>
-  local objects scratch tree
+  local objects shallow scratch tree
   [ "$(git merge-base --all "$2" "$3" | wc -l | tr -d ' ')" = 1 ] || return 1
   objects="$(git rev-parse --path-format=absolute --git-path objects)" || return 1
+  shallow="$(git rev-parse --path-format=absolute --git-path shallow)" || return 1
   scratch="$(mktemp -d)" || return 1
   # shellcheck disable=SC2046
   tree="$(unset GIT_ATTR_SOURCE $(git rev-parse --local-env-vars)
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1
     git init -q --bare --template= "$scratch" 2>/dev/null && printf '%s\n' "$objects" >"$scratch/objects/info/alternates" \
+      && { [ ! -f "$shallow" ] || cp "$shallow" "$scratch/shallow"; } \
       && GIT_DIR="$scratch" git -c core.attributesFile=/dev/null merge-tree --write-tree "$2" "$3" 2>/dev/null)" || tree=""
   rm -rf "$scratch"
   [ -n "$tree" ] && [ "$tree" = "$(git rev-parse "$1^{tree}")" ]
