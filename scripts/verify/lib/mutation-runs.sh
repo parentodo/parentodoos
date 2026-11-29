@@ -29,10 +29,12 @@ mutation_selected() {
   return 1
 }
 
-# mutation_runs_verdict <ran>: exits 1 when no mutant ran.
+# mutation_runs_verdict <ran> [n]: prints how many mutants the run judged (a filtered run prints fewer than n,
+# so its success line cannot claim n), and exits 1 when no mutant ran.
 mutation_runs_verdict() {
   if [[ "$1" -eq 0 ]]; then
     echo "MUTATIONS: no mutant ran; a run that judges nothing fails" >&2
     exit 1
   fi
+  echo "MUTATIONS: judged $1 of ${2:-$1} mutants"
 }

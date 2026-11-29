@@ -81,6 +81,16 @@ for (const skill of RUNNERS) {
     assertJudgedNothing(s.run([]), /no mutants/, skill + " with an empty mutations.txt");
   });
 
+  test(skill + ": a judged mutant that no check catches still fails the run", { timeout: 600000 }, (t) => {
+    const s = sandbox(t, skill);
+    const r = s.run([s.firstId]);
+    assert.notEqual(r.status, 0, skill + " exited 0 on a mutant the stub did not kill:\n" + r.output);
+    if (r.status === 1) {
+      assert.match(r.output, /^MUTATIONS: judged 1 of \d+ mutants$/m, skill + " did not print its judged count:\n" + r.output);
+      assert.doesNotMatch(r.output, /^MUTATIONS: all /m, skill + " printed the success line:\n" + r.output);
+    }
+  });
+
   test(skill + ": an unreadable mutations.txt fails", { timeout: 600000 }, (t) => {
     const s = sandbox(t, skill);
     fs.chmodSync(path.join(s.dir, "mutations.txt"), 0);
