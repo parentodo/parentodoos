@@ -484,3 +484,65 @@ test("--all: a written cite whose commit follows an empty commit is still judged
     assert.match(push.stdout, new RegExp(`cites as src/a\\.js:10 to line 7 of src/a\\.js, at docs/${rename ? "b" : "a"}\\.md:1\\.`));
   }
 });
+
+// A doc renamed away with the code move and then restored at its old path is the same doc again: its written number
+// is judged at the commit that wrote it (round 2 review, finding 1; red at base 07fa0805 too).
+test("--all: a written cite in a doc renamed away and restored at its old path fails", (t) => {
+  const prose = `${Array.from({ length: 12 }, (_, i) => `prose line ${i} about the guide flow`).join("\n")}\n`;
+  const stale = /DOC_LINE_DRIFT: this change moves the text that docs\/a\.md cites as src\/a\.js:10 to line 7 of src\/a\.js, at docs\/a\.md:1\./;
+  for (const { label, rename, restored, restore } of [
+    { label: "restored", rename: true, restored: "10", restore: "write" },
+    { label: "restored by git checkout", rename: true, restored: "10", restore: "checkout" },
+    { label: "control without the rename", rename: false, restored: "10", restore: "write" },
+    { label: "restored with the cite fixed", rename: true, restored: "7", restore: "write" },
+  ]) {
+    const r = repo(t);
+    r.put("docs/a.md", prose);
+    r.commit("the doc lands");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("docs/a.md", `see src/a.js:10\n${prose}`);
+    r.commit("the lane writes a right cite");
+    r.put("src/a.js", code(10));
+    if (rename) {
+      r.sh("mv", "docs/a.md", "docs/c.md");
+      r.put("docs/c.md", `see src/a.js:7\n${prose}`);
+    } else r.put("notes.txt", "the control commit\n");
+    r.commit("the code moves and the doc is renamed away");
+    if (restore === "checkout") r.sh("checkout", "HEAD~1", "--", "docs/a.md");
+    else r.put("docs/a.md", `see src/a.js:${restored}\n${prose}`);
+    r.put("notes2.txt", "the restore step\n");
+    r.commit("the doc is restored at its old path");
+    const push = r.all();
+    assert.equal(push.status, restored === "10" ? 1 : 0, `${label}: ${push.stdout}${push.stderr}`);
+    if (restored === "10") assert.match(push.stdout, stale, label);
+  }
+});
+
+// A pure rename in one commit and a rewrite in a later one: git diff from the landing base pairs neither, but the
+// walk of the push reaches the doc's old path in the landing base (round 2 review, finding 2).
+test("--all: an old cite in a doc renamed in one commit and rewritten in a later one fails", (t) => {
+  const prose = Array.from({ length: 10 }, (_, i) => `prose ${i}`);
+  for (const { label, rename, fixed } of [
+    { label: "renamed, then rewritten", rename: true, fixed: false },
+    { label: "control without the rename", rename: false, fixed: false },
+    { label: "renamed, then rewritten with the cite fixed", rename: true, fixed: true },
+  ]) {
+    const r = repo(t);
+    r.put("docs/a.md", `see src/a.js:10\n${prose.join("\n")}\n`);
+    r.commit("a right cite lands");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("src/a.js", code(10));
+    r.commit("the code moves");
+    const doc = rename ? "docs/b.md" : "docs/a.md";
+    if (rename) r.sh("mv", "docs/a.md", doc);
+    else r.put("notes.txt", "the control commit\n");
+    r.commit("a pure rename");
+    r.put(doc, `see src/a.js:${fixed ? 7 : 10}\n${prose.map((line, i) => (i < 6 ? `${line} rewritten` : line)).join("\n")}\n`);
+    r.commit("a rewrite of six prose lines");
+    const push = r.all();
+    assert.equal(push.status, fixed ? 0 : 1, `${label}: ${push.stdout}${push.stderr}`);
+    if (!fixed) assert.match(push.stdout, new RegExp(`DOC_LINE_DRIFT: this change moves the text that ${doc.replace(/[./]/g, "\\$&")} cites as src/a\\.js:10 to line 7 of src/a\\.js, at ${doc.replace(/[./]/g, "\\$&")}:1\\.`), label);
+  }
+});
