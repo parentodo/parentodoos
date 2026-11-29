@@ -210,6 +210,20 @@ test("the merge gate, its plan and diff-risk.js judge a doc that a test reads as
   assert.deepEqual(checkPush(repo), []);
 });
 
+// Nine README.md files and two Guide.md share a basename, so a test that names only "README.md" names none of them.
+test("a basename several tracked files share counts only with its parent folder; a unique basename counts alone", () => {
+  const shared = { "docs/README.md": "x\n", "docs/guides/README.md": "x\n", "docs/policies/domain/only-one.md": "x\n" };
+  const bare = treeOf({ ...shared, "scripts/verify/a.test.js": 'read("README.md"); read("only-one.md");\n' });
+  assert.equal(classify(["docs/README.md"], [], bare).tier, "docs", "bare README.md names neither");
+  assert.equal(classify(["docs/guides/README.md"], [], bare).tier, "docs", "bare README.md names neither");
+  assert.deepEqual(classify(["docs/policies/domain/only-one.md"], [], bare).reasons, ["docs/policies/domain/only-one.md: read by a test: scripts/verify/a.test.js"]);
+  for (const named of ["guides/README.md", "docs/guides/README.md"]) {
+    const at = treeOf({ ...shared, "scripts/verify/a.test.js": "read(" + JSON.stringify(named) + ");\n" });
+    assert.deepEqual(classify(["docs/guides/README.md"], [], at).reasons, ["docs/guides/README.md: read by a test: scripts/verify/a.test.js"], named);
+    assert.equal(classify(["docs/README.md"], [], at).tier, "docs", named + " does not name docs/README.md");
+  }
+});
+
 test("diff-risk.js --paths classifies the list alone, also outside a repo", () => {
   const out = spawnSync("node", [here("diff-risk.js"), "--paths", "docs/x.md"], { cwd: os.tmpdir(), encoding: "utf8" });
   assert.equal(out.status, 0, out.stderr);
