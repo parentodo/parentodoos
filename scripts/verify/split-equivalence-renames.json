@@ -313,5 +313,19 @@
     "to": "js: the merge gate runs a row again on a tree it passed before, and records no row pass",
     "reason": "Pre-review attack of gate-no-stamp F3: the \"gate: <row>\" pass had no reader and is no longer written; the test still proves the row runs on the second gate and now proves the pass store stays empty.",
     "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
+  },
+  {
+    "file": "scripts/verify/run-rules-suite.test.js",
+    "from": "js: a run waits while every offset is leased, and gives up at its limit",
+    "to": "js: a run waits while every offset is leased, reports its wait, and never starts firebase",
+    "reason": "Review of fix/emulator-port-lease d438a840: the case asserted the progress line before a 3 s give-up, a wall-clock bound a loaded machine breaks. It now waits for the progress line under an 18000 s budget and kills the run; the give-up moved to the new wait-of-0 case.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/run-rules-suite.test.js",
+    "from": "js: on a loaded machine a pass over leased offsets still reports its wait before it gives up",
+    "to": "js: on a loaded machine a run waits while every offset is leased, reports its wait, and never starts firebase",
+    "reason": "Review of fix/emulator-port-lease d438a840: the case asserted the progress line before a 3 s give-up, a wall-clock bound a loaded machine breaks. It now waits for the progress line under an 18000 s budget and kills the run; the give-up moved to the new wait-of-0 case.",
+    "commit": "0000000"
   }
 ]

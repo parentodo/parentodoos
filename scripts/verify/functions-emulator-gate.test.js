@@ -242,9 +242,13 @@ test("a killed run keeps the lease while its emulators live and frees it when th
     await h.until(() => h.events().includes("start killed"), "the run to start firebase");
     killed.child.kill("SIGKILL");
     await h.within(killed.exited, "the killed run to exit");
-    const blocked = await h.within(h.run("blocked", { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "2" }).done, "the blocked run to give up");
-    assert.equal(blocked.code, 2, "a run started while the killed run's emulators still held the ports: " + blocked.stderr);
-    assert.match(blocked.stderr, /held by pid \d+ \(functions emulator suite, [^)]*\), which has exited; emulators it started still hold the lease/);
+    const blocked = h.run("blocked", { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "18000" });
+    const reported = /held by pid \d+ \(functions emulator suite, [^)]*\), which has exited; emulators it started still hold the lease/;
+    await h.until(() => reported.test(blocked.stderr()) || blocked.closed(), "the blocked run to report who holds the lease");
+    assert.match(blocked.stderr(), reported);
+    assert.ok(!h.events().includes("start blocked"), "a run started while the killed run's emulators still held the ports");
+    process.kill(-blocked.child.pid, "SIGKILL");
+    await h.within(blocked.exited, "the blocked run to exit");
     process.kill(-killed.child.pid, "SIGKILL");
     const next = h.run("next");
     await h.until(() => h.events().includes("start next"), "the next run after the killed run's emulators died");
