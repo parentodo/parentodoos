@@ -141,7 +141,7 @@ test("pre-push runs a range in a short check slot and every check on the whole t
   assert.match(output(lane), /once against the tree of/);
   assert.deepEqual(held(), ["short-slot0.holder"]);
   assert.match(fs.readFileSync(path.join(pool, "short-slot0.holder"), "utf8"), new RegExp("^\\d+ " + repo + " refs/heads/chore/x since "));
-  const next = commit("scripts/build/build-paths.sh", "#!/usr/bin/env bash\n", "fix(build): a harness file");
+  const next = commit("scripts/verify/run-checks.sh", "#!/usr/bin/env bash\nexit 0\n", "fix(verify): a harness file");
   const whole = run("refs/heads/lane " + next + " refs/heads/chore/x " + head + "\n");
   assert.equal(whole.status, 0, output(whole));
   assert.match(output(whole), /every check on the whole tree/);
@@ -239,26 +239,33 @@ const protectedWithLane = (branch) => (t) => {
 test("pre-push runs a commit pushed to main and to an unchecked lane as main, in either order", protectedWithLane("main"));
 test("pre-push runs a commit pushed to prod/build and to an unchecked lane as prod/build, in either order", protectedWithLane("prod/build"));
 
-// Review r6 of hooks-targeted: a commit that broke scripts/build/build-paths.sh (checks 11 and 50 run it) got the range
-// run from a trusted base, passed, and was recorded. A change to the check harness gets every check on the whole tree.
+// Review r6 of hooks-targeted: a change to the code that picks how the checks run got the range run from a trusted base.
+// The imac pre-push of feat/guide-unsubscribe-script (343a161a) ran every functions test for one operator tool.
 test("pre-push gives a lane push that changes the check harness every check on the whole tree, from a trusted base too", (t) => {
   const { hooks, ranModes } = hookTree(t);
   const { repo, git, ok, commit } = repoWithRemote(t);
   const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "origin", "lane");
   ok("checkout", "-q", "-b", "lane");
   markChecked(repo, git, "dev/build");
-  const broken = commit("scripts/build/build-paths.sh", '#!/usr/bin/env bash\necho "build-paths: broken" >&2; exit 1\n', "fix(build): break build-paths");
+  const runner = commit("scripts/verify/run-checks.sh", "#!/usr/bin/env bash\nexit 0\n", "fix(verify): change the runner");
   const result = pushLane();
   assert.equal(result.status, 0, output(result));
-  assert.match(output(result), /every check on the whole tree, because scripts\/build\/build-paths\.sh is part of the check harness/);
+  assert.match(output(result), /every check on the whole tree, because scripts\/verify\/run-checks\.sh is part of the check harness/);
   const docs = commit("docs/a.md", "a\n", "docs: a");
   assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/);
-  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--commit ${broken}`, `--range ${broken} ${docs}`]);
+  const ranged = [];
+  for (const [file, text] of [["scripts/tools/unsubscribe-legacy-guides-order.js", "module.exports = [];\n"], ["scripts/build/build-paths.sh", '#!/usr/bin/env bash\necho "build-paths: broken" >&2; exit 1\n']]) {
+    ranged.push(commit(file, text, "fix: change " + file));
+    const pushed = output(pushLane());
+    assert.match(pushed, /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/, file);
+    assert.doesNotMatch(pushed, /every check on the whole tree/, file);
+  }
+  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--commit ${runner}`, `--range ${runner} ${docs}`, `--range ${docs} ${ranged[0]}`, `--range ${ranged[0]} ${ranged[1]}`]);
 });
 
 // Review r5 of hooks-targeted: a tree stayed trusted after the checks changed, so a range run of new checks rested on a
-// tree only the old ones had judged. A change to a check, or to the agent settings, is a harness change.
-test("pre-push records the tree alone, and a lane commit that changes a check or the agent settings gets every check", (t) => {
+// tree only the old ones had judged.
+test("pre-push records the tree alone, and sends a lane commit that changes a check, a check helper or the agent settings to the range run", (t) => {
   const { hooks, ranModes } = hookTree(t);
   const { repo, git, ok, commit } = repoWithRemote(t);
   const record = path.join(repo, ".git/parentodo-checked-trees");
@@ -268,13 +275,14 @@ test("pre-push records the tree alone, and a lane commit that changes a check or
   const docs = commit("docs/a.md", "a\n", "docs: a");
   assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the local dev\/build, for a new ref\)/);
   assert.equal(fs.readFileSync(record, "utf8").split("\n")[1], ok("rev-parse", "lane^{tree}"));
-  const tool = commit("scripts/verify/check-new.js", "module.exports = 1;\n", "feat(verify): a new check");
-  assert.match(output(pushLane()), /every check on the whole tree, because scripts\/verify\/check-new\.js is part of the check harness/);
-  const settings = commit(".claude/settings.json", "{}\n", "chore(claude): settings");
-  assert.match(output(pushLane()), /every check on the whole tree, because \.claude\/settings\.json is part of the check harness/);
-  const after = commit("docs/b.md", "b\n", "docs: b");
-  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/);
-  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--range ${ok("rev-parse", "dev/build")} ${docs}`, `--commit ${tool}`, `--commit ${settings}`, `--range ${settings} ${after}`]);
+  const pushed = [docs];
+  for (const [file, text] of [["scripts/verify/checks.d/50-functions-tests.sh", "#!/usr/bin/env bash\nexit 0\n"], ["scripts/verify/check-new.js", "module.exports = 1;\n"], [".claude/settings.json", "{}\n"]]) {
+    pushed.push(commit(file, text, "chore: change " + file));
+    const out = output(pushLane());
+    assert.match(out, /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/, file);
+    assert.equal(fs.readFileSync(record, "utf8").trim().split("\n").pop(), ok("rev-parse", "lane^{tree}"), file);
+  }
+  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--range ${ok("rev-parse", "dev/build")} ${docs}`, ...pushed.slice(1).map((sha, i) => `--range ${pushed[i]} ${sha}`)]);
 });
 
 // The runner and the hooks run from the working copy; the checks come from the pushed commit. When the two differ, the
@@ -395,10 +403,10 @@ test("pre-push trusts the local dev/build only as an ancestor with a recorded tr
     const { ok, commit, git, repo, runs, pushTo } = aheadOfRemote(t);
     markChecked(repo, git, "dev/build");
     ok("checkout", "-q", "-b", "lane");
-    const lane = commit("scripts/build/build-paths.sh", "#!/usr/bin/env bash\nexit 1\n", "fix(build): break build-paths");
+    const lane = commit("scripts/verify/lib/changed-paths.js", "#!/usr/bin/env bash\nexit 1\n", "fix(build): break build-paths");
     const result = pushTo("origin", "lane");
     assert.equal(result.status, 0, output(result));
-    assert.match(output(result), /every check on the whole tree, because scripts\/build\/build-paths\.sh is part of the check harness/);
+    assert.match(output(result), /every check on the whole tree, because scripts\/verify\/lib\/changed-paths\.js is part of the check harness/);
     assert.deepEqual(runs(), [`--commit ${lane}`]);
   });
 });
@@ -555,14 +563,14 @@ test("post-merge records nothing for a landing from an unrecorded tree or when t
 });
 
 test("post-merge records nothing for a landing that changes the check harness and names the seed command", (t) => {
-  const { runs, recorded, land, ok, repo, before, head } = landing(t, { files: { "scripts/build/build-paths.sh": "#!/usr/bin/env bash\nexit 1\n" } });
+  const { runs, recorded, land, ok, repo, before, head } = landing(t, { files: { "scripts/verify/lib/changed-paths.js": "#!/usr/bin/env bash\nexit 1\n" } });
   fs.appendFileSync(path.join(repo, ".git/info/exclude"), "/report.md\n/lane-*.md\n");
   fs.writeFileSync(path.join(repo, "report.md"), "# review\n");
   const receipt = recordReceipt(repo, `${before}..${head}`);
   assert.equal(receipt.status, 0, receipt.stderr);
   const merged = land();
   assert.doesNotMatch(output(merged), /LANDING-RECEIPT/);
-  assert.match(output(merged), /scripts\/build\/build-paths\.sh is part of the check harness/);
+  assert.match(output(merged), /scripts\/verify\/lib\/changed-paths\.js is part of the check harness/);
   assert.match(output(merged), /git push "\$seed" refs\/heads\/dev\/build:refs\/heads\/seed/);
   assert.deepEqual(runs(), []);
   assert.deepEqual(recorded(), [ok("rev-parse", `${before}^{tree}`)]);
