@@ -8,7 +8,7 @@ const test = require("node:test");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
-const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js"];
+const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js", "lib/tree-bytes.js"];
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });

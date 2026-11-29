@@ -287,3 +287,84 @@ for (const [kind, clean, smudge] of [["clean", "sed s/b/a/", "cat"], ["smudge", 
     assert.equal(head.unchanged(), false);
   });
 }
+
+// Each rewrites a.txt at checkout and hides it from git status. A driver named unspecified or unset reads like no
+// filter in check-attr; the last three leave no filter that check-attr reports while the check runs.
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+function smudgeInPlace(git, dir, driver, attributesFile = path.join(dir, ".git", "info", "attributes")) {
+  git("config", `filter.${driver}.smudge`, "sed s/t/EVIL/");
+  git("config", `filter.${driver}.clean`, "sed s/EVIL/t/");
+  fs.appendFileSync(attributesFile, "a.txt filter=" + driver + "\n");
+  fs.rmSync(path.join(dir, "a.txt"));
+  git("checkout", "--", "a.txt");
+  assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "EVIL\n");
+}
+// The file is dated back and the index refreshed with the filter, so a racy index entry makes git hash it again
+// under the hidden attributes.
+function ignoredAttributes(git, dir) {
+  fs.appendFileSync(path.join(dir, ".git", "info", "exclude"), "/.gitattributes\n");
+  smudgeInPlace(git, dir, "rw", path.join(dir, ".gitattributes"));
+  const past = new Date(Date.now() - 60000);
+  fs.utimesSync(path.join(dir, "a.txt"), past, past);
+  git("update-index", "-q", "--refresh");
+}
+const REWRITES = [
+  { key: "a filter driver named unspecified", hide: (git, dir) => smudgeInPlace(git, dir, "unspecified") },
+  { key: "a filter driver named unset", hide: (git, dir) => smudgeInPlace(git, dir, "unset") },
+  { key: "a smudged file git-added, then its attribute and driver removed", noAttr: true, hide: (git, dir) => {
+    smudgeInPlace(git, dir, "rw");
+    const past = new Date(Date.now() - 60000);
+    fs.utimesSync(path.join(dir, "a.txt"), past, past);
+    git("add", "a.txt");
+    fs.rmSync(path.join(dir, ".git", "info", "attributes"));
+    git("config", "--remove-section", "filter.rw");
+  } },
+  { key: "GIT_ATTR_SOURCE=<empty tree> while the check runs", noAttr: true, env: { GIT_ATTR_SOURCE: EMPTY_TREE }, hide: ignoredAttributes },
+  { key: "attr.tree=<empty tree>", noAttr: true, hide: (git, dir) => {
+    ignoredAttributes(git, dir);
+    git("config", "attr.tree", EMPTY_TREE);
+  } },
+];
+
+for (const r of REWRITES) {
+  test(`${r.key} hides no rewritten file from the clean and unchanged tree checks`, (t) => {
+    const dir = tmp(t);
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+    const judge = { ...env, ...r.env };
+    const gitIn = (e) => (...args) => {
+      const out = spawnSync("git", args, { cwd: dir, env: e, encoding: "utf8" });
+      assert.equal(out.status, 0, args.join(" ") + ": " + out.stderr);
+      return out.stdout;
+    };
+    const git = gitIn(env);
+    git("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(dir, "a.txt"), "t\n");
+    git("add", "a.txt");
+    git("commit", "-q", "-m", "a");
+    const head = headTree(dir, judge);
+    assert.equal(head.clean, true);
+    r.hide(git, dir);
+    assert.equal(gitIn(judge)("status", "--porcelain"), "", "git status must call the rewrite clean");
+    if (r.noAttr) assert.doesNotMatch(gitIn(judge)("check-attr", "--all", "--", "a.txt"), /filter/);
+    assert.equal(headTree(dir, judge).clean, false);
+    assert.equal(head.unchanged(), false);
+  });
+}
+
+test("a git that fails while the tree is read leaves the tree neither clean nor unchanged", (t) => {
+  const dir = tmp(t);
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  const git = (...args) => assert.equal(spawnSync("git", args, { cwd: dir, env }).status, 0, args.join(" "));
+  git("init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(dir, "a.txt"), "t\n");
+  git("add", "a.txt");
+  git("commit", "-q", "-m", "a");
+  const head = headTree(dir, env);
+  assert.equal(head.clean, true);
+  const shim = path.join(tmp(t), "git");
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  fs.writeFileSync(shim, `#!/bin/sh\n[ "$1" = ls-files ] && exit 128\nexec ${real} "$@"\n`, { mode: 0o755 });
+  const broken = { ...env, PATH: path.dirname(shim) + ":" + env.PATH };
+  assert.equal(headTree(dir, broken).clean, false);
+  assert.equal(headTree(dir, broken).unchanged(), false);
+});

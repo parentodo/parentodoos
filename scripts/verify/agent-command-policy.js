@@ -7,8 +7,8 @@
 const { splitCommands, unwrap, firstPositional, unreadCommand } = require("./agent-command-shell");
 const { withDefaults, withWorkBudget, ParseBudget, Unreadable } = require("./agent-command-lex");
 const {
-  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
-  runsBuildRunner,
+  refusal, hookSkip, configTrust, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
+  forgedPass, runsBuildRunner,
 } = require("./agent-command-rules");
 
 const NODE_VALUE_FLAGS = new Set([
@@ -46,6 +46,14 @@ function unreadRefusal(command) {
 
 // Environment that overrides git config for one command, core.hooksPath included.
 const GIT_CONFIG_ENV = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)\+?=/;
+// Points git at the attributes of another tree, which can hide a rewritten checked-out file from the clean-tree checks.
+const GIT_ATTR_SOURCE_ENV = /^GIT_ATTR_SOURCE\+?=/;
+// Points git at another config file, which can set core.hooksPath or a filter command. Temp-repo runs use /dev/null.
+const GIT_CONFIG_FILE_ENV = /^GIT_CONFIG(?:_GLOBAL|_SYSTEM)?(\+?)=([\s\S]*)$/;
+const namesConfigFile = (word) => {
+  const m = GIT_CONFIG_FILE_ENV.exec(word);
+  return m !== null && (m[1] === "+" || (m[2] !== "" && m[2] !== "/dev/null"));
+};
 // Points the replay cache, or the nightly status line, at a folder no path rule of checkPassStore knows, where a
 // hand-written stamp or verdict is a pass.
 const REPLAY_CACHE_ENV = /^PARENTODO_(REPLAY_CACHE_DIR|NIGHTLY_LATEST_DIR)=/;
@@ -88,6 +96,9 @@ function evaluatorFor(commitRefusal) {
     }
     const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : [])];
     if (setWords.some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
+    if (setWords.some((word) => GIT_ATTR_SOURCE_ENV.test(word))) return configTrust("'GIT_ATTR_SOURCE' (it reads the attributes of another tree)");
+    const configFile = setWords.find(namesConfigFile);
+    if (configFile) return configTrust("'" + configFile.split(/\+?=/)[0] + "' with a file other than /dev/null (it can set core.hooksPath or a filter command)");
     if (assigns.some((word) => GIT_DIR_ENV.test(word)) && runsBuildRunner(program, args)) return forgedPass();
     for (const script of inner) {
       const verdict = judge(script, depth + 1);

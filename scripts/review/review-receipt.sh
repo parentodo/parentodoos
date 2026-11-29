@@ -159,7 +159,7 @@ cmd_record() {
 
   if [ "$head_sha" = "$(resolve_commit HEAD)" ]; then
     local dirty
-    dirty="$({ git -c core.fsmonitor=false status --porcelain --untracked-files=normal --ignore-submodules=none || echo "git status failed"; { git ls-files -v || echo "? git ls-files failed"; } | LC_ALL=C grep '^[a-zS?] ' || true; { git ls-files | git check-attr --stdin filter || echo "? git check-attr failed"; } | LC_ALL=C grep -Ev ': filter: (unspecified|unset)$' || true; } | sed -n '1,5p')"
+    dirty="$({ node "$SCRIPT_DIR/../verify/lib/tree-bytes.js" 2>&1 || [ $? -le 2 ] || echo "? scripts/verify/lib/tree-bytes.js failed"; } | sed -n '1,5p')"
     [ -z "$dirty" ] || fail "TREE-DIRTY: this worktree has uncommitted or untracked files, so what was tested is not the commit under review:"$'\n'"$dirty"$'\n'"Fix: commit the finished work (the review then has to cover the new head) or remove the files, and record again."
   fi
 

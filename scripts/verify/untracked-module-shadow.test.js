@@ -6,7 +6,7 @@ const path = require("node:path");
 const test = require("node:test");
 const { spawnSync } = require("node:child_process");
 
-const ENTRIES = ["merge-gate.js", "diff-risk.js", "gate-runner.js", "check-split-equivalence.js", "check-pinned-test-values.js", "lib/changed-paths.js", "lib/landing-base.js"];
+const ENTRIES = ["merge-gate.js", "diff-risk.js", "gate-runner.js", "check-split-equivalence.js", "check-pinned-test-values.js", "lib/changed-paths.js", "lib/landing-base.js", "lib/tree-bytes.js"];
 const RELATIVE_REQUIRE = /require\("(\.{1,2}\/[^"]+)"\)/g;
 
 test("no helper of the merge gate or the receipt checks loads an untracked file named like it without .js", (t) => {

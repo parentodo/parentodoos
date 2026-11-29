@@ -72,10 +72,7 @@ what="the files on disk"
 stamp_tree=""
 stamp_base=""
 clean_tree() {
-  [ -z "$(git -c core.fsmonitor=false status --porcelain --untracked-files=normal --ignore-submodules=none 2>/dev/null || echo dirty)" ] &&
-    [ -z "$({ git ls-files -v 2>/dev/null || echo "? dirty"; } | LC_ALL=C grep '^[a-zS?] ' || true)" ] &&
-    [ -z "$({ git ls-files | git check-attr --stdin filter 2>/dev/null || echo "? dirty"; } | LC_ALL=C grep -Ev ': filter: (unspecified|unset)$' || true)" ] &&
-    git rev-parse --verify --quiet 'HEAD^{tree}'
+  node "$home/scripts/verify/lib/tree-bytes.js" >/dev/null 2>&1 && git rev-parse --verify --quiet 'HEAD^{tree}'
 }
 [ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"
 args=("$mode")
@@ -141,6 +138,9 @@ if [ "$mode" != --all ]; then
   git worktree add --quiet --detach --no-checkout "$snapshot" "$head" >&2
   git -C "$snapshot" read-tree "$tree"
   git -C "$snapshot" checkout-index --all --index
+  # A filter, ident, eol or encoding attribute in the shared git config rewrites what checkout-index writes.
+  rewritten="$(node "$home/scripts/verify/lib/tree-bytes.js" --bytes-only "$snapshot" 2>&1)" ||
+    refuse "RUN-CHECKS: the checkout of $what is not shown to hold its committed bytes, so no check may run on it: ${rewritten%%$'\n'*}, at scripts/verify/run-checks.sh:1. Fix: for a file named there, find what rewrites it with git check-attr --all -- <file> and git config --show-origin --get-regexp '^filter[.]' and remove that attribute or filter driver; for a node or git error, restore the helper with git checkout dev/build -- scripts/verify/lib/tree-bytes.js. Then run the same git command again."
   root="$snapshot"
 fi
 

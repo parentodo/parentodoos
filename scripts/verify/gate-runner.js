@@ -12,6 +12,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { treeChanges } = require("./lib/tree-bytes.js");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
@@ -40,24 +41,12 @@ function parsePlan(text) {
 // differs from it; the tier stamp is written only then.
 function headTree(cwd, env = process.env) {
   const tree = sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env);
-  const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && treeChanges(cwd, env, "no") === "";
-  return { tree, unchanged, clean: treeChanges(cwd, env, "normal") === "" };
-}
-
-// What differs from HEAD, or null when git fails. core.fsmonitor, core.ignoreStat, a submodule ignore setting, an
-// assume-unchanged or skip-worktree bit and a filter attribute each hide an edit from a plain git status.
-function treeChanges(cwd, env, untracked) {
-  const status = sh(cwd, "git", ["-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=" + untracked, "--ignore-submodules=none"], env);
-  const flags = sh(cwd, "git", ["ls-files", "-v"], env);
-  const tracked = sh(cwd, "git", ["ls-files", "-z"], env);
-  const attrs = tracked === null ? null : spawnSync("git", ["check-attr", "--stdin", "-z", "filter"], { cwd, env, input: tracked, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (status === null || flags === null || !attrs || attrs.status !== 0) return null;
-  const fields = attrs.stdout.split("\0");
-  const filtered = [];
-  for (let i = 0; i + 2 < fields.length; i += 3) {
-    if (fields[i + 2] !== "unspecified" && fields[i + 2] !== "unset") filtered.push(fields[i] + ": filter: " + fields[i + 2]);
-  }
-  return [status, ...flags.split("\n").filter((line) => /^[a-zS] /.test(line)), ...filtered].filter(Boolean).join("\n");
+  const holds = (untracked) => {
+    const changes = treeChanges(cwd, env, { untracked });
+    return changes !== null && changes.length === 0;
+  };
+  const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && holds("no");
+  return { tree, unchanged, clean: holds("normal") };
 }
 
 const groupAlive = (pgid) => {

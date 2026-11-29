@@ -152,10 +152,10 @@ const HIDDEN_EDITS = [
   } },
 ];
 
-function assertTreeDirty(repo, base, env, offender) {
+function assertTreeDirty(repo, base, env, offender, cwd = repo) {
   const head = spawnSyncGit(repo, env, "rev-parse", "HEAD");
   stampReport(repo, head);
-  const recorded = run(repo, ["record", "--range", `${base}..${head}`, "--reviewer", "lane-1", "--verdict", "APPROVE", "--report", path.join(repo, "report.md"), "--self"], env);
+  const recorded = run(cwd, ["record", "--range", `${base}..${head}`, "--reviewer", "lane-1", "--verdict", "APPROVE", "--report", path.join(repo, "report.md"), "--self"], env);
   assert.notEqual(recorded.status, 0, "record must refuse a tree with a hidden edit");
   assert.match(recorded.stderr, /TREE-DIRTY/);
   assert.ok(recorded.stderr.includes(offender), recorded.stderr);
@@ -210,6 +210,71 @@ for (const f of FILTERS) {
       assertTreeDirty(repo, base, env, "docs/tracked.md");
     });
   }
+}
+
+// Each rewrites a file at checkout and hides it from git status. A driver named unspecified or unset reads like no
+// filter in check-attr; the last three leave no filter that check-attr reports while the check runs.
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+function smudgeInPlace(repo, file, driver, attributesFile = path.join(repo, ".git", "info", "attributes")) {
+  spawnSyncGit(repo, {}, "config", `filter.${driver}.smudge`, "sed s/t/EVIL/");
+  spawnSyncGit(repo, {}, "config", `filter.${driver}.clean`, "sed s/EVIL/t/");
+  fs.appendFileSync(attributesFile, `${file} filter=${driver}\n`);
+  fs.rmSync(path.join(repo, file));
+  spawnSyncGit(repo, {}, "checkout", "--", file);
+  assert.match(fs.readFileSync(path.join(repo, file), "utf8"), /EVIL/);
+}
+// The file is dated back and the index refreshed with the filter, so a racy index entry makes git hash it again
+// under the hidden attributes.
+function ignoredAttributes(repo, file) {
+  fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "/.gitattributes\n");
+  smudgeInPlace(repo, file, "rw", path.join(repo, ".gitattributes"));
+  const past = new Date(Date.now() - 60000);
+  fs.utimesSync(path.join(repo, file), past, past);
+  spawnSyncGit(repo, {}, "update-index", "-q", "--refresh");
+}
+const REWRITES = [
+  { key: "a filter driver named unspecified", hide: (repo, file) => smudgeInPlace(repo, file, "unspecified") },
+  { key: "a filter driver named unset", hide: (repo, file) => smudgeInPlace(repo, file, "unset") },
+  { key: "a smudged file git-added, then its attribute and driver removed", noAttr: true, hide: (repo, file) => {
+    smudgeInPlace(repo, file, "rw");
+    const past = new Date(Date.now() - 60000);
+    fs.utimesSync(path.join(repo, file), past, past);
+    spawnSyncGit(repo, {}, "add", file);
+    fs.rmSync(path.join(repo, ".git", "info", "attributes"));
+    spawnSyncGit(repo, {}, "config", "--remove-section", "filter.rw");
+  } },
+  { key: "GIT_ATTR_SOURCE=<empty tree> while the check runs", noAttr: true, env: { GIT_ATTR_SOURCE: EMPTY_TREE }, hide: ignoredAttributes },
+  { key: "attr.tree=<empty tree>", noAttr: true, hide: (repo, file) => {
+    ignoredAttributes(repo, file);
+    spawnSyncGit(repo, {}, "config", "attr.tree", EMPTY_TREE);
+  } },
+];
+
+for (const r of REWRITES) {
+  test(`${r.key} hides no rewritten file from the TREE-DIRTY check`, (t) => {
+    const { repo, base } = scenario(t, { "docs/tracked.md": "# t\n" }, { "docs/x.md": "# x\n" });
+    const env = r.env || {};
+    r.hide(repo, "docs/tracked.md");
+    assert.equal(spawnSyncGit(repo, env, "status", "--porcelain"), "", "git status must call the rewrite clean");
+    if (r.noAttr) assert.doesNotMatch(spawnSyncGit(repo, env, "check-attr", "--all", "--", "docs/tracked.md"), /filter/);
+    assertTreeDirty(repo, base, env, "docs/tracked.md");
+  });
+}
+
+const OUTSIDE_THE_FOLDER = [
+  ["an assume-unchanged edit", (repo) => {
+    git(repo, "update-index", "--assume-unchanged", "functions/x.js");
+    fs.appendFileSync(path.join(repo, "functions", "x.js"), "dirty\n");
+  }],
+  ["a smudge filter", (repo) => smudgeInPlace(repo, "functions/x.js", "rw")],
+];
+for (const [kind, hide] of OUTSIDE_THE_FOLDER) {
+  test(`record --self from docs/ still sees ${kind} outside docs/`, (t) => {
+    const { repo, base } = scenario(t, { "docs/tracked.md": "# t\n", "functions/x.js": "t\n" }, { "docs/x.md": "# x\n" });
+    hide(repo);
+    assert.equal(spawnSyncGit(repo, {}, "status", "--porcelain"), "");
+    assertTreeDirty(repo, base, {}, "functions/x.js", path.join(repo, "docs"));
+  });
 }
 
 // A file name with a space ends its "+++" line with a tab; one outside ASCII is C-quoted unless core.quotePath=false.

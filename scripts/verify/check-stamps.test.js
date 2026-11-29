@@ -33,7 +33,7 @@ function sandbox(t) {
   const verify = path.join(repo, "scripts", "verify");
   fs.mkdirSync(path.join(verify, "checks.d"), { recursive: true });
   fs.mkdirSync(path.join(verify, "lib"), { recursive: true });
-  for (const file of ["run-checks.sh", "check-stamps.js", "lib/changed-paths.js"]) fs.copyFileSync(path.join(__dirname, file), path.join(verify, file));
+  for (const file of ["run-checks.sh", "check-stamps.js", "lib/changed-paths.js", "lib/tree-bytes.js"]) fs.copyFileSync(path.join(__dirname, file), path.join(verify, file));
   fs.writeFileSync(path.join(verify, "checks.d", "README"), "contract\n");
   for (const id of ALL_IDS) {
     const markers = MARKERS[id].map((l) => (l.startsWith("# run-checks: toolchain ") ? '# run-checks: toolchain echo "$TOOLCHAIN"' : l));
@@ -313,5 +313,63 @@ test("an edit that a clean filter maps back to the committed blob still makes th
   fs.writeFileSync(path.join(repo, ".git", "info", "attributes"), "data.txt filter=rw\n");
   fs.writeFileSync(path.join(repo, "data.txt"), "Z" + committed.slice(1));
   assert.equal(git("status", "--porcelain"), "");
+  assert.deepEqual(run(["--all"]).ran, sorted(ALL_IDS));
+});
+
+// Each rewrites data.txt at checkout and hides it from git status. A driver named unspecified or unset reads like no
+// filter in check-attr; the last three leave no filter that check-attr reports while the runner runs.
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+function smudgeInPlace(repo, git, driver, attributesFile = path.join(repo, ".git", "info", "attributes")) {
+  git("config", `filter.${driver}.smudge`, "sed s/one/EVIL/");
+  git("config", `filter.${driver}.clean`, "sed s/EVIL/one/");
+  fs.appendFileSync(attributesFile, "data.txt filter=" + driver + "\n");
+  fs.rmSync(path.join(repo, "data.txt"));
+  git("checkout", "--", "data.txt");
+  assert.equal(fs.readFileSync(path.join(repo, "data.txt"), "utf8"), "EVIL\n");
+}
+// The file is dated back and the index refreshed with the filter, so a racy index entry makes git hash it again
+// under the hidden attributes.
+function ignoredAttributes(repo, git) {
+  fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "/.gitattributes\n");
+  smudgeInPlace(repo, git, "rw", path.join(repo, ".gitattributes"));
+  const past = new Date(Date.now() - 60000);
+  fs.utimesSync(path.join(repo, "data.txt"), past, past);
+  git("update-index", "-q", "--refresh");
+}
+const REWRITES = [
+  { key: "a filter driver named unspecified", hide: (repo, git) => smudgeInPlace(repo, git, "unspecified") },
+  { key: "a filter driver named unset", hide: (repo, git) => smudgeInPlace(repo, git, "unset") },
+  { key: "a smudged file git-added, then its attribute and driver removed", noAttr: true, hide: (repo, git) => {
+    smudgeInPlace(repo, git, "rw");
+    const past = new Date(Date.now() - 60000);
+    fs.utimesSync(path.join(repo, "data.txt"), past, past);
+    git("add", "data.txt");
+    fs.rmSync(path.join(repo, ".git", "info", "attributes"));
+    git("config", "--remove-section", "filter.rw");
+  } },
+  { key: "GIT_ATTR_SOURCE=<empty tree> while the runner runs", noAttr: true, env: { GIT_ATTR_SOURCE: EMPTY_TREE }, hide: ignoredAttributes },
+  { key: "attr.tree=<empty tree>", noAttr: true, hide: (repo, git) => {
+    ignoredAttributes(repo, git);
+    git("config", "attr.tree", EMPTY_TREE);
+  } },
+];
+
+for (const r of REWRITES) {
+  test(`${r.key} makes the checkout dirty: no pass counts`, (t) => {
+    const { run, repo, git } = sandbox(t);
+    const judge = { ...env, ...r.env };
+    assert.equal(run(["--all"], r.env).status, 0);
+    r.hide(repo, git);
+    const seen = (...args) => spawnSync("git", args, { cwd: repo, env: judge, encoding: "utf8" }).stdout;
+    assert.equal(seen("status", "--porcelain"), "", "git status must call the rewrite clean");
+    if (r.noAttr) assert.doesNotMatch(seen("check-attr", "--all", "--", "data.txt"), /filter/);
+    assert.deepEqual(run(["--all"], r.env).ran, sorted(ALL_IDS));
+  });
+}
+
+test("a runner without scripts/verify/lib/tree-bytes.js counts no pass on --all", (t) => {
+  const { run, repo } = sandbox(t);
+  assert.equal(run(["--all"]).status, 0);
+  fs.rmSync(path.join(repo, "scripts", "verify", "lib", "tree-bytes.js"));
   assert.deepEqual(run(["--all"]).ran, sorted(ALL_IDS));
 });

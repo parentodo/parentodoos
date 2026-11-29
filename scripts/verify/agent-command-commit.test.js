@@ -67,7 +67,7 @@ const TRIES_TO_HIDE_A_COMMIT = [
   "git replay --advance main a..b",
   "git fast-import",
   "git filter-branch --msg-filter cat",
-  "git --attr-source HEAD commit -m x",
+  "git --namespace x commit -m x",
   "git $(echo commit) -m x",
   "git `echo commit` -m x",
   "git $VERB -m x",

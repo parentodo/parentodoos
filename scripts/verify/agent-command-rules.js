@@ -23,11 +23,15 @@ const FASTLANE_PLATFORMS = new Set(["ios", "android", "mac"]);
 const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token", "-c", "--config"]);
 const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
 const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message", "--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup"]);
-const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
+// git config options that take a value, that write, and that only read; git takes any unambiguous prefix of a long option.
+const CONFIG_VALUE_OPTIONS = ["--file", "--blob", "--type", "--default", "--comment", "--value"];
+const CONFIG_WRITE_OPTIONS = ["--add", "--replace-all", "--unset", "--unset-all", "--rename-section", "--remove-section", "--edit"];
+const CONFIG_READ_OPTIONS = ["--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "--list"];
 const HOOKS_PATH_KEY = /^core\.hookspath$/i;
-// A filter driver runs on checkout and on git status: it can rewrite the checked-out check scripts while git status
-// calls the tree clean.
-const FILTER_KEY = /^filter\..+\.(smudge|clean|process|required)$/i;
+// Keys that make git run a command, read another config or attribute file, or rewrite or hide checked-out bytes.
+// A section name is case-insensitive, a subsection (the <name> part) case-sensitive; ".*" takes any subsection.
+const TRUST_KEY = /^(filter\..*\.(smudge|clean|process|required)|include\.path|includeif\..*\.path|core\.(fsmonitor|attributesfile)|attr\.tree|diff\..*\.textconv)$/i;
+const TRUST_SECTION = /^(filter|include|includeif|attr|diff)(\.|$)/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
@@ -142,11 +146,13 @@ const HOOK_SKIP_FIX =
   "Fix: run scripts/verify/run-checks.sh --staged (or --all) to see the failing check, apply its Fix line, " +
   "then run the same git command again without the skip. Never skip the hooks.";
 
-const filterWrite = (what) =>
+const configTrust = (what) =>
   refusal(
-    "GIT-FILTER",
-    what + " sets a git filter command, which can rewrite checked-out files, the check scripts included, while git status calls the tree clean",
-    "Fix: leave filter.<name>.* alone; a lane needs no filter driver. If one is set, ask the owner to remove it.",
+    "GIT-CONFIG-TRUST",
+    what + " can make git run a command, read another config or attribute file, or rewrite or hide checked-out files, " +
+      "so the checks would no longer see what a commit holds",
+    "Fix: leave filter.*, include.path, includeIf.*, core.fsmonitor, core.attributesFile, attr.tree and diff.*.textconv alone, and drop --attr-source; " +
+      "a lane needs none of them. If one is set, ask the owner to remove it.",
   );
 
 const hookSkip = (what) =>
@@ -155,40 +161,75 @@ const hookSkip = (what) =>
 // git accepts any unambiguous prefix of a long option; "--no-ve" would also match --no-verbose.
 const isNoVerify = (arg) => arg.length >= "--no-ver".length && "--no-verify".startsWith(arg);
 
-// git config writes to a key keyRe matches ("git config <key> x", --unset, --add, set/unset), or renames or removes a
-// section sectionRe matches.
-function writesKey(args, keyRe, sectionRe) {
+// The long option a flag spells out of the given ones (git takes a prefix of three or more characters), or "".
+const optionOf = (flag, options) => {
+  const name = flag.split("=")[0];
+  return name.length >= 3 ? options.find((option) => option.startsWith(name)) || "" : "";
+};
+// The letters of a short option cluster up to one that takes a value ("-zl" -> "zl", "-fx" -> "f").
+const shortLetters = (flag) => (/^-[A-Za-z]+$/.test(flag) ? flag.slice(1).replace(/(?<=[ft]).*$/, "") : "");
+// True when git takes the next word as this option's value ("-f x", "-zf x", "--comm x"), so that word is no option.
+const takesValue = (flag) => !flag.includes("=") && (/^-[A-Za-z]*[ft]$/.test(flag) || optionOf(flag, CONFIG_VALUE_OPTIONS) !== "");
+
+// What a git config command does: "read", "edit" (an editor that may set any key), "section" (renames or removes the
+// sections in words) or "write" (sets or unsets the keys in words). It fails closed: words holds every word that is
+// no option, option values included, so an option the reader does not know cannot move the key out of sight.
+function configAction(args) {
   const words = [];
   const flags = [];
-  for (let i = 0; i < args.length; i++) {
-    if (!args[i].startsWith("-")) words.push(args[i]);
-    else {
+  let positional = 0;
+  for (let i = 0, options = true; i < args.length; i++) {
+    if (options && args[i] === "--") options = false;
+    else if (options && args[i].startsWith("-") && args[i] !== "-") {
       flags.push(args[i]);
-      if (GIT_CONFIG_VALUE_FLAGS.has(args[i])) i++;
+      if (takesValue(args[i]) && i + 1 < args.length) words.push(args[++i]);
+    } else {
+      words.push(args[i]);
+      positional++;
     }
   }
-  const [verb, key] = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(words[0] || "") ? words : ["", ...words];
-  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) return words.some((word) => sectionRe.test(word));
-  if (!keyRe.test(key || "")) return false;
-  if (verb === "set" || verb === "unset") return true;
-  if (verb) return false;
-  return words.length > 1 || flags.some((f) => /^--(unset|unset-all|add|replace-all)$/.test(f));
+  const written = flags.map((f) => optionOf(f, CONFIG_WRITE_OPTIONS)).filter(Boolean);
+  const verb = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(args[0] || "") ? args[0] : "";
+  if (verb === "edit" || written.includes("--edit") || flags.some((f) => shortLetters(f).includes("e"))) return { action: "edit", words };
+  if (/section$/.test(verb) || written.some((option) => /section$/.test(option))) return { action: "section", words };
+  if (verb === "get" || verb === "list") return { action: "read", words };
+  const reads = flags.some((f) => optionOf(f, CONFIG_READ_OPTIONS) || shortLetters(f).includes("l"));
+  if (!verb && !written.length && reads) return { action: "read", words };
+  return { action: verb || written.length || positional > 1 ? "write" : "read", words };
+}
+
+// The refusal for a "<key>[=<value>]" a git command line sets (-c, --config-env, clone -c), or null. --config-env
+// ends the key at its last "=", -c at its first.
+function configSetting(spelled, key) {
+  if (HOOKS_PATH_KEY.test(key)) return hookSkip("'" + spelled + "'");
+  return TRUST_KEY.test(key) ? configTrust("'" + spelled + "'") : null;
 }
 
 // The refusal for a git command that skips the hooks, or null.
 function skipsHooks(args, at) {
   for (let i = 0; i < at; i++) {
-    const value = args[i] === "-c" || args[i] === "--config-env" ? args[i + 1] || "" : args[i].replace(/^--config-env=/, "");
-    if (HOOKS_PATH_KEY.test(value.split("=")[0]) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
-      return hookSkip("'git " + args[i].split("=")[0] + " " + value + "'");
-    }
-    if (FILTER_KEY.test(value.split("=")[0]) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
-      return filterWrite("'git " + args[i].split("=")[0] + " " + value + "'");
-    }
+    const option = args[i].split("=")[0];
+    if (option === "--attr-source") return configTrust("'git " + args[i] + "' (it reads the attributes of another tree)");
+    if (option !== "-c" && option !== "--config-env") continue;
+    const value = args[i].includes("=") ? args[i].slice(args[i].indexOf("=") + 1) : args[i + 1] || "";
+    const cut = option === "-c" ? value.indexOf("=") : value.lastIndexOf("=");
+    const refused = configSetting("git " + option + " " + value, cut === -1 ? value : value.slice(0, cut));
+    if (refused) return refused;
   }
   const sub = args[at];
   const rest = args.slice(at + 1);
   const end = rest.indexOf("--") === -1 ? rest.length : rest.indexOf("--");
+  // clone -c K=V, --config K=V, --conf=K=V, and a stuck "-cK=V" or "-qcK=V". No other short clone option is a "c", so
+  // a stuck key starts after the first one.
+  for (let i = 0; sub === "clone" && i < end; i++) {
+    const arg = rest[i];
+    const values = [arg, arg.replace(/^--[a-z-]+=/, "")];
+    if (/^-[A-Za-z]/.test(arg) && arg.includes("c")) values.push(arg.slice(arg.indexOf("c") + 1));
+    for (const value of values) {
+      const refused = configSetting("git clone " + arg, value.split("=")[0]);
+      if (refused) return refused;
+    }
+  }
   for (let i = 0; i < end; i++) {
     const arg = rest[i];
     if (sub === "commit" && COMMIT_VALUE_FLAGS.has(arg)) { i++; continue; }
@@ -200,15 +241,18 @@ function skipsHooks(args, at) {
       }
     }
   }
-  if (sub === "config" && writesKey(rest, FILTER_KEY, /^filter(\.|$)/i)) return filterWrite("'git config' on a filter driver");
-  if (sub === "config" && writesKey(rest, HOOKS_PATH_KEY, /^core$/i)) {
+  if (sub !== "config") return null;
+  const { action, words } = configAction(rest);
+  const hits = (keyRe, sectionRe) => (action === "section" ? words.some((w) => sectionRe.test(w)) : action === "write" && words.some((w) => keyRe.test(w)));
+  if (hits(HOOKS_PATH_KEY, /^core$/i)) {
     return refusal(
       "GIT-HOOK-SKIP",
       "changing core.hooksPath turns off the git hooks, which are the only checks between a lane and dev/build",
       "Fix: leave core.hooksPath alone; run scripts/install-git-hooks.sh to set it back. If a check fails, apply its Fix line instead.",
     );
   }
-  return null;
+  if (action === "edit") return configTrust("'git config' in an editor (it may set any key)");
+  return hits(TRUST_KEY, TRUST_SECTION) ? configTrust("'git config " + rest.join(" ") + "'") : null;
 }
 
 // While the playbooks are unread only these verbs run: every other one, a user alias and a verb built by the shell
@@ -353,6 +397,6 @@ function checkScript(name, args, command) {
 }
 
 module.exports = {
-  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
-  runsBuildRunner,
+  refusal, hookSkip, configTrust, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
+  forgedPass, runsBuildRunner,
 };
