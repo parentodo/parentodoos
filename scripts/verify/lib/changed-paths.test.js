@@ -223,6 +223,7 @@ test("closed world: each load or run form of attack 4 fails the pin test", (t) =
     ["A9: backticks inside double quotes, a literal file", { [helper]: append('v="\x60bash scripts/verify/peek-new.sh\x60"') }, UNLISTED("scripts/verify/peek-new.sh", helper + ":2")],
     ["A10: an apostrophe in a heredoc body", { [helper]: append("cat <<EOF >/dev/null\nit's a note\nEOF\nsource scripts/verify/peek-new.sh") }, UNLISTED("scripts/verify/peek-new.sh", helper)],
     ["A11: node -r and a second operand", { [PROBE]: append("node -r ./scripts/verify/probe.js scripts/verify/peek-new.js") }, UNLISTED("scripts/verify/peek-new.js", PROBE + ":8")],
+    ["A11: node --require= before a listed file", { [PROBE]: append("node --require=./scripts/verify/peek-new scripts/verify/probe.js") }, AT(PROBE + ":8", "node --require=\\./scripts/verify/peek-new names no file the walk can read")],
     ["A12: trap", { [helper]: append("trap 'source scripts/verify/peek-new.sh' EXIT") }, UNLISTED("scripts/verify/peek-new.sh", helper)],
     ["B1: createRequire", { [js]: append('require("node:module").createRequire(__filename)(n);') }, AT(js + ":5", "createRequire createRequire it can load or run a file the walk cannot name")],
     ["B2: module[...]", { [js]: append('module["require"]("./peek-new");') }, AT(js + ":5", "module\\[ module\\[ it can load or run a file the walk cannot name")],
@@ -284,6 +285,51 @@ test("a judged file that is run is still walked for the loads it makes outside i
   });
   assert.deepEqual(pinProblems(pinRepo(t, tree("true\n")), judged), []);
   assert.deepEqual(pinProblems(pinRepo(t, tree("source scripts/verify/peek-new.sh\n")), judged), [PROBE + ": scripts/verify/peek-new.sh (named by functions/src/two.sh) is on no list. Fix: add the line \"# run-checks: runner scripts/verify/peek-new.sh\" in the first 10 lines of " + PROBE + ", or a JUDGED entry with the reason when the check judges that file"]);
+});
+
+test("class 3 of attack 5: a code operand of node -e, node -p, bash -c or trap is read as code in double quotes too, a node require from the repo top, and an expansion inside node code fails", (t) => {
+  const helper = "scripts/verify/lib/helper.sh";
+  const UNLISTED = (rel, by) => new RegExp("^" + PROBE + ": " + rel.replace(/[.]/g, "\\.") + " \\(named by " + by.replace(/[.]/g, "\\.") + "\\) is on no list");
+  const AT = (key, text) => new RegExp("^" + PROBE + ": " + key.replace(/[.]/g, "\\.") + " " + text);
+  const cases = [
+    ["node -e, single quotes inside double quotes", { [helper]: append("node -e \"require('./scripts/verify/peek-new')\"") }, UNLISTED("scripts/verify/peek-new.js", helper)],
+    ["node -e, escaped double quotes inside double quotes", { [helper]: append('node -e "require(\\"./scripts/verify/peek-new\\")"') }, UNLISTED("scripts/verify/peek-new.js", helper)],
+    ["node -p in double quotes", { [helper]: append("node -p \"require('./scripts/verify/peek-new')\"") }, UNLISTED("scripts/verify/peek-new.js", helper)],
+    ["node -e of process.argv in double quotes", { [helper]: append('node -e "require(process.argv[1])" "$root/scripts/verify/"peek-new.js') }, AT(helper + ":2", "require process\\.argv\\[1\\] names no file the walk can read")],
+    ["node -e with an expansion inside double quotes", { [helper]: append("node -e \"require('$root/scripts/verify/peek-new')\"") }, AT(helper + ":2", "node \"require\\('\\$root/scripts/verify/peek-new'\\)\" names no file the walk can read")],
+    ["node -e reads a relative require from the repo top, not the shell file's folder", { [helper]: append("node -e 'require(\"./helper.sh\")'"), "helper.sh": "true\n" }, UNLISTED("helper.sh", helper)],
+    ["bash -c in double quotes", { [helper]: append('bash -c "bash scripts/verify/peek-new.sh"') }, UNLISTED("scripts/verify/peek-new.sh", helper + ":2")],
+    ["trap in double quotes", { [helper]: append('trap "bash scripts/verify/peek-new.sh" EXIT') }, UNLISTED("scripts/verify/peek-new.sh", helper + ":2")],
+    ["node --eval= before a listed file", { [helper]: append("node --eval=\"require('./scripts/verify/peek-new')\" scripts/verify/probe.js") }, AT(helper + ":2", "node --eval=")],
+  ];
+  const missed = cases.filter(([, edits, expected]) => !pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED).some((p) => expected.test(p))).map(([name]) => name);
+  assert.deepEqual(missed, []);
+});
+
+test("class 8 of attack 5: sort, head, false and a here= folder set by cd and pwd pass the pin test", (t) => {
+  const helper = "scripts/verify/lib/helper.sh";
+  const cases = [
+    ["sort", { [helper]: append("git ls-files | sort -u") }],
+    ["head", { [helper]: append("printf '%s\\n' a b | head -n 1") }],
+    ["false", { [helper]: append("false || true") }],
+    ["a here= folder from BASH_SOURCE", { [PROBE]: append('here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"\nnode "$here/../probe.js"') }],
+    ["a here= folder from $0", { [PROBE]: append('here="$(cd "$(dirname "$0")" && pwd)"\nsource "$here/../lib/helper.sh"') }],
+  ];
+  const failed = cases.map(([name, edits]) => [name, pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED)]).filter(([, problems]) => problems.length);
+  assert.deepEqual(failed, []);
+});
+
+test("class 8 of attack 5: sort --compress-program (or a --co prefix) and a here= of any other value fail the pin test", (t) => {
+  const helper = "scripts/verify/lib/helper.sh";
+  const AT = (key, text) => new RegExp("^" + PROBE + ": " + key.replace(/[.]/g, "\\.") + " " + text);
+  const cases = [
+    ["sort --compress-program", { [helper]: append("git ls-files | sort --compress-program=bash") }, AT(helper + ":2", "sort sort is sort in a form that can run a file or code")],
+    ["sort --co, a prefix of --compress-program", { [helper]: append("git ls-files | sort --co=bash") }, AT(helper + ":2", "sort sort is sort in a form that can run a file or code")],
+    ["a here= of another value", { [PROBE]: append('here="$root/scripts/verify"\nbash "$here/peek-new.sh"') }, AT(PROBE + ":9", 'bash "\\$here/peek-new\\.sh" names no file the walk can read')],
+    ["a here= set twice, once by the idiom", { [PROBE]: append('here="$(cd "$(dirname "$0")" && pwd)"\nhere="$root/scripts/verify"\nbash "$here/peek-new.sh"') }, AT(PROBE + ":10", 'bash "\\$here/peek-new\\.sh" names no file the walk can read')],
+  ];
+  const missed = cases.filter(([, edits, expected]) => !pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED).some((p) => expected.test(p))).map(([name]) => name);
+  assert.deepEqual(missed, []);
 });
 
 // Review r7 of hooks-targeted: a Sources .swift file that is a symlink passed --range when only its target changed (the
