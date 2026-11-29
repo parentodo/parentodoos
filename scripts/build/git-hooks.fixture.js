@@ -70,7 +70,6 @@ function hookTree(t) {
   fs.copyFileSync(path.join(scriptsRoot, "verify/check-split-equivalence.js"), path.join(tree, "scripts/verify/check-split-equivalence.js"));
   fs.mkdirSync(path.join(tree, "scripts/verify/lib"));
   for (const file of ["changed-paths.js", "gate-stamp.js"]) fs.copyFileSync(path.join(scriptsRoot, "verify/lib", file), path.join(tree, "scripts/verify/lib", file));
-  fs.mkdirSync(path.join(tree, "scripts/build/lib"), { recursive: true });
   fs.copyFileSync(path.join(scriptsRoot, "build/lib/hook-slots.sh"), path.join(tree, "scripts/build/lib/hook-slots.sh"));
   // $0 is the link in this tree, so every tree's stub has the same body and writes its own ran.txt.
   linkBody(path.join(tree, "scripts/verify/run-checks.sh"), '#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../../ran.txt"\n');
@@ -120,8 +119,12 @@ function runGit(cwd, args) {
 // The pre-push hook run by hand with the given stdin, under the dev/build lock as git push runs it from push-std.sh.
 // url: the push URL git hands the hook. Under the lock of a test it must be a folder of this Mac that is not the clone
 // itself, so it is the bare remote of the fixture.
-const prePush = (hooks, cwd, input, url = path.join(cwd, "..", "origin.git")) =>
-  spawnSync("bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" fixture "$2"', LOCK_LIB, path.join(hooks, "pre-push"), url], { cwd, encoding: "utf8", env, input });
+const prePushArgv = (hooks, url) =>
+  ["bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" fixture "$2"', LOCK_LIB, path.join(hooks, "pre-push"), url]];
+const prePush = (hooks, cwd, input, url = path.join(cwd, "..", "origin.git"), runEnv = env) => {
+  const [command, args] = prePushArgv(hooks, url);
+  return spawnSync(command, args, { cwd, encoding: "utf8", env: runEnv, input });
+};
 
 function gitIn(repo) {
   const git = (...args) => runGit(repo, args);
@@ -242,4 +245,4 @@ function push(t, setup) {
   return { result, ranModes: tree.ranModes, ...fixture };
 }
 
-module.exports = { scriptsRoot, ZERO, LOCK_LIB, PUSH_STD, prePush, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };
+module.exports = { scriptsRoot, ZERO, LOCK_LIB, PUSH_STD, prePushArgv, prePush, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };

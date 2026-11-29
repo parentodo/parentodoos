@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { scriptsRoot, ZERO, LOCK_LIB, prePush, bodyFile, hookTree, env, repoWithRemote, checkedLine, markChecked, output, armedRepo, push } = require("./git-hooks.fixture.js");
+const { scriptsRoot, ZERO, prePushArgv, prePush, bodyFile, hookTree, env, repoWithRemote, checkedLine, markChecked, output, armedRepo, push } = require("./git-hooks.fixture.js");
 const { record: recordReceipt } = require("../review/review-receipt.fixture.js");
 
 // --- commit-msg ---
@@ -134,7 +134,7 @@ test("pre-push runs a range in a short check slot and every check on the whole t
   const head = commit("docs/a.md", "a\n", "docs: a");
   const pool = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-classes-"));
   t.after(() => fs.rmSync(pool, { recursive: true, force: true }));
-  const run = (input) => spawnSync("bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" fixture "$2"', LOCK_LIB, path.join(hooks, "pre-push"), path.join(repo, "..", "origin.git")], { cwd: repo, encoding: "utf8", env: { ...env, PARENTODO_HOOK_SLOT_DIR: pool }, input });
+  const run = (input) => prePush(hooks, repo, input, path.join(repo, "..", "origin.git"), { ...env, PARENTODO_HOOK_SLOT_DIR: pool });
   const held = () => fs.readdirSync(pool).filter((name) => name.endsWith(".holder")).sort();
   const lane = run("refs/heads/lane " + head + " refs/heads/chore/x " + remoteTip + "\n");
   assert.equal(lane.status, 0, output(lane));
@@ -664,7 +664,7 @@ test("git commit -a and git commit <path> are checked on the content they are ab
   assert.equal(inWt("rev-parse", "HEAD").stdout, head);
 });
 
-test("git push holds a check slot for its checks: a second push waits, names the holder, and runs when the first ends", async (t) => {
+test("pre-push holds a check slot for its checks: a second run waits, names the holder, and runs when the first ends", async (t) => {
   const { repo, wt, inWt } = armedRepo(t);
   const slots = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-slots-"));
   t.after(() => fs.rmSync(slots, { recursive: true, force: true }));
@@ -677,14 +677,10 @@ test("git push holds a check slot for its checks: a second push waits, names the
   const pushEnv = { ...env, PARENTODO_HOOK_SLOTS_LONG: "1", PARENTODO_HOOK_SLOT_DIR: path.join(slots, "pool"), RAN: ran };
   const head = inWt("rev-parse", "HEAD").stdout.trim();
   const remote = path.join(repo, "..", "origin.git");
-  // The hook runs here, not through git push: the dev/build lock holds a whole push, so the second push would wait
-  // for the lock, not for the check slot. The hook takes the lock, and its own running copy releases it before the
-  // checks begin, so two hook runs exercise the slot the way a gate row and a push do.
   const start = (ref, extra) => {
-    const child = spawn("bash", ["-c", '. "$0"; lock_take push "a push of the slot test" || exit 1; exec bash "$1" fixture "$2"', LOCK_LIB, path.join(wt, "scripts/build/git-hooks/pre-push"), remote], { cwd: wt, env: { ...pushEnv, ...extra }, stdio: ["pipe", "ignore", "pipe"], detached: true });
+    const child = spawn(...prePushArgv(path.join(wt, "scripts/build/git-hooks"), remote), { cwd: wt, env: { ...pushEnv, ...extra }, stdio: ["pipe", "ignore", "pipe"], detached: true });
     child.stdin.on("error", () => {});
     child.stdin.end(`refs/heads/lane ${head} refs/heads/${ref} ${ZERO}\n`);
-    // The whole group: the hook, the runner and a check that still waits for $HOLD.
     t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} });
     const state = { err: "" };
     const saw = (pattern) => new Promise((resolve) => {
