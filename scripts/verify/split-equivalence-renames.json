@@ -417,13 +417,13 @@
     "from": "js: a since line rewritten into the future admits no job that started after the gate",
     "removed": true,
     "reason": "Round 12 of fix/fast-path-lock, lead decision: a job counts as older than a gate by the since line of the holder record alone, because the kernel start time of the holder pid stopped a job that started while the gate waited for the lock. A rewritten lock file is the known open floor (A10 to A12), and the Bash guard keeps commands off the file (DEV-LOCK-TAMPER).",
-    "commit": "0000000"
+    "commit": "f72692a38d38e21584a9bd62616222e4709ef42f"
   },
   {
     "file": "scripts/build/lib/gate-hold-check.test.js",
     "from": "js: a record whose holder pid is gone admits no job by its age",
     "removed": true,
     "reason": "Round 12 of fix/fast-path-lock, lead decision: a job counts as older than a gate by the since line of the holder record alone, because the kernel start time of the holder pid stopped a job that started while the gate waited for the lock. A rewritten lock file is the known open floor (A10 to A12), and the Bash guard keeps commands off the file (DEV-LOCK-TAMPER).",
-    "commit": "0000000"
+    "commit": "f72692a38d38e21584a9bd62616222e4709ef42f"
   }
 ]
