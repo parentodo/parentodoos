@@ -1138,7 +1138,7 @@ test("--all: a doc line counts as dev/build's only when the diff keeps it as it 
     { label: "M1: dev/build moves line 1 down and renumbers both, the lane edits prose", fork: [see(10), ...P, see(13, "and")], lane: [see(10), ...P5, see(13, "and")], dev: [...P, see(13), see(16, "and")], merged: [...P5, see(13), see(16, "and")] },
     { label: "M1 stale: the merge keeps the old number on the and line", fork: [see(10), ...P, see(13, "and")], lane: [see(10), ...P5, see(13, "and")], dev: [...P, see(13), see(16, "and")], merged: [...P5, see(13), see(13, "and")], stale: 12 },
     { label: "M2: dev/build deletes one cite line and moves and renumbers the other", fork: [see(10), ...P, see(13, "and")], lane: [see(10), ...P5, see(13, "and")], dev: [...P, see(13)], merged: [...P5, see(13)] },
-    { label: "b5 good twin: the merge moves both lines to the end", fork: [see(10), ...P], lane: [see(10), ...P, see(13)], dev: [see(13), ...P], merged: [...P, see(13), see(16)] },
+    { label: "b5 twin, red when right (named): the merge moves dev/build's renumbered line where the diff does not keep it", fork: [see(10), ...P], lane: [see(10), ...P, see(13)], dev: [see(13), ...P], merged: [...P, see(13), see(16)], stale: 11 },
   ]) {
     const text = (rows) => `${rows.join("\n")}\n`;
     const r = repo(t);

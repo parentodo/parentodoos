@@ -61,15 +61,19 @@
 //   where both docs are under 400 bytes (then read as that doc), a doc whose text another doc takes in when git pairs
 //   that doc with a closer source (a short doc appended to a long one, or two docs joined into a new one: the short
 //   doc's cites count as written in the result), a doc moved with git mv -f over a doc from a path outside docs/ and
-//   .agents/ (read as the overwritten doc), a copy of a doc that the same commit does not edit (a docs/archive/** doc
-//   copied to a live doc; git finds those only with --find-copies-harder), and a doc deleted in one commit and added at
-//   another path in a later one, when the diff from the landing base does not pair the two (its text changed by more
-//   than half). A reading at an older landing parent leaves a number to the landing base when the doc line comes,
-//   through the diff from the landing base's doc, from a line with that number, and not, through the diff from the
-//   older doc, from a line with it there, because dev/build may have renumbered it (lines are matched by position, so a
-//   stale line with the same text as a dev/build line is still judged); a reworded line that keeps such a number can
-//   stay red when right (by hand). The old-cite rule itself still matches a number on any line of the base doc: matched
-//   by position, a reworded or swapped line that keeps a stale number would pass.
+//   .agents/ (read as the overwritten doc), a cite line moved from one doc into another doc of the push, which counts
+//   as written in the doc it moved to (a merge resolution or a later commit that moves a lane's stale line into a new
+//   doc passes), a copy of a doc that the same commit does not edit (a docs/archive/** doc copied to a live doc; git
+//   finds those only with --find-copies-harder), and a doc deleted in one commit and added at another path in a later
+//   one, when the diff from the landing base does not pair the two (its text changed by more than half). A reading at
+//   an older landing parent leaves a number to the landing base when the diff from the landing base's doc keeps the doc
+//   line, as it is, from a line with that number, and the diff from the older doc does not keep it from a line with it
+//   there, because dev/build may have renumbered it (a reworded line, or a stale line with the same text as a dev/build
+//   line, is still judged). So a dev/build line that dev/build renumbered stays red when right (by hand) when the merge
+//   or the lane moves it where that diff no longer keeps it and the push also wrote that number on another line of the
+//   doc (the merge moves both cite lines to the end, or puts the lane's line on top); a reworded line that keeps such a
+//   number can stay red when right too. The old-cite rule itself still matches a number on any line of the base doc:
+//   matched by position, a reworded or swapped line that keeps a stale number would pass.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
@@ -284,9 +288,8 @@ function eofFindings(tree, cites, base = null) {
   return findings;
 }
 
-// For each line of to (1-based), the line of from it comes from through the diff: the same line when the diff keeps
-// it, the line at the same place in a changed run when it is edited, 0 when it is added. Lines are compared without
-// trailing space. null when the changed middle is too large to diff here (over 4M line pairs).
+// For each line of to (1-based), the line of from that the diff keeps it from (the same text without trailing space),
+// or 0 when the diff adds or edits it. null when the changed middle is too large to diff here (over 4M line pairs).
 function lineMap(from, to) {
   const a = lines(from).map((line) => line.trimEnd());
   const b = lines(to).map((line) => line.trimEnd());
@@ -302,15 +305,11 @@ function lineMap(from, to) {
   const map = new Array(b.length + 1).fill(0);
   for (let k = 1; k <= pre; k += 1) map[k] = k;
   for (let k = 0; k < suf; k += 1) map[b.length - k] = a.length - k;
-  let removed = [];
-  let added = [];
-  const pairRun = () => { added.forEach((j, k) => { if (k < removed.length) map[pre + j + 1] = pre + removed[k] + 1; }); removed = []; added = []; };
-  for (let i = 0, j = 0; i < n || j < m;) {
-    if (i < n && j < m && a[pre + i] === b[pre + j]) { pairRun(); map[pre + j + 1] = pre + i + 1; i += 1; j += 1; }
-    else if (j < m && (i >= n || lcs[i][j + 1] >= lcs[i + 1][j])) { added.push(j); j += 1; }
-    else { removed.push(i); i += 1; }
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (a[pre + i] === b[pre + j]) { map[pre + j + 1] = pre + i + 1; i += 1; j += 1; }
+    else if (lcs[i][j + 1] >= lcs[i + 1][j]) j += 1;
+    else i += 1;
   }
-  pairRun();
   return map;
 }
 
@@ -363,8 +362,8 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
     }
     return baseDocs.get(doc);
   };
-  // The cite keys on the line of from that a head doc line comes from through the diff, or null when it comes from
-  // none (or the diff is too large).
+  // The cite keys on the line of from that the diff keeps a head doc line from, or null when it adds or edits it (or
+  // the diff is too large).
   const lineKeys = (doc, from, resolve) => {
     let map;
     let byLine;
@@ -380,9 +379,9 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
       return map && map[line] ? byLine.get(map[line]) || new Set() : null;
     };
   };
-  // A reading at an older landing parent leaves a number to the landing base when the doc line comes, through the diff
-  // from the landing base's doc, from a line that has that number there, and does not come, through the diff from
-  // this reading's doc, from a line that has it here: then the number is dev/build's (it may have renumbered it).
+  // A reading at an older landing parent leaves a number to the landing base when the diff from the landing base's doc
+  // keeps the doc line from a line that has that number there, and the diff from this reading's doc does not keep it
+  // from a line that has it here: then the line is dev/build's as it is (dev/build may have renumbered it).
   const vouchedFor = new Map();
   const vouched = (cite, key) => {
     const reading = renamed.get(cite.doc);
