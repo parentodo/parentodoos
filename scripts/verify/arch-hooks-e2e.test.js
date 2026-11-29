@@ -118,3 +118,27 @@ test("a valid baseline-only commit passes every hook", (t) => {
   const result = commit("test(e2e): edit a baseline reason");
   assert.equal(result.status, 0, result.text);
 });
+
+// Design 3.5 point 5: a View that computes a schedule is refused when committed. It needs the checker with the
+// UI_NO_DOMAIN_CALC rule; against a checker without it the commit passes and this fails on the status.
+test("a View that calls ScheduleResolver.resolve is refused by the pre-commit hook", (t) => {
+  if (skipBuilt) return t.skip(skipBuilt);
+  const rel = "parentodo-ios/Parentodo/Sources/Views/E2EDomainCalcView.swift";
+  fs.writeFileSync(path.join(tree, rel), [
+    "import SwiftUI",
+    "",
+    "struct E2EDomainCalcView: View {",
+    "    var body: some View {",
+    "        Text(String(describing: ScheduleResolver.resolve(guideId: \"x\")))",
+    "    }",
+    "}",
+    "",
+  ].join("\n"));
+  git(["add", rel]);
+  const head = git(["rev-parse", "HEAD"]).stdout;
+  const result = commit("test(e2e): a View calls ScheduleResolver.resolve");
+  assert.equal(result.status, 1, result.text);
+  assert.match(result.text, /\[ARCH:UI_NO_DOMAIN_CALC\]/);
+  assert.equal(git(["rev-parse", "HEAD"]).stdout, head);
+  git(["reset", "--hard", "-q", "HEAD"]);
+});
