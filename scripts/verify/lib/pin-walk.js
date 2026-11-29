@@ -22,15 +22,16 @@ const ALLOW = new Map(Object.entries({
   cut: W("cuts text"), tr: W("maps characters"), paste: W("joins lines"), wc: W("counts"), diff: W("compares files as data"),
   shasum: W("hashes files as data"), ps: W("lists processes"), uname: W("prints the system name"),
   "xcode-select": W("prints the Xcode path"),
-  git: W("runs no file it is given; the hooks it can run are in isHarness"),
+  git: W("reads and writes the repo; the hooks it can run are in isHarness; -c, --exec-path and grep -O can run a program (a known limit, checks.d/README)"),
   swiftlint: W("lints Swift sources; its rules come from .swiftlint.yml, a --staged trigger of checks 10 and 46"),
   find: W("lists files; the program after -exec, -execdir, -ok or -okdir is judged as a command of its own"),
   sed: W("edits text", (args) => args.some((a) => /^-[A-Za-z]*f|^--file/.test(a) || /\/[gIpw0-9]*e[gIp0-9]*$|(?:^|[;\n{])\s*e(?:\s|$)/.test(a))),
   awk: W("filters text", (args) => args.some((a) => /^-(?:[^Fv-]|-.)/.test(a) || /\bsystem\s*\(|\bgetline\b|\|\s*"|\|&/.test(a))),
-  perl: W("runs only the -e code written on the line", (args) => !args.some((a) => /^-[eE]$/.test(a)) || args.some((a) => /^-I/.test(a))),
+  perl: W("runs the -e code written on the line; a program file before the -e is a known limit (checks.d/README)", (args) => !args.some((a) => /^-[eE]$/.test(a)) || args.some((a) => /^-I/.test(a))),
   npm: W("installs packages: ci or install with --ignore-scripts runs no package script", (args) => !args.includes("--ignore-scripts") || !/^(?:ci|install|i)$/.test(npmCommand(args))),
   sort: W("sorts text", has(/^--co/)), head: W("reads files as data"), false: W("does nothing"),
   date: W("prints the time"), ls: W("lists files"), wait: W("waits for jobs"), seq: W("prints numbers"),
+  df: W("prints disk use"), du: W("prints disk use"), pgrep: W("lists processes"), id: W("prints user ids"), plutil: W("checks, prints or converts plist files; it runs no code"),
   tee: W("copies stdin to files; a name with no extension, a runnable extension or a file the walk reaches fails", (args, ctx) => args.some((a) => !/^-/.test(a) && ctx.script(a))),
   chmod: W("sets file modes; adding x, or a mode that is not a literal, to a file the walk does not follow fails", (args, ctx) => ((mode = "", ...files) =>
     (/^[0-7]+$/.test(mode) ? /[1357]/.test(mode.slice(-3)) : !/^(?:[ugoa]*[-+=][rwxXst]*,?)+$/.test(mode) || /[+=][rwxXst]*[xX]/.test(mode)) && files.some((a) => !ctx.followed(a)))(...args.filter((a) => !/^-[RHLPfvh]+$/.test(a)))),
@@ -83,6 +84,7 @@ function nodeOperands(args, site) {
       if (!test) return out;
     }
   }
+  if (test && !out.some((o) => o.test)) out.push({ ...site, arg: "--test", form: "dynamic", why: "runs every test file under its folder" });
   if (!out.length && !test) out.push({ ...site, arg: "(stdin)", form: "dynamic" });
   return out;
 }
@@ -542,7 +544,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     const walked = new Set();
     while (queue.length) {
       const file = queue.shift();
-      const run = runs.has(file) && judged.some((j) => j.re.test(file) && !j.opaque && [...namers.get(file)].some((b) => (j.via || []).includes(b) || (/:\d+$/.test(b) && judgedFiles.get(b.replace(/:\d+$/, "")) === j)));
+      const run = runs.has(file) && judged.some((j) => j.re.test(file) && !j.opaque && [...namers.get(file)].some((b) => (j.via || []).includes(b) || testRuns.has(b) || (/:\d+$/.test(b) && judgedFiles.get(b.replace(/:\d+$/, "")) === j)));
       const loader = !run && judged.find((j) => j.re.test(file) && loadEdges.some(([a, b]) => b === file && judgedFiles.get(a) === j));
       if (walked.has(file) || (file !== seed && !run && !loader && effective(namers.get(file)).every((by) => covered(file, by)))) continue;
       walked.add(file);
