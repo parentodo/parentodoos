@@ -431,6 +431,6 @@
     "from": "js: the number of slots is PARENTODO_HOOK_SLOTS, or a quarter of the logical cpus and at least one",
     "to": "js: long slots are PARENTODO_HOOK_SLOTS_LONG or an eighth of the logical cpus, short ones PARENTODO_HOOK_SLOTS_SHORT or a quarter, each at least one",
     "reason": "The lead's amendment of 2026-11-29 splits the check slots into a long and a short class, each with its own count; the test proves the count of both classes and that another class name is refused.",
-    "commit": "0000000"
+    "commit": "9c118f0f777d10b55164d4b83a7bf6d3a0e30084"
   }
 ]

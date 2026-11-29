@@ -34,6 +34,11 @@ test("report prints runs, p50 and p95 of seconds and of slot wait for each hook,
   ].join("\n"));
 });
 
+test("report lists a hook-slot.sh run (slot:<class>) after the three hooks", () => {
+  const log = [line("slot:long", 300, 120), line("pre-commit", 10)].join("\n") + "\n";
+  assert.equal(report(log), "pre-commit: 1 runs, seconds p50 10.00 p95 10.00, slot wait p50 0.00 p95 0.00\nslot:long: 1 runs, seconds p50 300.00 p95 300.00, slot wait p50 120.00 p95 120.00\n");
+});
+
 test("report counts the lines it cannot read and says so, and an empty log has no runs", () => {
   const log = [line("pre-commit", 10), "not a line", line("pre-commit", 20).replace("20.00", "fast"), ""].join("\n");
   assert.equal(report(log), "pre-commit: 1 runs, seconds p50 10.00 p95 10.00, slot wait p50 0.00 p95 0.00\nhook-timing: 2 lines are not hook runs and were left out\n");

@@ -27,12 +27,17 @@ Who calls it, and on what content
   unchanged files, so such a failure shows only at the next whole-tree run of that check (a push of dev/build, main
   or prod/build, or a merge gate row that runs it, below), not at the push. A commit pushed to several refs at once gets the strongest run any of them needs, once:
   dev/build, then --commit, then --range.
-  The checks of a push run in one of the check slots of the machine (scripts/build/lib/hook-slots.sh): N slots,
-  PARENTODO_HOOK_SLOTS or a quarter of the logical cpus and at least 1, each a kernel lock on a file under
-  ${PARENTODO_HOOK_SLOT_DIR:-/tmp/parentodo-hook-slots} that the hook holds until it ends. A push that finds every slot
-  busy prints "pre-push: waiting for a check slot (N of N busy): slot <i> held by <pid> <worktree> <ref> since <time>",
-  once and then every 60 seconds. The receipt gate takes no slot, and neither does a commit. Without lockf or flock a
-  push runs without a slot and says so.
+  Each run of the checks of a push holds one of the check slots of the machine (scripts/build/lib/hook-slots.sh), in
+  one of two classes: long for every check on the whole tree (--commit), short for a range. Long slots:
+  PARENTODO_HOOK_SLOTS_LONG, or an eighth of the logical cpus and at least 1. Short slots: PARENTODO_HOOK_SLOTS_SHORT,
+  or a quarter and at least 1. A slot is a kernel lock on a file under
+  ${PARENTODO_HOOK_SLOT_DIR:-/tmp/parentodo-hook-slots}, held for that run. A run that finds every slot of its class
+  busy prints "pre-push: waiting for a long check slot (N of N busy): slot <i> held by <pid> <worktree> <ref> since
+  <time>", once and then every 60 seconds; a busy long slot never holds up a short run. The receipt gate takes no
+  slot, and neither does a commit. Without lockf or flock a push runs without a slot and says so.
+  A lane's other heavy jobs use the same slots: "scripts/build/hook-slot.sh run --class long|short -- <command...>"
+  (long: run-checks.sh --all or --commit, TLC, a build; short: a small node run). It waits the same way, hands the
+  command its stdin, gives back its exit code and logs a timing line with the hook "slot:<class>".
 - The merge gate runs every check on the tree that lands, in the design and the full tier: the row
   "run-checks.sh --commit HEAD --except <ids>" of diff-risk.js GATES runs each check that no other row of the tier
   runs (verify-arch.sh runs 10, 11, 14 and 15; the functions phase of the full local-build row is check 50; the design

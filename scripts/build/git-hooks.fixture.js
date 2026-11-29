@@ -80,7 +80,8 @@ process.on("exit", () => fs.rmSync(slotDir, { recursive: true, force: true }));
 const env = {
   ...process.env,
   PARENTODO_HOOK_SLOT_DIR: slotDir,
-  PARENTODO_HOOK_SLOTS: "64",
+  PARENTODO_HOOK_SLOTS_LONG: "64",
+  PARENTODO_HOOK_SLOTS_SHORT: "64",
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "Hook Test",

@@ -15,9 +15,10 @@
 #    A commit pushed to several refs gets the strongest run any of them needs, once, judged by the remote refs. dev/build, main and prod/build always get every check on the whole tree (run-checks.sh --commit).
 #    Each run gets the remote ref it goes to (PARENTODO_PUSH_REF) and, for dev/build, the remote commit it replaces
 #    (PARENTODO_PUSH_BASE), so MERGE-GATE judges "git push origin HEAD:dev/build" from any worktree or a detached HEAD.
-# 3. The checks of a push run in one of the check slots of the machine (scripts/build/lib/hook-slots.sh), so a push
-#    waits while every slot is busy and says who holds them. The receipt gate above takes no slot. Each run of the
-#    checks logs its time and the seconds this push waited (PARENTODO_HOOK, PARENTODO_HOOK_WAIT; run-checks.sh).
+# 3. Each run of the checks holds one of the check slots of the machine (scripts/build/lib/hook-slots.sh): a long slot
+#    for every check on the whole tree (--commit), a short one for a range. A run waits while every slot of its class
+#    is busy and says who holds them. The receipt gate above takes no slot. Each run logs its time and the seconds it
+#    waited (PARENTODO_HOOK, PARENTODO_HOOK_WAIT; run-checks.sh).
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -157,23 +158,28 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 done
 
-waited=0
+slots=""
 if [ ${#entries[@]} -gt 0 ]; then
   if [ -f "$hooks_dir/../lib/hook-slots.sh" ]; then
     source "$hooks_dir/../lib/hook-slots.sh"
-    targets=""
-    for entry in "${entries[@]}"; do
-      IFS=: read -r _ target _ <<<"$entry"
-      targets+="${targets:+,}$target"
-    done
-    hook_slot_take "$(git rev-parse --show-toplevel 2>/dev/null || pwd) $targets"
-    waited="$HOOK_SLOT_WAITED"
+    slots=1
   else
     echo "pre-push: scripts/build/lib/hook-slots.sh is missing, so this push runs its checks without a check slot. Fix: git checkout dev/build -- scripts/build/lib/hook-slots.sh" >&2
   fi
 fi
-# Descriptor 8 holds the slot: closed for the runner, so nothing a check starts can keep the slot after this hook ends.
-run_checks() { PARENTODO_HOOK=pre-push PARENTODO_HOOK_WAIT="$waited" PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" "$@" 8>&-; }
+# One run of the checks for $target, in a slot of the given class. Descriptor 8 holds the slot: it is closed for the
+# runner, so nothing a check starts can keep the slot.
+run_checks() {
+  local class="$1" status=0 waited=0
+  shift
+  if [ -n "$slots" ]; then
+    hook_slot_take "$class" "$(git rev-parse --show-toplevel 2>/dev/null || pwd) $target"
+    waited="$HOOK_SLOT_WAITED"
+  fi
+  PARENTODO_HOOK=pre-push PARENTODO_HOOK_WAIT="$waited" PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" "$@" 8>&- || status=$?
+  [ -z "$slots" ] || hook_slot_release
+  return "$status"
+}
 
 for entry in ${entries[@]+"${entries[@]}"}; do
   IFS=: read -r commit target base local_ref range whose <<<"$entry"
@@ -194,7 +200,7 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     changed="$(node "$lister" --from "$range" --to "$commit")"
     printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy), once against the tree of %s (%s): %s changed files, and each check looks only at what they can affect.\n' \
       "$local_ref" "${commit:0:12}" "${range:0:12}" "$what" "$(printf '%s' "$changed" | grep -c . || true)" >&2
-    run_checks --range "$range" "$commit" || exit 1
+    run_checks short --range "$range" "$commit" || exit 1
     record_tree "$commit"
     continue
   fi
@@ -210,6 +216,6 @@ for entry in ${entries[@]+"${entries[@]}"}; do
        esac ;;
   esac
   printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy): %s.\n' "$local_ref" "${commit:0:12}" "$why" >&2
-  run_checks --commit "$commit" || exit 1
+  run_checks long --commit "$commit" || exit 1
   record_tree "$commit"
 done
