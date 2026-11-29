@@ -7,41 +7,7 @@ const { isHarness } = require("./changed-paths");
 const env = { ...process.env };
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"]) delete env[name];
 
-const W = (why, unless) => ({ why, unless });
-const has = (re) => (args) => args.some((a) => re.test(a));
-const ALLOW = new Map(Object.entries({
-  "[": W("tests its operands"), ":": W("does nothing"), true: W("does nothing"), echo: W("prints its operands"),
-  printf: W("prints its operands"), exit: W("ends the shell"), return: W("ends the function"), break: W("ends the loop"),
-  continue: W("ends the loop pass"), set: W("sets shell options"), shopt: W("sets shell options"), unset: W("unsets variables"),
-  shift: W("drops operands"), read: W("reads stdin into variables"), export: W("marks variables"), kill: W("signals a process by id"),
-  sleep: W("waits"), cd: W("changes the folder; up to the end of its subshell or file, a relative name, and every relative name of a file run or sourced there, fails as dynamic unless the cd goes to the repo top"),
-  pwd: W("prints the folder"), dirname: W("prints a path"), basename: W("prints a path"), readlink: W("prints a link target"),
-  stat: W("prints file data"), mktemp: W("makes a temporary file"), mkdir: W("makes folders"), rmdir: W("removes folders"),
-  rm: W("removes files"), cp: W("copies files"), mv: W("moves files"), ln: W("links files"), touch: W("sets file times"),
-  cat: W("reads files as data"), tail: W("reads files as data"), grep: W("matches text; -f reads patterns, not code"),
-  cut: W("cuts text"), tr: W("maps characters"), paste: W("joins lines"), wc: W("counts"), diff: W("compares files as data"),
-  shasum: W("hashes files as data"), ps: W("lists processes"), uname: W("prints the system name"),
-  "xcode-select": W("prints the Xcode path"),
-  git: W("reads and writes the repo; the hooks it can run are in isHarness; -c, --exec-path and grep -O can run a program (a known limit, checks.d/README)"),
-  swiftlint: W("lints Swift sources; its rules come from .swiftlint.yml, a --staged trigger of checks 10 and 46"),
-  find: W("lists files; the program after -exec, -execdir, -ok or -okdir is judged as a command of its own"),
-  sed: W("edits text", (args) => args.some((a) => /^-[A-Za-z]*f|^--file/.test(a) || /\/[gIpw0-9]*e[gIp0-9]*$|(?:^|[;\n{])\s*e(?:\s|$)/.test(a))),
-  awk: W("filters text", (args) => args.some((a) => /^-(?:[^Fv-]|-.)/.test(a) || /\bsystem\s*\(|\bgetline\b|\|\s*"|\|&/.test(a))),
-  perl: W("runs the -e code written on the line; a program file before the -e is a known limit (checks.d/README)", (args) => !args.some((a) => /^-[eE]$/.test(a)) || args.some((a) => /^-I/.test(a))),
-  npm: W("installs packages: ci or install with --ignore-scripts runs no package script", (args) => !args.includes("--ignore-scripts") || !/^(?:ci|install|i)$/.test(npmCommand(args))),
-  sort: W("sorts text", has(/^--co/)), head: W("reads files as data"), false: W("does nothing"),
-  date: W("prints the time"), ls: W("lists files"), wait: W("waits for jobs"), seq: W("prints numbers"),
-  df: W("prints disk use"), du: W("prints disk use"), pgrep: W("lists processes"), id: W("prints user ids"), plutil: W("checks, prints or converts plist files; it runs no code"),
-  tee: W("copies stdin to files; a name with no extension, a runnable extension or a file the walk reaches fails", (args, ctx) => args.some((a) => !/^-/.test(a) && ctx.script(a))),
-  chmod: W("sets file modes; adding x, or a mode that is not a literal, to a file the walk does not follow fails", (args, ctx) => ((mode = "", ...files) =>
-    (/^[0-7]+$/.test(mode) ? /[1357]/.test(mode.slice(-3)) : !/^(?:[ugoa]*[-+=][rwxXst]*,?)+$/.test(mode) || /[+=][rwxXst]*[xX]/.test(mode)) && files.some((a) => !ctx.followed(a)))(...args.filter((a) => !/^-[RHLPfvh]+$/.test(a)))),
-  swift: W("builds the package --package-path names (a --staged trigger of check 11) or prints its version", (args) => !/^(?:build|--version)$/.test(args[0] || "")),
-}));
-const WRAPPERS = { exec: ["-a"], command: [], xcrun: ["--sdk", "-sdk", "--toolchain", "-toolchain"] };
-const LOAD_FLAGS = /^(?:-r|--require|--import|--loader|--experimental-loader)$/;
-const NODE_VALUE = /^--(?:test-(?:name-pattern|skip-pattern|concurrency|timeout|reporter|reporter-destination)|input-type)$/;
-const NODE_SAFE = /^--(?:test-(?:name-pattern|skip-pattern|concurrency|timeout|reporter-destination|coverage-[a-z-]+)=|test-reporter=(?:spec|tap|dot|junit|lcov)$|(?:test-only|test-force-exit|experimental-test-coverage|no-warnings|no-deprecation|enable-source-maps|check)$|(?:stack-size|max-old-space-size|unhandled-rejections|input-type)=)/;
-const npmCommand = (args) => args.find((a, i) => !/^-/.test(a) && !/^--?(?:prefix|C|cache|registry|userconfig|loglevel|workspace|w)$/.test(args[i - 1] || "")) || "";
+const { ALLOW, WRAPPERS, LOAD_FLAGS, NODE_VALUE, NODE_SAFE } = require("./pin-rules");
 const REL = /^\.{1,2}(?:\/|$)/;
 
 let shellParser = null;
@@ -62,18 +28,24 @@ function shellArg(word, folders) {
   return rooted && !/^\.\.?$/.test(rooted[1]) ? { form: "repoPath", spec: rooted[1].replace(/^\.\//, "") } : { form: "dynamic" };
 }
 function nodeOperands(args, site) {
-  if (args.some((a) => /^(?:--version|-v|--help|-h)$/.test(a.text || ""))) return [];
   const out = [];
   let test = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
+    // node runs no code for these only before its script; after it they are the script's own options. Under --test,
+    // node reads options after a file too and still runs every file (measured on node 25).
+    if (a.text && /^(?:--version|-v|--help|-h)$/.test(a.text)) {
+      if (test && out.some((o) => o.test)) continue;
+      return out;
+    }
     if (a.text === "--test") test = true;
     else if (a.text && LOAD_FLAGS.test(a.text) && args[i + 1]) out.push({ ...site, ...args[++i].site, loads: true });
     else if (a.text && /^--(?:eval|print)=/.test(a.text)) {
       out.push({ ...site, arg: a.raw, form: "dynamic" });
-      return out;
+      if (!test) return out;
     } else if (a.text && /^--(?:require|import|loader|experimental-loader)=/.test(a.text)) out.push({ ...site, arg: a.raw, form: "dynamic", loads: true });
     else if (a.text && /^-(?:e|p|-eval|-print)$/.test(a.text)) {
+      if (test) { out.push({ ...site, arg: a.raw, form: "dynamic" }); continue; }
       out.push({ ...site, form: "code", lang: "js", code: args[i + 1] ? args[i + 1].code : null, arg: args[i + 1] ? args[i + 1].raw : a.raw });
       return out;
     } else if (a.text && /^-/.test(a.text)) {
@@ -89,12 +61,22 @@ function nodeOperands(args, site) {
   return out;
 }
 
+// The escapes of bash's $'...' quoting, so a $'\x2d' word reads as the "-" bash gives the command. \u and \U differ
+// between bash 3.2 (/bin/bash) and 5, and a NUL ends the word in 3.2, so those words are not literal (null).
+const ANSI_C = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
+function ansiC(body) {
+  if (/\\[uU]/.test(body)) return null;
+  const word = body.replace(/\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|c.|.)/gs, (m, e) =>
+    e[0] === "x" && e.length > 1 ? String.fromCharCode(parseInt(e.slice(1), 16)) : /^[0-7]/.test(e) ? String.fromCharCode(parseInt(e, 8) & 255)
+      : e[0] === "c" && e.length === 2 ? String.fromCharCode(e.charCodeAt(1) & 31) : ANSI_C[e] ?? m);
+  return word.includes("\0") ? null : word;
+}
 const lineIn = (buf, at) => { let n = 1; for (let i = 0; i < at; i++) if (buf[i] === 10) n++; return n; };
 function wordText(w, param) {
   let s = "";
   for (const p of w.parts) {
     if (p.type === "Lit") s += p.value.replace(/\\([\s\S])/g, "$1");
-    else if (p.type === "SglQuoted") s += p.value;
+    else if (p.type === "SglQuoted" && (!p.dollar || ansiC(p.value) !== null)) s += p.dollar ? ansiC(p.value) : p.value;
     else if (p.type === "DblQuoted" && p.parts.every((q) => q.type === "Lit" || (param && plainParam(q)))) s += p.parts.map((q) => (q.type === "Lit" ? q.value.replace(/\\([$\x60"\\\n])/g, (m, c) => (c === "\n" ? "" : c)) : param(q))).join("");
     else return null;
   }
@@ -123,6 +105,7 @@ function shellScan(text, moved = false) {
       if (name === null) return [{ ...site, ...shellArg(raw(args[k]), folders), word: raw(args[k]), arg: raw(args[k]) }];
       const rest = args.slice(k + 1);
       const texts = rest.map((w) => wordText(w) || raw(w));
+      const literal = rest.map((w) => wordText(w) !== null);
       if (name.includes("/") || (name.startsWith(".") && name !== ".")) return [{ ...site, word: name, ...shellArg(raw(args[k]), folders) }];
       if (name in WRAPPERS) {
         if (name === "command" && /^-[vV]$/.test(texts[0] || "")) return [];
@@ -150,7 +133,7 @@ function shellScan(text, moved = false) {
         return [{ ...site, word: name, form: "command", args: texts }, ...inner];
       }
       if (name === "trap") return !rest[0] || texts[0] === "-" ? [] : [{ ...site, word: name, form: "code", lang: "sh", code: wordText(rest[0], raw), arg: raw(rest[0]) }];
-      return [{ ...site, word: name, form: "command", args: texts, wrapped: k > 0 }];
+      return [{ ...site, word: name, form: "command", args: texts, literal, wrapped: k > 0 }];
     }
   };
   const visit = (n, end) => {
@@ -289,11 +272,15 @@ function jsScan(text, moved = false) {
     const rooted = here ? "fileRelative" : away ? "dynamic" : "repoPath";
     const site = { line: lineOf(m.index), at: m.index, word: kind, moved: here || away };
     if (!prog) { fail(m.index, kind, "no program"); continue; }
+    if (/\bshell\b/.test(options)) { sites.push({ ...site, arg: "shell: (a shell runs the line)", form: "dynamic" }); continue; }
     const program = lit(...prog);
     const progRaw = text.slice(...prog).trim();
     if (/^exec(?:Sync)?$/.test(kind)) { sites.push(program === null ? { ...site, arg: progRaw, form: "dynamic" } : { ...site, arg: progRaw, form: "code", lang: "sh", code: program }); continue; }
     if (kind === "fork") { sites.push(program === null ? { ...site, arg: progRaw, form: "dynamic" } : { ...site, arg: progRaw, form: rooted, spec: program }); continue; }
-    const elements = list && /^\s*\[/.test(code.slice(...list)) ? (() => { const a = code.indexOf("[", list[0]); return parts(code, a + 1, closing(code, a)); })() : null;
+    const elements = list && /^\s*\[/.test(code.slice(...list)) ? (() => {
+      const a = code.indexOf("[", list[0]), end = closing(code, a);
+      return code.slice(end + 1, list[1]).trim() ? null : parts(code, a + 1, end);
+    })() : null;
     const operands = elements ? elements.map(([a, b]) => {
       const t = lit(a, b), r = text.slice(a, b).trim();
       return { text: t, raw: r, code: t, site: t === null ? { arg: r, form: "dynamic" } : { arg: r, form: rooted, spec: t } };
@@ -310,7 +297,7 @@ function jsScan(text, moved = false) {
       else sites.push({ ...site, word: name, ...operands[at].site });
       continue;
     }
-    sites.push({ ...site, word: name, arg: progRaw, form: "command", args: operands ? operands.map((o) => (o.text === null ? o.raw : o.text)) : null });
+    sites.push({ ...site, word: name, arg: progRaw, form: "command", args: operands ? operands.map((o) => (o.text === null ? o.raw : o.text)) : null, literal: operands ? operands.map((o) => o.text !== null) : null, js: true });
   }
   return { sites, code };
 }
@@ -579,7 +566,8 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     };
     for (const { file, site, own } of commands) {
       const rule = ALLOW.get(site.word);
-      if (rule && !(rule.unless && rule.unless(site.args || [], ctx))) continue;
+      const unread = (site.js && !site.args) || (site.literal || []).some((lit, k) => !lit && /^\$'/.test(site.args[k]));
+      if (rule && !(rule.unless && (unread || rule.unless(site.args || [], ctx, site)))) continue;
       if (!rule && !site.wrapped && (own || sameProcess(file)).has(site.word)) continue;
       answer(file, { ...site, arg: site.arg, why: rule ? "is " + site.word + " in a form that can run a file or code (" + site.word + " " + rule.why + " only)" : "is a command the walk does not know: not on ALLOW in scripts/verify/lib/pin-walk.js and no function of this check" });
     }

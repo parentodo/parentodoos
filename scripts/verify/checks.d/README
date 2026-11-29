@@ -118,20 +118,25 @@ Contract for one check
   --all leaves its --staged work to another check (32 leaves the baseline to 11 --all) is on that check's list too.
   A runner line must match git ls-files with the exact case, since run-checks.sh compares it exactly.
 - The pin test is a bounded, written contract. changed-paths.test.js holds the tests, JUDGED and MUST_REACH;
-  scripts/verify/lib/pin-walk.js holds the walk and ALLOW. The walk reads these forms, and only these:
+  scripts/verify/lib/pin-walk.js holds the walk, scripts/verify/lib/pin-rules.js holds ALLOW. The walk reads these forms, and only these:
   - Shell: each file is parsed with the pinned sh-syntax parser (the one check 20 uses). A command word passes when
     it is on ALLOW (each entry has its reason; some have a form that still fails: sed with f in a short option or
     --file, or the e command; awk with an option other than -F or -v, system(), getline or a pipe to a string; perl
     without -e or with -I (F below); npm other than ci or install with --ignore-scripts (E below); swift other than build or --version;
     sort with a --co option; tee to a name with no extension, a runnable extension or a file the walk reaches; chmod that adds
-    x, or sets a mode that is not a literal, on a file the walk does not follow), when it is a function defined
+    x, or sets a mode that is not a literal, on a file the walk does not follow; plutil in any form but -lint, -p, -type,
+    -extract ... raw, and -convert or -extract with -o -, since the others write a file; plutil with a brace
+    expansion, or with a word that is not a literal anywhere but its last operand, its file, which must be one
+    double-quoted $name or ${name} (in JS: an identifier or a call); a $'...' word is read with its escapes decoded,
+    as bash gives it, and one with \u, \U or a NUL, which bash 3.2 and 5 read apart, fails each of these forms),
+    when it is a function defined
     anywhere in a file of the same bash process (J1-J3 below), or when it names a repo file. The same process is the
     file, the file that sources it while only one does and the file is not also run (and up), and every file those
     source; a command in the code of bash -c or of an exec string sees only the functions that code defines (a file
     that code sources, J5 below), and a word that exec, command or xcrun starts is never a function. exec, command and xcrun are read through to the program they start. The program after find -exec,
     -execdir, -ok or -okdir is read as a command of its own, from the folder of the find line (D below). The operand
     of bash, sh, zsh, source, . and node names the file that runs or loads; node --test with no file fails as
-    dynamic, since node then runs every test file under its folder. node takes only the options of NODE_SAFE in pin-walk.js (test name and skip
+    dynamic, since node then runs every test file under its folder. node takes only the options of NODE_SAFE in pin-rules.js (test name and skip
     patterns, concurrency, timeout, a built-in --test-reporter, coverage, warning and memory options, --check); any
     other option fails as dynamic, --env-file and a reporter file included. A word with a "/" or a leading "." is a
     site.
@@ -162,9 +167,12 @@ Contract for one check
 - The walk fails closed on each of these unless a dynamic line (below) answers it: a command word that is not on
   ALLOW and no function of the check; a site whose file is not one literal (a variable, a computed name, a cd and then a relative name, an expansion in node code); a require
   of node:module, node:vm or node:worker_threads; every createRequire, Worker, eval (called or as a value), Function(, vm., module[,
-  module.require, process.dlopen, process.binding and process.execve (G, H1-H3 below are outside this list); child_process taken in any other form; a --require,
-  --import or --loader inside JS text; a node --eval=, --print=, --require=, --import= or --loader= operand, or any node option not on NODE_SAFE; a
-  file the shell parser refuses. It always fails on a .py, .rb or .pl file, a sourced file that changes the folder outside a subshell,
+  module.require, process.dlopen, process.binding and process.execve (G, H1-H3 below are outside this list); child_process taken in any other form, or a call of
+  it whose options set shell or whose operand list is not one array literal; a --require,
+  --import or --loader inside JS text; a node --eval=, --print=, --require=, --import= or --loader= operand, or any node option not on NODE_SAFE
+  (-v, -h, --help and --version run no code only before the script or the first --test file, so a node line ends
+  its sites there and nowhere else; under --test a -e, -p, --eval= or --print= fails); a file the shell parser
+  refuses. It always fails on a .py, .rb or .pl file, a sourced file that changes the folder outside a subshell,
   a dynamic line whose site moved, changed or is gone or that answers two sites, and a runner or dynamic path with
   the wrong case.
 - Scope cut: the pin test does not infer value flow or dynamic paths. The backstop: every check runs --all only at
@@ -190,8 +198,9 @@ Contract for one check
   - Class 2: a listed command word in a variable ("$NODE") hides its operands and the heredoc on its stdin, and so
     does a function whose body runs "$@" or "$1" behind such a line for the operands of each call of it.
   - Class 4: JS forms outside the matcher: promisify(execFile), spawnSync.call, require.main.require,
-    process.mainModule, node:cluster, node:test run(), import "x" without from, named child_process imports, and -r
-    inside a NODE_OPTIONS string.
+    process.mainModule, node:cluster, node:test run(), import "x" without from, named child_process imports, -r
+    inside a NODE_OPTIONS string, and a child_process options object held in a variable or built with a spread
+    (it can set shell, so a shell runs the operands).
   - Class 5: a prefix assignment or an export of NODE_OPTIONS, BASH_ENV, PATH or kin changes what runs, unread.
   - Class 6: an ALLOW "unless" form is a partial check: awk print | var, the code of perl -e, perl -M,
     git -c alias.x='!...', and a swift --package-path other than the one check 11 watches.
@@ -211,7 +220,8 @@ Contract for one check
       run code. I a second static import on one line is not read. K a static ESM import of child_process, vm or
       module, in any form, is not read. N a / after k++ or k-- is read as a regex start and blanks the line up to a
       // comment.
-    - Attack 8: plutil -extract ... -o <file> writes over a file the walk reads (cp too); perl -d:Module and a
+    - Attack 8: cp writes over a file the walk reads (plutil fails in each form that writes, but a double-quoted
+      variable as its last operand is read as its file); perl -d:Module and a
       PERL5LIB prefix load modules unread; O1 ${x@P} runs a $( ) held in a value (bash 4.4 or newer).
 - A site that the walk cannot read, in the check or in a file it reaches, is listed in the check's file
   on a line "# run-checks: dynamic <file>:<line> <arg> -> <paths>" (anywhere in the file; run-checks.sh does not read
