@@ -33,6 +33,8 @@ fail() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }
 
 # GIT_NO_REPLACE_OBJECTS turns off replace refs only: git still reads info/grafts, so a grafts file stops the run.
 export GIT_NO_REPLACE_OBJECTS=1
+# The pathspec env vars change what a pathspec such as ":(top)<path>" matches, and so where the legacy cutoff walk lands.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 GRAFTS="$(git rev-parse --path-format=absolute --git-path info/grafts)"
 [ ! -e "$GRAFTS" ] || fail "GRAFTS: $GRAFTS rewrites commit parents, so no ancestry test of a receipt can be trusted, at $GRAFTS:1. Fix: turn the grafts into replace refs with git replace --convert-graft-file (receipt checks ignore those), or delete the file."
 if [ "$(git rev-parse --is-shallow-repository)" = true ]; then

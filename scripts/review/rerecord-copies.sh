@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The pathspec env vars change what a pathspec such as ":(top)<path>" matches, and so where the legacy cutoff walk lands.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 
 PROG=rerecord-copies
 fail() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }

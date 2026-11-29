@@ -5,6 +5,8 @@
 set -euo pipefail
 
 export GIT_NO_REPLACE_OBJECTS=1
+# The pathspec env vars change what a pathspec such as ":(top)<path>" matches, and so where the legacy cutoff walk lands.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 grafts="$(git rev-parse --path-format=absolute --git-path info/grafts)"
 [ ! -e "$grafts" ] || { echo "check-review-receipts: GRAFTS: $grafts rewrites commit parents, so no landing can be checked, at $grafts:1. Fix: git replace --convert-graft-file, or delete the file." >&2; exit 1; }
 if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
