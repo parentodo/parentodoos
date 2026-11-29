@@ -981,3 +981,38 @@ test("--all: a doc is read at the older landing parent it came from, also at its
     if (red) assert.match(push.stdout, staleIn("docs/a.md"), label);
   }
 });
+
+// A reading at an older landing parent (the lane's fork point) must not judge a number that dev/build renumbered: the
+// landing base's own doc has that number and the reading at the landing base judges it (attack on d34202c9, N1n: a
+// right number red at d34202c9 only).
+test("--all: a number dev/build renumbered after the lane forked passes, and a stale one the lane puts back fails", (t) => {
+  const doc = (first, last, note = "") => `see src/a.js:${first}\n${proseLines.join("\n")}\nand src/a.js:${last}\n${note}`;
+  for (const { label, before, first, red } of [
+    { label: "the lane edits the doc before it merges dev/build (N1n)", before: true, first: 13, red: false },
+    { label: "the lane edits the doc after it merges dev/build", before: false, first: 13, red: false },
+    { label: "the merge keeps the old number", before: true, first: 10, red: true },
+    { label: "the lane puts the old number back after the merge", before: false, first: 10, red: true },
+  ]) {
+    const r = repo(t);
+    r.put("docs/a.md", doc(10, 13));
+    r.commit("two right cites land");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    if (before) r.put("docs/a.md", doc(10, 13, "lane note\n"));
+    else r.put("notes.txt", "lane\n");
+    r.commit("the lane's own commit");
+    r.sh("checkout", "-q", "-b", "next", "dev/build");
+    r.put("src/a.js", `// top 1\n// top 2\n// top 3\n${withHelper(10)}`);
+    r.put("docs/a.md", doc(13, 16));
+    r.commit("dev/build inserts three lines and renumbers the cites");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "lane");
+    spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-commit", "--no-ff", "dev/build"], { cwd: r.dir, env });
+    if (before) r.put("docs/a.md", doc(first, 16, "lane note\n"));
+    r.commit("merge dev/build");
+    if (!before) { r.put("docs/a.md", doc(first, 16, "lane note\n")); r.commit("the lane edits the doc"); }
+    const push = r.all();
+    assert.equal(push.status, red ? 1 : 0, `${label}: ${push.stdout}${push.stderr}`);
+    if (red) assert.match(push.stdout, staleIn("docs/a.md"), label);
+  }
+});
