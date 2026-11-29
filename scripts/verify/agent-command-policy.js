@@ -251,16 +251,17 @@ function evaluatorFor(commitRefusal) {
   // No depth limit: the work budget in agent-command-lex.js bounds the nesting.
   function judge(command, depth = 0, runsOutput = false, world = NO_WORLD) {
     if (typeof command !== "string") return { allowed: true };
+    const lineNames = lineMaySetNames(command);
     // A default-assign of SHELLOPTS in the line turns on keyword mode for a bash it reaches, whatever command the words
     // run; refuse it as SHELL-KEYWORD-ARGS before the words, whose push it would otherwise be judged as first.
-    if (lineMaySetNames(command).some((name) => SHELLOPTS_ENV.test(name))) return setRefusal(["SHELLOPTS="]);
+    if (lineNames.some((name) => SHELLOPTS_ENV.test(name))) return setRefusal([], true);
     let dir = world.dir;
     for (const { tokens, pipedInto, subs, redirects } of splitCommands(command, runsOutput)) {
       const verdict = evaluateTokens(tokens, pipedInto, depth, subs, redirects, { ...NO_WORLD, ...world, dir });
       if (verdict) return verdict;
       if (dir && tokens.length === 2 && tokens[0] === "cd" && !tokens[1].startsWith("-")) dir = path.resolve(dir, tokens[1]);
     }
-    return setRefusal(lineMaySetNames(command)) || (depth === 0 && unreadRefusal(command)) || { allowed: true };
+    return setRefusal(lineNames) || (depth === 0 && unreadRefusal(command)) || { allowed: true };
   }
 
   function evaluate(command, world = NO_WORLD) {
