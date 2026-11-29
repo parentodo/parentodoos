@@ -239,14 +239,14 @@ test("a variable of the lock scripts' own that comes in from the environment gra
   const REFUSED = [
     { what: "push-std.sh in another worktree", cwd: other, run: ["bash", PUSH_STD, "fixture", "other"], status: 2, says: /gave up after 0s: \S+ is still held by pid \d+ \(kind gate-session, label train-c, /, files: [lib, "build/push-std.sh"] },
     { what: "push-std.sh --session in another worktree", cwd: other, run: ["bash", PUSH_STD, "--session", "train-c", "fixture", "other"], status: 2, says: /^dev-build-lock: the gate session 'train-c' belongs to the worktree /, files: [lib, "build/push-std.sh"] },
-    { what: "git push in another worktree", cwd: other, run: ["git", "push", "fixture", "other"], status: 1, says: /^PUSH-LOCK: this push does not hold the dev\/build lock /m, files: hook, allNamesInOneRun: true },
+    { what: "git push in another worktree", cwd: other, run: ["git", "push", "fixture", "other"], status: 1, says: /^PUSH-LOCK: this push does not hold the dev\/build lock /m, files: hook },
     { what: "gate-hold.sh done in another worktree", cwd: other, run: ["bash", HOLD, "done", "train-c"], status: 1, says: /^dev-build-lock: the gate session 'train-c' belongs to the worktree /, files: [lib, "build/gate-hold.sh"] },
     { what: "gate-running.sh", cwd: other, run: ["bash", RUNNING], status: 0, says: /^$/, files: [lib, "build/gate-running.sh"] },
     { what: "gate-hold-check.sh", cwd: other, run: ["bash", path.join(scriptsRoot, check)], status: 3, says: /^GATE-HOLD: /, files: [lib, check] },
-    { what: "dev/build without --lead-dev-build, in the session", cwd: repo, run: ["bash", PUSH_STD, "--session", "train-c", "origin", "lane:dev/build"], status: 1, says: /^PUSH-LEAD: this push writes dev\/build on origin, /m, files: [...hook, "build/push-std.sh"], allNamesInOneRun: true },
+    { what: "dev/build without --lead-dev-build, in the session", cwd: repo, run: ["bash", PUSH_STD, "--session", "train-c", "origin", "lane:dev/build"], status: 1, says: /^PUSH-LEAD: this push writes dev\/build on origin, /m, files: [...hook, "build/push-std.sh"] },
   ];
-  for (const { what, cwd, run: [command, ...args], status, says, files, allNamesInOneRun = false } of REFUSED) {
-        const control = await outputOf(cwd, command, args, lockEnv);
+  for (const { what, cwd, run: [command, ...args], status, says, files } of REFUSED) {
+    const control = await outputOf(cwd, command, args, lockEnv);
     assert.equal(control.status, status, what + ": " + output(control));
     assert.match(control.stderr, says, what);
     const values = hostile(files);
@@ -257,11 +257,7 @@ test("a variable of the lock scripts' own that comes in from the environment gra
       const inHalves = [...await namesThatChange(names.slice(0, names.length >> 1)), ...await namesThatChange(names.slice(names.length >> 1))];
       return inHalves.length ? inHalves : [names.join(", ") + " together get " + output(r)];
     };
-    const groups = allNamesInOneRun ? [Object.keys(values)] : Object.keys(values).map((name) => [name]);
-    for (let at = 0; at < groups.length; at += 4) {
-      const changed = (await Promise.all(groups.slice(at, at + 4).map(namesThatChange))).flat();
-      assert.deepEqual(changed, [], what + ": a name in the environment changes what the command gets");
-    }
+    assert.deepEqual(await namesThatChange(Object.keys(values)), [], what + ": a name in the environment changes what the command gets");
   }
   assert.deepEqual([onRemote("refs/heads/other"), onRemote("refs/heads/dev/build")], ["", ok("rev-parse", "dev/build")]);
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");

@@ -55,6 +55,17 @@ test("push-std.sh pushes through pre-push and frees the lock when git push has e
   assert.equal(lockHolder(repo).status, 1, "the lock is still held after the push");
 });
 
+// A lane pushes from a linked worktree, where git gives the hook a GIT_DIR and a GIT_EXEC_PATH.
+test("push-std.sh pushes from a linked worktree through pre-push", (t) => {
+  const { repo, ok, lane, onRemote, ranModes } = armed(t);
+  const wt = path.join(path.dirname(repo), "wt");
+  ok("worktree", "add", "-q", "-b", "other", wt);
+  const r = bash(wt, '"$0" fixture lane', PUSH_STD);
+  assert.equal(r.status, 0, output(r));
+  assert.equal(onRemote(), lane);
+  assert.equal(ranModes().length, 1, "pre-push did not run the checks once");
+});
+
 // The gate pushes its stamp while it holds the lock (run-merge-gate.sh --push): no second take, so no deadlock.
 test("push-std.sh started by a holder of the lock pushes at once and leaves the lock with that holder", (t) => {
   const { repo, lane, onRemote } = armed(t);
