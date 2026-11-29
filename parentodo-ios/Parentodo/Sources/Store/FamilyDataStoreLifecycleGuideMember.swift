@@ -51,8 +51,9 @@ extension FamilyDataStore {
     func restoreMember(memberId: String, restoreTodos: Bool) async throws {
         guard let familyId else { throw FamilyDataStoreLifecycleError.familyUnavailable }
         let member = try await memberForRestore(memberId, familyId: familyId)
+        let reply: MemberRestoreReply
         do {
-            _ = try await familyRepo.restoreMember(
+            reply = try await familyRepo.restoreMember(
                 familyId: familyId,
                 memberId: memberId,
                 restoreTodos: restoreTodos,
@@ -63,12 +64,15 @@ extension FamilyDataStore {
             await refreshMember(memberId, familyId: familyId)
             throw error
         }
-        members = members.map {
-            $0.id == memberId ? $0.lifecycleCopy(archivedAt: nil, archivedBy: nil) : $0
+        // A replay may answer for an older restore while the Member is archived again, so only the re-read can say.
+        if reply == .restored {
+            members = members.map {
+                $0.id == memberId ? $0.lifecycleCopy(archivedAt: nil, archivedBy: nil) : $0
+            }
         }
         await refreshMember(memberId, familyId: familyId)
-        // A replayed restore leaves the Member archived on the server, and its Todos with it.
-        guard restoreTodos, members.first(where: { $0.id == memberId })?.isArchived == false else { return }
+        guard restoreTodos, reply == .restored,
+              members.first(where: { $0.id == memberId })?.isArchived == false else { return }
         mirrorRestoredTodos(of: memberId)
     }
 

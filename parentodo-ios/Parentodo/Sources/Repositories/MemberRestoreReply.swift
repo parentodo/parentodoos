@@ -11,7 +11,16 @@ enum MemberRestoreReply: Equatable, Sendable {
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
-        _ = data
-        return .restored
+        let json: Any
+        do {
+            json = try JSONSerialization.jsonObject(with: data)
+        } catch {
+            return .unconfirmed
+        }
+        guard let result = (json as? [String: Any])?["result"] as? [String: Any],
+              let isOk = result["ok"] as? Bool else { return .unconfirmed }
+        // A 2xx reply can still report a failed operation (failedPermanent).
+        guard isOk else { throw URLError(.badServerResponse) }
+        return result["replayed"] as? Bool == false ? .restored : .unconfirmed
     }
 }
