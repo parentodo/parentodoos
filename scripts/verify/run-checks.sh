@@ -16,7 +16,9 @@
 # all the same when the range changes its own file or a file on one of its "# run-checks: runner <path>" lines (in its
 # first 10 lines), since that changes how it runs. A range that changes the check harness (isHarness in
 # scripts/verify/lib/changed-paths.js) runs every check --all on the pushed commit instead, as --commit does.
-# Known limits of --range, by design (the merge gate runs every check on the exact head, so none reaches dev/build):
+# Known limits of --range, by design. Through run-checks.sh the merge gate runs only checks 10, 11, 14 and 15 (verify-arch.sh,
+# design and full tiers) and 50 (local-build's functions phase, full tier), and a push of dev/build runs every check only
+# after the landing, so these can reach dev/build:
 # a push-range check sees only the inputs its --staged triggers, its runner list or the harness list name; a tool
 # upgrade is in no key; check 43 under --commit compares with HEAD^ only. Symlinks are limited to two shapes by 14-symlinks.sh.
 # A check that declares "# run-checks: tree" and that passed on the same input before prints
@@ -31,9 +33,9 @@
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
-# run-checks: dynamic scripts/verify/run-checks.sh:236 "$check" -> scripts/verify/checks.d/*.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:238 "$check" -> scripts/verify/checks.d/*.sh
 # run-checks: dynamic scripts/verify/check-stamps.js:89 command -> none
-# run-checks: dynamic scripts/verify/run-checks.sh:286 "${later[@]}" -> scripts/verify/checks.d/*.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:288 "${later[@]}" -> scripts/verify/checks.d/*.sh
 set -euo pipefail
 
 usage() {

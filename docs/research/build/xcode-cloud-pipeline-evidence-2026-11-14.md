@@ -104,7 +104,7 @@ dSYM 업로드는 `~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePacka
 
 | 의존 | 파일:줄 | 동작 | 클라우드에서 필요한 것 |
 |---|---|---|---|
-| 빌드 슬롯 소유자 | `scripts/build/build-slot.sh:50-68,228-229` | `kill -0`으로 owner와 parent PID 확인 | 작업 단위 격리. PID 파일 불필요 |
+| 빌드 슬롯 소유자 | `scripts/build/build-slot.sh`의 `pid_alive`·`slot_is_live` | `kill -0`으로 owner와 parent PID 확인 | 작업 단위 격리. PID 파일 불필요 |
 | 시뮬레이터 소유자 | `scripts/build/sim-guard.sh:72,84-89` | `owner_pid`와 `owner_start`로 재사용된 PID 구분 | 로컬 UI 세션에서만 필요 |
 | 에뮬레이터 프로세스 | `scripts/dev/emulator-lib.sh:88-94,154,174` | `/tmp/parentodo-emulators-<slug>`의 PID와 lock | 다른 러너의 프로세스 수명 관리 |
 | 녹화 프로세스 | `scripts/dev/record-proof.sh:51-68,121-126` | 슬롯 lock과 UDID lock, `kill -0` | 로컬에서만 가능 |
@@ -169,7 +169,7 @@ Xcode Cloud는 빌드 로그와 `CI_RESULT_BUNDLE_PATH`를 제공하지만, 위 
 ### 2.6 시뮬레이터와 DerivedData 슬롯
 
 - `local-build.sh`는 `PARENTODO_SIMULATOR_ID`가 없으면 실패한다. `scripts/build/local-build.sh:251-252`.
-- 빌드 슬롯은 사용 가능한 iPhone 시뮬레이터 중 하나를 고른다. 기종을 iPhone 18 Pro로 강제하지 않는다. `scripts/build/build-slot.sh:201-222`.
+- 빌드 슬롯은 사용 가능한 iPhone 시뮬레이터 중 하나를 고른다. 기종을 iPhone 18 Pro로 강제하지 않는다. `scripts/build/sim-pool.sh`의 `choose_simulator`.
 - `sim-guard.sh`는 동시에 부팅된 시뮬레이터를 최대 2대로 제한한다. `scripts/build/sim-guard.sh:30,158`.
 - 부팅 후 90초 안에는 캡처와 녹화를 거절한다. `scripts/build/sim-guard.sh:29,133-134`.
 - 빌드가 실행 중이면 캡처와 녹화를 거절한다. `scripts/build/sim-guard.sh:127-140`.

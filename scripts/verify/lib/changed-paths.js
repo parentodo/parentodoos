@@ -44,21 +44,31 @@ const LINK_SHAPES = [
   } },
 ];
 
-function symlinkProblems(root = process.cwd()) {
-  const git = (args, input) => execFileSync("git", args, { cwd: root, input, maxBuffer: 256 * 1024 * 1024 });
-  const links = git(["ls-files", "-s", "-z"]).toString("utf8").split("\0").filter((e) => e.startsWith("120000 "))
-    .map((e) => ({ sha: e.split(" ")[1], rel: e.slice(e.indexOf("\t") + 1) }));
+// symlinks(root, rev): every symlink {rel, target} that rev (a commit or a tree) holds, or the index when rev is not
+// given, with paths from the top of the repo wherever root is in it. target is the link text as git stores it.
+function symlinks(root = process.cwd(), rev) {
+  const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" }).trim();
+  const git = (args, input) => execFileSync("git", args, { cwd: top, input, maxBuffer: 256 * 1024 * 1024 });
+  // ls-tree -r: "<mode> blob <sha>\t<path>"; ls-files -s: "<mode> <sha> <stage>\t<path>".
+  const entries = git(rev ? ["ls-tree", "-r", "-z", rev] : ["ls-files", "-s", "-z"]).toString("utf8").split("\0");
+  const links = entries.filter((e) => e.startsWith("120000 "))
+    .map((e) => ({ sha: e.split(/[ \t]/)[rev ? 2 : 1], rel: e.slice(e.indexOf("\t") + 1) }));
   if (!links.length) return [];
   // One "git cat-file --batch" for every link: "<sha> blob <size>\n<target>\n" each, in input order.
   const out = git(["cat-file", "--batch"], links.map((l) => l.sha).join("\n") + "\n");
   let at = 0;
-  const problems = [];
-  for (const { rel } of links) {
+  return links.map(({ rel }) => {
     const header = out.toString("utf8", at, out.indexOf(10, at));
     const size = Number(header.split(" ")[2]);
     const start = out.indexOf(10, at) + 1;
-    const target = out.toString("utf8", start, start + size);
     at = start + size + 1;
+    return { rel, target: out.toString("utf8", start, start + size) };
+  });
+}
+
+function symlinkProblems(root = process.cwd()) {
+  const problems = [];
+  for (const { rel, target } of symlinks(root)) {
     if (LINK_SHAPES.some((shape) => shape.ok(rel, target))) continue;
     problems.push(`SYMLINK: ${rel} is a symlink to ${target}, and the repo allows only ${LINK_SHAPES.map((s) => s.what).join(" and ")}, because a check that reads the folder sees a change the link's own path never shows, at ${rel}:1. Fix: replace it with the file itself (git rm --cached ${rel}, copy the target there, git add ${rel}), or point the code at the real path.`);
   }
@@ -113,4 +123,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { changedPaths, isHarness, HARNESS, symlinkProblems };
+module.exports = { changedPaths, isHarness, HARNESS, symlinks, symlinkProblems };

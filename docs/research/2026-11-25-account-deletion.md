@@ -114,7 +114,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
   - 가족 문서: uid를 `user_ids`·`active_parent_user_ids`에서 빼고 `archived_parent_user_ids`에 넣는다. 남은 활성 부모가 없으면 `deleted_at`, `scheduled_hard_delete_at`(30일 뒤), `deletion_requested_by`를 쓴다.
   - Member 문서: `archived_at`, `archived_by = uid`, `deletion_reason = "selfLeft"`.
   - `users/{uid}`: `family_id`, `member_id`를 null로.
-- 나간 Member의 pending Todo는 `cascadeMemberArchive` 트리거가 아카이브한다(`functions/src/member-cascade.js:144-175`).
+- 나간 Member의 pending Todo는 `cascadeMemberArchive` 트리거가 아카이브한다(`functions/src/member-cascade.js:169-200`).
 - 가족 purge(`purgeExpiredDeletedFamilies`, 24시간마다)는 활성 부모가 없고 `scheduled_hard_delete_at`이 지난 가족만 지운다(`functions/src/maintenance.js:69-98`).
 - `docs/data-model-decisions.md:705-708`, `:1036-1045`에 Auth `onDelete` 트리거 설계(Case A 마지막 부모, Case B 다른 부모가 남음)와 `deletion_reason = accountDeleted`가 있다. 이 문서는 역사 기록이며 구현되지 않았다. `rg "getAuth|admin\.auth|onDelete" functions/src`는 0건이다.
 
