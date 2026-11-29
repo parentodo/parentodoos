@@ -100,3 +100,15 @@ test("a dev/build push: a cite judged from a train tip whose gate ran every chec
     assert.match(out.stdout, /DOC_LINE_DRIFT: .*src\/a\.js:10.*at docs\/a\.md:1[.:]/, label);
   }
 });
+
+test("a dev/build push: of two tips whose gates ran every check, the newer one is the base", (t) => {
+  const r = repo(t, "x\n");
+  r.put("notes.txt", "train 1\n");
+  r.commit("train 1");
+  r.stamp();
+  trainOne(r, { first: true, repoint: "see src/a.js:10 (line10)\n", stamped: true });
+  r.put("notes.txt", "train 3\n");
+  r.commit("train 3");
+  const out = r.push();
+  assert.equal(out.status, 0, out.stdout + out.stderr);
+});
