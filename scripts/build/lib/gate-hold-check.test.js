@@ -40,7 +40,6 @@ async function hold(t, { dir, env, lib = LOCK_LIB }, kind, label) {
   return holder;
 }
 
-// child: spawned with stdout as a pipe, which every process it starts inherits.
 function untilEveryProcessHoldingStdoutExits(child) {
   let closed = false;
   child.on("close", () => { closed = true; });
