@@ -20,6 +20,7 @@ import os
 import platform
 import py_compile
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -291,17 +292,15 @@ def _():
 
 def restamp(tool):
     """Rewrite generator_sources_sha256 in the scratch fixture headers to the scratch tree's digest:
-    the header-only change that regenerating after a row-neutral code landing writes."""
-    probe = ("import importlib.util, sys\n"
-             "s = importlib.util.spec_from_file_location('cli', sys.argv[1])\n"
-             "m = importlib.util.module_from_spec(s)\n"
-             "s.loader.exec_module(m)\n"
-             "print(m.generator_sources_sha256())\n")
-    r = subprocess.run([sys.executable, "-I", "-c", probe, os.path.join(tool, "calendar-oracle.py")],
-                       capture_output=True, text=True, timeout=600, check=True)
+    the header-only change that regenerating after a row-neutral code landing writes. The digest is
+    computed here, as the git-bytes case pins it, so no scratch module runs."""
+    h = hashlib.sha256()
+    for name in sorted(CLI.GENERATOR_SOURCES):
+        with open(os.path.join(tool, name), "rb") as fh:
+            h.update(("%s %s\n" % (name, hashlib.sha256(fh.read()).hexdigest())).encode())
     out_dir = os.path.join(tool, "..", "..", "..", CLI.OUT_REL)
     for name in CLI.GENERATED:
-        rewrite(out_dir, name, lambda obj: obj["header"].update(generator_sources_sha256=r.stdout.strip()))
+        rewrite(out_dir, name, lambda obj: obj["header"].update(generator_sources_sha256=h.hexdigest()))
 
 
 def edit_file(path, old, new):
@@ -424,6 +423,99 @@ def _():
     finally:
         shutil.rmtree(d, ignore_errors=True)
     return code == 1 and "reads scripts/tools, which no header digest covers" in err or (code, out[-300:], err[-400:])
+
+
+# What a hashed module runs at import, harmless when nothing refuses it, and the audit event confine() names.
+ESCAPES = (
+    ("subprocess.run", "import subprocess as _sp\n_sp.run(['/usr/bin/true'])\n", "subprocess.Popen"),
+    ("os.system", "import os as _os\n_os.system('/usr/bin/true')\n", "os.system"),
+    ("os.execv", "import os as _os\n_os.execv('/usr/bin/true', ['true'])\n", "os.exec"),
+    ("os.posix_spawn", "import os as _os\n_os.waitpid(_os.posix_spawn('/usr/bin/true', ['true'], {}), 0)\n", "os.posix_spawn"),
+    ("os.spawnv", "import os as _os\n_os.spawnv(_os.P_WAIT, '/usr/bin/true', ['true'])\n", "os.fork"),
+    ("an extra os.fork", "import os as _os\n_p = _os.fork()\nif _p == 0:\n    _os._exit(0)\n_os.waitpid(_p, 0)\n", "os.fork"),
+    ("ctypes.CDLL", "import ctypes as _c\n_c.CDLL(None)\n", "ctypes.dlopen"),
+    ("_ctypes.dlsym", "import _ctypes as _c\n_c.dlsym(-2, 'getpid')\n", "ctypes.dlsym/handle"),
+    ("a socket connect", "import socket as _s\ntry:\n    _s.socket(_s.AF_UNIX).connect('/nonexistent-oracle-socket')\n"
+                         "except OSError:\n    pass\n", "socket.connect"),
+)
+
+
+def escape_case(desc, snippet, event):
+    @case("--check-quick refuses %s in a generator module (audit event %s)" % (desc, event))
+    def _():
+        d = tempfile.mkdtemp(prefix="calendar-oracle-escape-")
+        try:
+            tool = scratch_root(d)
+            edit_file(os.path.join(tool, "ops.py"), "import hashlib\n", "import hashlib\n" + snippet)
+            restamp(tool)
+            code, out, err = run_script(tool, "--check-quick")
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        return code == 1 and "calendar-oracle refuses the %s audit event" % event in err or (code, out[-300:], err[-400:])
+
+
+for _escape in ESCAPES:
+    escape_case(*_escape)
+
+
+TASK_LIST_END = '    t += [("o9", (i, r, p)) for i, r in enumerate(rules_list) for p in range(len(ops.O9_PAIRS))]\n    return t\n'
+
+
+def write_trimmed(change=None):
+    """The writing mode on a scratch tree whose task list is cut to 6 tasks; change(tool) edits it first."""
+    d = tempfile.mkdtemp(prefix="calendar-oracle-pool-")
+    try:
+        tool = scratch_root(d)
+        edit_file(os.path.join(tool, "calendar-oracle.py"), TASK_LIST_END, TASK_LIST_END.replace("return t\n", "return t[:6]\n"))
+        if change:
+            change(tool)
+        return run_script(tool)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+@case("the generator's own shard workers still run under confine: a 6-task writing run exits 0")
+def _():
+    code, out, err = write_trimmed()
+    return code == 0 and "6 tasks on" in err or (code, out[-300:], err[-600:])
+
+
+@case("a shard worker is confined too: an uncovered read inside run_task fails the writing run")
+def _():
+    def change(tool):
+        with open(os.path.join(tool, "anchors.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}\n")
+        edit_file(os.path.join(tool, "calendar-oracle.py"), "    name, args = task\n",
+                  "    name, args = task\n    open(os.path.join(HERE, 'anchors.json')).read()\n")
+    code, out, err = write_trimmed(change)
+    return code == 1 and "calendar-oracle/anchors.json, which no header digest covers" in err or (code, out[-300:], err[-600:])
+
+
+@case("a planted __pycache__ rules.pyc with the source's mtime and size is never read: --rows gives the committed chunk")
+def _():
+    d = tempfile.mkdtemp(prefix="calendar-oracle-forged-")
+    try:
+        tool = scratch_root(d)
+        src = os.path.join(tool, "rules.py")
+        with open(src, encoding="utf-8") as fh:
+            text = fh.read()
+        if text.count(ADD_OFFSET) != 1:
+            return "rules.py add_offset no longer has the anchor this case edits"
+        forged = os.path.join(d, "forged_rules.py")
+        with open(forged, "w", encoding="utf-8") as fh:
+            fh.write(text.replace(ADD_OFFSET, ADD_OFFSET_1943))
+        pyc = importlib.util.cache_from_source(src)
+        py_compile.compile(forged, cfile=pyc, dfile=src, doraise=True,
+                           invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
+        st = os.stat(src)
+        with open(pyc, "r+b") as fh:
+            fh.seek(8)
+            fh.write(struct.pack("<II", int(st.st_mtime) & 0xFFFFFFFF, st.st_size & 0xFFFFFFFF))
+        _c, _o, rows_err = run_script(tool, "--rows", "O1", "d1|1940s")
+        code, out, err = run_script(tool, "--check-quick")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return "same as the committed" in rows_err and code == 0 or (rows_err[-300:], code, err[-300:])
 
 
 @case("files other tools write (ios-known.json, wire-requests.json, a new one) are not compared: --check exits 0")
