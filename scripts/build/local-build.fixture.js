@@ -268,6 +268,11 @@ else
       "") printf '%s\\n' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict/></plist>' > "$app/Info.plist" ;;
       *) cp "$BUILT_INFO_PLIST" "$app/Info.plist" ;;
     esac
+    case "\${BUILT_APP_BINARY:-}" in
+      none) ;;
+      "") cp "${path.join(__dirname, "..", "verify", "fixtures", "privacy-binaries", "clean")}" "$app/Parentodo" ;;
+      *) cp "$BUILT_APP_BINARY" "$app/Parentodo" ;;
+    esac
   done
 fi
 `,

@@ -740,6 +740,37 @@ test("in the merge gate a build that left no Info.plist fails, and outside it th
   assert.match(lane.stdout + lane.stderr, /note: no built Info\.plist at \S+Parentodo\.app\/Info\.plist/);
 });
 
+const LOCATION_BINARY = path.join(__dirname, "..", "verify", "fixtures", "privacy-binaries", "loc-link.dylib");
+
+test("--phase app refuses a built app binary that links CoreLocation", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "app"], environment: { BUILT_APP_BINARY: LOCATION_BINARY } });
+  const out = result.stdout + result.stderr;
+  assert.notEqual(result.status, 0, out);
+  assert.match(out, /Debug-iphonesimulator\/Parentodo\.app\/Parentodo: otool -L: \/System\/Library\/Frameworks\/CoreLocation\.framework/);
+  assert.doesNotMatch(out, /App running in simulator/, "the app was launched after the privacy check failed");
+});
+
+test("--device refuses a built app binary that links CoreLocation before it installs", async (t) => {
+  const fixture = makeFixture(t);
+  fs.writeFileSync(path.join(fixture.iosDir, ".env"), "DEVELOPMENT_TEAM=TESTTEAM\n");
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--device", "--phase", "app"], environment: { BUILT_APP_BINARY: LOCATION_BINARY } });
+  const out = result.stdout + result.stderr;
+  assert.notEqual(result.status, 0, out);
+  assert.match(out, /Debug-iphoneos\/Parentodo\.app\/Parentodo: otool -L: \/System\/Library\/Frameworks\/CoreLocation\.framework/);
+  const commands = fs.existsSync(fixture.xcrunLog) ? fs.readFileSync(fixture.xcrunLog, "utf8") : "";
+  assert.doesNotMatch(commands, /devicectl device install/, "the app was installed after the privacy check failed");
+});
+
+test("in the merge gate a build that left no app binary fails, and outside it that is a note", async (t) => {
+  const gate = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--gate", "--phase", "app"], environment: { BUILT_APP_BINARY: "none" } });
+  assert.notEqual(gate.status, 0, gate.stdout + gate.stderr);
+  assert.match(gate.stdout + gate.stderr, /FAIL: no app binary at \S+Parentodo\.app\/Parentodo/);
+  const lane = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--phase", "app"], environment: { BUILT_APP_BINARY: "none" } });
+  assert.equal(lane.status, 0, lane.stdout + lane.stderr);
+  assert.match(lane.stdout + lane.stderr, /note: no app binary at \S+Parentodo\.app\/Parentodo/);
+});
+
 // The speed of the refusal is proven by what did not run (preflight, every suite, xcodebuild), not by a wall clock: a
 // 2 s bound failed at 2193 ms with load average ~100 although nothing slow ran.
 test("a hidden UI viewer refuses before preflight and every suite, and never runs prepare", async (t) => {
