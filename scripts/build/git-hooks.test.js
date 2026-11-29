@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, ZERO, bodyFile, hookTree, env, repoWithRemote, checkedLine, markChecked, output, armedRepo, push } = require("./git-hooks.fixture.js");
 const { record: recordReceipt } = require("../review/review-receipt.fixture.js");
@@ -613,6 +613,46 @@ test("git commit -a and git commit <path> are checked on the content they are ab
     assert.match(output(refused), /DEMO: forbidden text at data\/a\.txt:1/);
   }
   assert.equal(inWt("rev-parse", "HEAD").stdout, head);
+});
+
+// One slot: the second push must not start its checks while the first runs them.
+test("git push holds a check slot for its checks: a second push waits, names the holder, and runs when the first ends", async (t) => {
+  const { repo, wt, inWt } = armedRepo(t);
+  const slots = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-slots-"));
+  t.after(() => fs.rmSync(slots, { recursive: true, force: true }));
+  const ran = path.join(slots, "ran.txt");
+  const hold = path.join(slots, "release");
+  fs.writeFileSync(path.join(wt, "scripts/verify/checks.d/20-hold.sh"), '#!/usr/bin/env bash\necho "$PARENTODO_PUSH_REF" >> "$RAN"\n[ -z "$HOLD" ] || until [ -e "$HOLD" ]; do sleep 0.1; done\n', { mode: 0o755 });
+  inWt("add", "-A");
+  const committed = spawnSync("git", ["commit", "-q", "-m", "feat: hold"], { cwd: wt, encoding: "utf8", env: { ...env, RAN: path.join(slots, "commit.txt") } });
+  assert.equal(committed.status, 0, output(committed));
+  const pushEnv = { ...env, PARENTODO_HOOK_SLOTS: "1", PARENTODO_HOOK_SLOT_DIR: path.join(slots, "pool"), RAN: ran };
+  const start = (ref, extra) => {
+    const child = spawn("git", ["push", "origin", "lane:refs/heads/" + ref], { cwd: wt, env: { ...pushEnv, ...extra }, stdio: ["ignore", "ignore", "pipe"], detached: true });
+    // The whole group: git, the hook, the runner and a check that still waits for $HOLD.
+    t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} });
+    const state = { err: "" };
+    const saw = (pattern) => new Promise((resolve) => {
+      const look = () => pattern.test(state.err) && resolve(true);
+      child.stderr.on("data", (chunk) => { state.err += chunk; look(); });
+      child.on("close", () => resolve(pattern.test(state.err)));
+      look();
+    });
+    return { state, saw, ended: new Promise((resolve) => child.on("close", resolve)) };
+  };
+  const first = start("lane", { HOLD: hold });
+  assert.equal(await first.saw(/pre-push: checking refs\/heads\/lane/), true, first.state.err);
+  const second = start("other", {});
+  assert.equal(await second.saw(new RegExp("pre-push: waiting for a check slot \\(1 of 1 busy\\): slot 0 held by \\d+ " + wt + " refs/heads/lane since ")), true, second.state.err);
+  assert.doesNotMatch(second.state.err, /pre-push: checking/, "the second push started its checks while the first held the only slot");
+  fs.writeFileSync(hold, "");
+  assert.equal(await first.ended, 0, first.state.err);
+  assert.equal(await second.ended, 0, second.state.err);
+  assert.deepEqual(fs.readFileSync(ran, "utf8").trim().split("\n"), ["refs/heads/lane", "refs/heads/other"]);
+  const rows = fs.readFileSync(path.join(repo, ".git/parentodo-hook-timing.log"), "utf8").trimEnd().split("\n").map((line) => line.split("\t")).filter((row) => row[1] === "pre-push");
+  assert.deepEqual(rows.map((row) => [row[3], row[7]]), [["--commit", "0"], ["--commit", "0"]]);
+  assert.equal(rows[0][6], "0", "the first push waited for no slot");
+  assert.match(rows[1][6], /^\d+$/);
 });
 
 test("git push checks the branch it pushes: a bad branch that is not checked out is refused, and an edit on disk does not block a clean branch", (t) => {
