@@ -1,0 +1,176 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+const { sealedEnv } = require("../build/lib/test-env");
+
+function git(cwd, ...args) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  assert.equal(result.status, 0, "git " + args.join(" ") + "\n" + result.stderr);
+  return result.stdout.trim();
+}
+
+function put(repo, rel, text) {
+  fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+  fs.writeFileSync(path.join(repo, rel), text);
+}
+
+const here = (...parts) => path.join(__dirname, ...parts);
+const TOOLS = {
+  "scripts/verify/land-ff.sh": here("land-ff.sh"),
+  "scripts/verify/merge-gate.js": here("merge-gate.js"),
+  "scripts/verify/diff-risk.js": here("diff-risk.js"),
+  "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js"),
+};
+const LOGIC = "functions/src/x.js";
+const DESIGN = "parentodo-ios/Parentodo/Sources/DesignSystem/Components/X.swift";
+
+// A dev/build checkout carrying the tools, and a branch "lane" one commit ahead that changes the given files.
+// tools: {path in the repo: source text or absolute path of a file to copy}.
+function repoWithLane(files, tools = TOOLS) {
+  const repo = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "land-ff-")), "repo");
+  git(os.tmpdir(), "init", "-q", "-b", "dev/build", repo);
+  git(repo, "config", "user.email", "t@example.com");
+  git(repo, "config", "user.name", "T");
+  put(repo, "README.md", "x\n");
+  for (const [rel, from] of Object.entries(tools)) {
+    const isFile = path.isAbsolute(from);
+    put(repo, rel, isFile ? fs.readFileSync(from) : from);
+    fs.chmodSync(path.join(repo, rel), isFile ? fs.statSync(from).mode & 0o777 : 0o644);
+  }
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "base");
+  git(repo, "checkout", "-qb", "lane");
+  for (const rel of files) put(repo, rel, "change\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "lane change");
+  git(repo, "checkout", "-q", "dev/build");
+  return repo;
+}
+
+const stamp = (repo, tier, rev = "lane") => git(repo, "update-ref", "refs/gates/" + tier + "/" + git(repo, "rev-parse", rev + "^{tree}"), rev);
+const land = (repo, head = "lane", cwd = repo) =>
+  spawnSync("bash", [path.join(repo, "scripts/verify/land-ff.sh"), head], { cwd, encoding: "utf8", env: sealedEnv() });
+
+// A refusal exits 1, leaves dev/build where it was, and names one fix.
+function assertRefused(repo, result, pattern) {
+  const before = git(repo, "rev-parse", "dev/build^{commit}");
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, pattern);
+  assert.equal(result.stderr.match(/Fix:/g)?.length, 1, result.stderr);
+  assert.equal(git(repo, "rev-parse", "refs/heads/dev/build"), before);
+  assert.notEqual(before, git(repo, "rev-parse", "lane"));
+}
+
+test("lands a logic change whose exact tree has a full stamp, by fast-forward", () => {
+  const repo = repoWithLane([LOGIC]);
+  stamp(repo, "full");
+  const result = land(repo);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(git(repo, "rev-parse", "dev/build"), git(repo, "rev-parse", "lane"));
+  assert.equal(git(repo, "rev-list", "--count", "--merges", "dev/build"), "0");
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  assert.match(result.stdout, /^land-ff: dev\/build is now [0-9a-f]{12} \(TIER=full,/m);
+});
+
+test("refuses a logic change with no stamp for its tree", () => {
+  const repo = repoWithLane([LOGIC]);
+  assertRefused(repo, land(repo), /TIER=full needs a passed full gate .*refs\/gates\/<full or higher>\/[0-9a-f]{12}/);
+});
+
+test("refuses a logic change whose tree has only a lower-rank design stamp", () => {
+  const repo = repoWithLane([LOGIC]);
+  stamp(repo, "design");
+  assertRefused(repo, land(repo), /TIER=full needs a passed full gate/);
+});
+
+test("refuses a stamp of another tree: the lane commit before the head", () => {
+  const repo = repoWithLane([LOGIC]);
+  stamp(repo, "full");
+  git(repo, "checkout", "-q", "lane");
+  put(repo, LOGIC, "after the gate\n");
+  git(repo, "commit", "-qam", "edit after the gate");
+  git(repo, "checkout", "-q", "dev/build");
+  assertRefused(repo, land(repo), /TIER=full needs a passed full gate/);
+});
+
+test("a higher-rank stamp covers a design change, and a docs change needs none", () => {
+  const design = repoWithLane([DESIGN]);
+  stamp(design, "full");
+  assert.equal(land(design).status, 0);
+  assert.equal(git(design, "rev-parse", "dev/build"), git(design, "rev-parse", "lane"));
+  const docs = repoWithLane(["docs/research/x.md"]);
+  const result = land(docs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(git(docs, "rev-parse", "dev/build"), git(docs, "rev-parse", "lane"));
+});
+
+test("refuses a head that does not descend from dev/build", () => {
+  const repo = repoWithLane([LOGIC]);
+  stamp(repo, "full");
+  put(repo, "README.md", "moved on\n");
+  git(repo, "commit", "-qam", "dev/build moved");
+  assertRefused(repo, land(repo), /does not descend from dev\/build .*not a fast-forward/);
+});
+
+test("refuses a dirty checkout: a tracked edit or an untracked file", () => {
+  const repo = repoWithLane([LOGIC]);
+  stamp(repo, "full");
+  put(repo, "README.md", "edit\n");
+  assertRefused(repo, land(repo), /uncommitted or untracked files/);
+  git(repo, "checkout", "--", "README.md");
+  put(repo, "scripts/verify/stray.js", "x\n");
+  assertRefused(repo, land(repo), /uncommitted or untracked files/);
+});
+
+test("refuses a checkout that is not on dev/build, and a head that is not a commit", () => {
+  const repo = repoWithLane([LOGIC]);
+  stamp(repo, "full");
+  git(repo, "checkout", "-q", "--detach", "dev/build");
+  assertRefused(repo, land(repo), /not on dev\/build/);
+  git(repo, "checkout", "-q", "dev/build");
+  assertRefused(repo, land(repo, "no-such-branch"), /'no-such-branch' is not a commit/);
+});
+
+test("refuses when merge-gate.js --plan fails, and lands nothing", () => {
+  const repo = repoWithLane([LOGIC], { ...TOOLS, "scripts/verify/diff-risk.js": "throw new Error('broken diff-risk');\n" });
+  stamp(repo, "full");
+  assertRefused(repo, land(repo), /merge-gate\.js --plan .* failed/);
+});
+
+// The script names no tier: a tier diff-risk.js adds (fix/cal-tierb-gate adds calendar) is ranked by its RANK.
+test("takes tier names and ranks from diff-risk.js, also a tier the script has never heard of", () => {
+  const fake =
+    "const RANK = { docs: 0, design: 1, calendar: 2, full: 3 };\n" +
+    "const GATES = { docs: [], design: ['d'], calendar: ['c'], full: ['f'] };\n" +
+    "module.exports = { RANK, GATES, afterFor: () => ({}), classify: () => ({ tier: 'calendar', reasons: ['x: calendar'] }) };\n";
+  const tools = { ...TOOLS, "scripts/verify/diff-risk.js": fake };
+  const low = repoWithLane([LOGIC], tools);
+  stamp(low, "design");
+  assertRefused(low, land(low), /TIER=calendar needs a passed calendar gate/);
+  stamp(low, "calendar");
+  assert.equal(land(low).status, 0);
+  const high = repoWithLane([LOGIC], tools);
+  stamp(high, "full");
+  assert.equal(land(high).status, 0);
+  assert.equal(git(high, "rev-parse", "dev/build"), git(high, "rev-parse", "lane"));
+});
+
+test("reads the gate from the dev/build checkout, not from the head it lands", () => {
+  const repo = repoWithLane([LOGIC]);
+  git(repo, "checkout", "-q", "lane");
+  put(repo, "scripts/verify/diff-risk.js", fs.readFileSync(here("diff-risk.js"), "utf8").replace(/return \{ tier, reasons, gate: GATES\[tier\] \};/, "return { tier: 'docs', reasons: [], gate: [] };"));
+  git(repo, "commit", "-qam", "lane weakens the gate");
+  git(repo, "checkout", "-q", "dev/build");
+  assertRefused(repo, land(repo), /TIER=full needs a passed full gate/);
+});
+
+test("runs from a subfolder of the checkout", () => {
+  const repo = repoWithLane([LOGIC]);
+  stamp(repo, "full");
+  const result = land(repo, "lane", path.join(repo, "scripts"));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(git(repo, "rev-parse", "dev/build"), git(repo, "rev-parse", "lane"));
+});
