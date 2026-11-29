@@ -38,7 +38,8 @@ function repo(t, baseDoc, rows = ALL_ROWS) {
   const stamp = () => sh("update-ref", `refs/gates/full/${sh("rev-parse", "HEAD^{tree}")}`, "HEAD");
   const push = () => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: dir, encoding: "utf8",
     env: { ...env, PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: base }, stdio: ["ignore", "pipe", "pipe", "pipe"] });
-  return { dir, sh, put, commit, stamp, push };
+  const byHand = () => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  return { dir, sh, put, commit, stamp, push, byHand };
 }
 
 // Train 1 moves the code (src/a.js:10 now holds line10), and its tip re-points the doc line without a new number.
@@ -111,4 +112,65 @@ test("a dev/build push: of two tips whose gates ran every check, the newer one i
   r.commit("train 3");
   const out = r.push();
   assert.equal(out.status, 0, out.stdout + out.stderr);
+});
+
+// Attack on c3469e9d (fix/doc-cites-recheck): a tip's own gate judged it only against the local dev/build of its day,
+// so an unstamped dev/build commit below it was never judged (F1, h1); a lane tip that does not hold the landing base
+// is not a base (F2, g3); diff-risk.js is read without running anything of the process (F3); with no landing base no
+// stamp stands in (F4).
+test("a dev/build push: a stale cite in an unstamped dev/build commit below a stamped tip still fails (F1)", (t) => {
+  for (const stamped of [true, false]) {
+    const r = repo(t, "see src/a.js:10 (line7)\n");
+    r.put("src/a.js", code(10));
+    r.commit("X on dev/build moves the code and leaves the cite stale, with no gate");
+    r.put("notes.txt", "lane T\n");
+    r.commit("T, gated with every check against the local dev/build X");
+    if (stamped) r.stamp();
+    const out = r.push();
+    assert.equal(out.status, 1, `stamped ${stamped}: ${out.stdout}${out.stderr}`);
+    assert.match(out.stdout, /DOC_LINE_DRIFT: .*src\/a\.js:10.*at docs\/a\.md:1[.:]/);
+  }
+});
+
+test("a lane: a stamped lane commit that does not hold the landing base is not a base (F2)", (t) => {
+  const r = repo(t, "see src/a.js:10 (line7)\n");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("notes.txt", "lane\n");
+  r.commit("L1, gated with every check");
+  r.stamp();
+  r.sh("checkout", "-q", "dev/build");
+  r.put("src/a.js", code(10));
+  r.commit("D2: dev/build moves the code and leaves its own cite stale");
+  r.sh("checkout", "-q", "lane");
+  r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "-m", "merge dev/build", "dev/build");
+  const out = r.byHand();
+  assert.equal(out.status, 0, out.stdout + out.stderr);
+});
+
+test("a dev/build push: diff-risk.js cannot end or steer the check (F3)", (t) => {
+  for (const { label, source, stamped } of [
+    { label: "a diff-risk.js that exits the process, no stamp", source: `if (process.argv.includes("--all")) process.exit(0);\nmodule.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: { full: [] } };\n`, stamped: false },
+    { label: "GATES that list the row only outside the gate", source: `module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: { full: process.env.MERGE_GATE === "true" ? [] : ["scripts/verify/run-checks.sh --all"] } };\n`, stamped: true },
+  ]) {
+    const r = repo(t, "see src/a.js:10 (line7)\n");
+    r.put("scripts/verify/diff-risk.js", source);
+    r.put("src/a.js", code(10));
+    r.commit("the code moves and the cite stays stale");
+    if (stamped) r.stamp();
+    r.put("notes.txt", "next\n");
+    r.commit("next");
+    const out = r.push();
+    assert.equal(out.status, 1, `${label}: ${out.stdout}${out.stderr}`);
+  }
+});
+
+test("--all with no landing base: a stamped HEAD does not stand in for HEAD^ (F4)", (t) => {
+  const r = repo(t, "see src/a.js:10 (line7)\n");
+  r.sh("update-ref", "-d", "refs/remotes/origin/dev/build");
+  r.sh("branch", "-q", "-m", "dev/build", "solo");
+  r.put("src/a.js", code(10));
+  r.commit("the code moves and the cite stays stale");
+  r.stamp();
+  const out = r.byHand();
+  assert.equal(out.status, 1, out.stdout + out.stderr);
 });
