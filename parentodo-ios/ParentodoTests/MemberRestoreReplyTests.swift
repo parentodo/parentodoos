@@ -108,6 +108,22 @@ struct MemberRestoreReplyTests {
         #expect(store.todos.first?.status == .archived, "a replay restored Todos the reply did not confirm")
     }
 
+    @Test("a replayed restore whose re-read shows the Member archived tells the caller nothing was restored")
+    @MainActor func replayWithArchivedRereadThrows() async throws {
+        let todoRepo = MockTodoRepository()
+        let familyRepo = MockFamilyRepository()
+        let store = try await archivedStore(todoRepo, familyRepo)
+        familyRepo.restoreMemberReply = .unconfirmed
+
+        await #expect(throws: (any Error).self, "nothing was restored and no error reached the Settings view") {
+            try await store.restoreMember(memberId: "child", restoreTodos: true)
+        }
+
+        #expect(familyRepo.restoreMemberCalled, "precondition: the restore was sent")
+        #expect(kept(store)?.isArchived == true, "precondition: the re-read shows the Member archived")
+        #expect(store.todos.first?.status == .archived, "a Todo the server holds archived is shown restored")
+    }
+
     @Test("a family switch during the pre-read of a flagged Member sends nothing")
     @MainActor func familySwitchDuringPreReadSendsNothing() async throws {
         let todoRepo = MockTodoRepository()
