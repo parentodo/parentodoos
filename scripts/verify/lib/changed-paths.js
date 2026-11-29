@@ -3,7 +3,8 @@
 // The one way a check, a hook or the gate lists what a change touches. Contract: scripts/verify/checks.d/README
 // A rename or a copy counts as its old path and its new path (git diff --no-renames): a check that triggers on a path
 // has to see the side that left, or a "git mv" out of its folder passes --staged where --all fails (review r5 of
-// hooks-targeted, check 46). The CHANGED_PATHS guard (check-repo-guards.js) fails any other git diff --name-only.
+// hooks-targeted, check 46). --ignore-submodules=none and --no-relative outrank every config source (diff.*, a
+// .gitmodules ignore, git -c), so config never hides a gitlink or a path outside the cwd. The CHANGED_PATHS guard (check-repo-guards.js) fails any other git diff --name-only.
 //   changedPaths({ root, staged, from, to, side, paths })
 //     staged      the index against HEAD (pre-commit, and the pushed range in run-checks.sh --range)
 //     from, to    two commits or a range such as "a...b"; from alone compares the working tree with it
@@ -83,7 +84,7 @@ const FILTERS = { all: [], present: ["--diff-filter=d"], deleted: ["--diff-filte
 function changedPaths({ root = process.cwd(), staged = false, from, to, side = "all", paths = [] } = {}) {
   if (!FILTERS[side]) throw new Error(`changedPaths: side is all, present or deleted, not ${side}`);
   if (staged === Boolean(from) || (to && !from)) throw new Error("changedPaths: give staged, or from (and to)");
-  const args = ["diff", "--name-only", "-z", "--no-renames", ...FILTERS[side]];
+  const args = ["diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", "--no-relative", ...FILTERS[side]];
   if (staged) args.push("--cached");
   else args.push(from, ...(to ? [to] : []));
   const out = execFileSync("git", [...args, "--", ...paths], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });

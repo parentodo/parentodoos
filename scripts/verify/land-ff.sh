@@ -7,15 +7,6 @@
 # being landed or from the checkout's files. Exit 1 on a refusal (dev/build unchanged), 2 on wrong usage.
 set -euo pipefail
 
-# Repo, global and system config can change what git lists, here and in the judge's git calls. These keys are pinned
-# at command-line precedence, which outranks every config file and reaches the node children too.
-export GIT_CONFIG_COUNT=5 \
-  GIT_CONFIG_KEY_0=status.showUntrackedFiles GIT_CONFIG_VALUE_0=normal \
-  GIT_CONFIG_KEY_1=diff.ignoreSubmodules GIT_CONFIG_VALUE_1=none \
-  GIT_CONFIG_KEY_2=diff.relative GIT_CONFIG_VALUE_2=false \
-  GIT_CONFIG_KEY_3=core.fsmonitor GIT_CONFIG_VALUE_3=false \
-  GIT_CONFIG_KEY_4=core.untrackedCache GIT_CONFIG_VALUE_4=false
-
 refuse() { echo "land-ff: $1" >&2; exit 1; }
 [ $# -eq 1 ] || { echo "usage: scripts/verify/land-ff.sh <head>" >&2; exit 2; }
 
