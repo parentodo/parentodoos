@@ -240,11 +240,18 @@ test("--staged, --commit-msg, --commit and --range check in one kept tree of the
   assert.equal(fs.existsSync(path.join(kept, "data.txt")), true, "the kept tree is gone after the run");
   assert.deepEqual(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")), ["worktree " + repo, "worktree " + kept]);
 
+  // The merge gate trusts nothing a run before it left behind (SwiftLint keeps results by file path and time).
+  const gate = run(["--commit", "HEAD"], { MERGE_GATE: "true" });
+  assert.equal(gate.status, 0, gate.stderr);
+  assert.doesNotMatch(gate.stderr, /temporary copy/);
+  assert.notEqual(lines()[4], "--all " + kept);
+  assert.equal(fs.existsSync(lines()[4].replace("--all ", "")), false, "the gate's own tree is left behind");
+
   const other = path.join(root, "other");
   git("worktree", "add", "-q", "-b", "other", other);
   const inOther = spawnSync("bash", ["scripts/verify/run-checks.sh", "--staged"], { cwd: other, encoding: "utf8", env: { ...env, RAN: path.join(root, "ran.txt") } });
   assert.equal(inOther.status, 0, inOther.stderr);
-  assert.equal(lines()[4], "--staged " + path.join(fs.realpathSync(path.join(repo, ".git/worktrees/other")), "parentodo-check-snapshot"));
+  assert.equal(lines()[5], "--staged " + path.join(fs.realpathSync(path.join(repo, ".git/worktrees/other")), "parentodo-check-snapshot"));
 });
 
 // A check may leave a file, an ignored file, a folder or an edit behind (check 50 links node_modules into the tree).
@@ -287,6 +294,19 @@ test("a kept tree that is gone, or is no checkout any more, is made again", (t) 
     assert.deepEqual(fs.readdirSync(kept).sort(), [".git", "data.txt", "scripts"], "break " + i);
   }
   assert.equal(git("worktree", "prune", "--dry-run", "-v"), "");
+});
+
+// A lane worktree on a volume that is not mounted has a registration without a folder, and must keep it.
+test("making the kept tree again leaves the registration of another worktree whose folder is missing", (t) => {
+  const { root, git, run } = sandbox(t, { "10-where.sh": WHERE });
+  const away = path.join(root, "away");
+  git("worktree", "add", "-q", "-b", "away", away);
+  assert.equal(run(["--staged"]).status, 0);
+  fs.renameSync(away, path.join(root, "unmounted"));
+  fs.rmSync(keptOf(git), { recursive: true });
+  assert.equal(run(["--staged"]).status, 0);
+  fs.renameSync(path.join(root, "unmounted"), away);
+  assert.equal(git("-C", away, "rev-parse", "--abbrev-ref", "HEAD"), "away");
 });
 
 test("a second run in the worktree while one holds the kept tree checks a temporary copy and says so", async (t) => {
@@ -398,6 +418,14 @@ test("a hook run appends its time, hook, tree, mode, checks run, seconds, slot w
     assert.match(row[5], /^\d+\.\d\d$/);
   }
   assert.deepEqual(lines().filter(Boolean), [], "a check saw PARENTODO_HOOK or PARENTODO_HOOK_WAIT, so a run it starts would log too");
+});
+
+test("PARENTODO_HOOK_TIMING_LOG names another log file, for a test that commits through the hooks of a real clone", (t) => {
+  const { root, git, run } = sandbox(t, { "10-content.sh": CONTENT_CHECK });
+  const elsewhere = path.join(root, "elsewhere.log");
+  assert.equal(run(["--staged"], { PARENTODO_HOOK: "pre-commit", PARENTODO_HOOK_TIMING_LOG: elsewhere }).status, 0);
+  assert.deepEqual(logged(git), []);
+  assert.equal(fs.readFileSync(elsewhere, "utf8").split("	")[1], "pre-commit");
 });
 
 test("a timing log that cannot be written never fails the hook", (t) => {
