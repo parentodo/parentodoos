@@ -768,3 +768,33 @@ test("--all: a doc read at its landing parent is judged against that parent's co
     if (cite === "10") assert.match(push.stdout, /DOC_LINE_DRIFT: .*docs\/b\.md cites as src\/a\.js:10.*at docs\/b\.md:1\./);
   }
 });
+
+// The cited file of a doc read at its landing parent is resolved in that parent, where dev/build may since have
+// renamed it (attack on cf7af374, Q1).
+test("--all: a doc read at its landing parent resolves its cited file in that parent", (t) => {
+  const prose = `${Array.from({ length: 12 }, (_, i) => `prose line ${i} about the guide flow`).join("\n")}\n`;
+  for (const cite of ["10", "7"]) {
+    const r = repo(t);
+    r.put("lib/q.js", withHelper(10));
+    r.put("docs/b.md", `see q.js:10\n${prose}`);
+    r.commit("a right cite lands");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("notes.txt", "the lane\n");
+    r.commit("the lane does other work");
+    r.sh("checkout", "-q", "dev/build");
+    fs.mkdirSync(path.join(r.dir, "src"), { recursive: true });
+    r.sh("mv", "lib/q.js", "src/q.js");
+    r.put("src/q.js", code(10));
+    r.sh("rm", "-q", "docs/b.md");
+    r.commit("dev/build renames the cited file, moves its text and deletes the doc");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "lane");
+    spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-commit", "dev/build"], { cwd: r.dir, env });
+    r.put("docs/b.md", `see q.js:${cite}\n${prose}`);
+    r.commit("merge dev/build, keep the doc");
+    const push = r.all();
+    assert.equal(push.status, cite === "10" ? 1 : 0, `${cite}: ${push.stdout}${push.stderr}`);
+    if (cite === "10") assert.match(push.stdout, /DOC_LINE_DRIFT: .*docs\/b\.md cites as q\.js:10.*at docs\/b\.md:1\./);
+  }
+});
