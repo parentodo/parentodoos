@@ -270,14 +270,23 @@ const CORPUS = [
   ["a SourceLocation passed to a helper that is no assertion", { [TESTS + "/ProbeA.swift"]: 'func probe(_ location: SourceLocation = #_sourceLocation) { helper(sourceLocation: location) }\n' }],
   ["a StaticString #filePath turned into a String", { [TESTS + "/ProbeA.swift"]: 'func probe(file: StaticString = #filePath) -> String { "\\(file)" }\n' }],
   ["the current folder", { [TESTS + "/ProbeA.swift"]: 'func probe() throws -> Data { try Data(contentsOf: URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("functions/src/anchors.js")) }\n' }],
-  ["a #sourceLocation directive", { [TESTS + "/ProbeA.swift"]: '#sourceLocation(file: "/repo/functions/src/anchors.js", line: 1)\nfunc probe() {}\n#sourceLocation()\n' }],
+  ["a #sourceLocation directive", { [TESTS + "/ProbeA.swift"]: '#sourceLocation(file: "/elsewhere/Probe.swift", line: 1)\nfunc probe() {}\n#sourceLocation()\n' }],
+  ["a .filePath member of a SourceLocation from elsewhere", { [TESTS + "/ProbeA.swift"]: 'func probe(_ s: SourceLocation) -> URL { URL(fileURLWithPath: s.filePath) }\n' }],
+  ["a .sourceLocation member", { [TESTS + "/ProbeA.swift"]: 'func probe() -> String { String(describing: Test.current?.sourceLocation) }\n' }],
+  ["the current folder by name", { [TESTS + "/ProbeA.swift"]: 'func probe(_ name: String) throws -> Data { try Data(contentsOf: URL.currentDirectory().appendingPathComponent(name)) }\n' }],
+  ["a proven local whose statement goes on past the literal steps", { [TESTS + "/ProbeA.swift"]: 'func probe(name: String) throws -> Data {\n    let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(name)\n    return try Data(contentsOf: here)\n}\n' }],
+  ["a proven local passed to a call that takes contentsOf:", { [TESTS + "/ProbeA.swift"]: 'func probe() throws {\n    let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n    try Escape(contentsOf: here)\n}\n' }],
+  ["a proven local passed to a call that takes at:", { [TESTS + "/ProbeA.swift"]: 'func probe() throws {\n    let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n    try stash(at: here)\n}\n' }],
+  ["a positional root parameter a caller passes", { [TESTS + "/ProbeA.swift"]: 'private func load(_ testFile: String = #filePath) throws -> Data {\n    let here = URL(fileURLWithPath: testFile).deletingLastPathComponent()\n    return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n}\nfunc probe(f: String) throws { _ = try load(f) }\n' }],
+  ["a String root passed to an XCT-named helper", { [TESTS + "/ProbeA.swift"]: 'func probe(_ ok: Bool, file: String = #filePath) { XCTReadRepo(ok, file: file) }\n' }],
+  ['a ".." climb above the repo in a file with no root', { [OTHER]: FILES[OTHER] + 'let f = CalendarOracle.fixtureURL("../../../../../../../x.js")\n' }],
   ["a root parameter a caller passes", { [TESTS + "/ProbeA.swift"]: 'private func load(from testFile: String = #filePath) throws -> Data {\n    let here = URL(fileURLWithPath: testFile).deletingLastPathComponent()\n    return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n}\nfunc probe() throws { _ = try load(from: "/elsewhere/x.swift") }\n' }],
   ["a root parameter used as a value", { [TESTS + "/ProbeA.swift"]: 'private func load(from testFile: String = #filePath) throws -> Data {\n    let here = URL(fileURLWithPath: testFile).deletingLastPathComponent()\n    return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n}\nlet loader = load\n' }],
   ["a proven root passed to a helper", { [TESTS + "/ProbeA.swift"]: 'func probe() throws -> Data {\n    let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n    return try readAny(here)\n}\n' }],
   ["a proven root stored by assignment", { [TESTS + "/ProbeA.swift"]: 'final class Probe {\n    var stored: URL?\n    func setUp() {\n        let here = URL(fileURLWithPath: #filePath)\n        stored = here\n    }\n}\n' }],
   ["a mutating climb", { [TESTS + "/ProbeA.swift"]: 'func probe(_ url: URL) -> URL { var up = url; up.deleteLastPathComponent(); return up }\n' }],
   ["a climb through pathComponents", { [OTHER]: FILES[OTHER] + 'func probe(_ url: URL) -> String { url.pathComponents.dropLast(3).joined(separator: "/") }\n' }],
-  ['a ".." string joined at run time', { [OTHER]: FILES[OTHER] + 'func probe(_ url: URL) -> URL { url.appendingPathComponent("..").appendingPathComponent("functions") }\n' }],
+  ['a ".." string joined at run time', { [OTHER]: FILES[OTHER] + 'func probe(_ url: URL) -> URL { url.appendingPathComponent("..").appendingPathComponent("src") }\n' }],
   ["a climb in a file with no root", { [OTHER]: FILES[OTHER] + 'func probe(_ url: URL) -> URL { url.deletingLastPathComponent().deletingLastPathComponent() }\n' }],
 ];
 
@@ -308,6 +317,7 @@ test("the forms the check proves are no fault, and each names the path it comput
   for (const [why, file, source] of [
     ["a local root read through a literal", DRIVER, FILES[DRIVER]],
     ["a root bound again, tested, read and listed", TESTS + "/ProbeA.swift", 'func probe() throws -> Bool {\n    let here = URL(fileURLWithPath: #filePath)\n        .deletingLastPathComponent()\n        .appendingPathComponent("Fixtures")\n    let graph = here.appending(path: "Graph").standardizedFileURL\n    let all = FileManager.default.enumerator(at: graph, includingPropertiesForKeys: nil)\n    _ = try String(contentsOf: graph.appendingPathComponent("graph.json"), encoding: .utf8)\n    return FileManager.default.fileExists(atPath: graph.path) && all != nil\n}\n'],
+    ["URL(filePath:) as the root of a local", TESTS + "/ProbeA.swift", 'func probe() throws -> Data {\n    let here = URL(filePath: #filePath).deletingLastPathComponent()\n    return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n}\n'],
     ["a private root parameter no call passes", TESTS + "/ProbeA.swift", 'enum Probe {\n    static func use() throws { _ = try Self.load(named: "x") }\n    private static func load(named: String, from testFile: String = #filePath) throws -> Data {\n        let here = URL(fileURLWithPath: testFile).deletingLastPathComponent()\n        return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n    }\n}\n'],
     ["a SourceLocation and a StaticString passed to assertions", TESTS + "/ProbeA.swift", 'func check(_ ok: Bool, sourceLocation: SourceLocation = #_sourceLocation) {\n    #expect(ok, sourceLocation: sourceLocation)\n    if !ok { Issue.record("no", sourceLocation: sourceLocation) }\n}\nfunc legacy(_ ok: Bool, file: StaticString = #filePath, line: UInt = #line) {\n    XCTAssertTrue(ok, file: file, line: line)\n}\n'],
     ['".." compared, and run-time strings that hold no root', OTHER, FILES[OTHER] + 'let safe = parts.allSatisfy { $0 != ".." && $0 != "." }\nlet doc = "families/\\(id)/todos/\\(todo)"\nlet png = out.appendingPathComponent("\\(name).png")\nlet key = parts.joined(separator: "/")\nlet range = "\\(a)..\\(b)"\n'],
@@ -348,7 +358,18 @@ test("a marker names what a form reaches, holds the pin of its file, and fails w
   assert.ok(trailing.every((fault) => /changed since/.test(fault)) && trailing.length === 1, trailing.join("\n"));
   assert.match(run(pinned("// replay-path: none (nothing here)\nfunc idle() {}\n")).join("\n"), /a marker that covers no root or climb/);
   assert.match(run("// replay-pin: " + pin + "\nfunc idle() {}\n").join("\n"), /a pin in a file with no marker/);
-  assert.ok(run(pinned(marked("functions/src/shift.js")).replace("// replay-path:", "let s = \"// replay-path:")).length > 0, "a marker inside a string is no marker");
+  const sameLine = 'let r = URL(fileURLWithPath: #filePath); let s = "// replay-path: none (a string)"\n';
+  const sameLinePin = /"\/\/ replay-pin: ([0-9a-f]{12})"/.exec(run(sameLine).join("\n"));
+  const stringed = run((sameLinePin ? "// replay-pin: " + sameLinePin[1] + "\n" : "") + sameLine);
+  assert.ok(stringed.some((fault) => / builds a repo path at run time \(#filePath/.test(fault)), "a marker inside a string is no marker: " + stringed.join("\n"));
+  // A marker covers its declaration and no more: a root on the next line is still a fault.
+  const next = 'func probe2() -> URL { URL(fileURLWithPath: #filePath) }\n';
+  const after = run(pinned(marked("functions/src/shift.js") + next));
+  assert.ok(after.some((fault) => /ProbeA\.swift:8 builds a repo path at run time \(#filePath/.test(fault)), "a root after the marked member: " + after.join("\n"));
+  const lone = "// replay-path: none (a bundle folder)\nfunc probe(_ url: URL) -> URL { url.deletingLastPathComponent() }\n";
+  const pinLone = /"\/\/ replay-pin: ([0-9a-f]{12})"/.exec(run(lone + 'let label = "a b"\n')[0])[1];
+  assert.deepEqual(run("// replay-pin: " + pinLone + "\n" + lone + 'let label = "a b"\n'), []);
+  assert.match(run("// replay-pin: " + pinLone + "\n" + lone + 'let label = "a  b"\n').join("\n"), /code of the file changed/, "a space inside a string is code");
 });
 
 // Attack pass on d22611be, finding S7: Swift block comments nest, and a quote inside one must not start a string.
