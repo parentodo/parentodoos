@@ -9,7 +9,6 @@ const test = require("node:test");
 const LIB = path.resolve(__dirname, "../../.agents/skills/formal-sync-scheduler/lib.sh");
 const TEMPORAL = "Error: Temporal properties were violated.\n";
 
-// Runs lib.sh's run_tlc on a cfg with a fake java that prints tlcLog, then asks stopped_on for each name.
 function verdict(cfgText, tlcLog, names) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sync-verdict-"));
   try {

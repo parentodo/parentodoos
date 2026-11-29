@@ -3,7 +3,7 @@
 #   .agents/skills/formal-sync-scheduler/check.sh [out-dir]
 # 1. Each decided cfg (FIX = every switch) runs exhaustively and must find no error. Its probe run must then reach a
 #    quiet state after the whole script with an op applied (ProbeQuietAfterAll violated); otherwise the quiescence
-#    invariants could hold because no run gets there. Each cfg with a departure (DEPARTED) must also reach a quiet
+#    invariants could hold because no run gets there. Each decided cfg with MaxDeactivate above 0 must also reach a quiet
 #    state after a parent left and an op ended for it (ProbeQuietAfterDeparture violated).
 # 2. Each liveness cfg (N1 QueueDrains under LiveSpec; Deactivate-live also N8 RetriesSettle) must find no error.
 # 3. Each line of expected.txt runs one invariant alone on its codetoday cfg (the code's FIX) and must stop on it. The
@@ -27,7 +27,6 @@ OUT_DIR="${1:-/tmp/formal-sync-scheduler-out}"
 DECIDED=(ShiftOnly ToggleOnly ToggleDeny ScopeChange MissedShift Reorder ScopeChangeFaults MissedShiftFaults CreateDenied Deactivate Rejoin)
 LIVE=(ShiftOnly ToggleOnly CreateDenied Deactivate Deactivate-noLC5e Deactivate-noLC5s)
 CONTROL=(Rejoin-codetoday-stay-out Rejoin-codetoday-qa)
-DEPARTED=(Deactivate Rejoin)
 
 find_toolchain
 rm -rf "$OUT_DIR"
@@ -64,7 +63,7 @@ for name in "${DECIDED[@]}"; do
   ok=0; stopped_on ProbeQuietAfterAll && ok=1
   record "${name}-probe" "ProbeQuietAfterAll violated" "$ok" "$([[ $ok -eq 1 ]] && echo "reached" || echo "FAIL not reached")"
 
-  [[ " ${DEPARTED[*]} " == *" ${name} "* ]] || continue
+  grep -qE '^[[:space:]]*MaxDeactivate = [1-9]' "$cfg" || continue
   departed_cfg="${WORK}/${name}-departed-probe.cfg"
   keep_only "$cfg" "$departed_cfg" ProbeQuietAfterDeparture
   run_tlc "$SPEC" "$departed_cfg" "${OUT_DIR}/${name}-departed-probe"
