@@ -173,6 +173,8 @@ test("a doc that a test reads is full: a functions-test-deps.txt path or folder,
   for (const doc of ["docs/plans/unread.md", "docs/commented/out.md", "docs/deps-dir.md", "docs/replay/one.md.orig"]) {
     assert.equal(classify([doc], [], at).tier, "docs", doc + " is named by no test, only by non-test sources or a comment");
   }
+  const untraced = treeOf({ "scripts/verify/functions-test-deps.txt": "functions/test/a.test.js\t*\n" });
+  assert.equal(classify(["docs/plans/unread.md"], [], untraced).tier, "full", "a test whose reads cannot be traced may read any doc");
   const linked = classify(["docs/real.md"], [{ rel: "docs/deps/file.md", target: "../real.md" }], at);
   assert.deepEqual(linked.reasons, ["docs/real.md: read by a test: functions/test/a.test.js (read as docs/deps/file.md through a symlink)"]);
 });
@@ -194,8 +196,11 @@ test("the merge gate, its plan and diff-risk.js judge a doc that a test reads as
   const range = node("scripts/verify/diff-risk.js", "--range", "dev/build..lane").stdout;
   assert.match(range, /^DIFF-RISK tier=full files=1$/m);
   assert.match(range, /needs the full gate: docs\/policies\/domain\/rules\.md: read by a test: functions\/test\/a\.test\.js$/m);
+  const fromSub = (...args) => spawnSync("node", args, { cwd: path.join(repo, "functions"), encoding: "utf8" }).stdout;
+  assert.match(fromSub("../scripts/verify/diff-risk.js", "--range", "dev/build..lane"), /^DIFF-RISK tier=full files=1$/m, "run from a subfolder");
   git(repo, "checkout", "-q", "lane");
   assert.match(node("scripts/verify/merge-gate.js", "--plan", "dev/build").stdout, /^TIER=full$/m);
+  assert.match(fromSub("../scripts/verify/merge-gate.js", "--plan", "dev/build"), /^TIER=full$/m, "--plan from a subfolder");
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
   assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build changes read by a test: functions\/test\/a\.test\.js \(docs\/policies\/domain\/rules\.md\), and no full gate passed/);
