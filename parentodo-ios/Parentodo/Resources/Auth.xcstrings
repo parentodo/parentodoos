@@ -300,6 +300,52 @@
         }
       }
     },
+    "auth.sign_in.notice.title": {
+      "comment": "Title of the login-screen notice when a sign-in was refused.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't sign in"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインインできませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인하지 못했습니다"
+          }
+        }
+      }
+    },
+    "auth.sign_in.previous_data_not_erased": {
+      "comment": "A sign-in was refused because another account's data on this device could not be removed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device still holds another account's data and couldn't remove it. Try signing in again, or sign in with the account that used this device before."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この端末には別のアカウントのデータが残っていて、削除できませんでした。もう一度サインインするか、以前この端末で使っていたアカウントでサインインしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기기에 다른 계정의 데이터가 남아 있어 삭제하지 못했습니다. 다시 로그인하거나, 이전에 이 기기에서 사용한 계정으로 로그인해 주세요."
+          }
+        }
+      }
+    },
     "auth.sign_in.prompt": {
       "comment": "Login screen prompt.",
       "localizations": {
