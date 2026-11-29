@@ -18,6 +18,7 @@ const { git, run, commitFiles, record, recordSelf, receiptDir, mergeThroughHook,
 // A train lands several lanes on integ/train one after another; dev/build fast-forwards to it only at the end.
 const HOOKLESS = ["-c", "core.hooksPath=/dev/null"];
 const short = (sha) => sha.slice(0, 12);
+const cleanMergeRefusal = (merge) => new RegExp(`git's clean merge[^\\n]*but ${short(merge)} is not`);
 
 function train(t, { setup, lanes }) {
   const repo = integrationRepo(t, "dev/build");
@@ -201,7 +202,6 @@ test("range mode refuses a pull of origin/dev/build that drops origin's change",
   }
 });
 
-// Both sides edit docs/a.md. Honest git merges them cleanly (the first pair) or stops on a conflict (the second).
 const FIVE_LINES = "one\ntwo\nthree\nfour\nfive\n";
 const PAIRS = {
   clean: { origin: "ONE FROM ORIGIN\ntwo\nthree\nfour\nfive\n", local: "one\ntwo\nthree\nfour\nFIVE LOCAL\n" },
@@ -227,7 +227,7 @@ test("range mode refuses a pull that local merge config makes drop origin's chan
     fs.writeFileSync(file, content, { mode: 0o755 });
     return file;
   };
-  // /etc/gitattributes needs root, so a git on PATH stands in for one with "* merge=union" that GIT_ATTR_NOSYSTEM hides.
+  // No env var moves the system gitattributes file, so a git on PATH stands in for one with "* merge=union" that GIT_ATTR_NOSYSTEM hides.
   const systemAttributesGit = (repo) => path.dirname(unionFile(repo, "bin/git", [
     "#!/bin/sh",
     'case " $* " in *" merge-tree "*) [ "${GIT_ATTR_NOSYSTEM:-}" = 1 ] || set -- -c merge.default=union "$@" ;; esac',
@@ -238,7 +238,6 @@ test("range mode refuses a pull that local merge config makes drop origin's chan
     const blob = childProcess.spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, input: "docs/a.md merge=union\n", encoding: "utf8", env: gitEnv() });
     return childProcess.spawnSync("git", ["mktree"], { cwd: repo, input: `100644 blob ${blob.stdout.trim()}\t.gitattributes\n`, encoding: "utf8", env: gitEnv() }).stdout.trim();
   };
-  // Each shape configures the repo and returns the env that the merge and the checker both run with.
   const shapes = {
     "a merge driver in .git/config and .git/info/attributes": ["clean", (repo) => {
       git(repo, "config", "merge.keep.driver", "true");
@@ -269,7 +268,7 @@ test("range mode refuses a pull that local merge config makes drop origin's chan
     const merge = git(repo, "rev-parse", "HEAD");
     assert.match(git(repo, "diff", "--name-only", tip, merge), /docs\/a\.md/, `${how}: pushing the pull reverts origin's docs/a.md`);
     for (const [when, checked] of checkPull(repo, tip, merge, env)) {
-      const refusal = new RegExp(`git's clean merge[^\\n]*but ${short(merge)} is not`);
+      const refusal = cleanMergeRefusal(merge);
       if (checked.status === 0 || !refusal.test(outputOf(checked))) problems.push(`${how}, ${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
     }
   }
@@ -323,7 +322,6 @@ test("range mode refuses a pull whose origin tip no receipt covers", (t) => {
   }
 });
 
-// Without --range-base the direction comes from local dev/build, so a lane that merged origin's tip is a lane merge.
 test("verify without --range-base gives a lane's merge of origin's tip the lane verdict", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const start = commitFiles(repo, "setup", { "functions/src/c.js": "module.exports = 1;\n" });
@@ -343,7 +341,6 @@ test("verify without --range-base gives a lane's merge of origin's tip the lane 
   }
 });
 
-// Origin merged l1 and the local line merged o1, so the pull has two merge bases.
 test("range mode refuses a criss-cross pull with the clean-merge message", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const start = commitFiles(repo, "setup", { "docs/a.md": "a\n" });
@@ -361,14 +358,13 @@ test("range mode refuses a criss-cross pull with the clean-merge message", (t) =
   git(repo, "update-ref", "refs/remotes/origin/dev/build", tip);
   assert.equal(git(repo, "merge-base", "--all", "HEAD", tip).split("\n").length, 2, "the pull has two merge bases");
   const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
-  const refusal = new RegExp(`git's clean merge[^\\n]*but ${short(merge)} is not`);
+  const refusal = cleanMergeRefusal(merge);
   for (const [when, checked] of checkPull(repo, tip, merge)) {
     assert.notEqual(checked.status, 0, `${when}: ${outputOf(checked)}`);
     assert.match(outputOf(checked), refusal, when);
   }
 });
 
-// git replace shows another commit in place of the one that lands; the checker has to judge the real one.
 test("range mode judges the commit that lands, not the one a replace ref shows", (t) => {
   const problems = [];
   const refused = (how, checked, pattern) => {
@@ -380,7 +376,7 @@ test("range mode judges the commit that lands, not the one a replace ref shows",
     const merge = pullMerge(repo, "-s", "ours", "-m", "pull origin dev/build", tip);
     const clean = git(repo, "merge-tree", "--write-tree", local, tip);
     git(repo, "replace", merge, git(repo, "commit-tree", clean, "-p", local, "-p", tip, "-m", "pull origin dev/build"));
-    const refusal = new RegExp(`git's clean merge[^\\n]*but ${short(merge)} is not`);
+    const refusal = cleanMergeRefusal(merge);
     for (const [when, checked] of checkPull(repo, tip, merge)) refused(`-s ours pull shown as git's merge, ${when}`, checked, refusal);
   }
   {
@@ -404,7 +400,6 @@ test("range mode judges the commit that lands, not the one a replace ref shows",
   assert.deepEqual(problems, []);
 });
 
-// A clone cut at the merge base has no history past it, so git's merge must stop at the same boundary.
 test("range mode judges a pull in a shallow clone cut at the merge base", (t) => {
   const problems = [];
   const pulls = { "a clean pull": [["--no-ff"], true], "a -s ours pull": [["-s", "ours"], false] };
@@ -424,7 +419,6 @@ test("range mode judges a pull in a shallow clone cut at the merge base", (t) =>
   assert.deepEqual(problems, []);
 });
 
-// A scratch repo that cannot be made says nothing about the pull, so the refusal must not send the user to redo it.
 test("range mode refuses a pull whose merge check cannot run, and says the check could not run", (t) => {
   const { repo, tip } = pullRepo(t, { origin: { "docs/bot.md": "bot\n" } });
   const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
