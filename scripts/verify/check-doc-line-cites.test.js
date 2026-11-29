@@ -61,6 +61,10 @@ function repo(t) {
   copy(path.join(__dirname, "lib", "landing-base.js"), "scripts/verify/lib/landing-base.js");
   copy(path.join(__dirname, "lib", "changed-paths.js"), "scripts/verify/lib/changed-paths.js");
   copy(path.join(__dirname, "lib", "gate-stamps.js"), "scripts/verify/lib/gate-stamps.js");
+  copy(path.join(__dirname, "lib", "doc-cites-parse.js"), "scripts/verify/lib/doc-cites-parse.js");
+  copy(path.join(__dirname, "lib", "doc-cites-drift.js"), "scripts/verify/lib/doc-cites-drift.js");
+  copy(path.join(__dirname, "lib", "doc-cites-history.js"), "scripts/verify/lib/doc-cites-history.js");
+  copy(path.join(__dirname, "lib", "doc-cites-stamps.js"), "scripts/verify/lib/doc-cites-stamps.js");
   copy(path.join(__dirname, "diff-risk.js"), "scripts/verify/diff-risk.js");
   copy(path.join(__dirname, "checks.d", "README"), "scripts/verify/checks.d/README");
   copy(path.join(__dirname, "checks.d", "14-doc-line-cites.sh"), "scripts/verify/checks.d/14-doc-line-cites.sh");

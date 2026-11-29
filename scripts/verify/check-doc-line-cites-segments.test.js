@@ -28,7 +28,7 @@ function repo(t, baseDoc, rows = ALL_ROWS) {
   const sh = (...args) => { const r = spawnSync("git", args, { cwd: dir, encoding: "utf8", env }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
   const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
   put("scripts/verify/check-doc-line-cites.js", fs.readFileSync(SCRIPT));
-  for (const lib of ["landing-base.js", "changed-paths.js", "gate-stamps.js"]) put(`scripts/verify/lib/${lib}`, fs.readFileSync(path.join(__dirname, "lib", lib)));
+  for (const lib of ["landing-base.js", "changed-paths.js", "gate-stamps.js", "doc-cites-parse.js", "doc-cites-drift.js", "doc-cites-history.js", "doc-cites-stamps.js"]) put(`scripts/verify/lib/${lib}`, fs.readFileSync(path.join(__dirname, "lib", lib)));
   sh("init", "-q", "-b", "dev/build");
   const commit = (message) => { sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
   put("scripts/verify/diff-risk.js", `module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: ${JSON.stringify({ docs: [], design: [], full: rows })} };\n`);
