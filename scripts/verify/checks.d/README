@@ -1,8 +1,10 @@
-Git-hook checks. scripts/verify/run-checks.sh runs every file in this folder except this README, in name order.
+Git-hook checks. scripts/verify/run-checks.sh runs every file in this folder except this README, and reports them in name order.
 
 Who calls it, and on what content
-- pre-commit runs "run-checks.sh --staged": the content of the index, which is what the commit will hold.
-- commit-msg runs "run-checks.sh --commit-msg <file>": only the checks that read commit messages (see below).
+- pre-commit runs "run-checks.sh --staged": the content of the index, which is what the commit will hold. It runs the
+  commit tier only (see "Tiers" below): no test, no build, and it waits for no other run.
+- commit-msg runs "run-checks.sh --commit-msg <file>": only the checks that read commit messages (see below), commit
+  tier only.
 - pre-push runs the checks once per pushed ref, on the commit that ref gets, however many commits the push holds.
   A lane ref: "run-checks.sh --range <base> <sha>", where <base> is the commit the remote ref has now (the remote sha
   git gives the hook), or the remote dev/build for a new ref, and only when a push of this clone checked its tree:
@@ -21,8 +23,9 @@ Who calls it, and on what content
   covered by that check's own --staged triggers. So a check judges a range with --staged only while it runs as it
   did when it judged the base, and the record keys on the tree alone. The record belongs to this clone and its hooks: never copy
   parentodo-checked-trees between clones or keep one written by older hooks.
-  A push whose working copy holds other scripts/verify or scripts/build/git-hooks files than the pushed commit (the
-  runner and the hooks run from the working copy) also gets every check, and records nothing. A remote tip can come from the GitHub editor, "Update branch", a clone
+  A push whose working copy holds other scripts/verify, scripts/build/git-hooks or scripts/build/lib/hook-slots.sh
+  files than the pushed commit (the runner, the hooks and their check slots run from the working copy) also gets every
+  check, and records nothing. A remote tip can come from the GitHub editor, "Update branch", a clone
   without hooks or --no-verify, and then no check saw it. Never a merge base either: that can be a commit no check saw
   (a cherry-pick runs no pre-commit). dev/build, main, prod/build, and a lane whose <base> is missing or not trusted:
   "run-checks.sh --commit <sha>", so a fresh clone pays one whole-tree run per lane. The list does not key on the
@@ -30,22 +33,65 @@ Who calls it, and on what content
   unchanged files, so such a failure shows only at the next whole-tree run of that check (a push of dev/build, main
   or prod/build, or a merge gate row that runs it, below), not at the push. A commit pushed to several refs at once gets the strongest run any of them needs, once:
   dev/build, then --commit, then --range.
-- By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
-- Known limits of the targeted lane push (by design). The merge gate does not close them: through run-checks.sh it
-  runs only checks 10, 11, 14-symlinks and 15 (verify-arch.sh, design and full tiers) and 50 (local-build's functions phase, full
-  tier) on the tree that lands, and a push of dev/build runs every check only after the landing. Nothing makes that
-  push come before a deploy: tf-deploy.sh runs from the local dev/build, and its release gate (release-verify.sh) runs
-  only swiftlint, check 11, local-build --gate, the emulator suite and an app build. So a miss can sit on the LOCAL
-  dev/build, and tf-deploy.sh can deploy it from there, until a remote dev/build, main or prod/build push runs every
-  check. The limits: a push-range check sees only the inputs its --staged trigger list, its runner list or the
-  harness list names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
+  Each run of the checks of a push holds one of the check slots of the machine (scripts/build/lib/hook-slots.sh), in
+  one of two classes: long for every check on the whole tree (--commit), short for a range. Long slots:
+  PARENTODO_HOOK_SLOTS_LONG, or an eighth of the logical cpus and at least 1. Short slots: PARENTODO_HOOK_SLOTS_SHORT,
+  or a quarter and at least 1. A slot is a kernel lock on a file under
+  ${PARENTODO_HOOK_SLOT_DIR:-/tmp/parentodo-hook-slots}, held for that run. A run that finds every slot of its class
+  busy prints "pre-push: waiting for a long check slot (N of N busy): slot <i> held by <pid> <worktree> <ref> since
+  <time>", once and then every 60 seconds; a busy long slot never holds up a short run. The receipt gate takes no
+  slot, and neither does a commit. Without lockf or flock a push runs without a slot and says so.
+  A lane's other heavy jobs use the same slots: "scripts/build/hook-slot.sh run --class long|short -- <command...>"
+  (long: run-checks.sh --all or --commit, TLC, a build; short: a small node run). It waits the same way, hands the
+  command its stdin, gives back its exit code and logs a timing line with the hook "slot:<class>".
+- The merge gate runs every check on the tree that lands, in the design and the full tier: the row
+  "run-checks.sh --commit HEAD --except <ids>" of diff-risk.js GATES runs each check that no other row of the tier
+  runs (verify-arch.sh runs 10, 11, 14 and 15; the functions phase of the full local-build row is check 50; the design
+  tier has no functions phase, so its row runs check 50 with every test). hook-tiers.test.js computes what the rows
+  of each tier reach and fails unless that is every file in this folder. A docs-tier landing has no gate.
+- By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout. "--only <id>[,<id>...]" after
+  any mode but --commit-msg runs only those checks, "--except <id>[,<id>...]" every check but those; an id with no
+  check fails the run.
+- Known limits of the targeted lane push (by design). The design and full merge gates close them, because their
+  rows run every check with --all on the tree that lands; a docs-tier landing has no gate, and a push of dev/build
+  runs every check only after the landing. Nothing makes that push come before a deploy: tf-deploy.sh runs from the
+  local dev/build, and its release gate (release-verify.sh) runs only swiftlint, check 11, local-build --gate, the
+  emulator suite and an app build. So a miss can sit on the LOCAL dev/build, and tf-deploy.sh can deploy it from
+  there, until a remote dev/build, main or prod/build push runs every check. The limits: a push-range check sees only
+  the inputs its --staged trigger list, its runner list or the harness list names; a tool upgrade (swiftlint, node) is
+  not part of any key; check 43 under --commit compares with HEAD^ only;
   the CHANGED_PATHS guard reads one line at a time. Symlinks are limited to two shapes (check 14, below) so that no
   check has to follow a link.
 
+Tiers
+- scripts/verify/check-tiers.txt lists the checks the commit hook leaves to pre-push, one "<check-id><TAB><reason>"
+  per line, "#" for a comment. Today it names the checks that build, run the checker over the whole tree, run TLC or
+  run tests; hook-tiers.test.js pins that set.
+- A check that is not listed is commit tier and runs at every commit, so a new check loses nothing by default. List a
+  check only when it is too slow for a commit and no docs-tier change can trigger it: a docs-tier landing has no gate.
+- The tiers nest. --staged runs the commit tier and prints "run-checks: pre-push runs <ids>
+  (scripts/verify/check-tiers.txt)"; --commit-msg runs only the checks that declare commit-msg. --commit, --range and
+  --all run every check, and so does the merge gate. "--only" with --staged runs the named checks whatever their tier.
+- The runner reads the list from the tree under check. A line of another form, or an id with no check, fails the run.
+- Commit-tier checks of a batch run at once, up to PARENTODO_CHECK_JOBS (default: half the logical cpus, at least 1);
+  a listed check runs alone, after them. A --range run has two batches, the push-range checks and then the rest.
+  Output, the FAILED list and the PARENTODO_CHECKS_TIMING lines stay in name order. So a commit-tier check must not
+  write into the tree under check, and must not need the index lock (git add, git stash): another check reads the
+  same tree at that moment.
+
 The tree under check
-- For --staged, --commit-msg, --commit and --range the runner writes the content to a temporary git worktree and runs the
-  checks that this content holds, from there. An unstaged edit, an untracked file or another checked-out branch
+- For --staged, --commit-msg, --commit and --range the runner writes the content to a git worktree of its own and runs
+  the checks that this content holds, from there. An unstaged edit, an untracked file or another checked-out branch
   cannot change the result, and a commit is judged by the checks it contains.
+- That tree is kept between runs, one per worktree, at <git-dir>/parentodo-check-snapshot ("git worktree list" shows
+  it). Each run sets its HEAD, brings the index and the files to the content under check with "git read-tree --reset
+  -u" from the tree object (never from the files you edit), removes every other file with "git clean -ffdx", and
+  checks that nothing differs from the index; a tree that fails this is removed and made again. So a run writes only
+  the files that differ from the last one. One run at a time holds the tree (a kernel lock on
+  parentodo-check-snapshot.lock). A second run in the same worktree, a machine without lockf or flock, and a tree git
+  cannot fill get a temporary worktree instead, removed when the run ends, and the run says so in one line. The
+  merge gate (MERGE_GATE=true) always checks a temporary worktree: a tool may keep results by file path and time, as
+  SwiftLint does, and the kept tree has the same paths in every run.
 - PARENTODO_CHECK_ROOT is the top of the tree under check. It is also the working directory of the check, the
   answer of "git rev-parse --show-toplevel", and "$(dirname "$0")/../../.." (in node: __dirname of a file in it).
 - Read files only under PARENTODO_CHECK_ROOT. Never read the checkout the user works in.
@@ -93,7 +139,8 @@ A check runs once per tree
 - Each record also prunes the store: a ref whose last pass is older than 14 days, and every ref past the newest
   1000, goes. A pruned pass only means the check runs again.
 - The merge gate records the same passes and reads none (MERGE_GATE=true): local-build's functions phase is check 50
-  and verify-arch.sh runs checks 10, 11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]".
+  and verify-arch.sh runs checks 10, 11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]", and the
+  run-checks.sh row runs the rest through "--commit HEAD --except <ids>".
 
 Contract for one check
 - Path: scripts/verify/checks.d/<NN>-<name>.sh, two digits, lowercase name, executable bit committed (git add --chmod=+x).
@@ -297,11 +344,21 @@ Slow checks (the rest take under a second; measured on the M4)
 - 43-formal-model.sh: about 5 seconds on an idle M4 (TLC trace export and diff; 23 to 27 s measured under heavy load),
   only when the change touches the formal date scheduler model, its coverage.txt files or its trace fixtures. The full
   model check (about 22 s idle, 2 to 4 minutes under heavy load) runs in the merge gate only.
-- Each run also writes the temporary tree: about 0.5 seconds.
+- Each run also brings the kept tree to its content. Measured on the Intel i7 (4 cores, 8 threads) under other lanes'
+  load (load average 7 to 15), "run-checks.sh --staged" for a one-file docs change, 31 checks, median of 5 runs each:
+  28 s with a fresh temporary tree and one check at a time, 15 s with the kept tree, 12 s with the kept tree and 4
+  checks at once.
 - PARENTODO_CHECKS_TIMING=1 makes the runner print "<check> <seconds>s" for every check, to find a slow one.
+- Every hook run appends one line to <git-common-dir>/parentodo-hook-timing.log: time (UTC), hook (pre-commit,
+  commit-msg, pre-push), tree (12 hex), mode, checks run, seconds, seconds waited for a check slot, exit code,
+  tab-separated. The hooks set PARENTODO_HOOK and the runner writes the line as it ends, also when it fails; a log
+  that cannot be written never fails the hook. PARENTODO_HOOK_TIMING_LOG names another file (a test that commits
+  through the real hooks sets it). "node scripts/verify/hook-timing.js report [--log <file>]" prints, per
+  hook, the runs and the p50 and p95 of the seconds and of the slot wait. A commit that ends in the merge or
+  protected-branch branch of pre-commit never reaches the runner and logs nothing.
 - make setup (scripts/setup.sh) calls 11-architecture.sh and 50-functions-tests.sh with --warm, so a
   fresh clone pays these costs once, before its first commit. --warm fills the cache and exits 0; the runner never
-  passes it. 10-swiftlint.sh has no --warm: SwiftLint keys its cache by file path and time, and a hook lints a fresh
+  passes it. 10-swiftlint.sh has no --warm: SwiftLint keys its cache by file path and time, and a hook lints the
   snapshot folder, so a warm-up in the clone would never be read (measured: 0.67 s in a new folder, 0.21 s in the warmed one). Missing-tool Fix lines say "or run: make setup INSTALL=1".
 
 The runner fails when
@@ -309,6 +366,8 @@ The runner fails when
 - a check is not executable,
 - a file or folder here, other than README, is not named <NN>-<name>.sh,
 - scripts/verify/checks.d is missing from the tree under check,
+- scripts/verify/check-tiers.txt in that tree has a line that is not "<check-id><TAB><reason>" or names no check,
+- --only or --except names no check,
 - no check ran at all (for a commit message: no check declares "# run-checks: commit-msg").
 
 Number ranges in use

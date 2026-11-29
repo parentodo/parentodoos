@@ -8,54 +8,7 @@ const test = require("node:test");
 const { classify, GATES } = require("./diff-risk");
 const { checkStaged, checkPush } = require("./merge-gate");
 
-// checkPush reads the push target from the environment; a test run inside a pre-push hook must not inherit one.
-delete process.env.PARENTODO_PUSH_REF;
-delete process.env.PARENTODO_PUSH_BASE;
-
-function git(cwd, ...args) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
-  assert.equal(result.status, 0, "git " + args.join(" ") + "\n" + result.stderr);
-  return result.stdout.trim();
-}
-
-function put(repo, rel, text) {
-  fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
-  fs.writeFileSync(path.join(repo, rel), text);
-}
-
-const here = (...parts) => path.join(__dirname, ...parts);
-const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js") };
-
-// dev/build (carrying the gate) with an upstream, and a lane that changes the given files. base: extra files of the
-// first commit, as {path in the repo: absolute path of the source}, copied with their executable bit.
-function repoWithLane(files, base = GATE, links = {}) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-"));
-  const origin = path.join(tmp, "origin.git");
-  const repo = path.join(tmp, "repo");
-  git(tmp, "init", "-q", "--bare", origin);
-  git(tmp, "init", "-q", "-b", "dev/build", repo);
-  git(repo, "config", "user.email", "t@example.com");
-  git(repo, "config", "user.name", "T");
-  put(repo, "README.md", "x\n");
-  for (const [rel, from] of Object.entries(base)) {
-    put(repo, rel, fs.readFileSync(from));
-    fs.chmodSync(path.join(repo, rel), fs.statSync(from).mode & 0o777);
-  }
-  for (const [rel, target] of Object.entries(links)) {
-    fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
-    fs.symlinkSync(target, path.join(repo, rel));
-  }
-  git(repo, "add", ".");
-  git(repo, "commit", "-qm", "base");
-  git(repo, "remote", "add", "origin", origin);
-  git(repo, "push", "-q", "-u", "origin", "dev/build");
-  git(repo, "checkout", "-qb", "lane");
-  for (const rel of files) put(repo, rel, "change\n");
-  git(repo, "add", ".");
-  git(repo, "commit", "-qm", "lane change");
-  git(repo, "checkout", "-q", "dev/build");
-  return repo;
-}
+const { git, put, here, GATE, repoWithLane } = require("./merge-gate.fixture");
 
 test("classifies 464e54c0 (a11y fix that also deleted three UI suites) as full, not design", () => {
   const files = [
@@ -517,14 +470,14 @@ test("--plan for a calendar change prints the tier B step, after the emulator su
   assert.ok(at >= 0, "no tier B step in the plan:\n" + plan.stdout);
   assert.equal(lines[at], "STEP=node functions/test/calendar-oracle/tier-b.js");
   assert.match(lines[at + 1] || "", /^AFTER=scripts\/verify\/run-functions-emulator-suite\.sh /);
-  assert.equal(lines.filter((line) => /^STEP=/.test(line)).length, 5, plan.stdout);
+  assert.equal(lines.filter((line) => /^STEP=/.test(line)).length, 6, plan.stdout);
 });
 
 test("the refusal of an unstamped calendar merge counts and lists tier B in its Fix", () => {
   const repo = repoWithLane(["functions/src/lifecycle-dates.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   const [violation] = checkPush(repo);
-  assert.match(violation || "", /, and no calendar gate passed on this exact tree .*run-merge-gate\.sh \(5 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
+  assert.match(violation || "", /, and no calendar gate passed on this exact tree .*run-merge-gate\.sh \(6 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
 });
 
 // Pre-review attack r3 of cal-tierb-gate, F3: the refusal named reasons[0], a full-tier file, for a calendar diff.

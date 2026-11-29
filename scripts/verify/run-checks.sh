@@ -6,8 +6,9 @@
 #   scripts/verify/run-checks.sh --commit-msg <file>  # commit-msg: the checks that read the message, on the content of the index
 #   scripts/verify/run-checks.sh --all                # by hand and CI: the files on disk in this checkout
 #   ... --only <id>[,<id>...]                          # after any mode but --commit-msg: only these checks (local-build, verify-arch)
-# All but --all write that content to a temporary git worktree and run the checks it holds there, so an unstaged
-# edit or another checked-out branch cannot change the result.
+#   ... --except <id>[,<id>...]                        # the same place: every check but these (the merge gate row, whose other rows run them)
+# All but --all write that content to a git worktree of its own (<git-dir>/parentodo-check-snapshot, kept between runs)
+# and run the checks it holds there, so an unstaged edit or another checked-out branch cannot change the result.
 # --range: every check still runs. A check gets --all on the pushed commit, exactly as with --commit, unless it
 # declares "# run-checks: push-range" in its first 10 lines. Those checks run first, with --staged, in a tree that has
 # HEAD at <base> and the content of <head> staged, so they see every difference between the two trees as one staged
@@ -16,9 +17,9 @@
 # all the same when the range changes its own file or a file on one of its "# run-checks: runner <path>" lines (in its
 # first 10 lines), since that changes how it runs. A range that changes the check harness (isHarness in
 # scripts/verify/lib/changed-paths.js) runs every check --all on the pushed commit instead, as --commit does.
-# Known limits of --range, by design. Through run-checks.sh the merge gate runs only checks 10, 11, 14 and 15 (verify-arch.sh,
-# design and full tiers) and 50 (local-build's functions phase, full tier), and a push of dev/build runs every check only
-# after the landing, so these can reach dev/build:
+# Known limits of --range, by design. The design and full merge gates close them: each runs a run-checks.sh row that
+# runs every check the other rows of its tier do not (diff-risk.js GATES, pinned by hook-tiers.test.js), and a push of
+# dev/build runs every check only after the landing. The limits:
 # a push-range check sees only the inputs its --staged triggers, its runner list or the harness list name; a tool
 # upgrade is in no key; check 43 under --commit compares with HEAD^ only. Symlinks are limited to two shapes by 14-symlinks.sh.
 # A check that declares "# run-checks: tree" and that passed on the same input before prints
@@ -33,13 +34,34 @@
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
-# run-checks: dynamic scripts/verify/run-checks.sh:238 "$check" -> scripts/verify/checks.d/*.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:335 "$check" -> scripts/verify/checks.d/*.sh
 # run-checks: dynamic scripts/verify/check-stamps.js:89 command -> none
-# run-checks: dynamic scripts/verify/run-checks.sh:288 "${later[@]}" -> scripts/verify/checks.d/*.sh
 set -euo pipefail
 
+# A hook names itself in PARENTODO_HOOK, and its run then ends with one line in <git-common-dir>/parentodo-hook-timing.log
+# (scripts/verify/hook-timing.js reads it), or in the file PARENTODO_HOOK_TIMING_LOG names. Neither PARENTODO_HOOK nor
+# PARENTODO_HOOK_WAIT reaches a check, so a run that a check starts logs nothing.
+hook="${PARENTODO_HOOK:-}"
+waited="${PARENTODO_HOOK_WAIT:-0}"
+unset PARENTODO_HOOK PARENTODO_HOOK_WAIT
+now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
+[ -z "$hook" ] || began_at="$(now)"
+asked="${1:--}"
+tree=""
+ran=0
+log_run() {
+  local status=$? common
+  [ -n "$hook" ] || return 0
+  [[ "$waited" =~ ^[0-9]+(\.[0-9]+)?$ ]] || waited=0
+  common="${PARENTODO_HOOK_TIMING_LOG:-}"
+  [ -n "$common" ] || common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/parentodo-hook-timing.log" || return 0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$hook" "$(printf '%s' "${tree:--}" | cut -c1-12)" "$asked" "$ran" \
+    "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began_at")" "$waited" "$status" >>"$common" || true
+}
+trap 'log_run 2>/dev/null || true' EXIT
+
 usage() {
-  echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>   [--only <id>[,<id>...]] after any but --commit-msg" >&2
+  echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>   [--only <id>[,<id>...]] [--except <id>[,<id>...]] after any but --commit-msg" >&2
   exit 2
 }
 refuse() {
@@ -48,10 +70,15 @@ refuse() {
 }
 
 only=""
-if [ $# -ge 3 ] && [ "${*: -2:1}" = --only ] && [ "$1" != --commit-msg ]; then
-  only=",${*: -1},"
+except=""
+while [ $# -ge 3 ] && [ "$1" != --commit-msg ]; do
+  case "${*: -2:1}" in
+    --only) only=",${*: -1}," ;;
+    --except) except=",${*: -1}," ;;
+    *) break ;;
+  esac
   set -- "${@:1:$(($# - 2))}"
-fi
+done
 mode="${1:-}"
 case "$mode" in
   --staged|--all) [ $# -eq 1 ] || usage ;;
@@ -83,16 +110,17 @@ clean_tree() {
 args=("$mode")
 snapshot=""
 scratch=""
+kept=""
 cleanup() {
-  [ -n "$scratch" ] || return 0
-  [ -z "$snapshot" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
+  [ -z "$snapshot" ] || [ "$snapshot" = "$kept" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
   rm -rf "$scratch"
 }
-trap cleanup EXIT
+trap 'log_run 2>/dev/null || true; cleanup' EXIT
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-checks.XXXXXX")"
+scratch="$(cd "$scratch" && pwd -P)"
+mkdir "$scratch/out"
 
 if [ "$mode" != --all ]; then
-  scratch="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-checks.XXXXXX")"
-  scratch="$(cd "$scratch" && pwd -P)"
   if [ "$mode" = --commit ]; then
     head="$(git rev-parse --verify --quiet "$2^{commit}")" || refuse "RUN-CHECKS: $2 is not a commit in this clone, so its content cannot be checked, at scripts/verify/run-checks.sh:1. Fix: git fetch, then run the same git command again."
     tree="$(git rev-parse "$head^{tree}")"
@@ -140,10 +168,54 @@ if [ "$mode" != --all ]; then
   fi
   # From here every git command is about the snapshot or about the repo as a whole, never the hook's index.
   unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
-  snapshot="$scratch/tree"
-  git worktree add --quiet --detach --no-checkout "$snapshot" "$head" >&2
-  git -C "$snapshot" read-tree "$tree"
-  git -C "$snapshot" checkout-index --all --index
+  # One tree per worktree stays between runs, in the worktree's own git folder, and each run brings it to the content
+  # under check, which writes only the files that differ. It is filled from the tree object, never from the files the
+  # user edits. One run at a time holds it (descriptor 9, closed for the checks); a second run in the worktree, a
+  # machine with no lockf or flock, and a tree that git cannot bring to the content all get a temporary copy.
+  kept="$(cd "$(git rev-parse --absolute-git-dir)" && pwd -P)/parentodo-check-snapshot"
+  # HEAD at $head, the index and the files at $tree, and no other file: a check may leave a file, a link or an edit.
+  fill() {
+    local dirt
+    [ "$(git -C "$kept" rev-parse --show-toplevel 2>/dev/null)" = "$kept" ] || return 1
+    git -C "$kept" update-ref --no-deref HEAD "$head" && git -C "$kept" read-tree --reset -u "$tree" && git -C "$kept" clean -ffdxq || return 1
+    dirt="$(git -C "$kept" status --porcelain --untracked-files=all --ignored)" || return 1
+    [ -z "$dirt" ] || ! grep -qv '^[MADRCT]  ' <<<"$dirt"
+  }
+  keep() {
+    { : >>"$kept.lock"; } 2>/dev/null || return 1
+    exec 9>>"$kept.lock"
+    if command -v lockf >/dev/null 2>&1; then lockf -s -t 0 9 || return $?
+    elif command -v flock >/dev/null 2>&1; then flock -n 9 || return 75
+    else return 1; fi
+    ! fill >/dev/null 2>&1 || return 0
+    git worktree remove --force "$kept" >/dev/null 2>&1 || true
+    rm -rf "$kept"
+    # --force takes the path over from a registration whose folder is gone. Never "git worktree prune": that drops
+    # every worktree whose folder is missing, such as a lane on a volume that is not mounted.
+    git worktree add --force --quiet --detach --no-checkout "$kept" "$head" >&2 && fill
+  }
+  # The merge gate checks a new tree every time: a tool may keep results by file path and time (SwiftLint does), and
+  # the kept tree has the same paths in every run.
+  busy=gate
+  if [ "${MERGE_GATE:-false}" != true ]; then
+    busy=0
+    keep || busy=$?
+  fi
+  if [ "$busy" = 0 ]; then
+    snapshot="$kept"
+  else
+    exec 9>&-
+    # 75: lockf could not take the lock at once.
+    case "$busy" in
+      gate) ;;
+      75) echo "run-checks: the kept snapshot of this worktree is in use by another run, so this run checks a temporary copy." >&2 ;;
+      *) echo "run-checks: the kept snapshot of this worktree is not usable (no lockf or flock, or git could not fill it; the lines above say why), so this run checks a temporary copy." >&2 ;;
+    esac
+    snapshot="$scratch/tree"
+    git worktree add --quiet --detach --no-checkout "$snapshot" "$head" >&2
+    git -C "$snapshot" read-tree "$tree"
+    git -C "$snapshot" checkout-index --all --index
+  fi
   root="$snapshot"
 fi
 
@@ -155,9 +227,29 @@ if [ ! -d "$dir" ]; then
   refuse "RUN-CHECKS: this checkout has no scripts/verify/checks.d folder, so nothing can be verified, at scripts/verify/checks.d. Fix: git checkout -- scripts/verify/checks.d"
 fi
 
+# The checks the commit hook leaves to pre-push: "<check-id><TAB><reason>" lines of check-tiers.txt in the tree under check.
+# A check that is not listed runs at commit, so a new check and a tree without the file lose nothing.
+tiers="scripts/verify/check-tiers.txt"
+push_tier=","
+tier_line=$'^([0-9][0-9]-[a-z0-9-]+)\t[^[:space:]]'
+if [ -f "$root/$tiers" ]; then
+  n=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    case "$line" in ""|"#"*) continue ;; esac
+    [[ "$line" =~ $tier_line ]] || refuse "RUN-CHECKS: a line of check-tiers.txt is not \"<check-id><TAB><reason>\", so the tier of its check cannot be read, at $tiers:$n. Fix: write the id of a check in scripts/verify/checks.d, one tab, then why pre-push runs it and the commit hook does not; start a comment with #."
+    id="${BASH_REMATCH[1]}"
+    [ -f "$dir/$id.sh" ] || refuse "RUN-CHECKS: check-tiers.txt names $id, but $what has no scripts/verify/checks.d/$id.sh, so the list is stale, at $tiers:$n. Fix: delete that line, or name a check that exists (ls scripts/verify/checks.d)."
+    push_tier+="$id,"
+  done <"$root/$tiers"
+fi
 for id in ${only//,/ }; do
   [ -f "$dir/$id.sh" ] || refuse "RUN-CHECKS: --only names $id, but $what has no scripts/verify/checks.d/$id.sh, so it would never run, at scripts/verify/checks.d. Fix: name a check that exists (ls scripts/verify/checks.d), or bring it in with git merge dev/build."
 done
+for id in ${except//,/ }; do
+  [ -f "$dir/$id.sh" ] || refuse "RUN-CHECKS: --except names $id, but $what has no scripts/verify/checks.d/$id.sh, so the list is stale and another check may be the one meant, at scripts/verify/checks.d. Fix: name a check that exists (ls scripts/verify/checks.d), or drop $id from --except."
+done
+wanted() { { [ -z "$only" ] || [[ "$only" == *",$1,"* ]]; } && [[ "$except" != *",$1,"* ]]; }
 declares() { grep -qx "# run-checks: $2" <<<"$(sed -n '1,10p' "$1")"; }
 # grep exits 1 for no match and above 1 on an error. An error counts as a hit, so an unreadable runner list never leaves
 # a check on --staged.
@@ -206,14 +298,13 @@ has_stamp() { [[ $'\n'"$stamps" == *$'\n'"$1"$'\n'* ]]; }
 passed_all=()
 passed_staged=()
 
-ran=0
 hits=0
 failed=""
 # --all: the tree checks without a pass, which run on the snapshot below and not on the files on disk.
 fresh=()
 if [ "$mode" = --all ] && [ -n "$stamp_tree" ]; then
   while read -r slot kind id; do
-    if [ "$kind" = tree ] && { [ -z "$only" ] || [[ "$only" == *",$id,"* ]]; }; then fresh+=("$id"); fi
+    if [ "$kind" = tree ] && wanted "$id"; then fresh+=("$id"); fi
   done <<<"$stamps"
 fi
 delegated=",$(IFS=,; printf '%s' "${fresh[*]-}"),"
@@ -221,29 +312,43 @@ if [ ${#fresh[@]} -gt 0 ]; then
   ran=$((ran + ${#fresh[@]}))
   "$home/scripts/verify/run-checks.sh" --commit HEAD --only "${delegated:1:${#delegated}-2}" || failed="$failed (the tree checks on HEAD above)"
 fi
-now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
-# Runs one check with the given arguments, in the given slot (all or staged): a recorded pass skips it, a pass of a
-# tree check is kept for recording, and a failure is recorded in $failed.
+jobs="${PARENTODO_CHECK_JOBS:-}"
+[[ "$jobs" =~ ^[1-9][0-9]*$ ]] || jobs=$(( $(sysctl -n hw.logicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2) / 2 ))
+[ "$jobs" -ge 1 ] || jobs=1
+# One check with the given arguments, in the given slot (all or staged), in two stages so that checks can run at once
+# and still report in name order. "start" runs it and leaves its output, exit code and seconds in $scratch/out;
+# "report" prints and counts: a recorded pass skips both stages, a pass of a tree check is kept for recording, and a
+# failure is recorded in $failed. A check that left no exit code (its run was killed) reports as broken.
 run_check() {
-  local slot="$1" check="$2" name="${2##*/}" status=0 output began=""
-  shift 2
+  local stage="$1" slot="$2" check="$3" name="${3##*/}" status=0 output began=""
+  shift 3
   if has_stamp "$slot hit ${name%.sh}"; then
+    [ "$stage" = report ] || return 0
     echo "already passed on tree ${stamp_tree:0:12}: ${name%.sh}"
     hits=$((hits + 1))
     return 0
   fi
+  if [ "$stage" = start ]; then
+    [ "${PARENTODO_CHECKS_TIMING:-}" != 1 ] || began="$(now)"
+    # Descriptor 3 is the terminal: a check writes a progress line there before slow work. GIT_OPTIONAL_LOCKS=0: a
+    # "git status" of one check must not hold the index lock of the tree while another check needs it.
+    (cd "$root" && GIT_OPTIONAL_LOCKS=0 PARENTODO_CHECK_ROOT="$root" "$check" "$@" >"$scratch/out/$name.out" 3>&2 2>&1 9>&-) || status=$?
+    [ -z "$began" ] || perl -e 'printf "%.2f\n", $ARGV[0] - $ARGV[1]' "$(now)" "$began" >"$scratch/out/$name.seconds"
+    echo "$status" >"$scratch/out/$name.exit"
+    return 0
+  fi
   ran=$((ran + 1))
-  [ "${PARENTODO_CHECKS_TIMING:-}" != 1 ] || began="$(now)"
-  # Descriptor 3 is the terminal: a check writes a progress line there before slow work.
-  output="$(cd "$root" && PARENTODO_CHECK_ROOT="$root" "$check" "$@" 3>&2 2>&1)" || status=$?
-  [ -z "$began" ] || printf '%s %ss\n' "$name" "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began")" >&2
+  status="$(cat "$scratch/out/$name.exit" 2>/dev/null || echo 99)"
+  output="$(cat "$scratch/out/$name.out" 2>/dev/null || true)"
+  [ ! -f "$scratch/out/$name.seconds" ] || printf '%s %ss\n' "$name" "$(cat "$scratch/out/$name.seconds")" >&2
+  rm -f "$scratch/out/$name".*
   if [ "$status" -eq 0 ]; then
     if has_stamp "$slot tree ${name%.sh}"; then
       if [ "$slot" = staged ]; then passed_staged+=("${name%.sh}"); else passed_all+=("${name%.sh}"); fi
     fi
     return 0
   fi
-  # Messages name files from the top of the repo, never the temporary folder.
+  # Messages name files from the top of the repo, never the folder of the tree under check.
   # macOS prints /var for the folder /private/var, so strip both forms.
   local strip="$snapshot/" bare="${snapshot#/private}/"
   [ -z "$snapshot" ] || output="${output//$strip/}"
@@ -256,12 +361,33 @@ run_check() {
   esac
   failed="$failed $name"
 }
+# Runs the checks of $batch ("<slot> <path>" each) with the given arguments. The checks the commit hook leaves to
+# pre-push ($push_tier) build, install, link node_modules into the tree or run tests, so each of them runs alone, after
+# the others, which only read the tree and run up to $jobs at once. Reports come in name order as far as they are ready.
+batch=()
+run_batch() {
+  local entry started=0
+  [ ${#batch[@]} -gt 0 ] || return 0
+  for entry in "${batch[@]}"; do
+    [[ "$push_tier" != *",$(basename "${entry#* }" .sh),"* ]] || continue
+    run_check start "${entry%% *}" "${entry#* }" "$@" &
+    started=$((started + 1))
+    [ $((started % jobs)) -ne 0 ] || wait
+  done
+  wait
+  for entry in "${batch[@]}"; do
+    [[ "$push_tier" != *",$(basename "${entry#* }" .sh),"* ]] || run_check start "${entry%% *}" "${entry#* }" "$@"
+    run_check report "${entry%% *}" "${entry#* }" "$@"
+  done
+  batch=()
+}
 later=()
+left=()
 shopt -s nullglob dotglob
 for check in "$dir"/*; do
   name="${check##*/}"
   [ "$name" != README ] || continue
-  [ -z "$only" ] || [[ "$only" == *",${name%.sh},"* ]] || continue
+  wanted "${name%.sh}" || continue
   [[ "$delegated" != *",${name%.sh},"* ]] || continue
   if [[ ! "$name" =~ ^[0-9][0-9]-[a-z0-9-]+\.sh$ ]] || [ ! -f "$check" ]; then
     printf 'RUN-CHECKS: %s is not a check named <NN>-<name>.sh (two digits, a dash, lowercase letters, digits and dashes, then .sh), so it would never run, at scripts/verify/checks.d/%s:1. Fix: rename it to that form, or move it out of checks.d when it is a helper, a fixture or a test.\n' "$name" "$name" >&2
@@ -276,16 +402,22 @@ for check in "$dir"/*; do
   if [ "$mode" = --commit-msg ] && ! declares "$check" commit-msg; then
     continue
   fi
-  if [ "$mode" = --range ] && [ "$(slot_of "$check")" = all ]; then
-    later+=("$check")
+  if { [ "$mode" = --staged ] || [ "$mode" = --commit-msg ]; } && [ -z "$only" ] && [[ "$push_tier" == *",${name%.sh},"* ]]; then
+    left+=("${name%.sh}")
     continue
   fi
-  run_check "$(slot_of "$check")" "$check" "${args[@]}"
+  if [ "$mode" = --range ] && [ "$(slot_of "$check")" = all ]; then
+    later+=("all $check")
+    continue
+  fi
+  batch+=("$(slot_of "$check") $check")
 done
+run_batch "${args[@]}"
 if [ "${#later[@]}" -gt 0 ]; then
   # The same tree as --commit: HEAD is the pushed commit and nothing is staged.
   git -C "$snapshot" reset --quiet --soft "$pushed"
-  for check in "${later[@]}"; do run_check all "$check" --all; done
+  batch=("${later[@]}")
+  run_batch --all
 fi
 
 # Only a snapshot records a pass: --all hands its tree checks to one, so nothing is kept there.
@@ -298,6 +430,7 @@ record() {
 record all - ${passed_all[@]+"${passed_all[@]}"}
 record staged "$stamp_base" ${passed_staged[@]+"${passed_staged[@]}"}
 
+[ "$mode" != --staged ] || [ ${#left[@]} -eq 0 ] || echo "run-checks: pre-push runs $(IFS=,; printf '%s' "${left[*]}" | sed 's/,/, /g') ($tiers)"
 if [ -n "$failed" ]; then
   echo "run-checks: FAILED$failed ($ran checks ran, $mode on $what). Nothing was committed or pushed. Apply each Fix above and run the same git command again." >&2
   exit 1

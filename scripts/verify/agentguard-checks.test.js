@@ -72,6 +72,8 @@ function laneClone(t) {
   for (const name of fs.readdirSync(path.join(clone, "scripts/verify/checks.d"))) {
     if (name !== "README" && !entries.includes(name)) fs.rmSync(path.join(clone, "scripts/verify/checks.d", name));
   }
+  // check-tiers.txt names checks this clone no longer has, and run-checks.sh refuses a stale list.
+  fs.rmSync(path.join(clone, "scripts/verify/check-tiers.txt"), { force: true });
   git(clone, "add", "-A");
   git(clone, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", "lane checks only");
   return clone;

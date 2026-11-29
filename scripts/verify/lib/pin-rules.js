@@ -22,6 +22,19 @@ function plutilWrites(args, ctx, site) {
   return out !== null ? out !== "-" : convert || format !== "raw";
 }
 const has = (re) => (args) => args.some((a) => re.test(a));
+// lockf and flock lock a file descriptor, and run the words after it as a command. The descriptor is the last operand,
+// and every word before it is an option or the value of lockf's -t or flock's -w. Any other word is a command, and a
+// form other than these (lockf -k <file> <fd>) fails too, so an unlisted command never rides in as an operand.
+function fdOnly(args) {
+  if (!/^\d+$/.test(args[args.length - 1] || "")) return true;
+  let value = false;
+  for (let i = 0; i < args.length - 1; i++) {
+    if (value) value = false;
+    else if (args[i] === "-t" || args[i] === "-w") value = true;
+    else if (!/^-/.test(args[i])) return true;
+  }
+  return false;
+}
 const ALLOW = new Map(Object.entries({
   "[": W("tests its operands"), ":": W("does nothing"), true: W("does nothing"), echo: W("prints its operands"),
   printf: W("prints its operands"), exit: W("ends the shell"), return: W("ends the function"), break: W("ends the loop"),
@@ -45,6 +58,10 @@ const ALLOW = new Map(Object.entries({
   sort: W("sorts text", has(/^--co/)), head: W("reads files as data"), false: W("does nothing"),
   date: W("prints the time"), ls: W("lists files"), wait: W("waits for jobs"), seq: W("prints numbers"),
   df: W("prints disk use"), du: W("prints disk use"), pgrep: W("lists processes"), id: W("prints user ids"), plutil: W("checks or prints plist files (-lint, -p, -type, -extract ... raw, or -convert and -extract with -o -); every form that writes a file fails", plutilWrites),
+  lockf: W("locks a file descriptor for a run; any word after the descriptor fails", fdOnly),
+  flock: W("locks a file descriptor for a run; any word after the descriptor fails", fdOnly),
+  sysctl: W("prints kernel values; -w and a name=value write one", (args) => args.includes("-w") || args.some((a) => /^[A-Za-z][\w.-]*=/.test(a))),
+  getconf: W("prints system configuration values"),
   tee: W("copies stdin to files; a name with no extension, a runnable extension or a file the walk reaches fails", (args, ctx) => args.some((a) => !/^-/.test(a) && ctx.script(a))),
   chmod: W("sets file modes; adding x, or a mode that is not a literal, to a file the walk does not follow fails", (args, ctx) => ((mode = "", ...files) =>
     (/^[0-7]+$/.test(mode) ? /[1357]/.test(mode.slice(-3)) : !/^(?:[ugoa]*[-+=][rwxXst]*,?)+$/.test(mode) || /[+=][rwxXst]*[xX]/.test(mode)) && files.some((a) => !ctx.followed(a)))(...args.filter((a) => !/^-[RHLPfvh]+$/.test(a)))),
