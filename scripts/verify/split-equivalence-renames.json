@@ -207,6 +207,6 @@
     "from": "js: a delegated row with no verdict, or with one that any finding of its check matches, is named by the parity of the folder and the table",
     "to": "js: a delegated row with no verdict, with one that is no RegExp, with one that a finding of the bare id matches, or with one that holds fewer than three literal words after the id, is named by the parity of the folder and the table",
     "reason": "U14: the guard never tested \"any finding of its check\"; it tests one placeholder finding of the bare id, and now also that the verdict holds three literal words after the id. The body keeps every earlier case and adds the loose verdicts of the sixth attack.",
-    "commit": "0000000"
+    "commit": "74eaf0e9dad034b0d2b41829e3b86165160b7091"
   }
 ]
