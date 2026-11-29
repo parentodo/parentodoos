@@ -248,3 +248,18 @@ test("shipped app: a test bundle in a shipped app is a failure naming it, whatev
   const result = checkProduct(t, appFixture(t, { "PlugIns/ParentodoTests.xctest/ParentodoTests": "clean" }), {}, "--shipped");
   assertHit(result, /PlugIns\/ParentodoTests\.xctest: a test bundle in a shipped app/);
 });
+
+const LOCATION_PLIST = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>NSLocationWhenInUseUsageDescription</key><string>map</string></dict></plist>\n';
+const TRACKING_PLIST = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>NSUserTrackingUsageDescription</key><string>ads</string></dict></plist>\n';
+
+test("built product: every Info.plist in the app is read, an extension's and a nested framework's too", (t) => {
+  assertHit(checkProduct(t, appFixture(t, { "PlugIns/Widget.appex/Info.plist": Buffer.from(LOCATION_PLIST) })),
+    /PlugIns\/Widget\.appex\/Info\.plist: NSLocationWhenInUseUsageDescription/);
+  assertHit(checkProduct(t, appFixture(t, { "PlugIns/Widget.appex/Frameworks/Ads.framework/Info.plist": Buffer.from(TRACKING_PLIST) })),
+    /Ads\.framework\/Info\.plist: NSUserTrackingUsageDescription/);
+});
+
+test("built product: an Info.plist the check cannot read is a failure, never a pass", (t) => {
+  assertHit(checkProduct(t, appFixture(t, { "Frameworks/Odd.framework/Info.plist": Buffer.from("not a plist") })),
+    /Odd\.framework\/Info\.plist: cannot read it/);
+});
