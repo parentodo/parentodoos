@@ -195,7 +195,7 @@ async function main(argv) {
     console.error("run-merge-gate: " + e.message);
     return 2;
   }
-  for (const reason of plan.reasons) console.log("run-merge-gate: full gate because " + reason);
+  for (const reason of plan.reasons) console.log("run-merge-gate: " + plan.tier + " gate because " + reason);
   console.log("run-merge-gate: tier=" + plan.tier);
   // A doc that adds or changes its cites-at marker leaves the drift check; the gate log names it for the reviewer.
   const policy = spawnSync("node", [path.join(__dirname, "check-doc-line-cites.js"), "--policy", base], { cwd, encoding: "utf8" });
