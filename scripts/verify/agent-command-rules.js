@@ -33,8 +33,14 @@ const HOOK_SKIP_SECTION = /^(core|(include|includeif)(\..*)?)$/i;
 const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
 // Keys that make git run a command, read another attribute file, or rewrite or hide checked-out bytes.
 // A section name is case-insensitive, a subsection (the <name> part) case-sensitive; ".*" takes any subsection.
-const TRUST_KEY = /^(filter\..*\.(smudge|clean|process|required)|core\.(fsmonitor|attributesfile)|attr\.tree|diff\..*\.textconv)$/i;
+const TRUST_KEY = /^(filter\..*\.(smudge|clean|process|required)|core\.(fsmonitor|attributesfile|worktree)|attr\.tree|diff\..*\.textconv)$/i;
 const TRUST_SECTION = /^(filter|attr|diff)(\.|$)/i;
+// The git config files a lane can reach, by path, after $HOME and $XDG_CONFIG_HOME are spelled ~ and ~/.config.
+const CONFIG_FILE = /(^|\/)(\.gitconfig|\.config\/git\/config|etc\/gitconfig|\.git\/(config|config\.worktree|worktrees\/[^/]+\/config\.worktree))$/;
+const CONFIG_FILE_SAMPLES = [".gitconfig", "~/.gitconfig", "~/.config/git/config", "/etc/gitconfig", ".git/config", "x/.git/config", ".git/config.worktree", ".git/worktrees/w/config.worktree"];
+const FILE_PRINTERS = new Set(["cat", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "rg", "awk", "gawk", "sed", "bat", "batcat", "tac", "nl", "strings", "xxd", "od", "hexdump", "view"]);
+// Programs whose first word is a pattern or a script, not a file, unless -e or -f gives it.
+const PATTERN_FIRST = new Set(["grep", "egrep", "fgrep", "rg", "awk", "gawk", "sed"]);
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
@@ -154,8 +160,9 @@ const configTrust = (what) =>
     "GIT-CONFIG-TRUST",
     what + " can make git run a command, read another config or attribute file, or rewrite or hide checked-out files, " +
       "so the checks would no longer see what a commit holds",
-    "Fix: leave filter.*, include.path, includeIf.*, core.fsmonitor, core.attributesFile, attr.tree and diff.*.textconv alone, and drop --attr-source; " +
-      "a lane needs none of them. If one is set, ask the owner to remove it.",
+    "Fix: leave filter.*, include.path, includeIf.*, core.fsmonitor, core.attributesFile, core.worktree, attr.tree and diff.*.textconv alone, " +
+      "drop --attr-source and --work-tree, and set no HOME, XDG_CONFIG_HOME or GIT_WORK_TREE for a command (isolate a temp repo with " +
+      "GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1); a lane needs none of them. If one is set, ask the owner to remove it.",
   );
 
 const hookSkip = (what) =>
@@ -176,11 +183,13 @@ const takesValue = (flag) => !flag.includes("=") && (/^-[A-Za-z]*[ft]$/.test(fla
 
 // What a git config command does: "read", "edit" (an editor that may set any key), "section" (renames or removes the
 // sections in words) or "write" (sets or unsets the keys in words). It fails closed: words holds every word that is
-// no option, option values included, so an option the reader does not know cannot move the key out of sight.
+// no option, option values included, so an option the reader does not know cannot move the key out of sight. Like git,
+// it reads no option after the first word that is not the subcommand: "git config core.hooksPath -x" sets "-x".
 function configAction(args) {
   const words = [];
   const flags = [];
   let positional = 0;
+  const verb = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(args[0] || "") ? args[0] : "";
   for (let i = 0, options = true; i < args.length; i++) {
     if (options && args[i] === "--") options = false;
     else if (options && args[i].startsWith("-") && args[i] !== "-") {
@@ -189,16 +198,33 @@ function configAction(args) {
     } else {
       words.push(args[i]);
       positional++;
+      if (i > 0 || !verb) options = false;
     }
   }
   const written = flags.map((f) => optionOf(f, CONFIG_WRITE_OPTIONS)).filter(Boolean);
-  const verb = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(args[0] || "") ? args[0] : "";
-  if (verb === "edit" || written.includes("--edit") || flags.some((f) => shortLetters(f).includes("e"))) return { action: "edit", words };
-  if (/section$/.test(verb) || written.some((option) => /section$/.test(option))) return { action: "section", words };
-  if (verb === "get" || verb === "list") return { action: "read", words };
+  const as = (action) => ({ action, words, flags, verb });
+  if (verb === "edit" || written.includes("--edit") || flags.some((f) => shortLetters(f).includes("e"))) return as("edit");
+  if (/section$/.test(verb) || written.some((option) => /section$/.test(option))) return as("section");
+  if (verb === "get" || verb === "list") return as("read");
   const reads = flags.some((f) => optionOf(f, CONFIG_READ_OPTIONS) || shortLetters(f).includes("l"));
-  if (!verb && !written.length && reads) return { action: "read", words };
-  return { action: verb || written.length || positional > 1 ? "write" : "read", words };
+  if (!verb && !written.length && reads) return as("read");
+  return as(verb || written.length || positional > 1 ? "write" : "read");
+}
+
+// True when a git config command prints the values of many keys: a list, a regexp or a URL match, without --name-only
+// (the last of --name-only and --no-name-only wins). One named key (--get, get) prints one value and stays allowed.
+function printsConfigValues(args) {
+  const { flags, verb } = configAction(args);
+  const spells = (flag, option, shortest) => flag.split("=")[0].length >= shortest && option.startsWith(flag.split("=")[0]);
+  let nameOnly = false;
+  for (const flag of flags) {
+    if (spells(flag, "--name-only", 6)) nameOnly = true;
+    else if (spells(flag, "--no-name-only", 9)) nameOnly = false;
+  }
+  const many = verb === "list" ||
+    (verb === "get" && flags.some((f) => spells(f, "--regexp", 5) || spells(f, "--url", 5))) ||
+    (!verb && flags.some((f) => /^--(list|get-regexp|get-urlmatch)$/.test(optionOf(f, CONFIG_READ_OPTIONS)) || shortLetters(f).includes("l")));
+  return many && !nameOnly;
 }
 
 // dev/build's reading of a hook-skip write, kept beside configAction so the merge drops none of its refusals: it also
@@ -235,6 +261,7 @@ function configSetting(spelled, key) {
 function skipsHooks(args, at) {
   for (let i = 0; i < at; i++) {
     const option = args[i].split("=")[0];
+    if (option === "--work-tree") return configTrust("'git " + args[i] + "' (it points git, and the clean-tree checks, at another folder)");
     if (option === "--attr-source") return configTrust("'git " + args[i] + "' (it reads the attributes of another tree)");
     if (option !== "-c" && option !== "--config-env") continue;
     const value = args[i].includes("=") ? args[i].slice(args[i].indexOf("=") + 1) : args[i + 1] || "";
@@ -422,7 +449,40 @@ function checkScript(name, args, command) {
   return null;
 }
 
+// True when a word names a git config file, by its path or by a glob that would expand to one and to no ordinary name.
+function namesConfigFile(word) {
+  const path = word.replace(/^(\$HOME|\$\{HOME\})(?=\/)/, "~").replace(/^(\$XDG_CONFIG_HOME|\$\{XDG_CONFIG_HOME\})(?=\/)/, "~/.config").replace(/\/+/g, "/");
+  if (CONFIG_FILE.test(path)) return true;
+  const glob = /[*?[]/.test(path) ? globRegex(path) : null;
+  return glob !== null && CONFIG_FILE_SAMPLES.some((name) => glob.test(name)) && !ORDINARY_NAMES.some((name) => glob.test(name));
+}
+
+// A command that prints whole git config values, or null: git config with a list, regexp or URL match and no
+// --name-only, git var -l, a file printer or an input redirect on a git config file.
+function checkConfigPrint(program, args, redirects) {
+  const name = program.split("/").pop();
+  let prints = false;
+  if (name === "git") {
+    const at = firstPositional(args, GIT_VALUE_FLAGS);
+    const rest = args.slice(at + 1);
+    prints = (args[at] === "config" && printsConfigValues(rest)) || (args[at] === "var" && rest.includes("-l"));
+  } else {
+    const pattern = PATTERN_FIRST.has(name) && !args.some((a) => /^(-[A-Za-z]*[ef]|--(regexp|file|expression)(=|$))/.test(a))
+      ? args.findIndex((a) => !a.startsWith("-")) : -1;
+    const files = FILE_PRINTERS.has(name) ? args.filter((_, i) => i !== pattern) : [];
+    const read = redirects.filter((r) => /^\d*<(?![<>(&])/.test(r)).map((r) => r.replace(/^\d*</, ""));
+    prints = [...files, ...read].some(namesConfigFile);
+  }
+  return prints
+    ? refusal(
+      "CONFIG-VALUES-PRINT",
+      "this prints whole git config values, and a config can hold a token (a url.*.insteadOf with a password, an http.extraHeader)",
+      "Fix: use --name-only; read one key with git config --get <key> only when it holds no secret.",
+    )
+    : null;
+}
+
 module.exports = {
   refusal, hookSkip, configTrust, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
-  forgedPass, runsBuildRunner,
+  checkConfigPrint, forgedPass, runsBuildRunner,
 };
