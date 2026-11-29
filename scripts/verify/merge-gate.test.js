@@ -396,7 +396,7 @@ test("judges a pull merge that reverts remote code to an older dev/build copy (r
   assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js\)/);
 });
 
-const TIER_B = /node test\/calendar-oracle\/tier-b\.js/;
+const TIER_B = /node functions\/test\/calendar-oracle\/tier-b\.js/;
 
 test("a full stamp does not pass a calendar merge; a calendar stamp passes it and a full-only merge on its tree", () => {
   const calendar = repoWithLane(["functions/src/lifecycle-dates.js", "functions/src/index.js"]);
@@ -428,10 +428,11 @@ test("a change to calendar code, its oracle or its fixtures adds calendar oracle
     "scripts/tools/calendar-oracle/primitives.py",
   ]) {
     const { tier, gate } = classify([file]);
-    assert.equal(tier, "full", file);
-    assert.equal(gate.filter((row) => TIER_B.test(row)).length, 1, file + " selects tier B once: " + gate.join("; "));
+    assert.equal(tier, "calendar", file);
+    assert.equal(gate.filter((row) => TIER_B.test(row)).length, 1, file + " lists tier B once: " + gate.join("; "));
+    assert.deepEqual(gate.filter((row) => !TIER_B.test(row)), classify(["functions/src/index.js"]).gate, file + " runs every full row");
   }
-  assert.ok(classify(["docs/plans/x.md", "functions/src/lifecycle-dates.js"]).gate.some((row) => TIER_B.test(row)));
+  assert.equal(classify(["docs/plans/x.md", "functions/src/index.js", "functions/src/lifecycle-dates.js"]).tier, "calendar");
 });
 
 test("tier B stays out of a gate whose diff touches no calendar path", () => {
@@ -446,9 +447,10 @@ test("--plan for a calendar change prints the tier B step, after the emulator su
   const plan = spawnSync("node", ["scripts/verify/merge-gate.js", "--plan"], { cwd: repo, encoding: "utf8" });
   assert.equal(plan.status, 0, plan.stderr);
   const lines = plan.stdout.trim().split("\n");
+  assert.equal(lines[0], "TIER=calendar");
   const at = lines.findIndex((line) => /^STEP=/.test(line) && TIER_B.test(line));
   assert.ok(at >= 0, "no tier B step in the plan:\n" + plan.stdout);
-  assert.equal(lines[at], "STEP=cd functions && node test/calendar-oracle/tier-b.js");
+  assert.equal(lines[at], "STEP=node functions/test/calendar-oracle/tier-b.js");
   assert.match(lines[at + 1] || "", /^AFTER=scripts\/verify\/run-functions-emulator-suite\.sh /);
   assert.equal(lines.filter((line) => /^STEP=/.test(line)).length, 5, plan.stdout);
 });
@@ -457,5 +459,14 @@ test("the refusal of an unstamped calendar merge counts and lists tier B in its 
   const repo = repoWithLane(["functions/src/lifecycle-dates.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   const [violation] = checkPush(repo);
-  assert.match(violation || "", /run-merge-gate\.sh \(5 steps: .*; cd functions && node test\/calendar-oracle\/tier-b\.js\)/);
+  assert.match(violation || "", /, and no calendar gate passed on this exact tree .*run-merge-gate\.sh \(5 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
+});
+
+test("every functions/src file the calendar oracle loads is a calendar path", () => {
+  const root = fs.realpathSync(path.join(__dirname, "..", ".."));
+  const loaded = spawnSync(process.execPath, ["-e", "require(process.argv[1]); console.log(JSON.stringify(Object.keys(require.cache)))", path.join(root, "functions/test/calendar-oracle/oracle.js")], { encoding: "utf8" });
+  assert.equal(loaded.status, 0, loaded.stderr);
+  const src = JSON.parse(loaded.stdout).map((file) => path.relative(root, file).split(path.sep).join("/")).filter((rel) => rel.startsWith("functions/src/"));
+  assert.ok(src.length > 0, "oracle.js loaded no functions/src file");
+  for (const rel of src) assert.equal(classify([rel]).tier, "calendar", rel + " is loaded by oracle.js but is not a calendar path in diff-risk.js");
 });

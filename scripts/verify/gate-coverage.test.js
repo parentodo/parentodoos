@@ -209,14 +209,14 @@ test("local-build's phase parser selects the phases the row names, and unit and 
 test("the full gate starts the functions emulator suite row only once the local-build row has passed", () => {
   const emulator = GATES.full.find((r) => r.startsWith(EMULATOR_SUITE));
   assert.ok(emulator, "no emulator suite row in GATES.full");
-  assert.equal(afterFor(GATES.full)[emulator], GATES.full.find((r) => LOCAL_BUILD_ROW.test(r)));
+  assert.equal(afterFor("full")[emulator], GATES.full.find((r) => LOCAL_BUILD_ROW.test(r)));
 });
 
 test("an order entry whose row is in no tier, or whose awaited row is missing from the waiting row's tier, is refused", () => {
   const gates = { docs: [], design: ["a"], full: ["a", "b"] };
-  assert.deepEqual(afterFor(gates.full, gates, { b: "a" }), { b: "a" });
-  assert.deepEqual(afterFor(gates.design, gates, { b: "a" }), {});
-  assert.throws(() => afterFor(gates.full, gates, { c: "a" }), /'c' is not a GATES row/);
-  assert.throws(() => afterFor(gates.full, gates, { b: "c" }), /'b' waits for 'c', which GATES\.full lacks/);
-  assert.throws(() => afterFor(gates.full, gates, { a: "b" }), /'a' waits for 'b', which GATES\.design lacks/);
+  assert.deepEqual(afterFor("full", gates, { b: "a" }), { b: "a" });
+  assert.deepEqual(afterFor("design", gates, { b: "a" }), {});
+  assert.throws(() => afterFor("full", gates, { c: "a" }), /'c' is not a GATES row/);
+  assert.throws(() => afterFor("full", gates, { b: "c" }), /'b' waits for 'c', which GATES\.full lacks/);
+  assert.throws(() => afterFor("full", gates, { a: "b" }), /'a' waits for 'b', which GATES\.design lacks/);
 });

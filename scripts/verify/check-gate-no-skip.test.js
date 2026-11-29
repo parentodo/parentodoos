@@ -11,7 +11,7 @@ const REPO = path.resolve(__dirname, "../..");
 function tree(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gate-no-skip-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const dir of ["scripts", "parentodo-ios/scripts", "functions/tools", ".agents/skills"]) {
+  for (const dir of ["scripts", "parentodo-ios/scripts", "functions/tools", "functions/test/calendar-oracle", "functions/src", ".agents/skills"]) {
     fs.cpSync(path.join(REPO, dir), path.join(root, dir), { recursive: true, filter: (src) => !/node_modules|\.test\.js$/.test(src) && (fs.statSync(src).isDirectory() || /\.(?:sh|js|py)$/.test(src)) });
   }
   const file = (rel) => path.join(root, rel);
@@ -20,7 +20,7 @@ function tree(t) {
     assert.ok(text.includes(from), rel + " no longer holds: " + from);
     fs.writeFileSync(file(rel), text.replace(from, () => to));
   };
-  const addRow = (row) => edit("scripts/verify/diff-risk.js", "  full: [\n", "  full: [\n    " + JSON.stringify(row) + ",\n");
+  const addRow = (row) => edit("scripts/verify/diff-risk.js", "const FULL = [\n", "const FULL = [\n  " + JSON.stringify(row) + ",\n");
   const put = (rel, body) => {
     fs.mkdirSync(path.dirname(file(rel)), { recursive: true });
     fs.writeFileSync(file(rel), body, { mode: 0o755 });

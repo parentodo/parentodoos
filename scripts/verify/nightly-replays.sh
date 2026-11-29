@@ -2,9 +2,7 @@
 # Nightly replays: runs every replay suite of scripts/build/replay-suites.txt with the replay cache off, at each row's
 # full tier (nightly-env, nightly-part), on the head of dev/build. Lane builds skip a replay suite while the files of
 # its row match a recorded pass, and the merge gate runs each row it loads at the gate tier only; this run is the check
-# that covers every row at its full tier and does not depend on those rows being complete. After a clean replay pass it
-# runs the calendar oracle in full, tier B (functions/test/calendar-oracle/tier-b.js) and calendar-oracle.py --check,
-# which no merge gate runs for a diff outside the calendar paths.
+# that covers every row at its full tier and does not depend on those rows being complete.
 #
 #   scripts/verify/nightly-replays.sh
 #
@@ -119,13 +117,12 @@ case "$summary" in
   *) finish 1 FAIL "local-build exit 0, but a replay suite was not run ($summary)" ;;
 esac
 
-# oracle <name> <command>
 oracle() {
   say "Running $1"
   local rc=0
   (cd "$WORKTREE" && "${PARENTODO_NIGHTLY_ORACLE_CMD:-bash}" -c "$2") >> "$LOG" 2>&1 || rc=$?
   [ "$rc" -eq 0 ] || finish 1 FAIL "$summary, but $1 failed (exit $rc)"
 }
-oracle "calendar oracle tier B" "cd functions && node test/calendar-oracle/tier-b.js"
+oracle "calendar oracle tier B" "node functions/test/calendar-oracle/tier-b.js"
 oracle "calendar-oracle.py --check" "python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --check"
 finish 0 PASS "$summary; calendar oracle tier B and calendar-oracle.py --check passed"

@@ -36,8 +36,7 @@ function makeRepo(t) {
     'exit "${BUILDSLOT_RC:-0}"',
     "",
   ].join("\n"), { mode: 0o755 });
-  // Stands in for bash -c <oracle command>: logs where it ran and what, and fails a command that holds ORACLE_FAILS.
-  fs.writeFileSync(path.join(bin, "oracle"), [
+  fs.writeFileSync(path.join(bin, "fake-oracle-shell"), [
     "#!/bin/bash",
     'echo "cwd=$PWD head=$(git rev-parse HEAD) cmd=$2" >> "$ORACLE_LOG"',
     'if [ -n "${ORACLE_FAILS:-}" ] && [[ "$2" == *"$ORACLE_FAILS"* ]]; then exit 1; fi',
@@ -53,7 +52,7 @@ function makeRepo(t) {
     env: sealedEnv({
       PATH: bin + path.delimiter + process.env.PATH, PARENTODO_NIGHTLY_WORKTREE: worktree, PARENTODO_NIGHTLY_DIR: out,
       PARENTODO_NIGHTLY_BUILDSLOT: path.join(bin, "buildslot"), PARENTODO_NIGHTLY_BRANCH: "dev/build",
-      BUILDSLOT_LOG: buildslotLog, BUILDSLOT_PRINTS: SUMMARY, PARENTODO_NIGHTLY_ORACLE_CMD: path.join(bin, "oracle"), ORACLE_LOG: oracleLog,
+      BUILDSLOT_LOG: buildslotLog, BUILDSLOT_PRINTS: SUMMARY, PARENTODO_NIGHTLY_ORACLE_CMD: path.join(bin, "fake-oracle-shell"), ORACLE_LOG: oracleLog,
       ...environment,
     }),
   });
@@ -158,7 +157,7 @@ test("after a clean replay pass, both calendar oracles run in the nightly worktr
   const run = fixture.run();
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.deepEqual(fixture.oracleCalls(), [
-    `cwd=${fixture.worktree} head=${head} cmd=cd functions && node test/calendar-oracle/tier-b.js`,
+    `cwd=${fixture.worktree} head=${head} cmd=node functions/test/calendar-oracle/tier-b.js`,
     `cwd=${fixture.worktree} head=${head} cmd=python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --check`,
   ]);
   assert.match(fixture.result(), / PASS \S+ \d+s Replay runs passed: 3 run, 0 not run; calendar oracle tier B and calendar-oracle\.py --check passed log=/);
