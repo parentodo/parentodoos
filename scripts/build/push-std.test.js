@@ -275,7 +275,7 @@ test("a process the pre-push checks leave behind does not hold the lock after th
   fs.rmSync(runner);
   fs.writeFileSync(runner, "#!/usr/bin/env bash\nsleep 600 </dev/null >/dev/null 2>&1 &\necho $! > " + JSON.stringify(pidFile) + "\n", { mode: 0o755 });
   const left = () => Number(fs.readFileSync(pidFile, "utf8"));
-  t.after(() => { try { process.kill(left(), "SIGKILL"); } catch {} });
+  t.after(() => process.kill(left(), "SIGKILL"));
   const r = bash(repo, '"$0" fixture lane', PUSH_STD);
   assert.equal(r.status, 0, output(r));
   assert.equal(onRemote(), lane);
