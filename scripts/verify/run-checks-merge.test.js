@@ -42,7 +42,7 @@ function repo(t) {
     put("scripts/verify/" + file, fs.readFileSync(path.join(verify, file)));
   }
   put("scripts/verify/run-checks.sh", fs.readFileSync(path.join(verify, "run-checks.sh")));
-  for (const check of ["14-doc-line-cites.sh", "63-test-renames.sh"]) linkScript(path.join(dir, "scripts/verify/checks.d", check), "verify/checks.d/" + check);
+  for (const check of ["14-doc-line-cites.sh", "63-test-renames.sh", "80-commit-subject.sh"]) linkScript(path.join(dir, "scripts/verify/checks.d", check), "verify/checks.d/" + check);
   linkBody(path.join(dir, "scripts/verify/checks.d/10-data.sh"), DATA_CHECK);
   for (const name of ["AppState", "Store", "Session", "Untouched"]) put(SWIFT + name + ".swift", code(30, name.toLowerCase()));
   put(DOC, "# Design\n\nSee AppState.swift:5-8.\nSee Store.swift:10.\nSee Session.swift:20.\nSee Untouched.swift:6.\n");
@@ -190,11 +190,22 @@ test("a plain commit is judged against HEAD as before", (t) => {
   r.edit(SWIFT + "Store.swift", (text) => text + "let laneOnly = 1\n");
   const clean = r.staged();
   assert.equal(clean.status, 0, clean.out);
-  assert.match(clean.out, /run-checks: 3 checks passed \(--staged on the staged content\)/);
+  assert.match(clean.out, /run-checks: 4 checks passed \(--staged on the staged content\)/);
   r.edit(SWIFT + "Untouched.swift", shiftDown(1));
   const moved = r.staged();
   assert.match(drift(moved.out).join("\n"), /cites as Untouched\.swift:6 to line 7 /, moved.out);
   assert.equal(moved.status, 1, moved.out);
+});
+
+test("a commit message checked during a merge of dev/build is checked over HEAD, as before", (t) => {
+  const r = repo(t);
+  r.on("dev/build", () => { r.edit(SWIFT + "AppState.swift", shiftDown(2)); r.commit("refactor: dev/build moves the code"); });
+  assert.equal(r.merge("dev/build").status, 0);
+  const message = path.join(r.dir, ".git/COMMIT_EDITMSG");
+  fs.writeFileSync(message, "chore: merge dev/build\n");
+  const run = spawnSync("bash", ["scripts/verify/run-checks.sh", "--commit-msg", message], { cwd: r.dir, encoding: "utf8", env });
+  assert.match(run.stdout + run.stderr, /run-checks: 1 checks passed \(--commit-msg on the staged content\)/);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
 });
 
 test("a pass recorded during a merge of dev/build never stands for the same staged tree over HEAD", (t) => {
