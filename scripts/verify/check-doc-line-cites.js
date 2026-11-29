@@ -414,9 +414,11 @@ function changedPaths(root, args) {
   return args[0] === "--cached" ? listChanged({ root, staged: true }) : listChanged({ root, from: args[0], to: args[1] });
 }
 
-// Rename and copy pairing for git diff and git diff-tree. -C also pairs a doc moved away from a path that a new file (a
-// stub) then takes. -l0 lifts diff.renameLimit, which would switch pairing off with a note on stderr only.
-const PAIRING = ["-z", "-M", "-C", "-l0", "--raw", "--diff-filter=RC"];
+// Rename and copy pairing for git diff and git diff-tree. -B breaks a path rewritten by more than half into a delete
+// and an add, so a doc moved over another doc (git mv -f, or a copy over it and a delete) pairs as a rename. -C also
+// pairs a doc moved away from a path that a new file (a stub) then takes. -l0 lifts diff.renameLimit, which would
+// switch pairing off with a note on stderr only.
+const PAIRING = ["-z", "-B", "-M", "-C", "-l0", "--raw", "--diff-filter=RC"];
 
 // The cite docs a diff renames or copies, as a map from the new path to { file: the old path }. git diff --raw (-z: ":modes shas
 // R082\0old\0new\0"), because a list of changed paths (changedPaths) drops the pair.
