@@ -94,15 +94,30 @@ function scanSwift(text) {
   function scanCode(i, hole) {
     let depth = 0;
     while (i < text.length) {
-      if (text.startsWith("//", i)) {
+      const regex = /^(#+)\//.exec(text.slice(i, i + 8));
+      if (text[i] === "`" && text.indexOf("`", i + 1) !== -1 && !text.slice(i + 1, text.indexOf("`", i + 1)).includes("\n")) {
+        // A backtick name (a Swift 6.2 test name may hold "/*" or "//") is code, read whole.
+        i = text.indexOf("`", i + 1) + 1;
+      } else if (text.startsWith("\\/", i)) {
+        // An escaped "/" in a regex literal starts no comment.
+        i += 2;
+      } else if (regex) {
+        // An extended regex literal #/…/# is blanked whole, so a "//" or "/*" inside it starts no comment.
+        const close = text.indexOf("/" + regex[1], i + regex[0].length);
+        const end = close === -1 ? text.length : close + 1 + regex[1].length;
+        blank(i, end, code); blank(i, end, bare);
+        i = end;
+      } else if (text.startsWith("//", i)) {
         const end = text.indexOf("\n", i) === -1 ? text.length : text.indexOf("\n", i);
         blank(i, end, code); blank(i, end, bare);
         i = end;
       } else if (text.startsWith("/*", i)) {
         let end = i + 2;
-        for (let open = 1; end < text.length && open > 0; end += 1) {
+        let open = 1;
+        for (; end < text.length && open > 0; end += 1) {
           if (text.startsWith("/*", end)) { open += 1; end += 1; } else if (text.startsWith("*/", end)) { open -= 1; end += 1; }
         }
+        if (open > 0) unclosed = lineAt(i);
         blank(i, end, code); blank(i, end, bare);
         i = end;
       } else if (/^#*"/.test(text.slice(i, i + 8))) {
@@ -161,8 +176,9 @@ function scanSwift(text) {
     return end;
   }
 
+  let unclosed = null;
   scanCode(0, false);
-  return { code: code.join(""), bare: bare.join(""), strings };
+  return { code: code.join(""), bare: bare.join(""), strings, unclosed };
 }
 
 // Tokens of bare (comments and string text blanked, the code inside \( ) holes kept). A token is {kind, text, line}
@@ -174,7 +190,7 @@ function tokenize(bare, strings) {
   let line = 1;
   for (let i = 0; i < bare.length;) {
     const rest = bare.slice(i, i + 64);
-    const word = /^`?([A-Za-z_][A-Za-z0-9_]*)`?/.exec(rest);
+    const word = /^`?([A-Za-z_$][A-Za-z0-9_$]*)`?/.exec(rest);
     if (byStart.has(i)) {
       tokens.push({ kind: "string", text: "", line, literal: byStart.get(i) });
       i += 1;
@@ -191,8 +207,8 @@ function tokenize(bare, strings) {
       const hash = /^#[A-Za-z_]\w*/.exec(rest)[0];
       tokens.push({ kind: "hash", text: hash, line });
       i += hash.length;
-    } else if (/^[0-9$]/.test(rest)) {
-      const number = /^[$0-9][\w.]*/.exec(rest)[0].replace(/\.+$/, "");
+    } else if (/^[0-9]/.test(rest)) {
+      const number = /^[0-9][0-9_]*(?:\.[0-9][0-9_]*)?/.exec(rest)[0];
       tokens.push({ kind: "number", text: number, line });
       i += number.length;
     } else {
@@ -202,6 +218,26 @@ function tokenize(bare, strings) {
     }
   }
   return tokens;
+}
+
+const TYPE_WORDS = new Set(["struct", "class", "enum", "actor", "extension", "protocol"]);
+// The XCTest assertions a StaticString file: argument may go to (form 3).
+const XCT = new Set(["XCTAssert", "XCTAssertTrue", "XCTAssertFalse", "XCTAssertNil", "XCTAssertNotNil", "XCTAssertEqual", "XCTAssertNotEqual",
+  "XCTAssertIdentical", "XCTAssertNotIdentical", "XCTAssertGreaterThan", "XCTAssertGreaterThanOrEqual", "XCTAssertLessThan",
+  "XCTAssertLessThanOrEqual", "XCTAssertThrowsError", "XCTAssertNoThrow", "XCTFail", "XCTUnwrap", "XCTSkip", "XCTSkipIf", "XCTSkipUnless"]);
+
+// The names at depth 0 of the header of the block that opens at tokens[open]: what is declared there.
+function headerNames(tokens, open) {
+  const names = [];
+  let depth = 0;
+  for (let k = open - 1; k >= 0; k -= 1) {
+    const text = tokens[k].text;
+    if (text === ")" || text === "]") depth += 1;
+    else if (text === "(" || text === "[") { if (depth === 0) break; depth -= 1; }
+    else if (depth === 0 && (text === "{" || text === "}" || text === ";")) break;
+    else if (depth === 0 && tokens[k].kind === "name") names.unshift(text);
+  }
+  return names;
 }
 
 // The braces of a token list: close maps each "{" to its "}", inner[k] is the "{" of the innermost block around token k,
@@ -216,18 +252,7 @@ function blocks(tokens) {
     inner[k] = stack.at(-1);
     if (token.text === "{") stack.push(k);
   });
-  const TYPE_WORDS = new Set(["struct", "class", "enum", "actor", "extension", "protocol"]);
-  const opensType = (open) => {
-    let depth = 0;
-    for (let k = open - 1; k >= 0; k -= 1) {
-      const text = tokens[k].text;
-      if (text === ")" || text === "]") depth += 1;
-      else if (text === "(" || text === "[") { if (depth === 0) return false; depth -= 1; }
-      else if (depth === 0 && (text === "{" || text === "}" || text === ";")) return false;
-      else if (depth === 0 && tokens[k].kind === "name" && TYPE_WORDS.has(text)) return true;
-    }
-    return false;
-  };
+  const opensType = (open) => headerNames(tokens, open).some((name) => TYPE_WORDS.has(name));
   const member = (k) => {
     let found = null;
     for (let open = inner[k]; open !== undefined; open = inner[open]) {
@@ -240,13 +265,13 @@ function blocks(tokens) {
 }
 
 // A statement ends at ";", "}", the end of the file, or a line break that the next line does not continue (Swift
-// continues a statement on a line that starts with "." or another operator).
+// continues a statement on a line that starts with "." or another operator, not with "(" or "[").
 function ended(tokens, j) {
   if (!tokens[j] || [";", "}"].includes(tokens[j].text)) return true;
   if (tokens[j].kind !== "newline") return false;
   let n = j;
   while (tokens[n] && tokens[n].kind === "newline") n += 1;
-  return !tokens[n] || tokens[n].kind !== "punct" || ["}", "@"].includes(tokens[n].text);
+  return !tokens[n] || tokens[n].kind !== "punct" || ["}", "@", "(", "["].includes(tokens[n].text);
 }
 const startsStatement = (tokens, k) => k === 0 || ["newline", "{", ";"].includes(tokens[k - 1].kind === "newline" ? "newline" : tokens[k - 1].text);
 
@@ -292,11 +317,14 @@ function walk(base, steps) {
 
 // What reaches the repo outside the bundle: the path of the Swift file (#filePath, #file, a SourceLocation from
 // #_sourceLocation, a .filePath or .sourceLocation member, URL(filePath:), a #sourceLocation directive that changes
-// #filePath), and the working directory. What climbs from a path to another one: these calls (and their mutating forms), a "." or ".."
-// string that is not compared with == or !=, and a ".." part next to a hole.
+// #filePath), the working directory, an XCTIssue's file (fileURL, sourceCodeContext), reflection (Mirror, descendant)
+// and the Info.plist (which can hold $(SRCROOT)). What climbs from a path to another one: these calls (and their mutating forms), a "." or ".."
+// string that holds a ".." part and is not compared with == or !=, and a ".." part next to a hole.
 const ROOT_HASH = new Set(["#filePath", "#file", "#_sourceLocation", "#sourceLocation"]);
-const ROOT_NAME = new Set(["filePath", "_filePath", "currentDirectoryPath", "currentDirectory"]);
-const CLIMB_NAME = new Set(["deletingLastPathComponent", "deleteLastPathComponent", "deletingPathExtension", "deletePathExtension", "appendingPathExtension", "appendPathExtension", "pathComponents"]);
+const ROOT_NAME = new Set(["filePath", "_filePath", "currentDirectoryPath", "currentDirectory", "fileURL", "sourceCodeContext", "Mirror", "descendant",
+  "infoDictionary", "forInfoDictionaryKey"]);
+const CLIMB_NAME = new Set(["deletingLastPathComponent", "deleteLastPathComponent", "deletingPathExtension", "deletePathExtension", "appendingPathExtension", "appendPathExtension", "pathComponents",
+  "parentDirectory", "parentDirectoryURLKey"]);
 const CLIMB = /(?:^|\/)\.\.(?:\/|$)/;
 // The Mac file system ignores letter case and Unicode normalization.
 const caseless = (target) => target.normalize("NFC").toLowerCase();
@@ -339,7 +367,8 @@ const pinOf = ({ bare, strings }) => crypto.createHash("sha256")
 // This is a bounded contract. A marked path is a reviewed claim the check cannot prove; a caller in another file of a
 // marked member is not in its pin, but it can only go below the marked path without a climb, and a climb is judged in
 // every file. Not followed: a path from an environment variable or the process arguments, a path string edited at
-// run time (dropLast, replacingOccurrences) in a file with no root, a ".." that code assembles from other strings, a
+// run time (dropLast, replacingOccurrences) in a file with no root, a ".." that code assembles from other strings or
+// reads from a file (a name a marked member such as CalendarOracle.fixtureURL appends), a
 // symbolic link, a gitignored file, and Swift source the scanner misreads (a regex literal holding a quote). The train
 // gate and the nightly run still run every replay without the cache.
 function namedPaths(files, index, file, scan, module) {
@@ -373,17 +402,20 @@ function namedPaths(files, index, file, scan, module) {
   tokens.forEach((token, k) => {
     if (token.kind !== "string") return;
     const { text, line } = token.literal;
-    const pieces = text.split("\0");
+    let unescaped = text;
+    try { unescaped = decodeURIComponent(text); } catch {}
+    const pieces = unescaped.replace(/^file:\/\//, "").split("\0");
     pieces.forEach((piece, at) => {
       if (at === 0 && !piece.startsWith("/")) return;
-      for (let slash = piece.indexOf("/"); slash !== -1; slash = piece.indexOf("/", slash + 1)) {
-        const tail = piece.slice(slash + 1).replace(/\/+$/, "");
+      const plain = path.posix.normalize(piece);
+      for (let slash = plain.indexOf("/"); slash !== -1; slash = plain.indexOf("/", slash + 1)) {
+        const tail = plain.slice(slash + 1).replace(/\/+$/, "");
         if (tail.includes("/")) for (const target of lookup(tail)) named.set(target, 'the end of the path "' + text.replace(/\0/g, "\\(…)") + '"');
       }
     });
     if (/^[.\/]*$/.test(text)) {
       const compared = ["==", "!="].includes(tokens[k - 1] && tokens[k - 1].text) || ["==", "!="].includes(tokens[k + 1] && tokens[k + 1].text);
-      if (text.includes(".") && !compared) judged.push({ line, rule: 'the string "' + text + '"' });
+      if (CLIMB.test(text) && !compared) judged.push({ line, rule: 'the string "' + text + '"' });
       return;
     }
     if (text.includes("\0")) {
@@ -395,6 +427,7 @@ function namedPaths(files, index, file, scan, module) {
     if (targets.length === 0 && CLIMB.test(text)) judged.push({ line, rule: 'the ".." path "' + text + '", which reaches no file from any folder' });
   });
 
+  if (scan.unclosed !== null) faults.push({ line: scan.unclosed, rule: "a block comment that never closes, which hides the code after it" });
   const { close, member } = scan.blocks;
   const text = (n) => tokens[n] && tokens[n].text;
   const accounted = new Set();
@@ -477,7 +510,9 @@ function namedPaths(files, index, file, scan, module) {
       else if (text(open) === "(" && depth-- === 0) break;
     }
     const callee = text(open - 1);
-    return ["#expect", "#require"].includes(callee) || /^XCT/.test(callee) || callee === "withKnownIssue" || callee === "record" && text(open - 2) === "." && text(open - 3) === "Issue";
+    if (callee !== "record" && module.declared.funcs.has(callee)) return false;
+    return ["#expect", "#require"].includes(callee) || XCT.has(callee) || callee === "withKnownIssue" ||
+      callee === "record" && text(open - 2) === "." && text(open - 3) === "Issue" && !module.declared.issueExtension;
   };
 
   const order = range(0, tokens.length);
@@ -503,7 +538,12 @@ function namedPaths(files, index, file, scan, module) {
         const label = tokens[k - 5].kind === "name" ? text(k - 5) : parameter;
         const uses = range(declaration.body + 1, declaration.end).filter((u) => tokens[u].kind === "name" && tokens[u].text === parameter);
         const calls = [];
+        const modifiers = tokens.slice(Math.max(0, declaration.open - 8), declaration.open - 2).map((token) => token.text);
+        const owner = (() => { for (let o = scan.blocks.inner[declaration.open]; o !== undefined; o = scan.blocks.inner[o]) { const names = headerNames(tokens, o); if (names.some((n) => TYPE_WORDS.has(n))) return names; } return []; })();
         if (!declaration.name) why = "a root parameter of an init, subscript or closure";
+        else if (declaration.name === "callAsFunction") why = "a root parameter of callAsFunction, whose calls name no function";
+        else if (module.declared.overrides.has(declaration.name)) why = "a root parameter of a function that an override can replace";
+        else if (owner.includes("class") && !owner.includes("final") && !modifiers.some((m) => ["static", "final", "private", "fileprivate"].includes(m))) why = "a root parameter of a class member a subclass can override";
         else if (label === "_") why = "a root parameter without a label";
         else {
           for (const [other, { tokens: theirs }] of module) {
@@ -524,6 +564,7 @@ function namedPaths(files, index, file, scan, module) {
           }
         }
         if (!why && uses.length === 0) why = "the root parameter is not used";
+        if (!why && calls.length === 0) why = "no call of " + declaration.name + " was found";
         const proofs = why ? [] : uses.map((u) => prove(u, [...new Set(calls)]));
         why = why || (proofs.find((proof) => proof.why) || {}).why || null;
         if (!why) proofs.forEach(accept);
@@ -621,6 +662,15 @@ function problems(repo) {
   const folded = new Map();
   for (const target of known) folded.set(caseless(target), [...(folded.get(caseless(target)) || []), target]);
   const index = { known, caseless: folded, folders: [".", ...new Set(files.flatMap((file) => file.split("/").slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join("/"))))] };
+  // What the module declares that a proven form must not trust: funcs named like an assertion, overrides, an Issue extension.
+  scanned.declared = { funcs: new Set(), overrides: new Set(), issueExtension: false };
+  for (const { tokens } of scanned.values()) {
+    tokens.forEach((token, k) => {
+      if (token.text === "func" && tokens[k + 1]) scanned.declared.funcs.add(tokens[k + 1].text);
+      if (token.text === "override" && tokens[k + 1] && tokens[k + 1].text === "func" && tokens[k + 2]) scanned.declared.overrides.add(tokens[k + 2].text);
+      if (token.text === "extension" && tokens[k + 1] && tokens[k + 1].text === "Issue") scanned.declared.issueExtension = true;
+    });
+  }
   const scans = swift.map((file) => [file, namedPaths(files, index, file, scanned.get(file), scanned)]);
   const named = new Map(scans.map(([file, scan]) => [file, scan.named]));
   for (const row of rows) {

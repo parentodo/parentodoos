@@ -288,12 +288,37 @@ const CORPUS = [
   ["a climb through pathComponents", { [OTHER]: FILES[OTHER] + 'func probe(_ url: URL) -> String { url.pathComponents.dropLast(3).joined(separator: "/") }\n' }],
   ['a ".." string joined at run time', { [OTHER]: FILES[OTHER] + 'func probe(_ url: URL) -> URL { url.appendingPathComponent("..").appendingPathComponent("src") }\n' }],
   ["a climb in a file with no root", { [OTHER]: FILES[OTHER] + 'func probe(_ url: URL) -> URL { url.deletingLastPathComponent().deletingLastPathComponent() }\n' }],
+  // Attack pass on 5906d979 (attack-5.md), S1-S11. S7 (a ".." read from a fixture file) is a declared residual.
+  ["a5-S1 $0 members", { [TESTS + "/ProbeA.swift"]: 'func probe() throws -> Data {\n    let testFile = try #require(Test.current.map { $0.sourceLocation.filePath })\n    let repo = [URL(fileURLWithPath: testFile)].map { $0.deletingLastPathComponent() }[0]\n    return try Data(contentsOf: repo.appendingPathComponent(name))\n}\n' }],
+  ["a5-S2 a regex literal holding //", { [TESTS + "/ProbeA.swift"]: 'func probe() throws -> Bool {\n    let link = #/https://\\S+/#; let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent(); let js = try String(contentsOf: here.appendingPathComponent(name), encoding: .utf8)\n    return js.contains(link)\n}\n' }],
+  ["a5-S2 a regex literal holding /*", { [TESTS + "/ProbeA.swift"]: 'func trimmed(_ raw: String) -> String { raw.replacing(/^\\/*/, with: "") }\nfunc probe() throws -> Data {\n    let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n    return try Data(contentsOf: here.appendingPathComponent(name))\n}\n' }],
+  ["a5-S2 an unclosed block comment", { [TESTS + "/ProbeA.swift"]: 'func trimmed(_ raw: String) -> String { raw.replacing(#/^/*/#, with: "") } /* \nfunc probe() throws -> Data { try Data(contentsOf: URL(fileURLWithPath: #filePath).appendingPathComponent(name)) }\n' }],
+  ["a5-S3 a backtick test name holding /*", { [TESTS + "/ProbeA.swift"]: 'struct ProbeRaw {\n    @Test func `strips leading /* from globs`() {}\n    func probe() throws -> Data {\n        let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n        return try Data(contentsOf: here.appendingPathComponent(name))\n    }\n}\n' }],
+  ["a5-S4 a module helper named like an assertion", { [TESTS + "/ProbeA.swift"]: 'func check(_ name: String, file: StaticString = #filePath, line: UInt = #line) throws { try XCTAssertMatchesServerSource(name, file: file, line: line) }\nfunc XCTAssertMatchesServerSource(_ name: String, file: StaticString, line: UInt) throws { _ = try String(contentsOfFile: "\\(file)" + name) }\n' }],
+  ["a5-S4 a module func shadowing XCTFail", { [TESTS + "/ProbeA.swift"]: 'func check(file: StaticString = #filePath) { XCTFail("x", file: file) }\nfunc XCTFail(_ m: String, file: StaticString) { _ = try? String(contentsOfFile: "\\(file)") }\n' }],
+  ["a5-S5 callAsFunction", { [TESTS + "/ProbeA.swift"]: 'struct ServerSources {\n    func callAsFunction(from testFile: String = #filePath) -> [URL] {\n        let repo = URL(fileURLWithPath: testFile).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()\n        let all = FileManager.default.enumerator(at: repo, includingPropertiesForKeys: nil)\n        return all?.allObjects as? [URL] ?? []\n    }\n}\nfunc probe() -> [URL] { ServerSources()() }\n' }],
+  ["a5-S5 an override without the default", { [TESTS + "/ProbeA.swift"]: 'class Reader {\n    func read(from testFile: String = #filePath) throws -> Data {\n        let here = URL(fileURLWithPath: testFile).deletingLastPathComponent()\n        return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n    }\n}\nfinal class JSReader: Reader {\n    override func read(from testFile: String) throws -> Data { try Data(contentsOf: URL(fileURLWithPath: testFile + name)) }\n}\nfunc probe() throws -> Data { try Reader().read() }\n' }],
+  ["a5-S6 parentDirectory", { [OTHER]: FILES[OTHER] + 'func probe() throws -> URL {\n    var dir = CalendarOracle.fixtureURL("small.json")\n    for _ in 0..<5 { dir = try #require(dir.resourceValues(forKeys: [.parentDirectoryURLKey]).parentDirectory) }\n    return dir\n}\n' }],
+  ["a5-S8 a file:// URL", { [OTHER]: FILES[OTHER] + 'let f = URL(string: "file:///Users/jpark/work/parentodoos/functions/src/anchors.js")!\n' }],
+  ["a5-S8 a // inside an absolute path", { [OTHER]: FILES[OTHER] + 'let f = "/Users/jpark/work/parentodoos/functions//src/anchors.js"\n' }],
+  ["a5-S8 a percent-escaped absolute path", { [OTHER]: FILES[OTHER] + 'let f = URL(string: "file:///Users/jpark/work/parentodoos/functions%2Fsrc/anchors.js")!\n' }],
+  ["a5-S9 an XCTIssue file", { [TESTS + "/ProbeA.swift"]: 'class Recording: XCTestCase {\n    var files: [URL] = []\n    override func record(_ issue: XCTIssue) { if let url = issue.sourceCodeContext.location?.fileURL { files.append(url) }; super.record(issue) }\n}\n' }],
+  ["a5-S9 Mirror", { [TESTS + "/ProbeA.swift"]: 'func probe() throws -> String {\n    let test = try #require(Test.current)\n    return try #require(Mirror(reflecting: test).descendant("sourceLocation", "_filePath") as? String)\n}\n' }],
+  ["a5-S10 the repo root from the Info.plist", { [TESTS + "/ProbeA.swift"]: 'final class ProbeInfo {\n    func root() -> String { Bundle(for: ProbeInfo.self).object(forInfoDictionaryKey: "RepoRoot") as! String }\n}\n' }],
+  ["a5-S11 a marker that runs into a [ line", { [TESTS + "/ProbeA.swift"]: 'enum Span {\n    static func folder() -> URL {\n        // replay-path: none (the folder of the test bundle)\n        let dir = Bundle(for: Token.self).bundleURL.deletingLastPathComponent()\n        [URL(fileURLWithPath: #filePath)].forEach { reports.append($0) }\n        return dir\n    }\n    nonisolated(unsafe) static var reports: [URL] = []\n    final class Token {}\n}\n' }],
 ];
 
 test("every form outside the proven ones that holds a root or climbs is a fault (the round 1-3 corpus)", (t) => {
   const silent = [];
   for (const [why, extra] of CORPUS) {
-    const found = problems(makeRepo(t, { extra: { "functions/src/anchors.js": "new\n", ...extra } }));
+    const files = { "functions/src/anchors.js": "new\n", ...extra };
+    let found = problems(makeRepo(t, { extra: files }));
+    // A probe with a marker gets the pin the check asks for, so only what the marker leaves out can fail.
+    for (const [file, source] of Object.entries(extra)) {
+      const pin = found.map((fault) => fault.startsWith(file + ":") && /\(a file with markers and no pin\)/.test(fault) && /"\/\/ replay-pin: ([0-9a-f]{12})"/.exec(fault)).find(Boolean);
+      if (pin) files[file] = "// replay-pin: " + pin[1] + "\n" + source;
+    }
+    found = problems(makeRepo(t, { extra: files }));
     if (found.length === 0) silent.push(why);
   }
   assert.deepEqual(silent, []);
@@ -320,7 +345,7 @@ test("the forms the check proves are no fault, and each names the path it comput
     ["URL(filePath:) as the root of a local", TESTS + "/ProbeA.swift", 'func probe() throws -> Data {\n    let here = URL(filePath: #filePath).deletingLastPathComponent()\n    return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n}\n'],
     ["a private root parameter no call passes", TESTS + "/ProbeA.swift", 'enum Probe {\n    static func use() throws { _ = try Self.load(named: "x") }\n    private static func load(named: String, from testFile: String = #filePath) throws -> Data {\n        let here = URL(fileURLWithPath: testFile).deletingLastPathComponent()\n        return try Data(contentsOf: here.appendingPathComponent("Fixtures/Graph/graph.json"))\n    }\n}\n'],
     ["a SourceLocation and a StaticString passed to assertions", TESTS + "/ProbeA.swift", 'func check(_ ok: Bool, sourceLocation: SourceLocation = #_sourceLocation) {\n    #expect(ok, sourceLocation: sourceLocation)\n    if !ok { Issue.record("no", sourceLocation: sourceLocation) }\n}\nfunc legacy(_ ok: Bool, file: StaticString = #filePath, line: UInt = #line) {\n    XCTAssertTrue(ok, file: file, line: line)\n}\n'],
-    ['".." compared, and run-time strings that hold no root', OTHER, FILES[OTHER] + 'let safe = parts.allSatisfy { $0 != ".." && $0 != "." }\nlet doc = "families/\\(id)/todos/\\(todo)"\nlet png = out.appendingPathComponent("\\(name).png")\nlet key = parts.joined(separator: "/")\nlet range = "\\(a)..\\(b)"\n'],
+    ['".." compared, and run-time strings that hold no root', OTHER, FILES[OTHER] + 'let safe = parts.allSatisfy { $0 != ".." && $0 != "." }\nlet doc = "families/\\(id)/todos/\\(todo)"\nlet png = out.appendingPathComponent("\\(name).png")\nlet key = parts.joined(separator: "/")\nlet range = "\\(a)..\\(b)"\nlet parts = "1.12.3".split(separator: ".")\nlet cut = Truncator(limit: 10, marker: "...")\n'],
   ]) {
     assert.deepEqual(problems(makeRepo(t, { extra: { [file]: source } })), [], why);
   }
