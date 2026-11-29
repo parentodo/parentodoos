@@ -53,6 +53,8 @@ const FULL = [
   "node scripts/verify/check-formal-model.js --gate",
   FULL_LOCAL_BUILD_ROW,
   FUNCTIONS_EMULATOR_ROW,
+  // Every git-hook check on the whole tree: a lane push runs the push-range checks over its range only.
+  "scripts/verify/run-checks.sh --all",
 ];
 
 const GATES = {
@@ -64,14 +66,7 @@ const GATES = {
     "scripts/verify/verify-arch.sh",
     "~/.local/bin/buildslot scripts/local-build.sh --gate --phase unit",
   ],
-  full: [
-    "scripts/verify/verify-arch.sh",
-    "node scripts/verify/check-formal-model.js --gate",
-    FULL_LOCAL_BUILD_ROW,
-    FUNCTIONS_EMULATOR_ROW,
-    // Every git-hook check on the whole tree: a lane push runs the push-range checks over its range only.
-    "scripts/verify/run-checks.sh --all",
-  ],
+  full: FULL,
   calendar: [...FULL, CALENDAR_TIER_B_ROW],
 };
 
