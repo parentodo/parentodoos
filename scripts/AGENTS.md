@@ -67,7 +67,7 @@
   - `GATE-HOLD`: 게이트나 게이트 세션이 이 Mac의 잠금을 쥔 동안 진입점(`build-slot.sh acquire`·`run`, `xcodebuild-test.sh`, `local-build.sh`, `run-checks.sh --all`, `check-formal-model.js`)은 시작하지 않는다. 통과값은 없다. 게이트가 시작한 것(조상이 holder)과 게이트보다 먼저 시작한 진입점의 뒤 단계만, 프로세스 표로 통과한다.
   - `DEV-LOCK-TAMPER`(가드): 잠금 파일과 잠금 내부(`build/lib/flock-unit.sh`, `lock_` 함수, `gate-hold-holder.pl`)를 손으로 건드리지 않는다. 잠금 변수 이름 규칙은 없다. 어떤 변수도 권한을 주지 않는다(`PARENTODO_DEV_LOCK_PATH`는 테스트의 잠금을 더할 뿐이고, 이 Mac의 잠금은 항상 묻는다).
   - `PUSH-RECEIVER`(pre-push): `--receive-pack`·`--exec`·`remote.<name>.receivepack`으로 받는 쪽 명령을 정한 push는 거절한다. `push-std.sh`도 두 옵션을 거절한다. `PARENTODO_DEV_LOCK_PATH`가 설정된 push는 `gate-hold-check.sh`로 이 Mac의 잠금을 묻고, 게이트 옆에서는 `PUSH-LOCK`으로 거절된다.
-  - `push-std.sh`는 클론 설정 파일의 `core.hooksPath`를 `git -c`로 고정한다. 그 값이 없는 클론과 환경의 `GIT_DIR`·`GIT_WORK_TREE`·`GIT_COMMON_DIR`·`GIT_CONFIG`는 거절한다.
+  - `push-std.sh`는 클론 설정 파일의 `core.hooksPath`를 `git -c`로 고정한다. 그 값이 없는 클론과 환경의 `GIT_DIR`·`GIT_WORK_TREE`·`GIT_COMMON_DIR`·`GIT_CONFIG`·`GIT_CONFIG_*`(`COUNT`·`KEY_<n>`·`VALUE_<n>`·`PARAMETERS`·`GLOBAL`·`SYSTEM`·`NOSYSTEM`, 빈 값 포함)는 거절한다.
   - 테스트의 push는 원격 이름 `fixture`, 자기 잠금 경로, 자기 bare 저장소로 한다. `sealedEnv`(`build/lib/test-env.js`)가 테스트 자식에게 빈 잠금 경로를 준다. 진입점을 시작하는 테스트 파일은 게이트 옆에서 손으로 돌리면 `GATE-HOLD`로 실패한다.
 
 ## 지정 테스트 실행 (`build/xcodebuild-test.sh`)

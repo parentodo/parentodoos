@@ -431,6 +431,6 @@
     "from": "js: git config in the environment of push-std.sh does not move the hooks folder: every push runs the hooks the clone names",
     "to": "js: push-std.sh refuses git config that comes in its environment, set or empty, before it takes the lock",
     "reason": "Lead ruling of 2026-11-29 on F-N2: GIT_CONFIG_COUNT alone gave a push a remote and its helper (remote.<name>.vcs) that the config file of the clone does not name, which the core.hooksPath pin does not cover, and the Bash guard sees agent commands only. push-std.sh refuses every GIT_CONFIG_* name again; the test proves rc 2, the message and no push for each name, set or empty.",
-    "commit": "0000000"
+    "commit": "fa5fc753f5fbd8b3d31ceeda82b8dcc386cdbf85"
   }
 ]

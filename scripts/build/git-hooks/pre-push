@@ -21,7 +21,7 @@
 #    a folder of this Mac; with it set, a push to any other URL is refused, and so is a push into this clone itself.
 #    The path adds a lock and replaces none: such a push also asks the lock of this Mac, with the rule of
 #    scripts/build/lib/gate-hold-check.sh, and is refused beside a gate or a gate session that did not start it.
-#    A push that names its own receive side (--receive-pack, --exec, remote.<name>.receivepack) is refused under any
+#    A push that names its own receive side by --receive-pack, --exec or remote.<name>.receivepack is refused under any
 #    lock: it goes where that command sends it, so the URL this hook judges says nothing.
 #    So does a push under a moved lock whose git takes its programs from another folder than its own (GIT_EXEC_PATH,
 #    git --exec-path): the git-receive-pack of that folder receives it. A folder that also holds a bash of its own runs

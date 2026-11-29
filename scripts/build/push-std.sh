@@ -8,8 +8,9 @@
 #     the lead's push of dev/build. pre-push refuses every other push to dev/build or main: a lane hands its work to
 #     the lead. <commit id> is the full id of the local dev/build, written out, and the push must send that commit, so
 #     what lands is the commit the lead looked at. It stops a mistake; it proves nothing about who runs it.
-# git runs the hooks folder that the config file of this clone names, whatever git config
-# the environment carries (GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM).
+# git runs the hooks folder that the config file of this clone names. git config in the environment (GIT_CONFIG_COUNT,
+# GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n>, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM,
+# GIT_CONFIG_NOSYSTEM) is refused, set or empty: it can name a remote, and the helper that sends it, that the clone does not.
 # --receive-pack and --exec are refused: they name the command that receives the push, so it goes where that command
 # sends it. pre-push refuses them too, for a git push that this script did not start.
 # A GIT_EXEC_PATH that names another folder than the one git keeps its own programs in is refused: git takes
@@ -45,9 +46,9 @@ for arg in "$@"; do
   esac
 done
 
-# These name the repository, the worktree or the config file that git reads, so they pick the hooks folder of the push.
-for name in GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG; do
-  [ -z "${!name+set}" ] || { echo "push-std: $name is set in the environment, and it names the clone or the config file that this push would take its hooks folder from, at scripts/build/push-std.sh:$LINENO. Fix: unset $name, cd into the worktree you push from, then push again." >&2; exit 2; }
+# These name the repository, the worktree or the git config of the push.
+for name in GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_CONFIG_NOSYSTEM $(compgen -v GIT_CONFIG_KEY_ || true) $(compgen -v GIT_CONFIG_VALUE_ || true); do
+  [ -z "${!name+set}" ] || { echo "push-std: $name is set in the environment, and git takes the repository, the worktree or the config of this push from it, at scripts/build/push-std.sh:$LINENO. Fix: unset $name, cd into the worktree you push from, then push again." >&2; exit 2; }
 done
 # -c is the last config git reads, so the hooks folder of the push is this one.
 hooks="$(git config --local --get core.hooksPath 2>/dev/null || true)"
