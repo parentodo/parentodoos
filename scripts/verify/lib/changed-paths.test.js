@@ -432,6 +432,79 @@ test("attack 7: plain df, du, pgrep, plutil and id pass the pin test, and a node
   assert.deepEqual(failed, []);
 });
 
+// Review r4 of harness-scope: a -v, -h, --help or --version anywhere on a node line dropped every site on it, though
+// node runs the script named before such an option; and plutil passed in forms that write a file.
+test("r4: a node line with -v, -h, --help or --version after its script still has its sites, and plutil fails in every form that writes a file", (t) => {
+  const js = "scripts/verify/probe.js", helper = "scripts/verify/lib/helper.sh";
+  const DYN = (file, text) => (p) => p.startsWith(PROBE + ": " + file + ":") && p.includes(text) && /names no file the walk can read/.test(p);
+  const AT = (key, text) => (p) => p.startsWith(PROBE + ": " + key + " " + text);
+  const WRITES = AT(helper + ":2", "plutil plutil is plutil in a form that can run a file or code");
+  const JS_WRITES = (p) => p.startsWith(PROBE + ": " + js + ":") && p.includes(" is plutil in a form that can run a file or code");
+  const NO_LIST = (p) => p.startsWith(PROBE + ": scripts/verify/peek-new.js (named by functions/src/peek.test.js) is on no list");
+  const cases = [
+    ["node <var path> -v", { [PROBE]: append('D="scripts/verify"\nnode "$D/peek-new.js" -v') }, DYN(PROBE, "peek-new.js")],
+    ["node <var path> --version", { [PROBE]: append('D="scripts/verify"\nnode "$D/peek-new.js" --version') }, DYN(PROBE, "peek-new.js")],
+    ["a spawn of node <built path> --help", { [js]: append('spawnSync(process.execPath, [path.join(__dirname, "peek-new.js"), "--help"]);') }, DYN(js, "path.join")],
+    ["node --test <file> -h", { [PROBE]: append("node --test functions/src/peek.test.js -h"), ...PEEK_TEST }, NO_LIST],
+    ["node --test <file> -v <file>", { [PROBE]: append("node --test functions/src/peek-new.js -v functions/src/peek.test.js"), ...PEEK_TEST }, NO_LIST],
+    ["node --test <file> --help <file>", { [PROBE]: append("node --test functions/src/peek-new.js --help functions/src/peek.test.js"), ...PEEK_TEST }, NO_LIST],
+    ["node --test <file> -e <file>", { [PROBE]: append("node --test functions/src/peek-new.js -e functions/src/peek.test.js"), ...PEEK_TEST }, AT(PROBE + ":8", "node -e names no file the walk can read")],
+    ["a spawn of node --test <file> -h <file>", { [js]: append('spawnSync(process.execPath, ["--test", "functions/src/peek-new.js", "-h", "functions/src/peek.test.js"]);'), ...PEEK_TEST }, NO_LIST],
+    ["plutil $'\\x2dconvert'", { [helper]: append("plutil $'\\x2dconvert' json parentodo-ios/Parentodo/Info.plist") }, WRITES],
+    ["plutil with an option in a variable", { [helper]: append('op=-convert; plutil "$op" json parentodo-ios/Parentodo/Info.plist') }, WRITES],
+    ["plutil \"$@\"", { [helper]: append('pl() { plutil "$@"; }') }, WRITES],
+    ["sort $'\\x2d-compress-program=sh'", { [helper]: append("sort $'\\x2d-compress-program=sh' /dev/null") }, AT(helper + ":2", "sort sort is sort in a form that can run a file or code")],
+    ["plutil with an unquoted variable, which splits", { [helper]: append('x="-convert xml1 parentodo-ios/Parentodo/Info.plist"; plutil $x') }, WRITES],
+    ["plutil \"\"$v, which splits", { [helper]: append('v="-convert json f"; plutil ""$v') }, WRITES],
+    ["plutil ''$(...)", { [helper]: append("plutil ''$(echo -convert json f)") }, WRITES],
+    ["plutil <file>\"\"$v", { [helper]: append('v=" -o scripts/verify/peek-new.js"; plutil -convert json -o - f""$v') }, WRITES],
+    ["plutil {a,b} brace expansion", { [helper]: append("plutil {-convert,json,f}") }, WRITES],
+    ["a JS plutil spread", { [js]: append('const a = ["-convert", "json", "f"]; execFileSync("plutil", [...a]);') }, JS_WRITES],
+    ["a JS plutil args list that is not one array literal", { [js]: append('const a = ["-convert", "json", "f"]; execFileSync("plutil", [].concat(a));') }, JS_WRITES],
+    ["a JS shell string with plutil \"\"$1", { [js]: (text) => text.replace("{ execFileSync, spawnSync }", "{ execFileSync, execSync, spawnSync }") + "execSync('plutil \"\"$1');\n" }, (p) => p.startsWith(PROBE + ": " + js + ":") && /plutil/.test(p)],
+    ["a JS sort with an args list that is not one array literal", { [js]: append('execFileSync("sort", ["--compress-program=sh"].concat(n));') }, (p) => p.startsWith(PROBE + ": " + js + ":") && p.includes(" is sort in a form that can run a file or code")],
+    ["a JS tee with an args list that is not one array literal", { [js]: append('execFileSync("tee", ["out"].concat(n));') }, (p) => p.startsWith(PROBE + ": " + js + ":") && p.includes(" is tee in a form that can run a file or code")],
+    ["a JS spawn with a quoted shell key", { [js]: append('execFileSync("ls", ["f"], { "shell": true });') }, (p) => p.startsWith(PROBE + ": " + js + ":") && /shell/.test(p)],
+    ["a JS spawn with the shell shorthand", { [js]: append('const shell = true; execFileSync("ls", ["f"], { shell });') }, (p) => p.startsWith(PROBE + ": " + js + ":") && /shell/.test(p)],
+    ["plutil \"${a[@]}\"", { [helper]: append('a=(-convert json f); plutil "${a[@]}"') }, WRITES],
+    ["plutil \"${a[@]:0}\"", { [helper]: append('a=(-convert json f); plutil "${a[@]:0}"') }, WRITES],
+    ["plutil $'\\u002do', which bash 3.2 does not decode", { [helper]: append("plutil -convert json $'\\u002do' - parentodo-ios/Parentodo/Info.plist") }, WRITES],
+    ["plutil $'\\UFFFFFFFF'", { [helper]: append("plutil $'\\UFFFFFFFF' parentodo-ios/Parentodo/Info.plist") }, WRITES],
+    ["sort $'--compress-program=\\u0073h'", { [helper]: append("sort $'--compress-program=\\u0073h' /dev/null") }, AT(helper + ":2", "sort sort is sort in a form that can run a file or code")],
+    ["tee $'out\\0.txt', which bash 3.2 ends at the NUL", { [helper]: append("printf x | tee $'out\\0.txt' >/dev/null") }, AT(helper + ":2", "tee tee is tee in a form that can run a file or code")],
+    ["a JS spawn with shell: true", { [js]: append('execFileSync("plutil", ["-p", "f"], { shell: true });') }, (p) => p.startsWith(PROBE + ": " + js + ":") && /shell/.test(p)],
+    ["a JS plutil args array in a variable", { [js]: append('const a = ["-convert", "json", "f"]; execFileSync("plutil", a);') }, JS_WRITES],
+    ["a JS plutil option in a variable", { [js]: append('const op = "-convert"; execFileSync("plutil", [op, "json", "f"]);') }, JS_WRITES],
+    ["plutil -convert in place", { [helper]: append("plutil -convert xml1 parentodo-ios/Parentodo/Info.plist") }, WRITES],
+    ["plutil -insert", { [helper]: append("plutil -insert k -string v parentodo-ios/Parentodo/Info.plist") }, WRITES],
+    ["plutil -replace", { [helper]: append("plutil -replace k -string v parentodo-ios/Parentodo/Info.plist") }, WRITES],
+    ["plutil -remove", { [helper]: append("plutil -remove k parentodo-ios/Parentodo/Info.plist") }, WRITES],
+    ["plutil -create", { [helper]: append("plutil -create xml1 scripts/verify/peek-new.sh") }, WRITES],
+    ["plutil -extract to a format other than raw, in place", { [helper]: append("plutil -extract k xml1 parentodo-ios/Parentodo/Info.plist") }, WRITES],
+    ["plutil -o <path>", { [helper]: append("plutil -convert json -o scripts/verify/peek-new.js parentodo-ios/Parentodo/Info.plist") }, WRITES],
+    ["plutil -e <extension>", { [helper]: append("plutil -convert json -e js parentodo-ios/Parentodo/Info.plist") }, WRITES],
+    ["plutil with an option it does not know", { [helper]: append("plutil -x parentodo-ios/Parentodo/Info.plist") }, WRITES],
+  ];
+  const missed = cases.filter(([, edits, expected]) => !pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED).some(expected)).map(([name]) => name);
+  assert.deepEqual(missed, []);
+});
+
+test("r4: node -v and node --version alone, and the read forms of plutil, pass the pin test", (t) => {
+  const js = "scripts/verify/probe.js", helper = "scripts/verify/lib/helper.sh";
+  const cases = [
+    ["node -v", { [helper]: append('v="$(node -v)"') }],
+    ["node --version", { [helper]: append("node --version >/dev/null") }],
+    ["plutil -p", { [helper]: append('plutil -p "$root/parentodo-ios/Parentodo/Info.plist" >/dev/null') }],
+    ["plutil -type", { [helper]: append('plutil -type k "$root/parentodo-ios/Parentodo/Info.plist" >/dev/null') }],
+    ["plutil -extract raw", { [helper]: append('w="$(plutil -extract WorkspacePath raw "$plist" 2>/dev/null || echo "")"') }],
+    ["plutil -extract raw -o -", { [helper]: append('b="$(plutil -extract CFBundleIdentifier raw -o - "$plist_path")"') }],
+    ["bash -c $'...' with an escaped line break", { [helper]: append("bash -c $'echo a\\necho b' >/dev/null") }],
+    ["plutil -convert -o - in JS", { [js]: append('execFileSync("plutil", ["-convert", "json", "-o", "-", path.join(__dirname, "Info.plist")], { encoding: "utf8" });') }],
+  ];
+  const failed = cases.map(([name, edits]) => [name, pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED)]).filter(([, problems]) => problems.length);
+  assert.deepEqual(failed, []);
+});
+
 // Review r7 of hooks-targeted: a Sources .swift file that is a symlink passed --range when only its target changed (the
 // link's own entry did not), while --commit failed check 10. The repo holds symlinks of two shapes only; any other is
 // refused, so no check has to follow a link to see a change.
