@@ -45,6 +45,9 @@ const KEY_TOKENS = [
   "requestTrackingAuthorization",
   "CoreLocation",
   "CLLocationManager",
+  "AdSupport",
+  "ASIdentifierManager",
+  "advertisingIdentifier",
 ];
 const SOURCE_ONLY_TOKENS = ["attConsentStatus", "lastLoginCity", "lastLoginCountry", "freeipapi"];
 const BACKGROUND_LOCATION = /UIBackgroundModes[\s\S]{0,400}?(?:["'>\s-])location(?:["'<\s,\]]|$)/i;
@@ -360,9 +363,13 @@ function nestedPlistHits(app) {
 // (otool -L), an undefined symbol (nm -u), or a name in the raw bytes, which also catches a dlopen path or a
 // class looked up by string. Apple's strings -a reads only sections, not load commands or the symbol table.
 const MACHO_MAGIC = new Set(["feedface", "cefaedfe", "feedfacf", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"]);
-const LINK = /CoreLocation|MapKit|AppTrackingTransparency/i;
-const SYMBOL = /CoreLocation|AppTrackingTransparency|CLLocation|CLGeocoder|CLPlacemark|CLBeacon|CLRegion|CLCircularRegion|CLMonitor|CLVisit|CLHeading|CLFloor|CLServiceSession|CLBackgroundActivitySession|ATTrackingManager/;
-const BYTES = /[\x20-\x7e]*(?:CoreLocation|AppTrackingTransparency|CLLocationManager|ATTrackingManager)[\x20-\x7e]*/gi;
+const LINK = /CoreLocation|MapKit|AppTrackingTransparency|AdSupport/i;
+const SYMBOL = /CoreLocation|AppTrackingTransparency|CLLocation|CLGeocoder|CLPlacemark|CLBeacon|CLRegion|CLCircularRegion|CLMonitor|CLVisit|CLHeading|CLFloor|CLServiceSession|CLBackgroundActivitySession|ATTrackingManager|ASIdentifierManager/;
+// The bytes name AdSupport only by its framework path, since Firebase Analytics logs "The AdSupport Framework is not
+// currently linked".
+const BYTE_TOKENS = ["CoreLocation", "AppTrackingTransparency", "CLLocationManager", "ATTrackingManager", "ASIdentifierManager",
+  "advertisingIdentifier", "AdSupport\\.framework", ...SOURCE_ONLY_TOKENS];
+const BYTES = new RegExp("[\\x20-\\x7e]*(?:" + BYTE_TOKENS.join("|") + ")[\\x20-\\x7e]*", "gi");
 
 // import AppIntents or import Intents weak-links the Swift overlay libswiftCoreLocation and leaves these names, with no
 // CoreLocation framework link and no CoreLocation symbol (measured in round 8). Only these exact lines are allowed.
