@@ -61,6 +61,8 @@ function makeWorktree(t, volume) {
     fs.writeFileSync(path.join(root, file), body, { mode });
   };
   for (const file of REAL) put(file, fs.readFileSync(path.join(REPO, file), "utf8"), 0o755);
+  put("scripts/verify/checks.d/14-symlinks.sh", "#!/bin/bash\n# run-checks: tree\nexit 0\n", 0o755);
+  put("scripts/verify/checks.d/15-ios-source-scans.sh", "#!/bin/bash\n# run-checks: tree\nexit 0\n", 0o755);
   fs.symlinkSync(path.join(BIN, "check-ds-catalog.sh"), path.join(root, "scripts/verify/check-ds-catalog.sh"));
   put("scripts/verify/check-arch-ratchet-raise.js", "process.exit(0);\n");
   put("scripts/verify/arch-ratchet-baseline.json", '{"rules": {}}\n');
@@ -119,6 +121,34 @@ test("a second run reuses the swift test pass and the checker build, and still r
   assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.deepEqual(second.calls, [CHECKER]);
   assert.match(second.stdout, /^architecture tests: cache hit [0-9a-f]{12} /m);
+});
+
+test("MERGE_GATE=true runs swift test over a recorded pass and still records its own", (t) => {
+  const tree = makeWorktree(t, volume(t));
+  const gate = tree.run({ MERGE_GATE: "true" });
+  assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  assert.deepEqual(gate.calls, COLD);
+  assert.deepEqual(tree.run().calls, [CHECKER], "a run outside the gate uses the pass the gate recorded");
+  const again = tree.run({ MERGE_GATE: "true" });
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.deepEqual(again.calls, COLD);
+  assert.doesNotMatch(again.stdout, /^architecture tests: cache hit/m);
+});
+
+// Pre-review attack of gate-no-stamp F1: a planted binary under the checker cache passed check 11 inside the merge gate.
+// A cached binary is a file its own user can write, like a pass, so the gate builds its own and runs that one.
+test("MERGE_GATE=true builds the checker over a cached binary, runs its own build, and leaves it in the cache", (t) => {
+  const vol = volume(t);
+  const tree = makeWorktree(t, vol);
+  assert.deepEqual(tree.run().calls, COLD);
+  const [key] = binaries(vol);
+  const cached = path.join(vol, "DerivedData", "architecture-check", key, "architecture-check");
+  fs.writeFileSync(cached, '#!/bin/bash\necho "planted $*" >> "$FAKE_LOG"\nexit 0\n', { mode: 0o755 });
+  const gate = tree.run({ MERGE_GATE: "true" });
+  assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  assert.deepEqual(gate.calls, COLD, "the merge gate ran the cached checker");
+  assert.deepEqual(binaries(vol), [key]);
+  assert.deepEqual(tree.run().calls, [CHECKER], "a lane run does not use the checker the merge gate built");
 });
 
 test("another worktree with the same rules hits both caches", (t) => {

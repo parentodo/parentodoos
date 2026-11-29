@@ -57,7 +57,7 @@ async function run() {
     firestore("PATCH", `accountDeletionRequests/${owner.localId}`, other.idToken, { source: s("app") }));
   if (!await readAdmin(`accountDeletionRequests/${owner.localId}`)) throw new Error("the request record was changed");
 
-  // A re-sign-in mid-deletion: the app's finalizeUser writes users/{uid}, which the fence refuses.
+  // A re-sign-in mid-deletion: the app's SignInService.finalize writes users/{uid}, which the fence refuses.
   const reSignIn = await signUp("deleting-resignin");
   await seedAdmin(`accountDeletions/${reSignIn.localId}`, fenceDoc());
   await expectPermissionDenied("re-sign-in mid-deletion: users create hits the fence",

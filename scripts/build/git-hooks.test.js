@@ -5,6 +5,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, ZERO, bodyFile, hookTree, env, repoWithRemote, checkedLine, markChecked, output, armedRepo, push } = require("./git-hooks.fixture.js");
+const { record: recordReceipt } = require("../review/review-receipt.fixture.js");
 
 // --- commit-msg ---
 function commitMsg(t, subject, prepare = () => {}) {
@@ -193,6 +194,29 @@ test("pre-push decides the run of a commit by the remote refs it goes to, never 
   }
 });
 
+// 2026-11-27 (check63-landing-base): lib/landing-base.js reads PARENTODO_PUSH_REF, and a lane ref at the local dev/build
+// tip is its own base there. A commit pushed to main or prod/build and to a lane with no trusted base was run once with
+// the first ref listed, so the lane ref could make the protected push's checks judge nothing.
+const protectedWithLane = (branch) => (t) => {
+  const { hooks } = hookTree(t);
+  const ran = path.join(hooks, "../../../ran-ref.txt");
+  fs.rmSync(path.join(hooks, "../../verify/run-checks.sh"));
+  fs.writeFileSync(path.join(hooks, "../../verify/run-checks.sh"), `#!/usr/bin/env bash\necho "$* $PARENTODO_PUSH_REF" >> ${JSON.stringify(ran)}\n`, { mode: 0o755 });
+  const ranModes = () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []);
+  const { repo, ok } = repoWithRemote(t);
+  const tip = ok("rev-parse", "dev/build");
+  const lane = `refs/heads/dev/build ${tip} refs/heads/chore/y ${ZERO}\n`;
+  const prot = `refs/heads/dev/build ${tip} refs/heads/${branch} ${ZERO}\n`;
+  for (const input of [lane + prot, prot + lane]) {
+    const before = ranModes().length;
+    const result = spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], { cwd: repo, encoding: "utf8", env, input });
+    assert.equal(result.status, 0, output(result));
+    assert.deepEqual(ranModes().slice(before), [`--commit ${tip} refs/heads/${branch}`], input);
+  }
+};
+test("pre-push runs a commit pushed to main and to an unchecked lane as main, in either order", protectedWithLane("main"));
+test("pre-push runs a commit pushed to prod/build and to an unchecked lane as prod/build, in either order", protectedWithLane("prod/build"));
+
 // Review r6 of hooks-targeted: a commit that broke scripts/build/build-paths.sh (checks 11 and 50 run it) got the range
 // run from a trusted base, passed, and was recorded. A change to the check harness gets every check on the whole tree.
 test("pre-push gives a lane push that changes the check harness every check on the whole tree, from a trusted base too", (t) => {
@@ -220,7 +244,7 @@ test("pre-push records the tree alone, and a lane commit that changes a check or
   ok("checkout", "-q", "-b", "lane");
   markChecked(repo, git, "dev/build");
   const docs = commit("docs/a.md", "a\n", "docs: a");
-  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(origin\/dev\/build, for a new ref\)/);
+  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the local dev\/build, for a new ref\)/);
   assert.equal(fs.readFileSync(record, "utf8").split("\n")[1], ok("rev-parse", "lane^{tree}"));
   const tool = commit("scripts/verify/check-new.js", "module.exports = 1;\n", "feat(verify): a new check");
   assert.match(output(pushLane()), /every check on the whole tree, because scripts\/verify\/check-new\.js is part of the check harness/);
@@ -271,6 +295,90 @@ test("pre-push gives a commit pushed to a lane and to main or prod/build every c
       assert.deepEqual(ranModes().slice(before), [`--commit ${onDevBuild}`], branch + ": " + input);
     }
   }
+});
+
+// 2026-11-28: origin/dev/build lags the local dev/build by about 1800 commits (it is pushed only before a TestFlight
+// deploy) and its tree is never recorded, and a push by URL (fenced clones) never resolves refs/remotes/<url>/dev/build,
+// so every first push of a lane ran every check on the whole tree. A dev/build of this clone whose tree a pass here
+// recorded is a base as good as any other recorded tree; refs/gates/* proves nothing (it is fetched from origin).
+function aheadOfRemote(t) {
+  const { hooks, ranModes } = hookTree(t);
+  const fixture = repoWithRemote(t);
+  const remoteTip = fixture.ok("rev-parse", "dev/build");
+  const ahead = fixture.commit("docs/landed.md", "landed\n", "docs: landed");
+  const pushTo = (to, ref) => fixture.git("-c", `core.hooksPath=${hooks}`, "push", to, ref);
+  const runs = () => ranModes().filter((mode) => /^--(range|commit) /.test(mode));
+  return { ...fixture, hooks, runs, remoteTip, ahead, pushTo, url: path.join(fixture.repo, "../origin.git") };
+}
+
+test("pre-push checks a new lane ref against the local dev/build when this clone recorded its tree, by remote name and by URL", (t) => {
+  const { ok, commit, git, repo, runs, ahead, pushTo, url } = aheadOfRemote(t);
+  markChecked(repo, git, "dev/build");
+  ok("checkout", "-q", "-b", "lane");
+  const lane = commit("docs/a.md", "a\n", "docs: a");
+  const named = pushTo("origin", "lane");
+  assert.equal(named.status, 0, output(named));
+  assert.match(output(named), /once against the tree of [0-9a-f]{12} \(the local dev\/build, for a new ref\): 1 changed files/);
+  ok("checkout", "-q", "-b", "by-url", "dev/build");
+  const byUrl = commit("docs/b.md", "b\n", "docs: b");
+  const unnamed = pushTo(url, "by-url");
+  assert.equal(unnamed.status, 0, output(unnamed));
+  assert.deepEqual(runs(), [`--range ${ahead} ${lane}`, `--range ${ahead} ${byUrl}`]);
+});
+
+test("pre-push checks a new lane ref against refs/remotes/local/dev-build when the clone has no dev/build branch", (t) => {
+  const { ok, commit, git, repo, runs, ahead, pushTo, url } = aheadOfRemote(t);
+  ok("update-ref", "refs/remotes/local/dev-build", ahead);
+  ok("checkout", "-q", "-b", "lane");
+  ok("branch", "-D", "dev/build");
+  markChecked(repo, git, "refs/remotes/local/dev-build");
+  const lane = commit("docs/a.md", "a\n", "docs: a");
+  const result = pushTo(url, "lane");
+  assert.equal(result.status, 0, output(result));
+  assert.match(output(result), /once against the tree of [0-9a-f]{12} \(refs\/remotes\/local\/dev-build/);
+  assert.deepEqual(runs(), [`--range ${ahead} ${lane}`]);
+});
+
+test("pre-push trusts the local dev/build only as an ancestor with a recorded tree, never through refs/gates, and not for a harness change", (t) => {
+  const cases = [
+    ["not an ancestor: the remote dev/build as before", ({ ok, git, repo, remoteTip }) => {
+      markChecked(repo, git, "dev/build");
+      markChecked(repo, git, remoteTip);
+      ok("checkout", "-q", "-b", "lane", remoteTip);
+    }, (lane, { remoteTip }) => `--range ${remoteTip} ${lane}`, /\(origin\/dev\/build, for a new ref\)/],
+    ["an ancestor whose tree is not recorded", ({ ok }) => ok("checkout", "-q", "-b", "lane"),
+      (lane) => `--commit ${lane}`, /no push of this clone checked the tree of origin\/dev\/build/],
+    ["a gate ref for its tree and no recorded tree", ({ ok }) => {
+      ok("update-ref", `refs/gates/full/${ok("rev-parse", "dev/build^{tree}")}`, "dev/build");
+      ok("checkout", "-q", "-b", "lane");
+    }, (lane) => `--commit ${lane}`, /no push of this clone checked the tree of origin\/dev\/build/],
+    ["refs/remotes/local/dev-build as an ancestor whose tree is not recorded", ({ ok }) => {
+      ok("update-ref", "refs/remotes/local/dev-build", "dev/build");
+      ok("checkout", "-q", "-b", "lane");
+      ok("branch", "-D", "dev/build");
+    }, (lane) => `--commit ${lane}`, /no push of this clone checked the tree of origin\/dev\/build/],
+  ];
+  for (const [name, setup, expected, message] of cases) {
+    t.test(name, (t) => {
+      const fixture = aheadOfRemote(t);
+      setup(fixture);
+      const lane = fixture.commit("docs/a.md", "a\n", "docs: a");
+      const result = fixture.pushTo("origin", "lane");
+      assert.equal(result.status, 0, output(result));
+      assert.match(output(result), message);
+      assert.deepEqual(fixture.runs(), [expected(lane, fixture)]);
+    });
+  }
+  t.test("a lane that changes the check harness", (t) => {
+    const { ok, commit, git, repo, runs, pushTo } = aheadOfRemote(t);
+    markChecked(repo, git, "dev/build");
+    ok("checkout", "-q", "-b", "lane");
+    const lane = commit("scripts/build/build-paths.sh", "#!/usr/bin/env bash\nexit 1\n", "fix(build): break build-paths");
+    const result = pushTo("origin", "lane");
+    assert.equal(result.status, 0, output(result));
+    assert.match(output(result), /every check on the whole tree, because scripts\/build\/build-paths\.sh is part of the check harness/);
+    assert.deepEqual(runs(), [`--commit ${lane}`]);
+  });
 });
 
 test("pre-push lets direct docs commits reach dev/build: they need no receipt", (t) => {
@@ -372,6 +480,70 @@ test("post-merge is quiet for a docs-only fast-forward and on a lane branch", (t
   commit("docs/b.md", "b\n", "docs: b");
   ok("checkout", "-q", "other");
   assert.doesNotMatch(output(git("merge", "--ff-only", "code")), /LANDING-RECEIPT/);
+});
+
+// A landing on dev/build keeps its tree a trusted base for lane pushes (pre-push reads parentodo-checked-trees): the
+// landed range is checked the way a lane push from the old tree would be, and only a pass is recorded.
+function landing(t, { record = true, files = { "docs/a.md": "a\n" }, fails = false } = {}) {
+  const { hooks } = hookTree(t);
+  const ran = path.join(hooks, "../../../ran-env.txt");
+  fs.rmSync(path.join(hooks, "../../verify/run-checks.sh"));
+  fs.writeFileSync(path.join(hooks, "../../verify/run-checks.sh"), `#!/usr/bin/env bash\necho "$* ${"$"}{PARENTODO_PUSH_REF-unset} [${"$"}{PARENTODO_PUSH_BASE-unset}]" >> ${JSON.stringify(ran)}\n${fails ? "exit 1\n" : ""}`, { mode: 0o755 });
+  const fixture = repoWithRemote(t);
+  const { repo, git, ok } = fixture;
+  const before = ok("rev-parse", "HEAD");
+  if (record) markChecked(repo, git, "dev/build");
+  ok("checkout", "-q", "-b", "lane");
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), content);
+  }
+  ok("add", "-A");
+  ok("commit", "-q", "-m", "docs: landed");
+  const head = ok("rev-parse", "HEAD");
+  return { ...fixture, hooks, before, head, runs: () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []),
+    recorded: () => { const file = path.join(repo, ".git/parentodo-checked-trees"); return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n") : []; },
+    land: () => { ok("checkout", "-q", "dev/build"); ok("config", "core.hooksPath", hooks); return git("merge", "--ff-only", "lane"); } };
+}
+
+test("post-merge checks a fast-forward of dev/build from a recorded tree against that tree, as a lane push, and records the new tree", (t) => {
+  const { before, head, runs, recorded, land, ok } = landing(t);
+  const merged = land();
+  assert.equal(merged.status, 0, output(merged));
+  assert.equal(runs().length, 1, output(merged));
+  assert.match(runs()[0], new RegExp(`^--range ${before} ${head} refs/heads/\\S+ \\[\\]$`));
+  assert.doesNotMatch(runs()[0], / refs\/heads\/(dev\/build|main|prod\/build) /);
+  assert.deepEqual(recorded(), [ok("rev-parse", `${before}^{tree}`), ok("rev-parse", "HEAD^{tree}")]);
+});
+
+test("post-merge records nothing for a landing from an unrecorded tree or when the check fails", (t) => {
+  t.test("unrecorded", (t) => {
+    const { runs, recorded, land } = landing(t, { record: false });
+    assert.equal(land().status, 0);
+    assert.deepEqual(runs(), []);
+    assert.deepEqual(recorded(), []);
+  });
+  t.test("failing check", (t) => {
+    const { runs, recorded, land, ok, before } = landing(t, { fails: true });
+    const merged = land();
+    assert.equal(runs().length, 1, output(merged));
+    assert.deepEqual(recorded(), [ok("rev-parse", `${before}^{tree}`)]);
+    assert.match(output(merged), /because the checks above failed.*git push "\$seed" refs\/heads\/dev\/build/);
+  });
+});
+
+test("post-merge records nothing for a landing that changes the check harness and names the seed command", (t) => {
+  const { runs, recorded, land, ok, repo, before, head } = landing(t, { files: { "scripts/build/build-paths.sh": "#!/usr/bin/env bash\nexit 1\n" } });
+  fs.appendFileSync(path.join(repo, ".git/info/exclude"), "/report.md\n/lane-*.md\n");
+  fs.writeFileSync(path.join(repo, "report.md"), "# review\n");
+  const receipt = recordReceipt(repo, `${before}..${head}`);
+  assert.equal(receipt.status, 0, receipt.stderr);
+  const merged = land();
+  assert.doesNotMatch(output(merged), /LANDING-RECEIPT/);
+  assert.match(output(merged), /scripts\/build\/build-paths\.sh is part of the check harness/);
+  assert.match(output(merged), /git push "\$seed" refs\/heads\/dev\/build:refs\/heads\/seed/);
+  assert.deepEqual(runs(), []);
+  assert.deepEqual(recorded(), [ok("rev-parse", `${before}^{tree}`)]);
 });
 
 // --- the hooks with the real runner ---

@@ -5,10 +5,10 @@
 // The architecture checker accepts a file whose site count equals its entry, so a raised
 // count or a new entry would let new sites through. This compares the baseline with an
 // older copy: --staged against HEAD, --all against every merge base of HEAD with dev/build
-// and origin/dev/build (lib/landing-base.js: the remote side of a push to dev/build, never
-// HEAD itself; PARENTODO_RATCHET_BASE overrides the refs). An entry may follow its file through a rename that git detects, with the
-// same or a lower count. Git hooks run it through
-// scripts/verify/checks.d/31-arch-ratchet-raise.sh.
+// and origin/dev/build (lib/landing-base.js: the remote side of a push to dev/build, HEAD
+// itself only for a lane push of a landed head; PARENTODO_RATCHET_BASE overrides the refs).
+// An entry may follow its file through a rename that git detects, with the same or a lower
+// count. Git hooks run it through scripts/verify/checks.d/31-arch-ratchet-raise.sh.
 "use strict";
 
 const { execFileSync } = require("child_process");

@@ -118,19 +118,21 @@ async function restoreMember(
   await db.runTransaction(async (transaction) => {
     await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
   });
-  const replayOperationId = deterministicOperationId("member-restore", familyId, memberId);
-  const replayOperation = await familyRef.collection("lifecycleOperations").doc(replayOperationId).get();
-  if (replayOperation.exists && replayOperation.data()?.state === "completed") {
-    return {
-      ok: true,
-      operationId: replayOperationId,
-      memberId,
-      restoreTodos: true,
-      restoredTodoIds: [],
-      revision: Number(replayOperation.data()?.revision || expectedMemberRevision + 1),
-      state: "completed",
-      replayed: true,
-    };
+  for (const archivedRevision of [expectedMemberRevision, expectedMemberRevision + 1]) {
+    const replayOperationId = deterministicOperationId("member-restore", familyId, restoreSubject(memberId, archivedRevision));
+    const replayOperation = await familyRef.collection("lifecycleOperations").doc(replayOperationId).get();
+    if (replayOperation.data()?.state === "completed") {
+      return {
+        ok: true,
+        operationId: replayOperationId,
+        memberId,
+        restoreTodos: true,
+        restoredTodoIds: [],
+        revision: archivedRevision + 1,
+        state: "completed",
+        replayed: true,
+      };
+    }
   }
   const member = await db.runTransaction(async (transaction) => {
     await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
@@ -157,7 +159,7 @@ async function restoreMember(
     candidates.map((todo) => `todo:${todo.id}`),
     {},
     now,
-    { subject: memberId, revision: archivedRevision },
+    { subject: restoreSubject(memberId, archivedRevision), revision: archivedRevision },
   );
   let result;
   do {
@@ -227,6 +229,12 @@ async function restoreMember(
     state: result.state,
     replayed: result.state === "completed" && member.archived_at == null,
   };
+}
+
+// #123: each archive gives the Member a new revision, so the archived revision names the archive a restore undoes.
+// A request may name that revision or the one before it, and both reach the same operation.
+function restoreSubject(memberId, archivedRevision) {
+  return `${memberId}:archived-revision:${archivedRevision}`;
 }
 
 module.exports = {

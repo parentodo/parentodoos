@@ -22,11 +22,13 @@ Who calls it, and on what content
   (a cherry-pick runs no pre-commit). dev/build, main, prod/build, and a lane whose <base> is missing or not trusted:
   "run-checks.sh --commit <sha>", so a fresh clone pays one whole-tree run per lane. The list does not key on the
   toolchain: a tree recorded under one swiftlint or node version stays trusted after an upgrade that would fail
-  unchanged files, so such a failure shows at the merge gate, which runs everything, not at the push. A commit pushed to several refs at once gets the strongest run any of them needs, once:
+  unchanged files, so such a failure shows only at the next whole-tree run of that check (a push of dev/build, main
+  or prod/build, or a merge gate row that runs it, below), not at the push. A commit pushed to several refs at once gets the strongest run any of them needs, once:
   dev/build, then --commit, then --range.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
-- Known limits of the targeted lane push (by design; the merge gate runs every check on the exact head, so none of
-  them can reach dev/build): a push-range check sees only the inputs its --staged trigger list or the harness list
+- Known limits of the targeted lane push (by design). The merge gate does not close them: through run-checks.sh it
+  runs only checks 10, 11, 14 and 15 (verify-arch.sh, design and full tiers) and 50 (local-build's functions phase, full
+  tier) on the tree that lands, and a push of dev/build runs every check only after the landing: a push-range check sees only the inputs its --staged trigger list or the harness list
   names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
   the CHANGED_PATHS guard reads one line at a time. Symlinks are limited to two shapes (check 14, below) so that no
   check has to follow a link.
@@ -46,7 +48,17 @@ The tree under check
   pushed commit is staged, so "node scripts/verify/lib/changed-paths.js --staged" lists every file the push changes.
 - The repo tracks symlinks of two shapes only, <dir>/CLAUDE.md -> AGENTS.md and .claude/skills/<name> ->
   ../../.agents/skills/<name>; 14-symlinks.sh refuses any other (symlinkProblems in scripts/verify/lib/changed-paths.js).
-  A link elsewhere would let a folder-reading check see a change its own path never shows.
+  A link elsewhere would let a folder-reading check see a change its own path never shows. The git hooks run check 14,
+  and so does verify-arch.sh in the design and full merge gates. A new link outside docs/** makes a design or full
+  change, so it meets check 14 at the gate. The tier alone does not keep such links out: diff-risk.js --range gives a
+  changed file the tier of each link that points at it or at a folder holding it, with the link text resolved as the
+  OS does, but it compares names exactly, where the Mac's file system ignores case and Unicode form, and it maps
+  nothing for a changed middle link of a chain or a changed folder or gitlink above a link's target. Such a change has
+  the tier of its own path; check 14 at the gate refuses every link but the two allowed shapes. A name spelled in
+  another case than its link target (for example agents.md behind CLAUDE.md -> AGENTS.md) is a known gap of the tier;
+  see issue #137 (https://github.com/parentodo/parentodoos/issues/137). Check 15 also refuses a scanned
+  folder that is reached through a link, and reads a .swift link under its folders only when the file it points at is
+  inside those folders too.
 - The tree holds tracked files only. It has no node_modules, no build output and no ignored file. A check that needs
   installed dependencies installs them once into a cache outside the tree, keyed by the lockfile, and links them in
   (see 50-functions-tests.sh).
@@ -71,8 +83,8 @@ A check runs once per tree
   time. PARENTODO_GATE_NO_CACHE=1 runs every check and records nothing.
 - Each record also prunes the store: a ref whose last pass is older than 14 days, and every ref past the newest
   1000, goes. A pruned pass only means the check runs again.
-- The merge gate uses the same passes: local-build's functions phase is check 50 and verify-arch.sh runs checks 10 and
-  11, both through "run-checks.sh --all --only <id>[,<id>]", and gate-runner.js records each gate row there too.
+- The merge gate records the same passes and reads none (MERGE_GATE=true): local-build's functions phase is check 50
+  and verify-arch.sh runs checks 10, 11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]".
 
 Contract for one check
 - Path: scripts/verify/checks.d/<NN>-<name>.sh, two digits, lowercase name, executable bit committed (git add --chmod=+x).
@@ -115,7 +127,8 @@ Contract for one check
 
 Slow checks (the rest take under a second; measured on the M4)
 - 11-architecture.sh: the first run for a version of parentodo-ios/ArchitectureRules builds the checker, about 5
-  minutes on the M4 and 7 on an Intel Mac. Every worktree then shares that build; later runs take under a second.
+  minutes on the M4 and 7 on an Intel Mac. Every worktree then shares that build; later runs take under a second. The
+  merge gate (MERGE_GATE=true) builds the checker every time and runs that build, not the cached one.
 - 50-functions-tests.sh: the first run for a functions/package-lock.json installs the dependencies (npm ci
   --ignore-scripts, needs the network, about a minute).
   --staged (a commit, and a lane push over its range) runs only the unit test files that the change can affect and
@@ -158,7 +171,8 @@ The runner fails when
 
 Number ranges in use
 - 10-19 iOS source and docs: scripts/verify/checks.d/10-swiftlint.sh, scripts/verify/checks.d/11-architecture.sh,
-  scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh
+  scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh,
+  scripts/verify/checks.d/15-ios-source-scans.sh
 - 20-29 shell scripts: scripts/verify/checks.d/20-shell-pipefail.sh
 - 40-49 models, design tokens, words and project settings: scripts/verify/checks.d/40-formal-sync.sh,
   scripts/verify/checks.d/41-tokens.sh, scripts/verify/checks.d/42-glossary.sh, scripts/verify/checks.d/43-formal-model.sh,
@@ -170,5 +184,5 @@ Number ranges in use
 - 70-79 agent guard (skills, Claude settings, raw xcodebuild, merge gate): scripts/verify/checks.d/70-skill-references.sh,
   scripts/verify/checks.d/71-skill-links.sh, scripts/verify/checks.d/72-claude-settings.sh,
   scripts/verify/checks.d/73-raw-xcodebuild.sh, scripts/verify/checks.d/74-merge-gate.sh,
-  scripts/verify/checks.d/75-simulator-guard.sh
+  scripts/verify/checks.d/75-simulator-guard.sh, scripts/verify/checks.d/76-gate-no-skip.sh
 - 80-89 commit message: scripts/verify/checks.d/80-commit-subject.sh

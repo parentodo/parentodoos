@@ -74,7 +74,7 @@ test("the release receipts run the emulator suites with the gate's offset after 
   const line = read("scripts/release/release-verify.sh").split("\n").find((l) => l.startsWith("run_gate local_build "));
   assert.ok(line, "release-verify.sh has no local_build gate");
   const command = line.match(/-c '([^']*)'/)[1].split(" && ");
-  assert.equal(command[0], "./scripts/local-build.sh");
+  assert.equal(command[0], "./scripts/local-build.sh --gate");
   assert.equal(gateOffset(command.slice(1)), gateOffset(GATES.full));
 });
 

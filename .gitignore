@@ -114,6 +114,7 @@ parentodo-ios/.serena/*
 .firecrawl/
 .agents/*
 !.agents/skills/
+!.agents/playbooks/
 .agents/skills/*
 !.agents/skills/formal-scheduler/
 !.agents/skills/formal-date-scheduler/
