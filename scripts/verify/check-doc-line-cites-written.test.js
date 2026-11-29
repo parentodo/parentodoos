@@ -914,3 +914,70 @@ test("--all: a doc that two merged branches bring from two paths is judged at ea
     if (red) assert.match(push.stdout, staleIn("docs/b.md"), label);
   }
 });
+
+// Attack on 040449e9 (round 4): -B paired a doc that absorbs a longer doc with that doc and dropped its own base text,
+// so its old stale cite passed (a regression: red at 07fa0805 and e853d6ba).
+const bigDoc = (tag = "invite flow") => Array.from({ length: 30 }, (_, i) => `another doc about the ${tag}, line ${i}\n`).join("");
+test("--all, --staged and --commit: a doc that takes in a longer doc is still read at its own path", (t) => {
+  for (const { label, kind, cite = 10, red = true } of [
+    { label: "b appended to a and deleted, with the code move (F1)", kind: "append" },
+    { label: "a takes b's text, keeps its cite line, b deleted (F1b)", kind: "replace" },
+    { label: "a takes the text of c, which is rewritten (F1x)", kind: "copy" },
+    { label: "the code move, then the consolidation (F1s)", kind: "apart" },
+    { label: "a cite the push wrote, the code move, then the consolidation (F1w)", kind: "written" },
+    { label: "control: b kept (F1c)", kind: "keep" },
+    { label: "good twin F1", kind: "append", cite: 7, red: false },
+    { label: "good twin F1x", kind: "copy", cite: 7, red: false },
+    { label: "good twin F1s", kind: "apart", cite: 7, red: false },
+  ]) {
+    const r = repo(t);
+    r.put("docs/a.md", kind === "written" ? `x\n${proseLines.join("\n")}\n` : citing(10));
+    r.put(kind === "copy" ? "docs/c.md" : "docs/b.md", bigDoc());
+    r.commit("a doc beside a longer doc");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    if (kind === "written") { r.put("docs/a.md", citing(10)); r.commit("the push writes a right cite"); }
+    r.put("src/a.js", code(10));
+    if (kind === "apart" || kind === "written") r.commit("the code moves");
+    if (kind === "replace") r.put("docs/a.md", `see src/a.js:${cite}\n${bigDoc()}`);
+    else r.put("docs/a.md", `${citing(cite)}${bigDoc()}`);
+    if (kind === "copy") r.put("docs/c.md", bigDoc("billing"));
+    else if (kind !== "keep") r.sh("rm", "-q", "docs/b.md");
+    r.sh("add", "-A");
+    const modes = ["apart", "written"].includes(kind) ? [["--all"]] : [["--staged"], ["--all"], ["--commit", "HEAD"]];
+    for (const mode of modes) {
+      if (mode[0] === "--all") r.commit("the consolidation");
+      const out = check(r, ...mode);
+      assert.equal(out.status, red ? 1 : 0, `${label} ${mode[0]}: ${out.stdout}${out.stderr}`);
+      if (red) assert.match(out.stdout, staleIn("docs/a.md"), `${label} ${mode[0]}`);
+    }
+  }
+});
+
+// The walk's landing-side reading at an older landing parent counts even when its path is the base's own path
+// (attack on 040449e9, D1: green at 07fa0805 and e853d6ba too).
+test("--all: a doc is read at the older landing parent it came from, also at its own path", (t) => {
+  for (const { label, cite, red } of [
+    { label: "dev/build drops the cite line, the lane's merge keeps it (D1)", cite: 10, red: true },
+    { label: "good twin, the cite follows", cite: 7, red: false },
+  ]) {
+    const r = repo(t);
+    r.put("docs/a.md", citing(10));
+    r.commit("a right cite lands");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("src/a.js", code(10));
+    r.commit("the lane moves the code");
+    r.sh("checkout", "-q", "-b", "next", "dev/build");
+    r.put("docs/a.md", `${proseLines.join("\n")}\n`);
+    r.commit("dev/build drops the cite line");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "lane");
+    r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-commit", "--no-ff", "dev/build");
+    r.put("docs/a.md", citing(cite));
+    r.commit("merge dev/build; the resolution keeps the cite line");
+    const push = r.all();
+    assert.equal(push.status, red ? 1 : 0, `${label}: ${push.stdout}${push.stderr}`);
+    if (red) assert.match(push.stdout, staleIn("docs/a.md"), label);
+  }
+});
