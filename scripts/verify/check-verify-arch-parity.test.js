@@ -136,6 +136,8 @@ test("a verify-arch.sh that has the run-checks.sh line but never reaches it, or 
     [line + "\nstatus=0", /exits 0 when its run-checks\.sh call fails/],
     ["frobnicate --now\n" + line, /calls frobnicate, which the parity probe does not stub/],
     ['"$SCRIPT_DIR/gone.sh"\n' + line, /calls .*gone\.sh, which the parity probe does not stub/],
+    // Attack on 04114a32 F1: the merge gate runs every row with MERGE_GATE=true.
+    ['if [ "${MERGE_GATE:-false}" != true ]; then\n' + line + "\nfi", /never calls run-checks\.sh .* with MERGE_GATE=true/],
   ]) {
     const problems = check(...today({ 1: VERIFY_ARCH.replace(line, broken) }));
     assert.strictEqual(problems.length, 1, broken + "\n" + problems.join("\n"));

@@ -34,7 +34,8 @@ const STUBS = {
   "bin/node": STUB,
 };
 const REAL_TOOLS = ["dirname", "find", "sort", "tail", "mkdir", "uname"];
-const UNSTUBBED = 'command_not_found_handle() { echo "PARITY-UNSTUBBED $1" >&2; return 127; }\n';
+// bash's own line for a missing command, the same in bash 3.2 (macOS /bin/bash) and 5.
+const UNSTUBBED = /^.*: line \d+: (.*): (?:command not found|No such file or directory)$/gm;
 
 function lineOf(text, index) {
   return text.slice(0, index).split("\n").length;
@@ -59,11 +60,12 @@ function swiftlintCalls(text) {
   return calls;
 }
 
-// Runs verify-arch.sh (its text) with every call stubbed; routedStatus is what the run-checks.sh stub exits with.
-function probe(verifyArch, routedStatus) {
+// Runs verify-arch.sh (its text) with every call stubbed; routedStatus is what the run-checks.sh stub exits with, and
+// mergeGate sets MERGE_GATE=true as the merge gate does for every row.
+function probe(verifyArch, routedStatus, mergeGate) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "verify-arch-parity-"));
   try {
-    for (const [rel, text] of Object.entries({ ...STUBS, [VERIFY_ARCH]: verifyArch, "env.sh": UNSTUBBED })) {
+    for (const [rel, text] of Object.entries({ ...STUBS, [VERIFY_ARCH]: verifyArch })) {
       fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
       fs.writeFileSync(path.join(dir, rel), text, { mode: 0o755 });
     }
@@ -74,7 +76,7 @@ function probe(verifyArch, routedStatus) {
     }
     const log = path.join(dir, "calls.log");
     fs.writeFileSync(log, "");
-    const env = { PATH: path.join(dir, "bin"), HOME: dir, TMPDIR: dir, BASH_ENV: path.join(dir, "env.sh"), PARITY_LOG: log, PARITY_DIR: dir, PARITY_ROUTED_STATUS: String(routedStatus) };
+    const env = { PATH: path.join(dir, "bin"), HOME: dir, TMPDIR: dir, PARITY_LOG: log, PARITY_DIR: dir, PARITY_ROUTED_STATUS: String(routedStatus), ...(mergeGate ? { MERGE_GATE: "true" } : {}) };
     const bash = spawnSync("sh", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim() || "bash";
     const run = spawnSync(bash, [path.join(dir, VERIFY_ARCH)], { cwd: dir, env, encoding: "utf8" });
     return { status: run.status, stderr: run.stderr || "", calls: fs.readFileSync(log, "utf8").split("\n").filter(Boolean) };
@@ -85,23 +87,26 @@ function probe(verifyArch, routedStatus) {
 
 function routedRunProblems(verifyArch, line) {
   const at = `at ${VERIFY_ARCH}:${line}`;
-  const passing = probe(verifyArch, 0);
-  const unstubbed = [...passing.stderr.matchAll(/PARITY-UNSTUBBED (\S+)|^.*: line \d+: (.*): No such file or directory$/gm)].map((m) => m[1] || m[2]);
-  if (unstubbed.length) {
-    return [`VERIFY_ARCH_PARITY: verify-arch.sh calls ${unstubbed.join(", ")}, which the parity probe does not stub, so it cannot tell whether the run-checks.sh line runs, ${at}. Fix: add a stub to STUBS (or a tool to REAL_TOOLS) in scripts/verify/check-verify-arch-parity.js.`];
-  }
-  const reached = passing.calls.some((call) => {
-    const m = /^run-checks\.sh --all --only (\S+)$/.exec(call);
-    return m && ROUTED.every((id) => m[1].split(",").includes(id));
-  });
-  if (!reached) {
-    return [`VERIFY_ARCH_PARITY: verify-arch.sh has the run-checks.sh line, but a run of it with every command stubbed never calls run-checks.sh --all --only ${ROUTED.join(",")} (an exit, a false condition or a return comes first), so the merge gate would skip those checks, ${at}. Fix: run that line at the top level of verify-arch.sh, on every path.`];
-  }
-  if (passing.status !== 0) {
-    return [`VERIFY_ARCH_PARITY: verify-arch.sh exits ${passing.status} when every command it calls passes, so the probe cannot tell whether a failing run-checks.sh fails it, ${at}. Fix: end verify-arch.sh with exit "$status".`];
-  }
-  if (probe(verifyArch, 1).status === 0) {
-    return [`VERIFY_ARCH_PARITY: verify-arch.sh exits 0 when its run-checks.sh call fails, so the merge gate would pass with checks ${ROUTED.join(", ")} failing, ${at}. Fix: keep "|| status=1" on that line and end with exit "$status".`];
+  for (const mergeGate of [false, true]) {
+    const how = mergeGate ? " with MERGE_GATE=true, as the merge gate runs it" : "";
+    const passing = probe(verifyArch, 0, mergeGate);
+    const unstubbed = [...passing.stderr.matchAll(UNSTUBBED)].map((m) => m[1]);
+    if (unstubbed.length) {
+      return [`VERIFY_ARCH_PARITY: verify-arch.sh calls ${unstubbed.join(", ")}, which the parity probe does not stub, so it cannot tell whether the run-checks.sh line runs, ${at}. Fix: add a stub to STUBS (or a tool to REAL_TOOLS) in scripts/verify/check-verify-arch-parity.js.`];
+    }
+    const reached = passing.calls.some((call) => {
+      const m = /^run-checks\.sh --all --only (\S+)$/.exec(call);
+      return m && ROUTED.every((id) => m[1].split(",").includes(id));
+    });
+    if (!reached) {
+      return [`VERIFY_ARCH_PARITY: verify-arch.sh has the run-checks.sh line, but a run of it with every command stubbed never calls run-checks.sh --all --only ${ROUTED.join(",")}${how} (an exit, a false condition or a return comes first), so the merge gate would skip those checks, ${at}. Fix: run that line at the top level of verify-arch.sh, on every path.`];
+    }
+    if (passing.status !== 0) {
+      return [`VERIFY_ARCH_PARITY: verify-arch.sh exits ${passing.status} when every command it calls passes${how}, so the probe cannot tell whether a failing run-checks.sh fails it, ${at}. Fix: end verify-arch.sh with exit "$status".`];
+    }
+    if (probe(verifyArch, 1, mergeGate).status === 0) {
+      return [`VERIFY_ARCH_PARITY: verify-arch.sh exits 0 when its run-checks.sh call fails${how}, so the merge gate would pass with checks ${ROUTED.join(", ")} failing, ${at}. Fix: keep "|| status=1" on that line and end with exit "$status".`];
+    }
   }
   return [];
 }
