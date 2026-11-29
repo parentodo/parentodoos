@@ -73,7 +73,7 @@ protocol FamilyRepositoryProtocol: Sendable {
         memberId: String,
         restoreTodos: Bool,
         expectedMemberRevision: Int
-    ) async throws
+    ) async throws -> MemberRestoreReply
     func departParent(familyId: String, memberId: String, userId: String) async throws
     func updateMemberBirthDate(
         familyId: String,

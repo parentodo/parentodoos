@@ -52,7 +52,7 @@ extension FamilyDataStore {
         guard let familyId else { throw FamilyDataStoreLifecycleError.familyUnavailable }
         let member = try await memberForRestore(memberId, familyId: familyId)
         do {
-            try await familyRepo.restoreMember(
+            _ = try await familyRepo.restoreMember(
                 familyId: familyId,
                 memberId: memberId,
                 restoreTodos: restoreTodos,
