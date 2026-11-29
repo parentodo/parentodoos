@@ -74,6 +74,7 @@ stamp_base=""
 clean_tree() {
   [ -z "$(git -c core.fsmonitor=false status --porcelain --untracked-files=normal --ignore-submodules=none 2>/dev/null || echo dirty)" ] &&
     [ -z "$({ git ls-files -v 2>/dev/null || echo "? dirty"; } | LC_ALL=C grep '^[a-zS?] ' || true)" ] &&
+    [ -z "$({ git ls-files | git check-attr --stdin filter 2>/dev/null || echo "? dirty"; } | LC_ALL=C grep -Ev ': filter: (unspecified|unset)$' || true)" ] &&
     git rev-parse --verify --quiet 'HEAD^{tree}'
 }
 [ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"

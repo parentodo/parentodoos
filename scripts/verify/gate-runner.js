@@ -44,13 +44,20 @@ function headTree(cwd, env = process.env) {
   return { tree, unchanged, clean: treeChanges(cwd, env, "normal") === "" };
 }
 
-// What differs from HEAD, or null when git fails. core.fsmonitor, core.ignoreStat, a submodule ignore setting and an
-// assume-unchanged or skip-worktree bit each hide an edit from a plain git status.
+// What differs from HEAD, or null when git fails. core.fsmonitor, core.ignoreStat, a submodule ignore setting, an
+// assume-unchanged or skip-worktree bit and a filter attribute each hide an edit from a plain git status.
 function treeChanges(cwd, env, untracked) {
   const status = sh(cwd, "git", ["-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=" + untracked, "--ignore-submodules=none"], env);
   const flags = sh(cwd, "git", ["ls-files", "-v"], env);
-  if (status === null || flags === null) return null;
-  return [status, ...flags.split("\n").filter((line) => /^[a-zS] /.test(line))].filter(Boolean).join("\n");
+  const tracked = sh(cwd, "git", ["ls-files", "-z"], env);
+  const attrs = tracked === null ? null : spawnSync("git", ["check-attr", "--stdin", "-z", "filter"], { cwd, env, input: tracked, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (status === null || flags === null || !attrs || attrs.status !== 0) return null;
+  const fields = attrs.stdout.split("\0");
+  const filtered = [];
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    if (fields[i + 2] !== "unspecified" && fields[i + 2] !== "unset") filtered.push(fields[i] + ": filter: " + fields[i + 2]);
+  }
+  return [status, ...flags.split("\n").filter((line) => /^[a-zS] /.test(line)), ...filtered].filter(Boolean).join("\n");
 }
 
 const groupAlive = (pgid) => {

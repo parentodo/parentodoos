@@ -25,6 +25,9 @@ const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--name
 const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message", "--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup"]);
 const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
 const HOOKS_PATH_KEY = /^core\.hookspath$/i;
+// A filter driver runs on checkout and on git status: it can rewrite the checked-out check scripts while git status
+// calls the tree clean.
+const FILTER_KEY = /^filter\..+\.(smudge|clean|process|required)$/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
@@ -139,14 +142,22 @@ const HOOK_SKIP_FIX =
   "Fix: run scripts/verify/run-checks.sh --staged (or --all) to see the failing check, apply its Fix line, " +
   "then run the same git command again without the skip. Never skip the hooks.";
 
+const filterWrite = (what) =>
+  refusal(
+    "GIT-FILTER",
+    what + " sets a git filter command, which can rewrite checked-out files, the check scripts included, while git status calls the tree clean",
+    "Fix: leave filter.<name>.* alone; a lane needs no filter driver. If one is set, ask the owner to remove it.",
+  );
+
 const hookSkip = (what) =>
   refusal("GIT-HOOK-SKIP", what + " skips the git hooks, which are the only checks between a lane and dev/build", HOOK_SKIP_FIX);
 
 // git accepts any unambiguous prefix of a long option; "--no-ve" would also match --no-verbose.
 const isNoVerify = (arg) => arg.length >= "--no-ver".length && "--no-verify".startsWith(arg);
 
-// git config writes to core.hooksPath: "git config core.hooksPath x", --unset, --add, set/unset, remove-section core.
-function writesHooksPath(args) {
+// git config writes to a key keyRe matches ("git config <key> x", --unset, --add, set/unset), or renames or removes a
+// section sectionRe matches.
+function writesKey(args, keyRe, sectionRe) {
   const words = [];
   const flags = [];
   for (let i = 0; i < args.length; i++) {
@@ -157,8 +168,8 @@ function writesHooksPath(args) {
     }
   }
   const [verb, key] = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(words[0] || "") ? words : ["", ...words];
-  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) return /^core$/i.test(key || words[0] || "");
-  if (!HOOKS_PATH_KEY.test(key || "")) return false;
+  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) return words.some((word) => sectionRe.test(word));
+  if (!keyRe.test(key || "")) return false;
   if (verb === "set" || verb === "unset") return true;
   if (verb) return false;
   return words.length > 1 || flags.some((f) => /^--(unset|unset-all|add|replace-all)$/.test(f));
@@ -170,6 +181,9 @@ function skipsHooks(args, at) {
     const value = args[i] === "-c" || args[i] === "--config-env" ? args[i + 1] || "" : args[i].replace(/^--config-env=/, "");
     if (HOOKS_PATH_KEY.test(value.split("=")[0]) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
       return hookSkip("'git " + args[i].split("=")[0] + " " + value + "'");
+    }
+    if (FILTER_KEY.test(value.split("=")[0]) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
+      return filterWrite("'git " + args[i].split("=")[0] + " " + value + "'");
     }
   }
   const sub = args[at];
@@ -186,7 +200,8 @@ function skipsHooks(args, at) {
       }
     }
   }
-  if (sub === "config" && writesHooksPath(rest)) {
+  if (sub === "config" && writesKey(rest, FILTER_KEY, /^filter(\.|$)/i)) return filterWrite("'git config' on a filter driver");
+  if (sub === "config" && writesKey(rest, HOOKS_PATH_KEY, /^core$/i)) {
     return refusal(
       "GIT-HOOK-SKIP",
       "changing core.hooksPath turns off the git hooks, which are the only checks between a lane and dev/build",

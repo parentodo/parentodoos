@@ -20,8 +20,7 @@ test("refuses every git config write of a filter driver command, and names the f
     "cd ../lane && git config filter.rw.smudge cat",
   ]) {
     const verdict = evaluate(command);
-    assert.equal(verdict.allowed, false, command);
-    assert.match(verdict.message, /filter/, command);
+    assert.equal(verdict.id, "GIT-FILTER", command);
     assert.match(verdict.message, /Fix: /, command);
   }
   for (const command of [
