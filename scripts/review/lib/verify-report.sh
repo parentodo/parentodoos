@@ -33,6 +33,7 @@ cmd_verify_report() {
   done
 }
 
+# Sets LANDED_LANE and LANDED_FIRST for a merge on dev/build that lands a lane head; both are empty for any other commit.
 landed_lane_head() {
   local parent_list first_parent merged_parent own_paths
   LANDED_LANE=""
