@@ -67,8 +67,8 @@ NODE
 
 # Every emulator suite on this Mac leases its port offset through lib/emulator-lease.sh, so a rules suite never shares
 # ports with another lane's rules suite or with a functions emulator suite. An emulator left running after its firebase
-# was killed, or a run of an older copy of a suite that takes no lease, still holds ports, so an offset whose ports
-# are listening is not leased and the next offset is tried.
+# was killed, or a run of an older copy of a suite that takes no lease, still holds ports, so a free lease whose ports
+# are listening is given back and the next offset tried.
 # shellcheck source=lib/emulator-lease.sh
 . "$SCRIPT_DIR/lib/emulator-lease.sh"
 LABEL="firestore rules suite"
@@ -90,10 +90,10 @@ else
   leased=false
   while :; do
     for OFFSET in "${RULES_OFFSETS[@]}"; do
+      emulator_lease_try "$OFFSET" "$LABEL" || continue
       load_ports "$OFFSET"
-      emulator_lease_try "$OFFSET" "$LABEL" $ALL_PORTS || continue
-      leased=true
-      break
+      if [ -z "$(emulator_lease_listener $ALL_PORTS)" ]; then leased=true; break; fi
+      emulator_lease_drop
     done
     [ "$leased" = false ] || break
     if [ $((SECONDS - began)) -ge "$WAIT_SECONDS" ]; then

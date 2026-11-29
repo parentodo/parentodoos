@@ -106,7 +106,8 @@ test("with no lsof on PATH the port check fails closed: a listened port refuses 
 
   const taken = s.lease("emulator_lease_take 7 probe " + port, { ...noLsof, PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "2" });
   assert.equal(taken.status, 2, taken.stderr);
-  assert.match(taken.stderr, /lsof is not on PATH/);
+  assert.match(taken.stderr, /\[probe\] cannot take the emulator lease .*parentodo-emu-offset-7\.lock: lsof is not on PATH/);
+  assert.doesNotMatch(taken.stderr, /gave up after/, "take waited out its budget instead of refusing at once");
 
   assert.equal(s.lease("emulator_lease_try 7 probe", noLsof).status, 0, "with no ports to check the flock alone decides");
 });
