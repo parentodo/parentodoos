@@ -115,7 +115,7 @@ struct MemberRestoreReplyTests {
         let store = try await archivedStore(todoRepo, familyRepo)
         familyRepo.restoreMemberReply = .unconfirmed
 
-        await #expect(throws: (any Error).self, "nothing was restored and no error reached the Settings view") {
+        await #expect(throws: MemberRestoreError.notRestored, "nothing was restored and no error reached the Settings view") {
             try await store.restoreMember(memberId: "child", restoreTodos: true)
         }
 

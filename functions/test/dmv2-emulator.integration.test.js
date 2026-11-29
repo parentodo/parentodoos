@@ -1043,6 +1043,7 @@ test("restoreMember restores member-only and cascaded Todos with revision and re
     memberId: cascade.childId, restoreTodos: true, expectedMemberRevision: 2,
   });
   assert.equal(restoreReplay.response.ok, true, JSON.stringify(restoreReplay.body));
+  assert.strictEqual(restoreReplay.body.result?.ok, true, JSON.stringify(restoreReplay.body));
   assert.strictEqual(restoreReplay.body.result?.replayed, true, JSON.stringify(restoreReplay.body));
   assert.equal((await cascade.familyRef.collection("activities").get()).empty, true);
 });
