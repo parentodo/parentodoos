@@ -141,10 +141,10 @@ if [[ ${#missing[@]} -gt 0 && ${#ONLY[@]} -eq 0 ]]; then
 fi
 echo
 cat "$SUMMARY"
-mutation_runs_verdict "$ran"
+mutation_runs_verdict "$ran" "$n"
 if [[ $failures -gt 0 ]]; then
   echo "MUTATIONS: ${failures} problem(s); see ${SUMMARY}" >&2
   exit 1
 fi
-echo "MUTATIONS: every mutant run was caught by its named check"
+echo "MUTATIONS: all ${ran} mutants caught by their named check"
 exit 0

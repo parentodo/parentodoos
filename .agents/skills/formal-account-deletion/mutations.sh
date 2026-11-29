@@ -153,11 +153,11 @@ if [[ ${#missing[@]} -gt 0 && ${#ONLY[@]} -eq 0 ]]; then
 fi
 echo
 cat "$SUMMARY"
-mutation_runs_verdict "$ran"
+mutation_runs_verdict "$ran" "$n"
 if [[ $failures -gt 0 ]]; then
   echo "MUTATIONS: ${failures} problem(s); see ${SUMMARY}" >&2
   exit 1
 fi
-if [[ "${MUTATIONS_PARSE_ONLY:-0}" == 1 ]]; then echo "MUTATIONS: every mutant applies and parses (parse-only: TLC did not run)"; exit 0; fi
-echo "MUTATIONS: every mutant run was caught by its named check"
+if [[ "${MUTATIONS_PARSE_ONLY:-0}" == 1 ]]; then echo "MUTATIONS: all ${ran} mutants apply and parse (parse-only: TLC did not run)"; exit 0; fi
+echo "MUTATIONS: all ${ran} mutants caught by their named check"
 exit 0

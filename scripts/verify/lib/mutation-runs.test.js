@@ -1,6 +1,5 @@
-// A mutation runner proves a model's checks can fail only by running mutants. A run that judges none (an id filter that
-// selects nothing, an empty or unreadable mutations.txt) once printed the success line and exited 0, so every runner
-// here must fail such a run before any model check starts.
+// A run that judged no mutant once printed the success line and exited 0, so every runner must fail such a run before
+// any model check starts.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -86,7 +85,7 @@ for (const skill of RUNNERS) {
     const r = s.run(["1"]);
     assert.equal(r.status, 1, skill + " on a mutant the stub does not kill:\n" + r.output);
     assert.match(r.output, /^MUTATIONS: judged 1 of \d+ mutants$/m, skill + " did not print its judged count:\n" + r.output);
-    assert.doesNotMatch(r.output, /^MUTATIONS: all /m, skill + " printed the success line:\n" + r.output);
+    assert.doesNotMatch(r.output, /^MUTATIONS: (all|every)/m, skill + " printed the success line:\n" + r.output);
   });
 
   test(skill + ": an unreadable mutations.txt fails", { timeout: 600000 }, (t) => {
