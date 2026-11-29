@@ -8,7 +8,9 @@
 "use strict";
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
+const { spawnSync } = require("child_process");
 
 // Flags that change what is printed or which paths are named, not what is reported. "--" ends the flags.
 const IGNORED_FLAGS = new Set(["--no-cache", "--quiet", "--force-exclude", "--"]);
@@ -17,6 +19,22 @@ const SWIFTLINT_CHECK = "scripts/verify/checks.d/10-swiftlint.sh";
 const ARCHITECTURE_CHECK = "scripts/verify/checks.d/11-architecture.sh";
 const ROUTED = ["10-swiftlint", "11-architecture", "14-symlinks", "15-ios-source-scans"];
 const PROJECT_YML = "parentodo-ios/project.yml";
+
+// The routed line's text alone passes under an "exit" above it or inside "if false", so verify-arch.sh also runs in a
+// scratch copy (review r4 P3). Each command it calls there logs its argv and exits 0: the siblings and sourced files
+// below, and the tools on PATH. REAL_TOOLS run for real. Any other command fails the probe, so it never passes silently.
+const STUB = '#!/bin/sh\nprintf "%s\\n" "${0##*/} $*" >> "$PARITY_LOG"\n';
+const STUBS = {
+  "scripts/verify/run-checks.sh": STUB + 'exit "${PARITY_ROUTED_STATUS:-0}"\n',
+  "scripts/verify/check-ds-catalog.sh": STUB,
+  "scripts/build/build-paths.sh": STUB + 'echo "$PARITY_DIR/derived-data"\n',
+  "scripts/build/lib/input-digest.sh": "input_digest() { cat >/dev/null; }\n",
+  "bin/swift": STUB,
+  "bin/xcode-select": STUB,
+  "bin/node": STUB,
+};
+const REAL_TOOLS = ["dirname", "find", "sort", "tail", "mkdir", "uname"];
+const UNSTUBBED = 'command_not_found_handle() { echo "PARITY-UNSTUBBED $1" >&2; return 127; }\n';
 
 function lineOf(text, index) {
   return text.slice(0, index).split("\n").length;
@@ -41,6 +59,53 @@ function swiftlintCalls(text) {
   return calls;
 }
 
+// Runs verify-arch.sh (its text) with every call stubbed; routedStatus is what the run-checks.sh stub exits with.
+function probe(verifyArch, routedStatus) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "verify-arch-parity-"));
+  try {
+    for (const [rel, text] of Object.entries({ ...STUBS, [VERIFY_ARCH]: verifyArch, "env.sh": UNSTUBBED })) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), text, { mode: 0o755 });
+    }
+    fs.mkdirSync(path.join(dir, "parentodo-ios"));
+    for (const tool of REAL_TOOLS) {
+      const found = spawnSync("sh", ["-c", 'command -v "$1"', "sh", tool], { encoding: "utf8" }).stdout.trim();
+      if (found) fs.symlinkSync(found, path.join(dir, "bin", tool));
+    }
+    const log = path.join(dir, "calls.log");
+    fs.writeFileSync(log, "");
+    const env = { PATH: path.join(dir, "bin"), HOME: dir, TMPDIR: dir, BASH_ENV: path.join(dir, "env.sh"), PARITY_LOG: log, PARITY_DIR: dir, PARITY_ROUTED_STATUS: String(routedStatus) };
+    const bash = spawnSync("sh", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim() || "bash";
+    const run = spawnSync(bash, [path.join(dir, VERIFY_ARCH)], { cwd: dir, env, encoding: "utf8" });
+    return { status: run.status, stderr: run.stderr || "", calls: fs.readFileSync(log, "utf8").split("\n").filter(Boolean) };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function routedRunProblems(verifyArch, line) {
+  const at = `at ${VERIFY_ARCH}:${line}`;
+  const passing = probe(verifyArch, 0);
+  const unstubbed = [...passing.stderr.matchAll(/PARITY-UNSTUBBED (\S+)|^.*: line \d+: (.*): No such file or directory$/gm)].map((m) => m[1] || m[2]);
+  if (unstubbed.length) {
+    return [`VERIFY_ARCH_PARITY: verify-arch.sh calls ${unstubbed.join(", ")}, which the parity probe does not stub, so it cannot tell whether the run-checks.sh line runs, ${at}. Fix: add a stub to STUBS (or a tool to REAL_TOOLS) in scripts/verify/check-verify-arch-parity.js.`];
+  }
+  const reached = passing.calls.some((call) => {
+    const m = /^run-checks\.sh --all --only (\S+)$/.exec(call);
+    return m && ROUTED.every((id) => m[1].split(",").includes(id));
+  });
+  if (!reached) {
+    return [`VERIFY_ARCH_PARITY: verify-arch.sh has the run-checks.sh line, but a run of it with every command stubbed never calls run-checks.sh --all --only ${ROUTED.join(",")} (an exit, a false condition or a return comes first), so the merge gate would skip those checks, ${at}. Fix: run that line at the top level of verify-arch.sh, on every path.`];
+  }
+  if (passing.status !== 0) {
+    return [`VERIFY_ARCH_PARITY: verify-arch.sh exits ${passing.status} when every command it calls passes, so the probe cannot tell whether a failing run-checks.sh fails it, ${at}. Fix: end verify-arch.sh with exit "$status".`];
+  }
+  if (probe(verifyArch, 1).status === 0) {
+    return [`VERIFY_ARCH_PARITY: verify-arch.sh exits 0 when its run-checks.sh call fails, so the merge gate would pass with checks ${ROUTED.join(", ")} failing, ${at}. Fix: keep "|| status=1" on that line and end with exit "$status".`];
+  }
+  return [];
+}
+
 function check(projectYml, verifyArch, swiftlintCheck, architectureCheck) {
   const problems = [];
   const build = swiftlintCalls(projectYml);
@@ -62,6 +127,8 @@ function check(projectYml, verifyArch, swiftlintCheck, architectureCheck) {
   if (missing.length) {
     const names = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}` : missing[0];
     problems.push(`VERIFY_ARCH_PARITY: verify-arch.sh does not run ${names} through run-checks.sh, so the merge gate would skip what ${missing.length > 1 ? "they check" : "it checks"}, at ${VERIFY_ARCH}:1. Fix: keep the line "$SCRIPT_DIR/run-checks.sh" --all --only ${ROUTED.join(",")} || status=1 in verify-arch.sh.`);
+  } else {
+    problems.push(...routedRunProblems(verifyArch, lineOf(verifyArch, routed.index)));
   }
 
   const run = architectureCheck.search(/"\$binary" parentodo-ios\/Parentodo\/Sources/);

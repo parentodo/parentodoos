@@ -123,3 +123,23 @@ test("a verify-arch.sh whose run-checks.sh call ignores the result or is comment
     assert.match(problems[0], /does not run 10-swiftlint, 11-architecture, 14-symlinks and 15-ios-source-scans through run-checks\.sh/, broken);
   }
 });
+
+// Review r4 P3: the routed line's text passed under an "exit" above it or inside "if false". verify-arch.sh now also
+// runs in a scratch copy with every command it calls stubbed.
+test("a verify-arch.sh that has the run-checks.sh line but never reaches it, or ignores its failure, fails", () => {
+  const line = '"$SCRIPT_DIR/run-checks.sh" --all --only 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans || status=1';
+  const at = new RegExp(`at scripts/verify/verify-arch\\.sh:\\d+\\. Fix: `);
+  for (const [broken, message] of [
+    ["exit 0\n" + line, /never calls run-checks\.sh --all --only 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans/],
+    ["if false; then\n" + line + "\nfi", /never calls run-checks\.sh/],
+    ["routed() {\nreturn 0\n" + line + "\n}\nrouted", /never calls run-checks\.sh/],
+    [line + "\nstatus=0", /exits 0 when its run-checks\.sh call fails/],
+    ["frobnicate --now\n" + line, /calls frobnicate, which the parity probe does not stub/],
+    ['"$SCRIPT_DIR/gone.sh"\n' + line, /calls .*gone\.sh, which the parity probe does not stub/],
+  ]) {
+    const problems = check(...today({ 1: VERIFY_ARCH.replace(line, broken) }));
+    assert.strictEqual(problems.length, 1, broken + "\n" + problems.join("\n"));
+    assert.match(problems[0], message, broken);
+    assert.match(problems[0], at, broken);
+  }
+});
