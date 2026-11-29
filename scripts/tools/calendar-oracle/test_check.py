@@ -9,6 +9,7 @@ which is what the real generator gives when the plain --check exits 0, so a case
 not the full regeneration. The real regeneration is the plain --check run.
 """
 
+import ast
 import contextlib
 import copy
 import importlib.util
@@ -17,6 +18,7 @@ import json
 import os
 import platform
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -208,6 +210,77 @@ def _():
 def _():
     code, out, err = run_quick(lambda d: os.remove(os.path.join(d, "small.json")))
     return code == 2 and "small.json" in err or (code, out[-400:], err[-400:])
+
+
+def scratch_root(d):
+    """A copy of the repo parts calendar-oracle.py reads: its own folder, the doc, the bundled Guides
+    and the generated fixtures. The copied script finds them through its own ROOT."""
+    shutil.copytree(HERE, os.path.join(d, "scripts", "tools", "calendar-oracle"),
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    os.makedirs(os.path.join(d, os.path.dirname(CLI.DOC_REL)))
+    shutil.copy(os.path.join(CLI.ROOT, CLI.DOC_REL), os.path.join(d, CLI.DOC_REL))
+    guides = os.path.join("parentodo-ios", "Parentodo", "Resources", "guides")
+    shutil.copytree(os.path.join(CLI.ROOT, guides), os.path.join(d, guides))
+    os.makedirs(os.path.join(d, CLI.OUT_REL))
+    for name in CLI.GENERATED:
+        shutil.copy(os.path.join(FIXTURES, name), os.path.join(d, CLI.OUT_REL))
+    return os.path.join(d, "scripts", "tools", "calendar-oracle")
+
+
+def run_script(tool, *args):
+    r = subprocess.run([sys.executable, "-I", os.path.join(tool, "calendar-oracle.py"), *args],
+                       capture_output=True, text=True, timeout=600)
+    return r.returncode, r.stdout, r.stderr
+
+
+ADD_OFFSET = '    o = normalize_offset(offset)\n    try:\n'
+ADD_OFFSET_1943 = ('    o = normalize_offset(offset)\n'
+                   '    if s == "1943-04-13" and o == {"year": 0, "month": 0, "week_of_year": 0, "day": 1}:\n'
+                   '        return "1943-04-15"\n    try:\n')
+
+
+@case("--check-quick: a rules.py change that alters only chunk rows, fixtures kept, exits 1 naming the generator digest")
+def _():
+    d = tempfile.mkdtemp(prefix="calendar-oracle-code-")
+    try:
+        tool = scratch_root(d)
+        path = os.path.join(tool, "rules.py")
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read()
+        if src.count(ADD_OFFSET) != 1:
+            return "rules.py add_offset no longer has the anchor this case edits"
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(src.replace(ADD_OFFSET, ADD_OFFSET_1943))
+        _c, _o, rows_err = run_script(tool, "--rows", "O1", "d1|1940s")
+        if "DIFFERS from the committed" not in rows_err:
+            return ("the edit no longer changes chunk O1|d1|1940s", rows_err[-400:])
+        code, out, err = run_script(tool, "--check-quick")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    named = [n for n in CLI.GENERATED if "DIFF %s header: differs in generator_sources_sha256\n" % n in out]
+    return code == 1 and named == list(CLI.GENERATED) or (code, named, out[-600:], err[-400:])
+
+
+def local_import_closure(name="calendar-oracle.py"):
+    seen, todo = set(), [name]
+    while todo:
+        f = todo.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        with open(os.path.join(HERE, f), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            mods = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                [node.module] if isinstance(node, ast.ImportFrom) and node.module else []
+            todo += [m + ".py" for m in mods if os.path.exists(os.path.join(HERE, m + ".py"))]
+    return sorted(seen)
+
+
+@case("the generator digest covers every module calendar-oracle.py loads, and only those")
+def _():
+    want = local_import_closure()
+    return sorted(CLI.GENERATOR_SOURCES) == want or (sorted(CLI.GENERATOR_SOURCES), want)
 
 
 @case("files other tools write (ios-known.json, wire-requests.json, a new one) are not compared: --check exits 0")
