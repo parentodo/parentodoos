@@ -36,6 +36,10 @@ const BIN = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-lease-bin-"))
 process.on("exit", () => fs.rmSync(BIN, { recursive: true, force: true }));
 fs.writeFileSync(path.join(BIN, "firebase"), FAKE_FIREBASE, { mode: 0o755 });
 fs.writeFileSync(path.join(BIN, "lsof"), FAKE_LSOF, { mode: 0o755 });
+// A loaded machine: every node start costs a second before it runs.
+const SLOW_NODE_BIN = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-slow-node-"));
+process.on("exit", () => fs.rmSync(SLOW_NODE_BIN, { recursive: true, force: true }));
+fs.writeFileSync(path.join(SLOW_NODE_BIN, "node"), "#!/bin/bash\nsleep 1\nexec " + JSON.stringify(process.execPath) + ' "$@"\n', { mode: 0o755 });
 
 function harness(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-lease-"));
@@ -138,6 +142,20 @@ test("a run waits while every offset is leased, and gives up at its limit", asyn
   for (const offset of offsets) await h.holdAsFunctionsSuite(offset);
   // Bash's SECONDS counts whole seconds, so a limit of 1 can run out before the first wait; 3 always waits once.
   const refused = await h.run("a", [], { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "3" }).exited;
+  assert.equal(refused.code, 2, refused.stderr);
+  assert.match(refused.stderr, /every offset \([\d ]+\) is leased or in use; waited/);
+  assert.match(refused.stderr, /gave up after 3s: every rules suite offset \([\d ]+\) is leased or its ports are in use/);
+  assert.doesNotMatch(refused.stderr, /fake firebase started/);
+});
+
+test("on a loaded machine a pass over leased offsets still reports its wait before it gives up", async (t) => {
+  const h = harness(t);
+  const offsets = read(SCRIPT).match(/^RULES_OFFSETS=\(([\d ]+)\)$/m)[1].split(" ").map(Number);
+  for (const offset of offsets) await h.holdAsFunctionsSuite(offset);
+  const refused = await h.run("a", [], {
+    PATH: SLOW_NODE_BIN + ":" + BIN + ":" + process.env.PATH,
+    PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "3",
+  }).exited;
   assert.equal(refused.code, 2, refused.stderr);
   assert.match(refused.stderr, /every offset \([\d ]+\) is leased or in use; waited/);
   assert.match(refused.stderr, /gave up after 3s: every rules suite offset \([\d ]+\) is leased or its ports are in use/);
