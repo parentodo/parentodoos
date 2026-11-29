@@ -7,6 +7,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const { EventEmitter } = require("node:events");
 const { GATES } = require("./diff-risk");
@@ -73,7 +74,7 @@ test("the release receipts run the emulator suites with the gate's offset after 
   const line = read("scripts/release/release-verify.sh").split("\n").find((l) => l.startsWith("run_gate local_build "));
   assert.ok(line, "release-verify.sh has no local_build gate");
   const command = line.match(/-c '([^']*)'/)[1].split(" && ");
-  assert.equal(command[0], "./scripts/local-build.sh");
+  assert.equal(command[0], "./scripts/local-build.sh --gate");
   assert.equal(gateOffset(command.slice(1)), gateOffset(GATES.full));
 });
 
@@ -92,6 +93,8 @@ function leaseHarness() {
     'while [ ! -e "$LEASE_TEST_ROOT/release-$RUN_TAG" ]; do sleep 0.1; done',
     'echo "end $RUN_TAG" >> "$LEASE_TEST_LOG"',
   ].join("\n") + "\n", { mode: 0o755 });
+  // The rules suite passes over an offset whose ports are listening; a real suite on this Mac must not steer these cases.
+  fs.writeFileSync(path.join(bin, "lsof"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
   const events = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : []);
   const step = GATES.full.find((s) => STEP.test(s));
   const groups = [];
@@ -100,8 +103,7 @@ function leaseHarness() {
     const child = spawn("bash", ["-c", command], {
       cwd: REPO,
       detached: true,
-      env: {
-        ...process.env,
+      env: sealedEnv({
         PATH: bin + ":" + process.env.PATH,
         RUN_TAG: tag,
         LEASE_TEST_LOG: log,
@@ -109,7 +111,7 @@ function leaseHarness() {
         PARENTODO_EMULATOR_LEASE_DIR: root,
         PARENTODO_EMULATOR_LEASE_POLL_SECONDS: "1",
         ...env,
-      },
+      }),
     });
     groups.push(child.pid);
     let stderr = "";
@@ -125,7 +127,7 @@ function leaseHarness() {
   }
   async function within(promise, what) {
     let timer;
-    const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("timed out waiting for " + what + "; firebase log: " + events().join(", "))), 120000)));
+    const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("timed out waiting for " + what + "; firebase log: " + events().join(", "))), 600000)));
     try {
       return await Promise.race([promise, late]);
     } finally {
@@ -217,7 +219,8 @@ test("the rules suite takes the same lease on its fixed offset, which two build 
     const rules = "scripts/verify/run-rules-suite.sh";
     const holder = h.run("holder", {}, rules);
     await h.until(() => h.events().includes("start holder"), "the holder to start firebase");
-    const late = await h.within(h.run("late", { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "2" }, rules).done, "the late run to give up");
+    // A run without --port-offset would take the next free rules offset; --port-offset 300 waits for the holder's lease.
+    const late = await h.within(h.run("late", { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "2" }, rules + " --port-offset 300").done, "the late run to give up");
     assert.equal(late.code, 2, late.stderr);
     assert.match(late.stderr, /\[firestore rules suite\] gave up after 2s waiting for the emulator lease .*parentodo-emu-offset-300\.lock/);
     assert.ok(!h.events().includes("start late"));

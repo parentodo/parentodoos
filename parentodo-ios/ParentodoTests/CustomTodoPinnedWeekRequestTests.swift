@@ -81,7 +81,8 @@ struct CustomTodoPinnedWeekRequestTests {
             session: URLSession(configuration: configuration),
             bearerTokenProvider: { "token" },
             baseURL: try #require(URL(string: "https://example.test/functions")),
-            databaseID: "parentodo-dev"
+            databaseID: "parentodo-dev",
+            clock: lifecycleTestClock
         )
         let payload = TodoCustomTodoCreatePayload(
             title: "Pack school bag", memberIds: [], subjectKind: .family, guideId: nil,

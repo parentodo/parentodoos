@@ -1,4 +1,51 @@
 # Sourced by local-build.sh before the test passes. Uses its log, IOS_DIR and DERIVED_DATA_PATH.
+# build-slot.sh sources it for xcode_project_ready only, which uses none of them.
+
+# Refuses, before any wait for a slot, an xcodebuild command that cannot build: its -project (or, with none, the
+# folder it runs in, when that holds project.yml) has no generated project.pbxproj, or one older than the project.yml
+# beside it. xcodebuild exits 74 on a missing project only after the lease: the imac waited 1.5 h for a slot first
+# (2026-11-26). Usage: xcode_project_ready <label> <command...>. Prints the Fix and returns 2.
+# Known limit: it compares mtimes only. A project.pbxproj newer than project.yml that misses a source file added since
+# the last xcodegen generate (a merge that adds a test file) passes, and that file does not build. local-build.sh
+# catches it (regenerate_project_if_stale compares the file set), and so does preflight (xcodegen_first_missing_source);
+# a raw build-slot.sh run -- xcodebuild ... does not.
+xcode_project_ready() {
+  local label="$1" arg prev="" project="" xcodebuild=false dir pbx
+  shift
+  for arg in "$@"; do
+    [ "${arg##*/}" != xcodebuild ] || xcodebuild=true
+    [ "$prev" != -project ] || project="$arg"
+    [ "$prev" != -workspace ] || return 0
+    prev="$arg"
+  done
+  [ "$xcodebuild" = true ] || return 0
+  if [ -n "$project" ]; then
+    dir="$(dirname "$project")"
+    pbx="$project/project.pbxproj"
+  else
+    [ -f project.yml ] || return 0
+    dir="$PWD"
+    pbx="$(ls -d ./*.xcodeproj/project.pbxproj 2>/dev/null | sed -n 1p)"
+    [ -n "$pbx" ] || pbx="$PWD/<name>.xcodeproj/project.pbxproj"
+  fi
+  if [ ! -f "$pbx" ]; then
+    echo "$label: $pbx is missing: this worktree has no generated Xcode project, so xcodebuild would exit 74, and only after the wait for a slot. Fix: copy Parentodo/Resources/GoogleService-Info.plist from the primary checkout if it is missing, then run (cd $dir && xcodegen generate), then run the same command again." >&2
+    return 2
+  fi
+  if [ -f "$dir/project.yml" ] && [ "$dir/project.yml" -nt "$pbx" ]; then
+    echo "$label: $dir/project.yml is newer than $pbx, so the generated Xcode project can miss what project.yml now lists. Fix: run (cd $dir && xcodegen generate), then run the same command again." >&2
+    return 2
+  fi
+}
+
+# local-build checks these before it waits for a slot: after the wait, a missing plist or xcodegen would fail a run
+# that waited for nothing.
+xcode_build_prerequisites() {
+  require_google_service_plist
+  command -v xcodegen >/dev/null 2>&1 && return 0
+  log "ERROR: xcodegen is not installed, so the Xcode project cannot be generated. Fix: brew install xcodegen (or make setup INSTALL=1), then run the same command again." >&2
+  exit 1
+}
 
 # XcodeGen rewrites Parentodo.xcodeproj on every run, and a new project.pbxproj mtime
 # invalidates Xcode's cached build description (measured: +8.4 s on the next build).
@@ -44,7 +91,7 @@ regenerate_project_if_stale() {
   local stamp="$DERIVED_DATA_PATH/.xcodegen.signature"
   local signature
   signature="$(xcodegen_signature || true)"
-  if [ -n "$signature" ] && [ -f "$pbxproj" ] && [ -f "$stamp" ] \
+  if [ "${MERGE_GATE:-false}" != true ] && [ -n "$signature" ] && [ -f "$pbxproj" ] && [ -f "$stamp" ] \
      && [ "$(cat "$stamp" 2>/dev/null)" = "$signature" ]; then
     log "Xcode project matches project.yml and the project file set; skipping xcodegen"
     return 0

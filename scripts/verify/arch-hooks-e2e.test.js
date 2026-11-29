@@ -11,7 +11,6 @@
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const crypto = require("node:crypto");
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -29,14 +28,13 @@ function cleanup() {
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 
-// The binary that 11-architecture.sh --all would use in the scratch tree: same cache folder, same key
-// (hash of the ArchitectureRules files as committed there). false means built, otherwise the skip reason.
+// The binary that 11-architecture.sh --all would use in the scratch tree: same cache folder, same key (the check prints
+// it with --key). false means built, otherwise the skip reason.
 function checkerBuilt() {
   const hint = "architecture checker for this version of the rules is not built, so this test is skipped: run scripts/verify/checks.d/11-architecture.sh --all once (about 5 minutes), then run it again";
   try {
     const cache = path.join(execFileSync(path.join(repo, "scripts/build/build-paths.sh"), ["derived-data-root"], { cwd: repo, encoding: "utf8" }).trim(), "architecture-check");
-    const listing = git(["ls-files", "-s", "--", "parentodo-ios/ArchitectureRules"]).stdout;
-    const key = crypto.createHash("sha256").update(listing).digest("hex").slice(0, 16);
+    const key = execFileSync(path.join(tree, "scripts/verify/checks.d/11-architecture.sh"), ["--key"], { cwd: tree, encoding: "utf8" }).trim();
     fs.accessSync(path.join(cache, key, "architecture-check"), fs.constants.X_OK);
     return false;
   } catch { return hint; }
@@ -75,14 +73,17 @@ before(() => {
 
 after(cleanup);
 
+// The strict SwiftLint run moved from verify-arch.sh into check 10, which verify-arch.sh runs through run-checks.sh; the
+// name stays because the split-equivalence guard keys tests by name.
 test("30: a commit that drops --strict from verify-arch.sh is refused by the pre-commit hook", () => {
-  const file = path.join(tree, "scripts/verify/verify-arch.sh");
+  const rel = "scripts/verify/checks.d/10-swiftlint.sh";
+  const file = path.join(tree, rel);
   const text = fs.readFileSync(file, "utf8");
-  assert.ok(text.includes("swiftlint lint --strict "), "fixture line is gone from verify-arch.sh");
-  fs.writeFileSync(file, text.replace("swiftlint lint --strict ", "swiftlint lint "));
-  git(["add", "scripts/verify/verify-arch.sh"]);
+  assert.ok(text.includes("--strict --quiet"), "fixture flags are gone from " + rel);
+  fs.writeFileSync(file, text.replace("--strict --quiet", "--quiet"));
+  git(["add", rel]);
   const before = git(["rev-parse", "HEAD"]).stdout;
-  const result = commit("test(e2e): drop strict from verify-arch");
+  const result = commit("test(e2e): drop strict from check 10");
   assert.equal(result.status, 1, result.text);
   assert.match(result.text, /VERIFY_ARCH_PARITY: .*Fix:/);
   assert.equal(git(["rev-parse", "HEAD"]).stdout, before);

@@ -74,8 +74,8 @@ struct TodoRepositoryGuideCreationIntegrationTests {
     private func configureActor(on repository: TodoRepository) {
         repository.operationActorUIDProvider = { "test-uid" }
         repository.operationActorMemberIDProvider = { _, _ in "parent-1" }
-        repository.operationEnqueueOverride = { _ in }
-        repository.operationAcknowledgementOverride = { _ in }
+        repository.syncStorageProbe.onWriteOperation = { _ in }
+        repository.syncStorageProbe.onAcknowledgement = { _ in }
     }
     private func makeGuideRecord(memberIDs: [String]) -> GuideRecord {
         GuideRecord(id: "record-1", sourceGuideId: "guide-1", anchorType: .birthDate, subscriptions: memberIDs.map { memberID in
@@ -209,7 +209,7 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
         )
         let subscriptionId = "\(guideId)__\(childId)"
         let todoIds = guide.items.map { "\(subscriptionId)__\($0.id)" }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
         while !todoIds.allSatisfy({ id in store.authoritativeTodos.contains { $0.id == id && $0.updatedAt != nil } }),
               ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
@@ -223,7 +223,7 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
         for todoId in todoIds {
             firstTodos.append(try #require(try await familyRef.collection("todos").document(todoId).getDocument(source: .server).data()))
         }
-        let readyDeadline = ContinuousClock.now.advanced(by: .seconds(5))
+        let readyDeadline = ContinuousClock.now.advanced(by: .seconds(60))
         while !todoIds.allSatisfy({ store.mutationReadiness(for: $0).isReady }),
               ContinuousClock.now < readyDeadline {
             try await Task.sleep(for: .milliseconds(10))
@@ -327,7 +327,7 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
         )
 
         let todoId = "\(guideId)__\(childId)__item-1"
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
         var todoData = try await familyRef.collection("todos").document(todoId)
             .getDocument(source: .server).data()
         while todoData == nil, ContinuousClock.now < deadline {

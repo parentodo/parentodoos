@@ -17,6 +17,10 @@
 - `family/{familyId}/invites/{token}`: 서버 전용 Invite 문서다. 클라이언트 read/create/update/delete는 Rules에서 거부한다.
 - `inviteShortCodes/{shortCode}`: 서버가 6자리 코드와 Family/Invite token을 원자적으로 예약하는 top-level 보조 문서다. 클라이언트 접근은 거부한다.
 - `inviteLookupRateLimits/{uid}`: `lookupFamilyInvite`의 UID별 조회 횟수 창을 저장하는 서버 전용 문서다. 클라이언트 접근은 거부한다.
+- `accountDeletionRequests/{uid}`: 계정 삭제 큐이자 감사 기록이다. 빌드와 상관없이 `parentodo-prod`에만 있다. `next_attempt_at` 하나가 큐 키이자 lease이고, 완료되면 9999-12-31 sentinel이 된다. `family_cases`에는 Family ID 없이 `shared | lastParent | formerMember`만 남기며, `purge_after`(완료 후 30일)에 sweeper가 지운다. 클라이언트 접근은 거부한다.
+- `accountDeletions/{uid}`: 각 DB의 계정 삭제 fence다. `families` 맵(Family ID별 `member_ids`, `case`, `purged`)과 `database_done`을 담고, 완료 시 `families`는 `{}`가 된다. 본인만 `get`할 수 있고 list와 쓰기는 거부한다. fence가 있으면 Rules는 `users/{uid}` create·update와 Family create를 거부한다.
+- `purgedFamilies/{familyId}`: 퍼지된 Family ID의 영구 tombstone이다(`purged_at`). 모든 퍼지(계정 삭제 5단계와 매일 퍼지)가 첫 삭제 전에 쓰고 지우지 않는다. Rules는 tombstone이 있는 ID의 Family create를 거부하므로, 퍼지 뒤에 남은 sweep이 다시 만든 Family를 지우거나 퍼지 잔여물이 다시 읽히는 일이 없다. 매일 퍼지는 `recheck_after`(하루 뒤)도 쓰고, re-check는 경로를 다시 지운 뒤 이 필드만 지운다. 서버 전용이며 클라이언트 접근은 거부한다.
+- 계정 삭제가 남기는 필드: 다른 Parent가 남은 Family에서 삭제된 Parent의 Member는 `name: ""`, `user_id: null`, `archived_by: "system"`, `deletion_reason: "accountDeleted"`가 되고, Rules는 이 Member의 update를 거부한다. Family의 `created_by`는 null일 수 있다.
 
 ## Custom Todo
 
@@ -88,7 +92,10 @@ Rules가 하지 않는 항목:
 
 - `purgeExpiredArchivedTodos`: 24시간마다 실행되어 `status == archived && pending_purge_at <= now`인 Todo를 batch 삭제한다.
 - `purgeExpiredTerminalOperations`: 24시간마다 실행되어 `updated_at`이 7일보다 오래된 `acknowledged`/`rejected` operation만 청크 삭제하고 `queued` operation은 보존한다.
-- `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family를 검사한다. `active_parent_user_ids`가 남아 있으면 eligible로 판정하지 않는다. 서버는 eligible Family의 사용자 링크를 해제하고 `members`, `todos`, `guideSubscriptions`, `invites`, `operations`, `guides`, `lifecycleOperations`, `lifecycleMarkers`를 청크 단위로 삭제한다. 중첩 `lifecycleOperationTargets`의 `items`와 부모 문서도 별도로 정리한다. 지정된 대상에 잔여 문서가 없으면 Family 문서를 삭제한다. 근거: `functions/src/lifecycle.js`의 `FAMILY_HARD_DELETE_SUBCOLLECTIONS`, `functions/src/firestore-adapter.js`의 `deleteFamilySubcollectionChunk`.
+- `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family를 검사한다. `active_parent_user_ids`가 남아 있으면 eligible로 판정하지 않는다. 서버는 eligible Family의 사용자 링크를 해제하고 Invite short code를 지운 뒤, Family의 모든 하위 컬렉션을 400개씩 지우고 마지막에 `recursiveDelete`로 Family 문서까지 지운다. 목록이 없으므로 `customTodoReceipts`와 `operationReceipts`도 함께 지워진다. Family 하나의 실패가 다른 Family나 다른 DB를 막지 않는다. 지운 Family마다 첫 삭제 전에 `purgedFamilies/{familyId}` tombstone을 `recheck_after`와 함께 남기고, 하루 뒤 실행에서 경로를 다시 지운 뒤 `recheck_after`만 지운다(tombstone은 남는다). 근거: `functions/src/family-purge.js`의 `purgeFamily`, `recheckPurgedFamilies`.
+- Member cascade 가드: `cascadeMemberArchive`와 `cascadeMemberHardDelete`는 Family가 없거나 `scheduled_hard_delete_at <= now`이면 아무것도 쓰지 않는다. 30일 대기 중인 Family에서는 그대로 실행된다. 근거: `functions/src/member-cascade.js`.
+- `deleteAccount`: 인증된 callable 함수다. 기록이 없으면 `auth_time`이 300초보다 오래된 요청을 `failed-precondition` `reauth_required`로 거부한다. `parentodo-prod`에 요청 기록을 만들고, 모든 DB에 fence를 만든 뒤 refresh token을 폐기하고, 45초 동안 삭제를 직접 진행한다. 결과는 `{ state: "completed" | "inProgress", family_cases }`다. 근거: `functions/src/account-deletion.js`, `functions/src/account-deletion-steps.js`.
+- `sweepAccountDeletions`: 5분마다 `next_attempt_at <= now`인 요청을 이어서 진행하고, `purge_after <= now`인 기록과 fence를 지운다. `acceptJoinFamily`와 `lookupFamilyInvite`는 fence가 있는 UID를 `account_deletion_requested`로, `restoreMember`는 계정 삭제된 Member를 `member_account_deleted`로 거부한다.
 - `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: Member의 anchor 변경 시 pending Todo window를 재계산하고(SR-024: pinned 제외, 사용자 이동량 유지), `deleted_at` 설정 시 member hard-delete cascade, `archived_at` 설정 시 member archive cascade를 실행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
 - `onGuideUpdatedParentodoDev` / `onGuideUpdatedParentodoProd`: `guides/{guideId}` 문서가 업데이트될 때 `update_policy == "critical"`이고 버전이 증가한 경우, `guide_id`/`guide_version`으로 대상 구독을 찾고 서버 batch로 구독 버전과 대상 Todo window를 갱신한다.
@@ -96,6 +103,7 @@ Rules가 하지 않는 항목:
 - `resolveCustomTodoWindow`: 새 경로의 인증 callable. `resolveCustomWindow`로 윈도만 계산해 `family/{familyId}/customTodoReceipts/{todoId}`에 영수증을 남기고, todo 문서는 클라이언트가 Rules 바인딩으로 쓴다(2026-11-07).
 - `archiveTodo`, `restoreTodo`, `hardDeleteExpiredTodo`: 인증된 Todo lifecycle callable 함수다. operation ID와 최신 `updated_at` precondition을 받아 archive·restore·보존 기간이 지난 Todo의 hard delete를 서버에서 처리한다.
 - `restoreMember`, `upgradeGuide`, `unsubscribeGuide`: 인증된 callable 함수다. 각각 Member 및 선택적 Todo 복원, Guide 버전 승격, Guide 구독 해지를 서버에서 처리한다.
+- Todo의 `member_archive_provenance` (`{member_id, operation_id}`): member archive cascade가 보관한 Todo에만 쓰는 표시다. `restoreMember`는 이 표시가 있는 Todo만 되살리고 표시를 지운다. 사용자가 Todo 하나를 손으로 보관하거나 복원하면 표시를 지운다(owner 결정 2026-11-24, #103 LC-PROV). 서버 `archiveTodo`/`restoreTodo`와 iOS client archive/restore(`TodoRepository.clientLifecycleFields`)가 같고, 표시가 있을 때만 이 키를 쓴다. Rules는 client가 이 필드를 지우는 것만 허용한다. 그래서 member restore는 cascade가 보관한 Todo만 되살린다.
 - `acceptJoinFamily`: 인증된 callable 함수로 초대 수락을 서버 트랜잭션에서 처리한다. 삭제 대기 Family, 만료/사용된 invite, 이미 가족에 속한 사용자, `request.auth.uid != userId`는 거부한다.
 - `createFamilyInvite`: 인증된 active parent 전용 callable 함수다. 서버가 token과 충돌 없는 6자리 short code를 `inviteShortCodes` 예약 문서와 함께 생성하고 7일 만료 Invite를 작성한다. 클라이언트의 Invite create/read/update/delete는 Rules에서 거부하며 `acceptJoinFamily`만 Invite를 갱신한다.
 - `lookupFamilyInvite`: 인증 사용자 전용 callable 함수다. token 또는 shortCode 중 하나만 받아 Invite를 투영한다. 프로덕션에서는 App Check를 강제하고 UID별 10분당 20회 조회 한도를 적용한다.
@@ -105,7 +113,7 @@ Rules가 하지 않는 항목:
 
 - 성공 결과를 별도 영수증 문서로 저장하지 않는다. Todo update와 성공 응답이 전부다.
 - 재시도, `stale` 분류, durable operation 비교 규칙은 [[policies/domain/schedule-shift-rules]] SR-046, SR-100을 따른다.
-- 성공 영수증이 없는 첫 실행에서 같은 ID의 durable operation이 있으면 `schema_version`, `type`, actor UID·Member, payload actor·시작 Todo·affected IDs·offset·revision map을 요청과 비교한다(`functions/src/chain-shift.js`의 `assertChainShiftRegistration`). 불일치는 `operation_request_mismatch`로 거부한다. 기존 durable `scheduleShift` ABI는 relative offset만 표현하므로 등록된 relative 요청을 pinned 요청으로 추정하지 않는다. 등록 없는 pinned callable 경로는 아직 코드에 남아 있다(`functions/src/chain-shift.js:51`). 소유자 결정 Q-05로 pinned 연쇄 요청은 거부하도록 바뀐다(SR-065, 코드 미반영).
+- 성공 영수증이 없는 첫 실행에서 같은 ID의 durable operation이 있으면 `schema_version`, `type`, actor UID·Member, payload actor·시작 Todo·affected IDs·offset·revision map을 요청과 비교한다(`functions/src/chain-shift.js`의 `assertChainShiftRegistration`). 불일치는 `operation_request_mismatch`로 거부한다. 기존 durable `scheduleShift` ABI는 relative offset만 표현하므로 등록된 relative 요청을 pinned 요청으로 추정하지 않는다. 등록 없는 pinned callable 경로는 단독 이동(`mode: "soloPinned"`)에만 남아 있다. 소유자 결정 Q-05로 pinned 연쇄 요청은 `invalid_chain_intent`로 거부한다(SR-065, `functions/src/chain-shift.js:53`).
 - 크기 사전 검사(`functions/src/activity-size.js`)는 제거됐다. 1 MiB 상한과 `activity_size_exceeded` 오류 코드는 더 이상 발생하지 않는다.
 
 

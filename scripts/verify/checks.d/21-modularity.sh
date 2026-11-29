@@ -1,4 +1,5 @@
 #!/bin/bash
+# run-checks: tree
 # MODULARITY: every measured file stays inside its line budget in scripts/verify/modularity-budgets.json.
 # Preflight ran this check alone, so a file over budget reached dev/build (agent-command-policy.js, 736 lines).
 # --staged: findings that a staged path can cause. --all: the whole tree. Contract: scripts/verify/checks.d/README
@@ -11,7 +12,7 @@ if [ "$mode" = --all ]; then
   exec node scripts/verify/check-modularity.js
 fi
 # Deletions count: deleting a file can leave a stale baseline entry or a rule that matches nothing.
-# --no-renames lists a moved file as a delete plus an add, so the old path and its baseline entry are checked too.
-staged="$(git diff --cached --no-renames --name-only -z | tr '\0' '\n')"
+# A moved file counts as its old path and its new path, so the old path and its baseline entry are checked too.
+staged="$(node scripts/verify/lib/changed-paths.js --staged)"
 [ -n "$staged" ] || exit 0
 printf '%s\n' "$staged" | tr '\n' '\0' | node scripts/verify/check-modularity.js --only-stdin

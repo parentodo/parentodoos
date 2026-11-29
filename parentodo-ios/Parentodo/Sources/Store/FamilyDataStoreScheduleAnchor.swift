@@ -34,9 +34,11 @@ extension FamilyDataStore {
     /// ADR 0002: a Guide Todo whose anchor is not known yet shifts from its stored window. Only a subscription the
     /// anchor backfill could not reconcile is held back. Mirrors functions/src/lifecycle-shift.js anchorConflictTodoIds.
     func anchorConflictTodoIds(in todos: [Todo]) -> [String] {
-        let conflicted = Set(
-            activeGuides.flatMap(\.guideSubscriptions).filter { $0.anchorBackfill == .conflict }.map(\.id)
-        )
+        Self.anchorConflictTodoIds(in: todos, subscriptions: activeGuides.flatMap(\.guideSubscriptions))
+    }
+
+    nonisolated static func anchorConflictTodoIds(in todos: [Todo], subscriptions: [GuideSubscription]) -> [String] {
+        let conflicted = Set(subscriptions.filter { $0.anchorBackfill == .conflict }.map(\.id))
         return todos.filter { $0.subscriptionId.map(conflicted.contains) == true }.map(\.id)
     }
 }

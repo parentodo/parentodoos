@@ -1,4 +1,5 @@
 #!/bin/bash
+# run-checks: outside
 # MERGE-GATE: merges reaching dev/build need a passing gate for their tree, sized by diff-risk (design or full).
 # --staged: run when a staged path can change the result. --all: whole tree. Contract: scripts/verify/checks.d/README
 set -euo pipefail
@@ -7,7 +8,7 @@ cd "$root"
 mode="${1:---all}"
 case "$mode" in --staged|--all) ;; *) echo "MERGE-GATE: unknown mode '$mode' at scripts/verify/checks.d/$(basename "$0"):1. Fix: pass --staged or --all." >&2; exit 1 ;; esac
 # --staged has nothing to judge: the snapshot has no merge in progress. pre-merge-commit and the merge branch of
-# pre-commit call merge-gate.js --staged on the real index. --all (pre-push, per pushed commit) judges the commits a
+# pre-commit call merge-gate.js --staged on the real index. --all (pre-push, once per pushed ref) judges the commits a
 # dev/build push adds: pre-push names the remote ref and remote sha in PARENTODO_PUSH_REF and PARENTODO_PUSH_BASE, so
 # "git push origin HEAD:dev/build" from any worktree counts. By hand, HEAD on the local dev/build counts.
 [ "$mode" = --all ] || exit 0

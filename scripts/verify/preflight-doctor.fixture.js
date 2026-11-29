@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawnSync } = require("node:child_process");
 
 const sourcePath = path.join(__dirname, "preflight-doctor.sh");
@@ -40,8 +41,9 @@ function makeFixture(t) {
     const preflightDir = path.dirname(checksPath);
     fs.mkdirSync(path.join(verifyDir, "preflight"), { recursive: true });
     // Copy every domain file, so a new checks-*.sh split does not silently
-    // leave the fixture without a function the doctor sources.
-    for (const file of fs.readdirSync(preflightDir)) {
+    // leave the fixture without a function the doctor sources. Not their tests: the doctor's script-test check
+    // would run them in this worktree (they passed only while NODE_TEST_CONTEXT leaked in and skipped them).
+    for (const file of fs.readdirSync(preflightDir).filter((name) => !name.endsWith(".test.js"))) {
       fs.copyFileSync(path.join(preflightDir, file), path.join(verifyDir, "preflight", file));
     }
   }
@@ -125,8 +127,7 @@ function runPreflight(fixture, handoffPath, extraEnv = {}) {
   return spawnSync("bash", [fixture.scriptPath, "--quiet"], {
     cwd: fixture.worktree,
     encoding: "utf8",
-    env: {
-      ...process.env,
+    env: sealedEnv({
       SSL_CERT_FILE: "",
       CURL_CA_BUNDLE: "",
       PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
@@ -138,7 +139,7 @@ function runPreflight(fixture, handoffPath, extraEnv = {}) {
       PREFLIGHT_EMULATOR_LOCK_DIR: path.join(fixture.root, "emulator.lock"),
       PREFLIGHT_EMULATOR_OWNER_FILE: path.join(fixture.root, "emulator.owner"),
       ...extraEnv,
-    },
+    }),
   });
 }
 
@@ -160,4 +161,38 @@ function writeInstalledFunctionsDeps(nodeModules) {
   fs.writeFileSync(path.join(nodeModules, ".package-lock.json"), '{ "lockfileVersion": 3 }\n');
 }
 
-module.exports = { writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, writeInstalledFunctionsDeps, checksPath };
+const checksScriptsPath = path.join(__dirname, "preflight", "checks-scripts.sh");
+
+function runScriptTests(root, extraEnv = {}) {
+  const script = [
+    "set -euo pipefail",
+    "refused=0",
+    'info() { echo "info: $*"; }',
+    'ok() { echo "ok: $*"; }',
+    'warn() { echo "warn: $*"; }',
+    'err() { echo "err: $*"; }',
+    'record() { echo "record: $*"; case "$2" in refuse) [ "$3" = false ] && refused=1 ;; esac; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+    'echo "SURVIVED refused=$refused"',
+    '[ "$refused" = 1 ] && exit 2 || exit 0',
+  ].join("\n");
+  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, ...extraEnv }) });
+}
+
+function writeFile(root, relativePath, contents) {
+  fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true });
+  fs.writeFileSync(path.join(root, relativePath), contents);
+}
+
+function gitRepo(t, prefix) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  return root;
+}
+
+module.exports = {
+  writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, writeInstalledFunctionsDeps, checksPath, checksScriptsPath,
+  runScriptTests, writeFile, gitRepo,
+};

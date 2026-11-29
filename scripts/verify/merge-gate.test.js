@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { classify } = require("./diff-risk");
@@ -23,11 +24,11 @@ function put(repo, rel, text) {
 }
 
 const here = (...parts) => path.join(__dirname, ...parts);
-const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js") };
+const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js") };
 
 // dev/build (carrying the gate) with an upstream, and a lane that changes the given files. base: extra files of the
 // first commit, as {path in the repo: absolute path of the source}, copied with their executable bit.
-function repoWithLane(files, base = GATE) {
+function repoWithLane(files, base = GATE, links = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-"));
   const origin = path.join(tmp, "origin.git");
   const repo = path.join(tmp, "repo");
@@ -39,6 +40,10 @@ function repoWithLane(files, base = GATE) {
   for (const [rel, from] of Object.entries(base)) {
     put(repo, rel, fs.readFileSync(from));
     fs.chmodSync(path.join(repo, rel), fs.statSync(from).mode & 0o777);
+  }
+  for (const [rel, target] of Object.entries(links)) {
+    fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+    fs.symlinkSync(target, path.join(repo, rel));
   }
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "base");
@@ -76,6 +81,67 @@ test("policy, server and config never count as design or docs", () => {
     assert.equal(classify([file]).tier, "full", file);
   }
   assert.equal(classify(["docs/plans/x.md"]).tier, "docs");
+});
+
+// Review r2 of 09ace64d: Sources/Views/Z.swift -> docs/research/z.md makes z.md app source, so an edit of z.md needs
+// the gate of the link's path. Without the links, the same edit is docs.
+const VIEWS_LINK = { rel: "parentodo-ios/Parentodo/Sources/Views/Z.swift", target: "../../../../docs/research/z.md" };
+
+test("a file a symlink points at gets the tier of the link's path, through chains and linked folders", () => {
+  assert.equal(classify(["docs/research/z.md"]).tier, "docs");
+  assert.equal(classify(["docs/research/z.md"], [VIEWS_LINK]).tier, "design");
+  const chain = classify(["docs/research/z.md"], [VIEWS_LINK, { rel: "parentodo-ios/Parentodo/Sources/Store/A.swift", target: "../Views/Z.swift" }]);
+  assert.equal(chain.tier, "full");
+  assert.deepEqual(chain.reasons, ["docs/research/z.md: logic, server, rules, scripts or configuration (read as parentodo-ios/Parentodo/Sources/Store/A.swift through a symlink)"]);
+  assert.equal(classify(["docs/shared/B.swift"], [{ rel: "parentodo-ios/Parentodo/Sources/Shared", target: "../../../docs/shared" }]).tier, "full");
+  assert.equal(classify(["docs/plans/x.md"], [VIEWS_LINK, { rel: "CLAUDE.md", target: "AGENTS.md" }]).tier, "docs");
+});
+
+// Pre-review attack 3 on 09787d63: link text that the OS resolves to the changed file but that is spelled otherwise,
+// loops, and an absolute target.
+const UIT = "parentodo-ios/ParentodoUITests";
+test("a symlink's target is resolved as the OS does: a trailing slash, .. after a linked folder, a link on the way", () => {
+  assert.equal(classify(["docs/uit/X.swift"], [{ rel: UIT, target: "../docs/uit/" }]).tier, "full");
+  const hop = [{ rel: "docs/hop", target: "a/b" }, { rel: UIT, target: "../docs/hop/../real" }];
+  assert.equal(classify(["docs/a/real/X.swift"], hop).tier, "full", "docs/hop/.. is docs/a");
+  assert.equal(classify(["docs/real/X.swift"], hop).tier, "docs");
+  assert.equal(classify(["docs/ui/X.swift"], [{ rel: "docs/L", target: "." }, { rel: UIT, target: "../docs/L/L/ui" }]).tier, "full");
+  assert.equal(classify(["docs/x.md"], [{ rel: "Z.swift", target: "/docs/x.md" }]).tier, "docs", "an absolute target is no repo path");
+  const nested = [{ rel: "docs/pub/Shared", target: "../shared" }, { rel: UIT, target: "../docs/pub" }];
+  assert.equal(classify(["docs/shared/x.swift"], nested).tier, "full", "UITests/Shared/x.swift is docs/pub/Shared/x.swift, which is docs/shared/x.swift");
+});
+
+test("link loops end: a few loop links give their own tier, too many paths give the full tier", () => {
+  const loops = (n) => Array.from({ length: n }, (_, i) => ({ rel: "docs/L" + i, target: "." }));
+  assert.equal(classify(["docs/x.md"], loops(3)).tier, "docs");
+  assert.equal(classify(["docs/x.md"], [{ rel: "docs/A", target: "B" }, { rel: "docs/B", target: "A" }, { rel: UIT, target: "../docs/A" }]).tier, "docs");
+  const many = classify(["docs/x.md"], loops(12));
+  assert.equal(many.tier, "full");
+  assert.match(many.reasons[0], /^docs\/x\.md: symlinks show it at more than \d+ paths/);
+});
+
+test("diff-risk.js --paths classifies the list alone, also outside a repo", () => {
+  const out = spawnSync("node", [here("diff-risk.js"), "--paths", "docs/x.md"], { cwd: os.tmpdir(), encoding: "utf8" });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^DIFF-RISK tier=docs files=1$/m);
+});
+
+test("the merge gate, its plan and diff-risk.js give an edit of a symlink's target the link's tier", () => {
+  const repo = repoWithLane(["docs/research/z.md"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") }, { [VIEWS_LINK.rel]: VIEWS_LINK.target });
+  const node = (...args) => spawnSync("node", args, { cwd: repo, encoding: "utf8" });
+  assert.match(node("scripts/verify/diff-risk.js", "--range", "dev/build..lane").stdout, /^DIFF-RISK tier=design files=1$/m);
+  const fromSub = (...args) => spawnSync("node", args, { cwd: path.join(repo, "parentodo-ios"), encoding: "utf8" }).stdout;
+  assert.match(fromSub("../scripts/verify/diff-risk.js", "--range", "dev/build..lane"), /^DIFF-RISK tier=design files=1$/m, "run from a subfolder");
+  git(repo, "checkout", "-q", "lane");
+  assert.match(node("scripts/verify/merge-gate.js", "--plan", "dev/build").stdout, /^TIER=design$/m);
+  assert.match(fromSub("../scripts/verify/merge-gate.js", "--plan", "dev/build"), /^TIER=design$/m, "--plan from a subfolder");
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build changes only design files, and no design gate passed/);
+  git(repo, "commit", "-qm", "Merge lane");
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build changes only design files/);
+  git(repo, "update-ref", "refs/gates/design/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  assert.deepEqual(checkPush(repo), []);
 });
 
 test("refuses a pushed logic merge with no full gate, and accepts it once the tree is stamped", () => {
@@ -215,6 +281,7 @@ test("pushing a dev/build whose older landings predate the gate judges only merg
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane before the gate", "lane");
   git(repo, "checkout", "-q", "-b", "gate-lane");
   put(repo, "scripts/verify/merge-gate.js", fs.readFileSync(here("merge-gate.js")));
+  put(repo, "scripts/verify/lib/changed-paths.js", fs.readFileSync(here("lib", "changed-paths.js")));
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "add the gate");
   git(repo, "checkout", "-q", "dev/build");
@@ -258,18 +325,25 @@ test("a dev/build that does not carry the gate (another repo's hooks) is not jud
   assert.deepEqual(checkPush(repo), []);
 });
 
+// The full gate's script tests run in local-build's preflight, check_script_tests, not in a GATES.full row of their own
+// (gate-coverage.test.js checks that the gate runs it).
 test("the full gate's script-test step runs tests two folders deep under bash -c (review r1 nit 6)", () => {
-  const { GATES } = require("./diff-risk");
-  const step = GATES.full.find((s) => s.startsWith("node --test"));
+  const step = [
+    "set -euo pipefail",
+    "info() { :; }; ok() { :; }; warn() { :; }; err() { :; }",
+    'record() { echo "record: $*"; }',
+    "source " + JSON.stringify(here("preflight", "checks-scripts.sh")),
+    "check_script_tests",
+  ].join("\n");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gate-glob-"));
   const marker = (name) => "require('node:fs').writeFileSync(require('node:path').join(" + JSON.stringify(tmp) + ", " + JSON.stringify(name) + "), 'ran');\n";
   put(tmp, "scripts/top.test.js", marker("top"));
   put(tmp, "scripts/a/shallow.test.js", marker("shallow"));
   put(tmp, "scripts/a/b/deep.test.js", marker("deep"));
-  const env = { ...process.env };
-  delete env.NODE_TEST_CONTEXT;
+  const env = sealedEnv({ REPO_TOPLEVEL: tmp, PARENTODO_SCRIPT_TESTS_STAMP: path.join(tmp, "stamp") });
   const run = spawnSync("bash", ["-c", step], { cwd: tmp, encoding: "utf8", env });
   assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /record: script_tests warn true false 3 script test files pass/);
   for (const name of ["top", "shallow", "deep"]) assert.ok(fs.existsSync(path.join(tmp, name)), name + " test did not run: " + step);
 });
 
@@ -311,6 +385,7 @@ test("pre-push refuses an unstamped lane pushed as HEAD:dev/build from a worktre
 test("a pushed lane that branched before the gate is judged in full once the remote dev/build carries it", () => {
   const repo = repoWithLane(["functions/src/index.js"], {});
   put(repo, "scripts/verify/merge-gate.js", fs.readFileSync(here("merge-gate.js")));
+  put(repo, "scripts/verify/lib/changed-paths.js", fs.readFileSync(here("lib", "changed-paths.js")));
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "add the gate");
   git(repo, "push", "-q", "--no-verify", "origin", "dev/build");

@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "model": "AnchorReplay",
+  "cfg": "shapes.cfg",
+  "epoch": "2031-01-01",
+  "noDay": -100000,
+  "days": {
+    "min": -365,
+    "max": 364
+  },
+  "monthLengths": [
+    31,
+    28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31
+  ],
+  "todos": [
+    {
+      "id": "t1",
+      "subscription": "s1",
+      "rule": "R1",
+      "anchorKind": "birth",
+      "sortOrder": 1,
+      "idRank": 1
+    },
+    {
+      "id": "t2",
+      "subscription": "s1",
+      "rule": "R2",
+      "anchorKind": "birth",
+      "sortOrder": 2,
+      "idRank": 2
+    },
+    {
+      "id": "t3",
+      "subscription": "s2",
+      "rule": "R3",
+      "anchorKind": "school",
+      "sortOrder": 1,
+      "idRank": 3
+    }
+  ],
+  "rules": [
+    {
+      "name": "R1",
+      "distanceMonths": 0,
+      "distanceDays": 30,
+      "targetDay": 0,
+      "durationMonths": 0,
+      "durationDays": 7
+    },
+    {
+      "name": "R2",
+      "distanceMonths": 1,
+      "distanceDays": 0,
+      "targetDay": 31,
+      "durationMonths": 1,
+      "durationDays": 0
+    },
+    {
+      "name": "R3",
+      "distanceMonths": 0,
+      "distanceDays": 14,
+      "targetDay": 0,
+      "durationMonths": 0,
+      "durationDays": 10
+    }
+  ],
+  "births": {
+    "B1": {
+      "day": 19,
+      "timestamp": "T1"
+    },
+    "B2": {
+      "day": 33,
+      "timestamp": "T2"
+    }
+  },
+  "schoolAnchor": 59,
+  "offsets": {
+    "+1d": "0:1",
+    "-1d": "0:-1",
+    "+1m": "1:0",
+    "-1m": "-1:0"
+  },
+  "constants": {
+    "actions": [
+      "ShiftSolo",
+      "Complete",
+      "Revert",
+      "Reanchor",
+      "EditBirth",
+      "ArchiveMember",
+      "RestoreMember",
+      "Recalc"
+    ],
+    "shiftOffsets": [
+      "+1m",
+      "-1m"
+    ],
+    "soloModes": [
+      "relative",
+      "pinned"
+    ],
+    "births": [
+      "B1",
+      "B2"
+    ],
+    "maxSteps": 5,
+    "flags": {
+      "SuccessorOnSupersede": true,
+      "RecalcOnRestore": true,
+      "ReanchorOnReactivate": true,
+      "ReanchorOnCreate": true,
+      "ConflictScopeAll": true
+    }
+  },
+  "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "counts": {
+    "states": 64636,
+    "sources": 14128,
+    "edges": 184078,
+    "transitions": 224840,
+    "actions": {
+      "ArchiveMember": 11282,
+      "Complete": 27941,
+      "EditBirth": 13428,
+      "Reanchor": 4139,
+      "RecalcApplyFinalize": 618,
+      "RecalcGenerate": 55,
+      "RecalcSeal": 4823,
+      "RestoreMember": 2782,
+      "Revert": 7246,
+      "ShiftSolo": 111764
+    },
+    "outcomes": {
+      "advanced": 3735,
+      "completed": 508,
+      "guide_anchor_conflict": 5360,
+      "ok": 168569,
+      "past_window": 4653,
+      "superseded": 1253
+    }
+  },
+  "sha256": {
+    "states": "d2b2b37026fbb29ea6fefee841ef88531ac3faae9622a91922e78e81b8d2ef2a",
+    "edges": "6f18ca3e9a94f86eb9a74a38806b48807ea50657d8cbb8d9cec2ccde5b7d26ff"
+  }
+}

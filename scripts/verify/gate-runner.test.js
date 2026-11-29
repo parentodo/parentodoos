@@ -1,0 +1,225 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn, spawnSync } = require("node:child_process");
+const test = require("node:test");
+const { runRows, parsePlan } = require("./gate-runner");
+const { GATES, afterFor } = require("./diff-risk");
+
+for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
+
+const tmp = (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gate-runner-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+const quiet = () => {
+  const lines = [];
+  return { say: (l) => lines.push(l), lines };
+};
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code !== "ESRCH";
+  }
+};
+const waitFor = (f) => "for i in $(seq 1 1200); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
+
+test("rows run at the same time: each row waits for a file the other writes", async (t) => {
+  const dir = tmp(t);
+  const rows = ["touch " + dir + "/a; " + waitFor(dir + "/b"), "touch " + dir + "/b; " + waitFor(dir + "/a")];
+  const result = await runRows({ rows, cwd: dir, logDir: dir, ...quiet() });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"]);
+});
+
+test("a job limit of 1 runs one row at a time", async (t) => {
+  const dir = tmp(t);
+  const rows = [1, 2, 3].map((n) => "echo start >> " + dir + "/seq; sleep 0.2; echo end >> " + dir + "/seq");
+  const result = await runRows({ rows, cwd: dir, logDir: dir, jobs: 1, ...quiet() });
+  assert.equal(result.ok, true);
+  assert.equal(fs.readFileSync(dir + "/seq", "utf8"), "start\nend\n".repeat(3));
+});
+
+// The script tests once had to wait for local-build: two runs at once shared local-build-emulator.test.js's fixed
+// /tmp/parentodo-emulators-repo, which is per run since 55171c03. Waiting cost the gate 94 s.
+test("the script-test row runs beside local-build", async (t) => {
+  const dir = tmp(t);
+  const waitShort = (f) => "for i in $(seq 1 400); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
+  const rows = [
+    ": node --test 'scripts/**/*.test.js'; touch " + dir + "/a; " + waitShort(dir + "/b"),
+    "true ~/.local/bin/buildslot scripts/local-build.sh --phase rules,functions,unit,integration,app; touch " + dir + "/b; " + waitShort(dir + "/a"),
+  ];
+  const out = quiet();
+  const result = await runRows({ rows, cwd: dir, logDir: dir, ...out });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"], out.lines.join("\n"));
+});
+
+test("the first failing row stops the others, kills their process groups, and starts no queued row", async (t) => {
+  const dir = tmp(t);
+  const rows = [
+    "sleep 300 & echo $! > " + dir + "/term.pid; wait",
+    "trap '' TERM; sleep 300 & echo $! > " + dir + "/stubborn.pid; wait",
+    waitFor(dir + "/term.pid") + " && " + waitFor(dir + "/stubborn.pid") + " && echo broken && exit 3",
+    "touch " + dir + "/queued-ran",
+  ];
+  const out = quiet();
+  const result = await runRows({ rows, cwd: dir, logDir: dir, jobs: 3, graceMs: 300, ...out });
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.rows.map((r) => r.state), ["stopped", "stopped", "failed", "queued"]);
+  assert.equal(result.rows[2].exit, 3);
+  assert.equal(fs.readFileSync(result.rows[2].log, "utf8"), "broken\n");
+  assert.ok(out.lines.some((l) => l.includes("failed") && l.includes("log " + result.rows[2].log)), out.lines.join("\n"));
+  for (const f of ["term.pid", "stubborn.pid"]) {
+    const pid = Number(fs.readFileSync(path.join(dir, f), "utf8"));
+    assert.equal(alive(pid), false, f + " child " + pid + " outlived the gate");
+  }
+  for (const row of result.rows.slice(0, 3)) assert.throws(() => process.kill(-row.pid, 0), { code: "ESRCH" });
+  assert.equal(fs.existsSync(dir + "/queued-ran"), false);
+});
+
+// The functions emulator suite's fixed waits fail beside local-build's unit pass, so diff-risk.js AFTER makes it wait.
+const ORDER_ROWS = (dir) => [
+  "touch " + dir + "/other.started; " + waitFor(dir + "/build.started"),
+  "touch " + dir + "/build.started; " + waitFor(dir + "/other.started") + " && sleep 0.3 && touch " + dir + "/build.done",
+  "[ -f " + dir + "/build.done ] || exit 9; touch " + dir + "/emulator.ran",
+];
+
+test("a row in the order waits for its awaited row to pass, while the other rows run beside that row", { timeout: 300000 }, async (t) => {
+  const dir = tmp(t);
+  const rows = ORDER_ROWS(dir);
+  const out = quiet();
+  const result = await runRows({ rows, after: { [rows[2]]: rows[1] }, cwd: dir, logDir: dir, ...out });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed", "passed"], out.lines.join("\n"));
+  assert.ok(result.rows[2].started >= result.rows[1].ended, "row 3 started before row 2 ended");
+  assert.equal(out.lines.filter((l) => l === "[gate] 3 waits for row 2").length, 1, out.lines.join("\n"));
+});
+
+test("a waiting row ahead of its awaited row in the table does not hold the only job slot", { timeout: 300000 }, async (t) => {
+  const dir = tmp(t);
+  const rows = ["[ -f " + dir + "/build.done ] || exit 9", "sleep 0.2; touch " + dir + "/build.done"];
+  const out = quiet();
+  const result = await runRows({ rows, after: { [rows[0]]: rows[1] }, jobs: 1, cwd: dir, logDir: dir, ...out });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"], out.lines.join("\n"));
+});
+
+test("when the awaited row fails, the waiting row never starts and is reported as not run", { timeout: 300000 }, async (t) => {
+  const dir = tmp(t);
+  const rows = ["sleep 0.3; exit 5", "touch " + dir + "/emulator.ran"];
+  const result = await runRows({ rows, after: { [rows[1]]: rows[0] }, cwd: dir, logDir: dir, ...quiet() });
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.rows.map((r) => r.state), ["failed", "queued"]);
+  assert.equal(fs.existsSync(dir + "/emulator.ran"), false);
+});
+
+test("an order that names a missing row, or waits in a cycle, is refused before any row starts", (t) => {
+  const dir = tmp(t);
+  const rows = ["touch " + dir + "/a", "touch " + dir + "/b"];
+  const run = (after) => () => runRows({ rows, after, cwd: dir, logDir: dir, ...quiet() });
+  assert.throws(run({ [rows[0]]: "scripts/verify/no-such-row.sh" }), /no-such-row\.sh.*not a row of this gate/);
+  assert.throws(run({ "scripts/verify/no-such-row.sh": rows[0] }), /no-such-row\.sh.*not a row of this gate/);
+  assert.throws(run({ [rows[0]]: rows[0] }), /waits for itself/);
+  assert.throws(run({ [rows[0]]: rows[1], [rows[1]]: rows[0] }), /waits for itself/);
+  assert.equal(fs.existsSync(dir + "/a") || fs.existsSync(dir + "/b"), false);
+});
+
+test("parsePlan reads an AFTER line as the order of the STEP line above it", () => {
+  const plan = parsePlan("TIER=full\nSTEP=a\nSTEP=b\nAFTER=a\nSTEP=c\n");
+  assert.deepEqual(plan.steps, ["a", "b", "c"]);
+  assert.deepEqual(plan.after, { b: "a" });
+  assert.throws(() => parsePlan("AFTER=a\nSTEP=a\n"), /AFTER line before any STEP/);
+});
+
+// The runner as run-merge-gate.sh starts it, in a process group of its own, so the test can kill that group.
+function startRunner(t, dir, rows) {
+  const script = path.join(dir, "run.js");
+  fs.writeFileSync(script, "require(" + JSON.stringify(path.join(__dirname, "gate-runner")) + ").runRows(" +
+    JSON.stringify({ rows, cwd: dir, logDir: dir, graceMs: 300 }) + ");\n");
+  const runner = spawn(process.execPath, [script], { cwd: dir, detached: true, stdio: "ignore" });
+  runner.unref();
+  const groups = [];
+  t.after(() => {
+    for (const g of [runner.pid, ...groups]) {
+      try {
+        process.kill(-g, "SIGKILL");
+      } catch {}
+    }
+  });
+  return { runner, groups };
+}
+const watchersOf = (pgid) => spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes("row-watcher " + pgid + " "));
+const until = async (f, ms) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) if (f()) return true;
+  return f();
+};
+
+for (const [how, target] of [["the runner", (pid) => pid], ["the runner's process group", (pid) => -pid]]) {
+  test("a SIGKILL of " + how + " stops every row's process group, after the grace period for a row that ignores TERM, and leaves no watcher", async (t) => {
+    const dir = tmp(t);
+    const { runner, groups } = startRunner(t, dir, [
+      "echo $$ > " + dir + "/plain.pid; sleep 300",
+      "trap '' TERM; echo $$ > " + dir + "/stubborn.pid; sleep 300",
+    ]);
+    const pids = ["plain.pid", "stubborn.pid"].map((f) => path.join(dir, f));
+    assert.ok(await until(() => pids.every((f) => fs.existsSync(f) && fs.readFileSync(f, "utf8").trim()), 600000), "the rows never started");
+    groups.push(...pids.map((f) => Number(fs.readFileSync(f, "utf8"))));
+    process.kill(target(runner.pid), "SIGKILL");
+    for (const g of groups) {
+      assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 600000), "row group " + g + " outlived its runner");
+      assert.ok(await until(() => watchersOf(g).length === 0, 600000), "a watcher outlived its row: " + watchersOf(g).join(" | "));
+    }
+  });
+}
+
+test("a runner killed the moment a row starts still stops that row: no row runs before its watcher", async (t) => {
+  const dir = tmp(t);
+  const { groups } = startRunner(t, dir, ["echo $$ > " + dir + "/row.pid; kill -KILL $PPID; sleep 300"]);
+  const pidFile = path.join(dir, "row.pid");
+  assert.ok(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim(), 600000), "the row never started");
+  const g = Number(fs.readFileSync(pidFile, "utf8"));
+  groups.push(g);
+  assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 600000), "row group " + g + " outlived its runner");
+});
+
+test("a row that ends leaves no watcher", async (t) => {
+  const dir = tmp(t);
+  const result = await runRows({ rows: ["true", "exit 4"], cwd: dir, logDir: dir, ...quiet() });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "failed"]);
+  for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 600000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
+});
+
+// BASH_ENV runs in each bash before its command. This one records what a row's own bash sees and ends it there, so
+// no real row command runs (HOME is a temporary folder too, so a missed row cannot reach ~/.local/bin/buildslot).
+test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true, so no row can read a recorded pass", async (t) => {
+  const dir = tmp(t);
+  const seen = path.join(dir, "seen.txt");
+  const rowList = path.join(dir, "rows.txt");
+  fs.writeFileSync(path.join(dir, "bash-env.sh"), "if grep -qxF -- \"$BASH_EXECUTION_STRING\" '" + rowList + "'; then printf '%s\\t%s\\n' \"${MERGE_GATE-unset}\" \"$BASH_EXECUTION_STRING\" >> '" + seen + "'; exit 0; fi\n");
+  const saved = Object.fromEntries(["BASH_ENV", "HOME", "MERGE_GATE"].map((k) => [k, process.env[k]]));
+  t.after(() => {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  });
+  Object.assign(process.env, { BASH_ENV: path.join(dir, "bash-env.sh"), HOME: dir });
+  delete process.env.MERGE_GATE;
+  const tiers = Object.entries(GATES).filter(([, rows]) => rows.length);
+  assert.ok(tiers.length > 0, "diff-risk.js GATES has no row");
+  for (const [tier, rows] of tiers) {
+    fs.writeFileSync(rowList, rows.join("\n") + "\n");
+    fs.rmSync(seen, { force: true });
+    const result = await runRows({ rows, after: afterFor(tier), cwd: dir, logDir: tmp(t), ...quiet() });
+    assert.equal(result.ok, true, tier + ": " + result.rows.map((r) => r.state + " " + r.cmd).join("; "));
+    const lines = fs.readFileSync(seen, "utf8").trim().split("\n").map((line) => line.split("\t"));
+    assert.deepEqual(lines.map(([, cmd]) => cmd).sort(), [...rows].sort(), tier + ": a row was not seen");
+    for (const [value, cmd] of lines) assert.equal(value, "true", tier + " row " + cmd + " has MERGE_GATE=" + value);
+  }
+});
+
+// local-build.sh sets MERGE_GATE=false unless given --gate, and what it runs (run-checks.sh, the render and replay
+// stamps) reads that value, so a local-build row without --gate would read recorded passes inside the merge gate.
+test("every local-build.sh row of every tier in diff-risk.js GATES passes --gate", () => {
+  const rows = Object.values(GATES).flat().filter((row) => /\blocal-build\.sh\b/.test(row));
+  assert.ok(rows.length > 0, "diff-risk.js GATES has no local-build.sh row");
+  for (const row of rows) assert.match(row, /\s--gate(\s|$)/, row);
+});

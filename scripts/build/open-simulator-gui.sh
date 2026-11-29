@@ -36,11 +36,11 @@ process.exit(1);' "$1"
 
 # `simulator_menu list` prints the titles in File > Open Simulator; `simulator_menu click <title>...` clicks
 # that path in it. Each call is cut off after MENU_CALL_SECONDS so a stuck System Events cannot hang the caller.
-# Tests raise it for a stub that answers, since a loaded machine can start the stub later than 5s.
-MENU_CALL_SECONDS="${PARENTODO_SIMULATOR_MENU_CALL_SECONDS:-5}"
+# A loaded machine can start osascript late, so the default is wide; a stuck call costs at most this much.
+MENU_CALL_SECONDS="${PARENTODO_SIMULATOR_MENU_CALL_SECONDS:-300}"
 # Digits with at least one that is not 0: "00" is alarm 0 too.
 if [[ ! "$MENU_CALL_SECONDS" =~ ^[0-9]*[1-9][0-9]*$ ]]; then
-  printf 'PARENTODO_SIMULATOR_MENU_CALL_SECONDS=%s is not a whole number of seconds above 0, and 0 would turn the System Events guard off. Fix: unset it (default 5) or set a number such as 5.\n' "$MENU_CALL_SECONDS" >&2
+  printf 'PARENTODO_SIMULATOR_MENU_CALL_SECONDS=%s is not a whole number of seconds above 0, and 0 would turn the System Events guard off. Fix: unset it (default 300) or set a number such as 300.\n' "$MENU_CALL_SECONDS" >&2
   exit 1
 fi
 simulator_menu() {
@@ -64,14 +64,14 @@ APPLESCRIPT
 # File > Open Simulator > <device name> opens or raises that device's window whether or not the app
 # was already running; `open --args -CurrentDeviceUDID` only takes effect at launch. With devices in more
 # than one runtime the menu nests them under a submenu per runtime, so the device is under its runtime there.
-# With the default 5s, the 30s window plus one last list and click (2 x MENU_CALL_SECONDS) stays inside the 60s
-# that ui-test-simulator.js prepare gives this script; a larger value can break that bound.
+# With the defaults, the 600s window plus one last list and click (2 x 300s MENU_CALL_SECONDS) stays inside the
+# 1500s that ui-test-simulator.js prepare gives this script; larger values can break that bound.
 open_device_window() {
   local entry name runtime titles deadline
   entry="$(device_entry "$1")" || { printf 'no simulator with UDID %s\n' "$1" >&2; return 1; }
   name="${entry%%$'\t'*}"
   runtime="${entry#*$'\t'}"
-  deadline=$((SECONDS + ${PARENTODO_SIMULATOR_WINDOW_SECONDS:-30}))
+  deadline=$((SECONDS + ${PARENTODO_SIMULATOR_WINDOW_SECONDS:-600}))
   while :; do
     titles="$(simulator_menu list || true)"
     if grep -qxF -- "$name" <<<"$titles"; then

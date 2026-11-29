@@ -1,4 +1,5 @@
 #!/bin/bash
+# run-checks: tree
 # CLAUDE-SETTINGS: the committed Claude Code settings allow nothing dangerous and keep fail-closed hooks wired.
 # --staged: run when a staged path can change the result. --all: whole tree. Contract: scripts/verify/checks.d/README
 set -euo pipefail
@@ -8,7 +9,7 @@ mode="${1:---all}"
 case "$mode" in --staged|--all) ;; *) echo "CLAUDE-SETTINGS: unknown mode '$mode' at scripts/verify/checks.d/$(basename "$0"):1. Fix: pass --staged or --all." >&2; exit 1 ;; esac
 if [ "$mode" = --staged ]; then
   # Deletions count: removing a file a skill, a link or a hook needs is a finding.
-  staged="$(git diff --cached --name-only -z | tr '\0' '\n')"
-  grep -Eq '^(\.claude/|scripts/verify/agent-command-(policy|shell|rules)\.js$)' <<<"$staged" || exit 0
+  staged="$(node scripts/verify/lib/changed-paths.js --staged)"
+  grep -E '^(\.claude/|\.agents/playbooks/|scripts/verify/agent-command-(policy|shell|rules|lex)\.js$)' <<<"$staged" >/dev/null || exit 0
 fi
 exec node scripts/verify/check-claude-settings.js --root "$root"

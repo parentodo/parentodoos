@@ -66,7 +66,7 @@ extension ScheduleResolver {
 
         switch windowDuration {
         case .components(let duration):
-            let pastEnd = calendar.date(byAdding: duration, to: startDate) ?? startDate
+            let pastEnd = calendar.civilDate(byAdding: duration, to: startDate) ?? startDate
             let endDate = Self.lastCoveredDay(start: startDate, pastEnd: pastEnd, calendar: calendar)
             return ScheduleDateRange(start: startDate, end: endDate)
         case .portion(let portion):

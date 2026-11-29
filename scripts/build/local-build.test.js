@@ -2,330 +2,31 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync, spawn } = require("node:child_process");
+const { sealedEnv } = require("./lib/test-env");
+const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const { once } = require("node:events");
 const nodeTest = require("node:test");
 const { parallelCases } = require("./lib/parallel-cases");
+const { parseTable } = require("./replay-inputs");
 
 const sourcePath = path.join(__dirname, "local-build.sh");
 const testPassesPath = path.join(__dirname, "lib", "test-passes.sh");
 const source = fs.readFileSync(sourcePath, "utf8");
 const testPasses = fs.existsSync(testPassesPath) ? fs.readFileSync(testPassesPath, "utf8") : "";
-const fullSource = `${source}\n${testPasses}`;
+const fullSource = [source, testPasses, ...["test-pass.sh", "coverage-gate.sh", "replay-pass.sh", "background-jobs.sh"]
+  .map((name) => fs.readFileSync(path.join(__dirname, "lib", name), "utf8"))].join("\n");
 
-// macOS checks a new executable file the first time it runs: about 35 ms on the M4 and more on an Intel Mac.
-// Every fixture ran about 8 fresh stubs, so that check took most of each run. A fixture now hard-links each
-// stub to one read-only file per content, and the check runs once per stub for the whole file. Read-only
-// makes a write through a link throw instead of changing the stub for every later fixture.
-const stubStore = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-stubs-"));
-nodeTest.after(() => fs.rmSync(stubStore, { recursive: true, force: true }));
+const {
+  writeExecutable, makeFixture, spawnInGroup, leftovers, runLocalBuild, xcodebuildCalls, passLog, xcresultPasses,
+  SECOND_SIM, PRIMARY_SIM, REPLAY_BUNDLE, stubReplaySlot, slotCalls, callFor, replayTable, writeReplaySuite,
+} = require("./local-build.fixture");
 
 // Each case runs the real local-build.sh, often several times: 125 runs of 0.4 s (M4) to 0.9 s (opti) took
 // 51 s and 111 s one after another, near the 120 s preflight limit per file. Every case has its own fixture,
 // TMPDIR, logs and lock folder, so the cases run 4 at a time inside one describe at the end of this file.
 const { test, run: runCases } = parallelCases(nodeTest, "local-build.sh", 4);
 
-function writeExecutable(filePath, contents) {
-  const shared = path.join(stubStore, crypto.createHash("sha256").update(contents).digest("hex"));
-  if (!fs.existsSync(shared)) fs.writeFileSync(shared, contents, { mode: 0o555 });
-  fs.rmSync(filePath, { force: true });
-  fs.linkSync(shared, filePath);
-}
-
-function makeFixture(t, { preflightContents, withPlist = true, withAudit = true } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-
-  const scriptsDir = path.join(root, "scripts");
-  const buildDir = path.join(scriptsDir, "build");
-  const devDir = path.join(scriptsDir, "dev");
-  const verifyDir = path.join(scriptsDir, "verify");
-  const toolsDir = path.join(scriptsDir, "tools");
-  const iosDir = path.join(root, "parentodo-ios");
-  const binDir = path.join(root, "bin");
-  fs.mkdirSync(path.join(iosDir, "ParentodoTests", "Integration"), { recursive: true });
-  fs.mkdirSync(path.join(iosDir, "Parentodo", "Resources"), { recursive: true });
-  if (withPlist) {
-    fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "{}\n");
-  }
-  fs.mkdirSync(binDir, { recursive: true });
-  fs.mkdirSync(path.join(root, "tmp"), { recursive: true });
-  fs.mkdirSync(path.join(root, "functions"), { recursive: true });
-  fs.writeFileSync(path.join(root, "functions", "package.json"), '{"scripts":{"test":"true"}}\n');
-  fs.mkdirSync(buildDir, { recursive: true });
-  fs.mkdirSync(devDir, { recursive: true });
-  fs.mkdirSync(verifyDir, { recursive: true });
-  fs.mkdirSync(toolsDir, { recursive: true });
-  fs.copyFileSync(sourcePath, path.join(buildDir, "local-build.sh"));
-  writeExecutable(path.join(buildDir, "sim-guard.sh"),
-    '#!/bin/bash\nexit "${SIM_PREPARE_STUB_RC:-0}"\n');
-  writeExecutable(path.join(buildDir, "ui-test-simulator.js"), [
-    "#!/usr/bin/env node",
-    'const fs = require("node:fs");',
-    'const [mode, arg] = process.argv.slice(2);',
-    'const id = "00000000-0000-0000-0000-000000000001";',
-    'if (mode === "select" && process.env.SELECT_ARG_LOG) fs.appendFileSync(process.env.SELECT_ARG_LOG, `select ${arg || "-"}\\n`);',
-    'if (process.env.SIM_SELECT_STUB_RC === "1" || (arg && arg !== id)) process.exit(2);',
-    'if (mode === "viewer" && process.env.UI_GATE_LOG) fs.appendFileSync(process.env.UI_GATE_LOG, `viewer ${arg}\\n`);',
-    'if (mode === "viewer" && process.env.VIEWER_STUB_RC) { console.error("[ui-tests] no visible viewer for iPhone Duo"); process.exit(Number(process.env.VIEWER_STUB_RC)); }',
-    'if (mode === "prepare" && process.env.UI_GATE_LOG) fs.appendFileSync(process.env.UI_GATE_LOG, `prepare ${arg}\\n`);',
-    'if (mode === "prepare" && process.env.PREPARE_STUB_RC) process.exit(Number(process.env.PREPARE_STUB_RC));',
-    "console.log(id);",
-    "",
-  ].join("\n"));
-  fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(buildDir, "build-paths.sh"));
-  fs.writeFileSync(path.join(toolsDir, "validate-siri-artifact.js"),
-    'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
-  if (fs.existsSync(testPassesPath)) {
-    fs.cpSync(path.join(__dirname, "lib"), path.join(buildDir, "lib"), { recursive: true });
-  }
-  writeExecutable(
-    path.join(buildDir, "xcodebuild-isolated.sh"),
-    fs.readFileSync(path.join(__dirname, "xcodebuild-isolated.sh"), "utf8"),
-  );
-  fs.writeFileSync(
-    path.join(devDir, "emulator-lib.sh"),
-    [
-      "start_or_reuse_emulators() { return 0; }",
-      "cleanup_emulators() { return 0; }",
-      "emulators_running() { return 0; }",
-      'emulator_probe() { [ "${EMULATOR_PROBE_STUB_RC:-0}" = 0 ] || { echo "[emu] port 9109 PID 4242 (stranger)"; return 1; }; }',
-      "",
-    ].join("\n"),
-  );
-  writeExecutable(
-    path.join(binDir, "npm"),
-    "#!/bin/bash\nexit \"${PARENTODO_FUNCTIONS_TEST_STUB_RC:-0}\"\n",
-  );
-  writeExecutable(
-    path.join(verifyDir, "run-rules-suite.sh"),
-    "#!/bin/bash\nexit \"${PARENTODO_RULES_SUITE_STUB_RC:-0}\"\n",
-  );
-  writeExecutable(
-    path.join(verifyDir, "preflight-doctor.sh"),
-    preflightContents ?? "#!/bin/bash\nexit 0\n",
-  );
-
-  if (withAudit) {
-    fs.mkdirSync(path.join(iosDir, "scripts"), { recursive: true });
-    writeExecutable(
-      path.join(iosDir, "scripts", "accessibility-audit.sh"),
-      `#!/bin/bash
-set -eu
-counter="\${AUDIT_STUB_COUNTER:-}"
-n=0
-if [ -n "$counter" ] && [ -f "$counter" ]; then n=$(cat "$counter"); fi
-n=$((n + 1))
-if [ -n "$counter" ]; then printf '%s\\n' "$n" > "$counter"; fi
-if [ -n "\${AUDIT_STUB_LOG:-}" ]; then printf '%s %s\\n' "$SRCROOT" "$*" >> "$AUDIT_STUB_LOG"; fi
-case "\${AUDIT_STUB_MODE:-ok}" in
-  screen)
-    if [ "$(cat "\$FAKE_APP_SCREEN")" = start ]; then
-      echo "✅ [A11y Audit] 1/1 interactive elements have identifiers (100.0% coverage)"
-      exit 0
-    fi
-    echo "⚠️  [A11y Audit] 9/35 interactive elements MISSING identifiers (74.3% coverage)"
-    exit 7
-    ;;
-  homescreen)
-    if [ "$n" -ge "\${AUDIT_STUB_APP_DRAWS_AT:-999}" ]; then
-      echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
-      exit 0
-    fi
-    echo "⚠️  [A11y Audit] audit scanned another app (pid 94887), not com.2pac.parentodo.dev (pid 4242): the app has not drawn its first screen yet. Retry after it renders."
-    exit 8
-    ;;
-  ok)
-    echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
-    exit 0
-    ;;
-  recover)
-    if [ "$n" -ge 2 ]; then
-      echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
-      exit 0
-    fi
-    ;;
-  unavailable)
-    echo "⚠️  [A11y Audit] audit unavailable: axe describe-ui failed (exit 3)"
-    exit 3
-    ;;
-  didnotrun)
-    echo "⚠️  [A11y Audit] audit did not run: AXe not installed. Install: brew install cameroncooke/axe/axe"
-    exit 2
-    ;;
-  nointeractive)
-    if [ "$n" -ge 2 ]; then
-      echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
-      exit 0
-    fi
-    echo "⚠️  [A11y Audit] audit saw no interactive element: the tree has no Button, TextField, SecureTextField, Toggle, Slider, Picker or DatePicker. Check the simulator screen and app log, then retry."
-    exit 6
-    ;;
-esac
-echo "⚠️  [A11y Audit] audit did not render: no element has a non-zero frame. Check the simulator screen and app log, then retry."
-exit 5
-`,
-    );
-  }
-
-  writeExecutable(
-    path.join(binDir, "sleep"),
-    "#!/bin/bash\nexit 0\n",
-  );
-
-  writeExecutable(
-    path.join(binDir, "xcodebuild"),
-    `#!/bin/bash
-set -eu
-if [ "$1" = -version ]; then
-  printf 'Xcode %s\\nBuild version 17A100\\n' "\${XCODE_STUB_VERSION:-26.1}"
-  exit 0
-fi
-printf '%s\\n' "$*" >> "$XCODEBUILD_LOG"
-mode="$1"
-derived_data=""
-result_bundle=""
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    -derivedDataPath) derived_data="$2"; shift 2 ;;
-    -resultBundlePath) result_bundle="$2"; shift 2 ;;
-    *) shift ;;
-  esac
-done
-if [ "$mode" = test ]; then
-  printf 'Executed %s tests, with 0 failures\\n' "\${XCODEBUILD_STUB_EXECUTED:-3}"
-  case "\${SKIP_XCRESULT_LABEL:-}" in
-    unit) if [[ "$result_bundle" == *Parentodo-unit.xcresult ]]; then exit 0; fi ;;
-    integration) if [[ "$result_bundle" == *Parentodo-integration.xcresult ]]; then exit 0; fi ;;
-  esac
-  mkdir -p "$result_bundle"
-  printf 'test-pass:%s\\n' "$result_bundle"
-  mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app/PlugIns/Injected.xctest"
-else
-  printf 'final-app-build\\n'
-  mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app"
-  mkdir -p "$derived_data/Build/Products/Debug-iphoneos/Parentodo.app"
-fi
-`,
-  );
-  writeExecutable(
-    path.join(binDir, "xcodegen"),
-    `#!/bin/bash
-set -eu
-if [ "\${1:-}" = "--version" ]; then
-  echo "Version: 2.44.2"
-  exit 0
-fi
-printf '%s\\n' "$*" >> "$XCODEGEN_LOG"
-mkdir -p Parentodo.xcodeproj
-printf '%s\n' 'GoogleService-Info.plist' > Parentodo.xcodeproj/project.pbxproj
-`,
-  );
-  writeExecutable(
-    path.join(binDir, "curl"),
-    '#!/bin/bash\nfor arg in "$@"; do [ "$arg" = "%{http_code}" ] && printf 200; done\nexit 0\n',
-  );
-  writeExecutable(
-    path.join(binDir, "open"),
-    '#!/bin/bash\nexit "${FAIL_SIMULATOR_GUI:-0}"\n',
-  );
-  // The M4 is recognised by its LocalHostName; every case runs as another Mac unless it sets FAKE_LOCAL_HOSTNAME.
-  writeExecutable(path.join(binDir, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo "${FAKE_LOCAL_HOSTNAME:-Test-Mac}"\n');
-  writeExecutable(
-    path.join(binDir, "xcrun"),
-    `#!/bin/bash
-printf '%s\n' "$*" >> "$XCRUN_LOG"
-if [ "\${1:-} \${2:-}" = "simctl launch" ] && [ -n "\${FAKE_APP_SESSION:-}" ]; then
-  if [[ " $* " == *" --resetAuth "* ]]; then rm -f "$FAKE_APP_SESSION"; fi
-  if [ -f "$FAKE_APP_SESSION" ]; then echo signed-in > "$FAKE_APP_SCREEN"; else echo start > "$FAKE_APP_SCREEN"; fi
-fi
-if [ -n "\${FAKE_SIMCTL_JSON:-}" ] && [[ " $* " == *" --json "* ]]; then cat "$FAKE_SIMCTL_JSON"; exit 0; fi
-if [ "\${1:-} \${2:-} \${3:-}" = "simctl list devices" ]; then
-  printf '== Devices ==\\n-- %s --\\n    %s (00000000-0000-0000-0000-000000000001) (Booted)\\n' \\
-    "\${SIM_RUNTIME_STUB:-iOS 26.1}" "\${SIM_MODEL_STUB:-iPhone Duo}"
-  exit 0
-fi
-if [ "\${1:-}" = xctrace ]; then
-  echo 'iPhone (3) (27.3) (00008140-001E6C6C1AEB001C)'
-fi
-if [ "\${1:-}" = xccov ]; then
-  case "\${FAKE_COVERAGE_MODE:-passed}" in
-    below) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":79,"executableLines":100}]}]}' ;;
-    nonfinite) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":NaN,"executableLines":100}]}]}' ;;
-    *) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":85,"executableLines":100}]}]}' ;;
-  esac
-fi
-exit 0
-`,
-  );
-
-  fs.writeFileSync(
-    path.join(iosDir, "ParentodoTests", "Integration", "SampleIntegrationTests.swift"),
-    "final class SampleIntegrationTests {}\n",
-  );
-
-  return {
-    root,
-    iosDir,
-    binDir,
-    localBuild: path.join(buildDir, "local-build.sh"),
-    xcodebuildLog: path.join(root, "xcodebuild.log"),
-    xcrunLog: path.join(root, "xcrun.log"),
-    xcodegenLog: path.join(root, "xcodegen.log"),
-    buildLog: path.join(root, "build.log"),
-    uiGateLog: path.join(root, "ui-gate.log"),
-    tmpDir: path.join(root, "tmp"),
-  };
-}
-
-function runLocalBuild(fixture, options = {}) {
-  const environment = {
-    ...process.env,
-    PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
-    PARENTODO_BUILD_NO_SLOT: "1",
-    PARENTODO_BUILD_LOG: fixture.buildLog,
-    XCODEBUILD_LOG: fixture.xcodebuildLog,
-    XCRUN_LOG: fixture.xcrunLog,
-    XCODEGEN_LOG: fixture.xcodegenLog,
-    // Fake passes finish instantly; 1 s timed them out on a loaded build Mac.
-    TEST_TIMEOUT: "30",
-    TMPDIR: fixture.tmpDir,
-    PARENTODO_UI_TEST_WAIT_SECONDS: "10",
-    DEVELOPMENT_TEAM: "TESTTEAM",
-    PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
-    UI_GATE_LOG: fixture.uiGateLog,
-    FAKE_LOCAL_HOSTNAME: "",
-    FAKE_SIMCTL_JSON: "",
-    ...options.environment,
-  };
-  // The felt scroll test is off by default; a developer's shell must not turn it on.
-  if (!("PARENTODO_FELT_SCROLL" in (options.environment ?? {}))) delete environment.PARENTODO_FELT_SCROLL;
-  if (options.callerPath === undefined) {
-    delete environment.XCODEBUILD_DERIVED_DATA_PATH;
-  } else {
-    environment.XCODEBUILD_DERIVED_DATA_PATH = options.callerPath;
-  }
-  const child = spawn(
-    "bash",
-    [fixture.localBuild, ...(options.args ?? ["--skip-preflight", "--skip-tests"])],
-    { cwd: fixture.root, env: environment },
-  );
-  child.stdin.end();
-  let stdout = "";
-  let stderr = "";
-  child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; });
-  child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
-  return new Promise((resolve, reject) => {
-    child.on("error", reject);
-    child.on("close", (status, signal) => resolve({ status, signal, stdout, stderr }));
-  });
-}
-
-function xcodebuildCalls(fixture) {
-  if (!fs.existsSync(fixture.xcodebuildLog)) return [];
-  return fs.readFileSync(fixture.xcodebuildLog, "utf8").trim().split("\n").filter(Boolean);
-}
 
 function xcodegenCalls(fixture) {
   if (!fs.existsSync(fixture.xcodegenLog)) return [];
@@ -385,14 +86,24 @@ test("local-build refuses to generate a project before the Firebase plist exists
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
-test("local-build refuses to build when the Firestore rules suite fails", async (t) => {  const fixture = makeFixture(t);
-  const result = await runLocalBuild(fixture, {
-    args: ["--skip-preflight"],
-    environment: { PARENTODO_RULES_SUITE_STUB_RC: "1" },
-  });
+// A fresh worktree has no plist; local-build found that only after build-slot.sh run had waited for a slot (2026-11-26).
+test("local-build refuses a missing Firebase plist before it waits for a build slot", async (t) => {
+  const fixture = makeFixture(t, { withPlist: false });
+  const argvLog = stubReplaySlot(fixture);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight"], environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog } });
   assert.notEqual(result.status, 0);
-  assert.match(result.stdout + result.stderr, /Firestore rules suite FAILED/);
-  assert.deepEqual(xcodebuildCalls(fixture), []);
+  assert.match(result.stdout + result.stderr, /missing .*GoogleService-Info\.plist/);
+  assert.deepEqual(slotCalls(argvLog), [], "local-build asked build-slot.sh for a slot first");
+});
+
+// --clean-only builds nothing; the plist check before the slot wait refused it in a fresh worktree (review of 4f47cdc9).
+test("local-build --clean-only cleans without the Firebase plist", async (t) => {
+  const fixture = makeFixture(t, { withPlist: false });
+  const cleaned = path.join(fixture.root, "cleaned");
+  writeExecutable(path.join(fixture.root, "scripts", "build", "clean-derived-data.sh"), `#!/bin/bash\n: > '${cleaned}'\n`);
+  const result = await runLocalBuild(fixture, { args: ["--clean-only", "--skip-preflight"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(fs.existsSync(cleaned), "clean-derived-data.sh did not run");
 });
 
 test("local-build selects the iPhone 18 Pro and targets only that UDID", async (t) => {
@@ -407,19 +118,19 @@ test("local-build selects the iPhone 18 Pro and targets only that UDID", async (
   assert.equal(missing.status, 0, missing.stdout + missing.stderr);
   const id = "00000000-0000-0000-0000-000000000001";
   const calls = xcodebuildCalls(fixture);
-  assert.equal(calls.length, 4);
-  const retainedLog = fs.readFileSync(fixture.buildLog, "utf8");
-  for (const pass of ["unit", "integration", "ui"]) {
-    assert.match(retainedLog, new RegExp(`test-pass:.*Parentodo-${pass}\\.xcresult`));
+  assert.equal(calls.length, 6, calls.join("\n"));
+  for (const [pass, bundle] of [["unit", "unit"], [REPLAY_BUNDLE, REPLAY_BUNDLE], ["integration", "integration"], ["ui", "ui"]]) {
+    assert.match(fs.readFileSync(passLog(fixture, pass), "utf8"), new RegExp(`test-pass:.*Parentodo-${bundle}\\.xcresult`));
   }
-  assert.match(retainedLog, /final-app-build/);
+  assert.match(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
   assert.deepEqual(fs.readFileSync(fixture.uiGateLog, "utf8").trim().split("\n"), [
     `viewer ${id}`,
     `prepare ${id}`,
   ], "the early probe reads the viewer and the UI pass still re-gates the prepared device");
   assert.ok(calls.every((call) => call.includes(`platform=iOS Simulator,id=${id}`)));
-  assert.ok(calls[0].includes("-parallel-testing-enabled NO"));
+  assert.match(calls[0], /^build-for-testing /);
   assert.ok(calls[1].includes("-parallel-testing-enabled NO"));
+  assert.ok(calls[2].includes("-parallel-testing-enabled NO"));
   const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
   assert.match(commands, new RegExp(`simctl keychain ${id} reset`));
   assert.doesNotMatch(commands, /simctl (?:keychain|install|launch) booted/);
@@ -433,9 +144,10 @@ test("all simulator test passes use ad-hoc signing without a developer team or e
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = xcodebuildCalls(fixture);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 6);
   for (const call of calls) {
-    assert.match(call, /CODE_SIGN_IDENTITY=-/);
+    // test-without-building takes no build settings: it runs the products build-for-testing signed.
+    if (!call.startsWith("test-without-building ")) assert.match(call, /CODE_SIGN_IDENTITY=-/);
     assert.doesNotMatch(call, /CODE_SIGNING_ALLOWED=NO|Apple Development|DEVELOPMENT_TEAM=/);
   }
   assert.match(calls[2], /-parallel-testing-enabled NO/);
@@ -635,9 +347,25 @@ test("local-build captures and validates canonical DerivedData precedence", asyn
   assert.match(source, /could not create \$source DerivedData path/);
 });
 
-test("local-build passes the canonical path to every xcodebuild command", async () => {
-  assert.equal((fullSource.match(/\bxcodebuild (?:test|build) \\/g) ?? []).length, 3);
-  assert.equal((fullSource.match(/-derivedDataPath "\$DERIVED_DATA_PATH"/g) ?? []).length, 3);
+test("local-build passes the canonical path to every xcodebuild command", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const derived = fs.realpathSync(path.join(fixture.iosDir, ".derivedData"));
+  const calls = xcodebuildCalls(fixture);
+  assert.deepEqual(calls.map((call) => call.split(" ")[0]),
+    ["build-for-testing", "test-without-building", "test-without-building", "test-without-building", "test", "build"]);
+  for (const call of calls) {
+    if (call.startsWith("test-without-building ")) {
+      assert.ok(call.includes(`-xctestrun ${derived}/Build/Products/Parentodo_Parentodo_`), call);
+      // Each pass has its own DerivedData for logs and profile data; without one xcodebuild writes to the root disk.
+      const label = call.match(/-resultBundlePath \S*Parentodo-([\w-]+)\.xcresult/)[1];
+      assert.equal((call.match(/-derivedDataPath /g) ?? []).length, 1, call);
+      assert.ok(call.includes(`-derivedDataPath ${derived}/TestRuns/${label} `), call);
+    } else {
+      assert.ok(call.includes(`-derivedDataPath ${derived}`), call);
+    }
+  }
 });
 
 test("local-build refuses the UI pass while another UI run owns the device", async (t) => {
@@ -647,10 +375,9 @@ test("local-build refuses the UI pass while another UI run owns the device", asy
   const fifo = path.join(fixture.root, "hold.fifo");
   execFileSync("mkfifo", [fifo]);
   const lib = path.join(fixture.root, "scripts", "build", "lib", "ui-test-lock.sh");
-  const holder = spawn("bash", ["-c",
+  const holder = spawnInGroup(fixture, "bash", ["-c",
     `source '${lib}'; ui_test_lock_acquire '${udid}' holder; echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${udid}'`,
-  ], { env: { ...process.env, TMPDIR: fixture.tmpDir }, stdio: ["ignore", "pipe", "pipe"] });
-  t.after(() => holder.kill("SIGKILL"));
+  ], { env: sealedEnv({ TMPDIR: fixture.tmpDir }), stdio: ["ignore", "pipe", "pipe"] });
   let stderr = "";
   holder.stderr.on("data", (chunk) => { stderr += chunk; });
   const ready = new Promise((resolve, reject) => {
@@ -805,7 +532,7 @@ test("local-build writes an exact mode-0600 coverage summary only after a passin
     false,
   );
   for (const call of xcodebuildCalls(fixture)) {
-    assert.ok(call.includes(`-derivedDataPath ${fs.realpathSync(path.join(fixture.iosDir, ".derivedData"))}`));
+    assert.ok(call.includes(fs.realpathSync(path.join(fixture.iosDir, ".derivedData"))), call);
   }
 });
 
@@ -818,8 +545,8 @@ test("local-build fails a pass that executed zero tests", async (t) => {
   assert.notEqual(result.status, 0);
   const output = result.stdout + result.stderr;
   assert.match(output, /unit tests executed 0 tests/);
-  assert.ok(output.includes(fixture.buildLog), "the failure must name the log to read");
-  assert.equal(xcodebuildCalls(fixture).length, 1);
+  assert.ok(output.includes(passLog(fixture, "unit")), "the failure must name the unit pass's own log");
+  assert.deepEqual(xcodebuildCalls(fixture).map((call) => call.split(" ")[0]), ["build-for-testing", "test-without-building"]);
 });
 
 test("local-build leaves no coverage summary for missing, nonfinite, or below-threshold coverage", async (t) => {
@@ -847,7 +574,6 @@ function preflightLogging(fixture) {
   return `#!/bin/bash\necho ran >> '${path.join(fixture, "preflight.log")}'\n[ -n "\${PREFLIGHT_DD_HANDOFF_PATH:-}" ] && : > "$PREFLIGHT_DD_HANDOFF_PATH"\nexit 0\n`;
 }
 
-const xcresultPasses = (fixture) => [...fs.readFileSync(fixture.buildLog, "utf8").matchAll(/Parentodo-(\w+)\.xcresult/g)].map((m) => m[1]);
 
 test("--phase rejects an unknown name before taking a build slot", async (t) => {
   const fixture = makeFixture(t);
@@ -887,10 +613,78 @@ test("--phase unit,integration runs both coverage passes and the gate, and no UI
   const fixture = makeFixture(t);
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"], environment: { VIEWER_STUB_RC: "2" } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.deepEqual(xcresultPasses(fixture), ["unit", "integration"]);
+  assert.deepEqual(xcresultPasses(fixture), ["unit", "integration", REPLAY_BUNDLE]);
   assert.match(result.stdout, /Coverage check passed/);
   assert.doesNotMatch(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
   assert.deepEqual(gateLog(fixture), [], "the viewer was probed although UI was not in scope");
+});
+
+const ANCHOR = "FormalAnchorGraphReplayRest";
+const ANCHOR_OFF_LINE = "ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh";
+// The anchor pass switch in the fixture's copy of local-build.sh.
+const setAnchorPass = (fixture, value) => fs.writeFileSync(fixture.localBuild,
+  fs.readFileSync(fixture.localBuild, "utf8").replace(/^GATE_ANCHOR_REPLAY_PASS=off$/m, "GATE_ANCHOR_REPLAY_PASS=" + value));
+// The real anchor row's columns (build/replay-suites.txt), beside the fixture's state graph row.
+function addAnchorRow(fixture) {
+  fs.appendFileSync(path.join(fixture.root, "scripts", "build", "replay-suites.txt"), replayTable([ANCHOR], { [ANCHOR]: [
+    "suite=FormalAnchorGraphReplayTests", "unit=keep", "merge-gate=only", "timeout=13500/30000", "env=TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest",
+  ] }));
+  writeReplaySuite(fixture.root, ANCHOR);
+}
+
+test("--gate runs the merge-gate=only replay row of the anchor shards; without it that row does not run", async (t) => {
+  const run = async (args) => {
+    const fixture = makeFixture(t);
+    setAnchorPass(fixture, "on");
+    addAnchorRow(fixture);
+    const envLog = path.join(fixture.root, "xcodebuild-env.log");
+    const result = await runLocalBuild(fixture, {
+      args: ["--skip-preflight", ...args, "--phase", "unit"],
+      environment: { XCODEBUILD_ENV_LOG: envLog, TEST_TIMEOUT: undefined, PARENTODO_CPU_ARCH: "arm64" },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const flags = Object.fromEntries(fs.readFileSync(envLog, "utf8").trim().split("\n")
+      .map((line) => [line.split(" ")[0].replace(/^Parentodo-|\.xcresult$/g, ""), /TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=(\S+)/.exec(line)?.[1] ?? "unset"]));
+    return { result, fixture, flags };
+  };
+  const gate = await run(["--gate"]);
+  const passes = xcresultPasses(gate.fixture);
+  assert.deepEqual(passes.filter((p) => !p.startsWith("replay-")), ["unit"], "no separate anchor pass any more");
+  assert.ok(passes.includes(REPLAY_BUNDLE), "--gate must not drop the other replay runs");
+  assert.ok(passes.includes("replay-" + ANCHOR), "--gate runs the anchor row");
+  assert.deepEqual(Object.entries(gate.flags).filter(([, v]) => v !== "unset"), [["replay-" + ANCHOR, "rest"]], "only the anchor row's run may see the rest-of-shards flag");
+  const anchor = callFor(gate.fixture, "replay-" + ANCHOR);
+  assert.match(anchor, /-only-testing:ParentodoTests\/FormalAnchorGraphReplayTests/);
+  assert.match(anchor, /-parallel-testing-enabled NO/);
+  assert.match(anchor, /-enableCodeCoverage YES/, "the anchor run must reuse the unit pass's coverage build");
+  assert.doesNotMatch(callFor(gate.fixture, "unit"), /FormalAnchorGraphReplayTests/, "unit=keep: the unit pass keeps its every-16th anchor shards");
+  assert.match(gate.result.stdout, new RegExp("Running replay-" + ANCHOR + " tests on \\S+ \\(timeout: 13500s,"));
+  assert.ok(!(gate.result.stdout + gate.result.stderr).includes(ANCHOR_OFF_LINE), "an on switch prints no off line");
+  const plain = await run([]);
+  assert.deepEqual(xcresultPasses(plain.fixture).filter((p) => !p.startsWith("replay-")), ["unit"]);
+  assert.ok(!xcresultPasses(plain.fixture).includes("replay-" + ANCHOR), "a lane build leaves the merge-gate row out");
+  assert.deepEqual(Object.values(plain.flags).filter((v) => v !== "unset"), []);
+});
+
+test("the anchor pass is off by owner order: --gate runs no anchor pass and says so, at the start and at pass 1b", async (t) => {
+  assert.match(fs.readFileSync(path.join(__dirname, "local-build.sh"), "utf8"), /^GATE_ANCHOR_REPLAY_PASS=off$/m,
+    "owner order 2026-11-26: the switch stays off until the owner turns it on");
+  // Pass 1b is the anchor row's place in the replay table: off, the table loads no anchor run and says so.
+  const fixture = makeFixture(t);
+  addAnchorRow(fixture);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--gate", "--phase", "unit"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(xcresultPasses(fixture).filter((p) => !p.startsWith("replay-")), ["unit"]);
+  assert.ok(!xcresultPasses(fixture).includes("replay-" + ANCHOR), "an off switch runs no anchor row");
+  assert.equal(result.stdout.split("\n").filter((line) => line.endsWith(ANCHOR_OFF_LINE)).length, 2, result.stdout);
+  assert.doesNotMatch(callFor(fixture, "unit"), /FormalAnchorGraphReplayTests/, "the unit pass keeps its every-16th anchor shards");
+  const plain = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--phase", "unit"] });
+  assert.ok(!plain.stdout.includes(ANCHOR_OFF_LINE), "a lane build is not the gate and prints no off line");
+  const bad = makeFixture(t);
+  setAnchorPass(bad, "maybe");
+  const refused = await runLocalBuild(bad, { args: ["--skip-preflight", "--gate", "--phase", "unit"] });
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr + refused.stdout, /GATE_ANCHOR_REPLAY_PASS=maybe .* is not on or off/);
 });
 
 test("--phase rules,functions touches no simulator and no xcodebuild", async (t) => {
@@ -944,16 +738,17 @@ test("the emulator probe is skipped when no phase starts emulators", async (t) =
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-for (const [arch, unitLimit] of [["arm64", 1800], ["x86_64", 3600]]) {
-  test(`on ${arch} the unit pass gets ${unitLimit} s and the other passes 900 s unless TEST_TIMEOUT is set`, async (t) => {
+for (const [arch, unitLimit] of [["arm64", 9000], ["x86_64", 18000]]) {
+  test(`on ${arch} the unit pass gets ${unitLimit} s and the other passes 4500 s unless TEST_TIMEOUT is set`, async (t) => {
     const fixture = makeFixture(t);
     const result = await runLocalBuild(fixture, {
       args: ["--skip-preflight", "--phase", "unit,integration"],
       environment: { TEST_TIMEOUT: undefined, PARENTODO_CPU_ARCH: arch },
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, new RegExp(`Running unit tests \\(timeout: ${unitLimit}s\\)`));
-    assert.match(result.stdout, /Running integration tests \(timeout: 900s\)/);
+    assert.match(result.stdout, new RegExp(`Running unit tests on \\S+ \\(timeout: ${unitLimit}s,`));
+    assert.match(result.stdout, new RegExp(`Running ${REPLAY_BUNDLE} tests on \\S+ \\(timeout: ${unitLimit}s,`));
+    assert.match(result.stdout, /Running integration tests on \S+ \(timeout: 4500s,/);
   });
 }
 
@@ -1286,6 +1081,22 @@ test("--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites over a matc
   assertSkipRun(await runUnitPass(fixture), "a forced pass also stamps");
 });
 
+// Review gate-cache-key r4 F2: a stamp is a file its own user can write, so the merge gate reads none and still records one.
+test("--gate runs the render suites over a matching stamp and still records the stamp", async (t) => {
+  const fixture = renderFixture(t);
+  assertWideRun(await runUnitPassFeltOff(fixture), "a unit pass records the stamp");
+  const gate = await runUnitPassFeltOff(fixture, {}, ["--gate"]);
+  assertWideRun(gate, "--gate over a matching stamp");
+  assert.doesNotMatch(gate.output, /render suites skipped/);
+  assert.equal(fs.existsSync(fixture.feltStamp), false, "--gate turned the felt scroll test on");
+  fs.rmSync(fixture.stamp);
+  assertWideRun(await runUnitPassFeltOff(fixture, {}, ["--gate"]), "--gate with no stamp");
+  assertSkipRun(await runUnitPassFeltOff(fixture), "the --gate pass recorded the stamp");
+  assert.equal((await runUnitPass(fixture)).result.status, 0, "felt opt-in pass");
+  assert.ok(fs.existsSync(fixture.feltStamp), "the felt opt-in pass left no felt stamp");
+  assertFullRun(await runUnitPass(fixture, {}, ["--gate"]), "--gate with the felt opt-in over matching stamps");
+});
+
 const feltOffLine = /felt scroll test is OFF by owner decision \(2026-11-22\); run it on purpose with PARENTODO_FELT_SCROLL=1 \(add --no-skip to force it\)/;
 
 test("the felt scroll test is off by default and the render group is unchanged", async (t) => {
@@ -1412,6 +1223,580 @@ test("on another Mac, local-build keeps an explicit iPhone 12-type simulator", a
   const fixture = makeFixture(t);
   const result = await runLocalBuild(fixture, { environment: m4Environment(fixture, { FAKE_LOCAL_HOSTNAME: "Jasons-Mac-Pro" }) });
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+// ── Build once, background suites, replay pass, per-run logs ────────────────────────────────
+
+
+test("with PARENTODO_BUILD_LOG unset the logs live in this run's DerivedData, one per pass, never /tmp", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "rules,functions,unit,integration"], environment: { PARENTODO_BUILD_LOG: "" } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const logs = path.join(fs.realpathSync(path.join(fixture.iosDir, ".derivedData")), "logs");
+  assert.match(result.stdout, new RegExp(`Logs: ${logs}/local-build\\.log`));
+  assert.match(fs.readFileSync(path.join(logs, "local-build.log"), "utf8"), /build-for-testing/);
+  for (const [pass, bundle] of [["unit", "unit"], [REPLAY_BUNDLE, REPLAY_BUNDLE], ["integration", "integration"]]) {
+    const own = fs.readFileSync(path.join(logs, `local-build-${pass}.log`), "utf8");
+    assert.match(own, new RegExp(`Parentodo-${bundle}\\.xcresult`), `${pass} log`);
+    assert.equal((own.match(/test-pass:/g) ?? []).length, 1, `the ${pass} log holds another pass's output`);
+  }
+  for (const suite of ["rules", "functions"]) assert.ok(fs.existsSync(path.join(logs, `local-build-${suite}.log`)), suite);
+  assert.doesNotMatch(fullSource, /\/tmp\/parentodo-build\.log/);
+});
+
+test("local-build refuses to build when the Firestore rules suite fails", async (t) => {
+  const fixture = makeFixture(t);
+  const xctestrun = path.join(fixture.iosDir, ".derivedData", "Build", "Products", "Parentodo_Parentodo_iphonesimulator26.1-arm64.xctestrun");
+  writeExecutable(path.join(fixture.root, "scripts", "verify", "run-rules-suite.sh"),
+    `#!/bin/bash\nfor _ in $(seq 200); do [ -e '${xctestrun}' ] && break; /bin/sleep 0.05; done\necho "rules case: outsider reads a family BROKE"\nexit 1\n`);
+  // In a build slot (offset 10-190) the emulators do not wait for the rules suite; outside one they do.
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight"], environment: { BUILD_SLOT: "1" } });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Firestore rules suite FAILED \(exit 1\); last 30 lines of \S+-rules\.log/);
+  assert.match(result.stderr, /outsider reads a family BROKE/);
+  assert.match(xcodebuildCalls(fixture)[0] ?? "", /^build-for-testing /, "the build waited for the rules suite");
+});
+
+// With --skip-preflight nothing else stops it: the functions phase ran npm test on an install made for an older
+// package-lock.json, and passed on the old deps (review of 2e8c8d06).
+test("the functions phase refuses a functions/node_modules installed for another package-lock.json", async (t) => {
+  const fixture = makeFixture(t);
+  const functions = path.join(fixture.root, "functions");
+  const versions = (v) => JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/firebase-admin": { version: v } } }) + "\n";
+  fs.writeFileSync(path.join(functions, "package-lock.json"), versions("2.0.0"));
+  fs.mkdirSync(path.join(functions, "node_modules", "firebase-admin"), { recursive: true });
+  fs.writeFileSync(path.join(functions, "node_modules", "firebase-admin", "package.json"), "{}\n");
+  fs.writeFileSync(path.join(functions, "node_modules", ".package-lock.json"), versions("1.0.0"));
+  const stale = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "functions,app"] });
+  assert.notEqual(stale.status, 0, stale.stdout + stale.stderr);
+  assert.match(stale.stdout + stale.stderr, /Cloud Functions tests FAILED/);
+  assert.match(fs.readFileSync(passLog(fixture, "functions"), "utf8"), /functions\/node_modules was installed for another package-lock\.json/);
+  fs.writeFileSync(path.join(functions, "node_modules", ".package-lock.json"), versions("2.0.0"));
+  const current = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "functions,app"] });
+  assert.doesNotMatch(current.stdout + current.stderr, /Cloud Functions tests FAILED/);
+});
+
+test("failing Cloud Functions tests fail the build with their log tail", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "functions,app"], environment: { PARENTODO_FUNCTIONS_TEST_STUB_RC: "3" } });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Cloud Functions tests FAILED \(exit 3\); last 30 lines of \S+-functions\.log/);
+});
+
+test("the replay table drives the unit pass's skip flags and the replay pass's only flags", async (t) => {
+  const fixture = makeFixture(t);
+  fs.writeFileSync(path.join(fixture.root, "scripts", "build", "replay-suites.txt"),
+    "# comment line\nFormalStateGraphReplayTests seconds=684 in=parentodo-ios\n\nSlowCensusTests seconds=60 \\\n  in=parentodo-ios  # trailing comment\n");
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const unit = callFor(fixture, "unit");
+  for (const suite of ["FormalStateGraphReplayTests", "SlowCensusTests"]) {
+    const replay = callFor(fixture, `replay-${suite}`);
+    assert.ok(unit.includes(`-skip-testing:ParentodoTests/${suite}`), unit);
+    assert.ok(replay.includes(`-only-testing:ParentodoTests/${suite}`), replay);
+    assert.equal((replay.match(/-only-testing:/g) ?? []).length, 1, replay);
+    assert.doesNotMatch(replay, /-skip-testing:/);
+    assert.match(replay, /-enableCodeCoverage YES/);
+    assert.match(replay, /-parallel-testing-enabled NO/);
+  }
+});
+
+test("the real replay table lists the state graph replay suite", async () => {
+  const { rows, problems } = parseTable(fs.readFileSync(path.join(__dirname, "replay-suites.txt"), "utf8"));
+  assert.deepEqual(problems, []);
+  assert.deepEqual(rows.map((row) => row.suite), ["FormalStateGraphReplayTests", "FormalAnchorGraphReplayTests"]);
+  const anchor = rows.find((row) => row.id === "FormalAnchorGraphReplayRest");
+  assert.deepEqual([anchor.fields["merge-gate"], anchor.fields.unit, anchor.fields.env], [["only"], ["keep"], ["TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest"]],
+    "the anchor shards run in the merge gate only, beside the unit pass's every-16th shards");
+});
+
+test("the coverage gate reads every unit-side bundle and the integration bundle, with no merged bundle", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const out = fs.realpathSync(path.join(fixture.iosDir, "build", "test_output"));
+  const xcrun = fs.readFileSync(fixture.xcrunLog, "utf8").split("\n");
+  assert.deepEqual(xcrun.filter((line) => line.includes("xcresulttool merge")), []);
+  assert.deepEqual(xcrun.filter((line) => line.startsWith("xccov view")).sort(), [
+    `xccov view --report --json ${out}/Parentodo-integration.xcresult`,
+    `xccov view --report --json ${out}/Parentodo-${REPLAY_BUNDLE}.xcresult`,
+    `xccov view --report --json ${out}/Parentodo-unit.xcresult`,
+  ]);
+});
+
+test("unit and replay coverage join per function, so a file whose functions the two passes split counts both", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"], environment: { FAKE_COVERAGE_MODE: "split" } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  // Per-file MAX would give 40 of 100; each function's best pass gives 40 + 40.
+  assert.match(result.stdout, /Coverage: 80\.0% /);
+});
+
+test("functions that do not add up to their file fall back to per-file MAX, which can only under-count", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"], environment: { FAKE_COVERAGE_MODE: "split-unmatched" } });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /FAILED: Coverage 40\.0% is below minimum/);
+});
+
+test("a free second simulator runs the replay pass beside the unit pass and its lease is released", async (t) => {
+  const fixture = makeFixture(t);
+  const argvLog = stubReplaySlot(fixture);
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { PARENTODO_REPLAY_SIMULATOR_IDS: `${PRIMARY_SIM} ${SECOND_SIM}`, BUILD_SLOT_ARGV_LOG: argvLog },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, new RegExp(`Replay pass leased simulator ${SECOND_SIM} \\(build slot 7\\)`));
+  assert.ok(callFor(fixture, "replay").includes(`id=${SECOND_SIM}`), callFor(fixture, "replay"));
+  assert.ok(callFor(fixture, "unit").includes(`id=${PRIMARY_SIM}`));
+  assert.deepEqual(slotCalls(argvLog).map(laneHold), [`acquire --simulator ${SECOND_SIM}`, "hold --slot 7 --pid <lane>", "release --slot 7 --keep-derived-data"],
+    "the run's own simulator was offered, the lease was not held for its lane, or it was not released once");
+});
+
+test("with no second simulator free the replay pass falls back to after the unit pass on the run's simulator", async (t) => {
+  for (const [why, environment] of [
+    ["lease refused", { REFUSE_SIMS: SECOND_SIM }],
+    ["sim-guard refused the boot", { SIM_PREPARE_FAIL_UDID: SECOND_SIM }],
+    ["no candidates", { PARENTODO_REPLAY_SIMULATOR_IDS: "" }],
+  ]) {
+    const fixture = makeFixture(t);
+    const argvLog = stubReplaySlot(fixture);
+    const result = await runLocalBuild(fixture, {
+      args: ["--skip-preflight", "--phase", "unit,integration"],
+      environment: { PARENTODO_REPLAY_SIMULATOR_IDS: SECOND_SIM, BUILD_SLOT_ARGV_LOG: argvLog, ...environment },
+    });
+    assert.equal(result.status, 0, `${why}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, /Replay pass fallback: no second simulator is free, so it runs after the unit pass on 0{8}-/, why);
+    assert.deepEqual(xcresultPasses(fixture), ["unit", "integration", REPLAY_BUNDLE], why);
+    assert.ok(callFor(fixture, "replay").includes(`id=${PRIMARY_SIM}`), why);
+    const releases = slotCalls(argvLog).filter((call) => call.startsWith("release"));
+    assert.deepEqual(releases, why === "sim-guard refused the boot" ? ["release --slot 7 --keep-derived-data"] : [], why);
+  }
+});
+
+test("a failing unit pass stops the replay pass on the second simulator and still releases its lease", async (t) => {
+  const fixture = makeFixture(t);
+  const argvLog = stubReplaySlot(fixture);
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { PARENTODO_REPLAY_SIMULATOR_IDS: SECOND_SIM, BUILD_SLOT_ARGV_LOG: argvLog, XCODEBUILD_STUB_EXECUTED: "0" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.deepEqual(slotCalls(argvLog).filter((call) => call.startsWith("release")), ["release --slot 7 --keep-derived-data"]);
+});
+
+// The replay xcodebuild records its pid, and after a TERM (one or more) takes 1 s to end, or ignores TERM with
+// REPLAY_IGNORES_TERM=1. It writes nothing to its pipe: once a group TERM ends tee, a write would end it by SIGPIPE.
+// The unit pass fails (UNIT_STUB=fail) or hangs once the replay pass is running. A release logs whether the replay
+// xcodebuild was still running at that moment.
+function stubSlowReplayStop(fixture) {
+  const argvLog = stubReplaySlot(fixture);
+  const replayPid = path.join(fixture.root, "replay-xcodebuild.pid");
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    'role=""',
+    'for arg in "$@"; do case "$arg" in *Parentodo-replay-*.xcresult) role=replay ;; *Parentodo-unit.xcresult) role=unit ;; esac; done',
+    'case "$role" in',
+    "  replay)",
+    "    exec > /dev/null 2>&1",
+    "    trap 'stopping=1' TERM",
+    "    [ \"${REPLAY_IGNORES_TERM:-}\" != 1 ] || trap '' TERM",
+    '    echo "$$" > "$REPLAY_XCODEBUILD_PID"',
+    '    while [ -z "${stopping:-}" ]; do /bin/sleep 0.05; done',
+    "    trap '' TERM",
+    "    /bin/sleep 1",
+    '    echo "replay xcodebuild exited" >> "$BUILD_SLOT_ARGV_LOG"',
+    "    exit 143 ;;",
+    "  unit)",
+    '    while [ ! -s "$REPLAY_XCODEBUILD_PID" ]; do /bin/sleep 0.05; done',
+    '    [ "${UNIT_STUB:-}" != fail ] || { echo "unit stub failed"; exit 1; }',
+    '    [ "${UNIT_STUB:-}" != orphan ] || kill -KILL "$PPID"',
+    "    while :; do /bin/sleep 0.05; done ;;",
+    "esac",
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  writeExecutable(path.join(fixture.root, "scripts", "build", "build-slot.sh"), [
+    "#!/bin/bash",
+    'if [ "$1" = release ]; then',
+    '  case "$(ps -o stat= -p "$(cat "$REPLAY_XCODEBUILD_PID" 2>/dev/null)" 2>/dev/null)" in ""|Z*) state=gone ;; *) state=running ;; esac',
+    '  printf "%s (replay xcodebuild %s)\\n" "$*" "$state" >> "$BUILD_SLOT_ARGV_LOG"',
+    "  exit 0",
+    "fi",
+    'printf "%s\\n" "$*" >> "$BUILD_SLOT_ARGV_LOG"',
+    '[ "$1" != acquire ] || printf "BUILD_SLOT=7\\nPARENTODO_EMULATOR_PORT_OFFSET=70\\nPARENTODO_SIMULATOR_ID=%s\\nXCODEBUILD_DERIVED_DATA_PATH=/unused\\n" "$3"',
+    "exit 0",
+    "",
+  ].join("\n"));
+  const environment = { PARENTODO_REPLAY_SIMULATOR_IDS: SECOND_SIM, BUILD_SLOT_ARGV_LOG: argvLog, REPLAY_XCODEBUILD_PID: replayPid };
+  return { argvLog, replayPid, environment };
+}
+
+// Under a group TERM a forked child of local-build.sh sometimes runs the inherited EXIT trap too (seen in about 1 run of
+// 18), so a second release can appear. build-slot.sh refuses that one, because the child is not the shell that holds
+// the lease. Only the order and the replay xcodebuild's state at each release count here.
+// The replay lane's pid in a "build-slot.sh hold" call, which differs per run.
+const laneHold = (call) => call.replace(/^(hold --slot \d+ --pid) [1-9][0-9]*$/, "$1 <lane>");
+
+function assertReleasedAfterExit(argvLog) {
+  const calls = slotCalls(argvLog);
+  const releases = calls.filter((call) => call.startsWith("release"));
+  assert.equal(calls[0], `acquire --simulator ${SECOND_SIM}`, calls.join("\n"));
+  assert.ok(calls.includes("replay xcodebuild exited") && calls.indexOf("replay xcodebuild exited") < calls.indexOf(releases[0]), calls.join("\n"));
+  assert.ok(releases.length > 0 && releases.every((call) => call === "release --slot 7 --keep-derived-data (replay xcodebuild gone)"), calls.join("\n"));
+}
+
+test("a failed run releases the second simulator only after the replay xcodebuild has exited", async (t) => {
+  const fixture = makeFixture(t);
+  const stub = stubSlowReplayStop(fixture);
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { ...stub.environment, UNIT_STUB: "fail" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assertReleasedAfterExit(stub.argvLog);
+  assert.doesNotMatch(result.stdout, /killing/, "the wait ran to its bound although the replay pass had ended");
+});
+
+// The unit pass is in the foreground. A group TERM can miss a process forked as the signal went out (about 1 run in 25
+// under load): the pass's shell, which then starts the unit xcodebuild, or an xcodebuild or watchdog whose parent the
+// TERM did end, so it lives on as an orphan. Stages started with & ignore an INT; a TERM of local-build.sh alone
+// reaches none of them. Every exit path must stop the pass before the release.
+// No fixed bound on the stop: under two whole script suites at once the scan alone took up to 17 s, and a 30 s bound
+// failed. The case waits on local-build's exit and then asserts what is left. Each pass's watchdog sleeps past the case,
+// so only the stop can end the stubs, and a stop that misses one leaves it to the leftovers check (or to runLocalBuild's
+// close-after-exit check). HANG_MS only catches a run that never ends.
+// A pass timeout no other run uses: it outlasts the case, and it names this run's watchdog sleeps in ps, whose command
+// line holds no fixture path for leftovers() to match.
+const neverTimeout = () => String(100000 + crypto.randomInt(900000));
+async function assertNoWatchdogSleep(timeout) {
+  const sleeps = () => execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" })
+    .split("\n").filter((line) => line.trim().endsWith(`/bin/sleep ${timeout}`));
+  for (let i = 0; i < 250 && sleeps().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(sleeps(), [], "a watchdog sleep outlived the stop");
+}
+const HANG_MS = 1500000;
+for (const [name, signal, target, unitStub] of [
+  ["a TERM of the whole build's process group releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => -pid],
+  ["an INT of the whole build's process group stops the unit pass and releases the second simulator only after the replay xcodebuild has exited", "SIGINT", (pid) => -pid],
+  ["a TERM of local-build.sh alone stops the unit pass and releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => pid],
+  ["a TERM of local-build.sh alone stops a unit xcodebuild whose pass shell has died, and releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => pid, "orphan"],
+]) {
+  test(name, async (t) => {
+    const fixture = makeFixture(t);
+    const stub = stubSlowReplayStop(fixture);
+    const timeout = neverTimeout();
+    let child;
+    const run = runLocalBuild(fixture, {
+      args: ["--skip-preflight", "--phase", "unit,integration"],
+      environment: { ...stub.environment, UNIT_STUB: unitStub ?? "", TEST_TIMEOUT: timeout },
+      onSpawn: (spawned) => { child = spawned; },
+    });
+    const hang = new Promise((resolve, reject) => setTimeout(() => reject(new Error(
+      `local-build.sh still ran ${HANG_MS / 1000}s after it started. Its processes:\n${leftovers(fixture)}`)), HANG_MS).unref());
+    const ended = run.then(() => true, () => true);
+    const started = () => fs.existsSync(stub.replayPid) && fs.readFileSync(stub.replayPid, "utf8").trim() !== "";
+    while (!started()) {
+      assert.equal(await Promise.race([ended, hang, new Promise((r) => setTimeout(r, 50))]), undefined, "local-build.sh ended before the replay pass started");
+    }
+    process.kill(target(child.pid), signal);
+    const result = await Promise.race([run, hang]);
+    assert.notEqual(result.status, 0, result.stdout + result.stderr);
+    assert.doesNotMatch(result.stdout, /TIMEOUT:/, "a watchdog, not the stop, ended a pass");
+    assertReleasedAfterExit(stub.argvLog);
+    assert.equal(leftovers(fixture), "", "local-build.sh exited and left these processes running");
+    await assertNoWatchdogSleep(timeout);
+  });
+}
+
+// gate-runner.js KILLs a row's process group once its grace has passed. No trap runs then, so the replay lease outlives
+// the build's shell: build-slot.sh hold keeps it for the replay lane, and the next acquire frees it once that lane has
+// ended (build-slot.test.js). The group KILL must end the lane and every process under it.
+test("a KILL of the whole build's process group ends the replay lane that build-slot.sh hold keeps the lease for", async (t) => {
+  const fixture = makeFixture(t);
+  const stub = stubSlowReplayStop(fixture);
+  const timeout = neverTimeout();
+  let child;
+  const run = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { ...stub.environment, TEST_TIMEOUT: timeout },
+    onSpawn: (spawned) => { child = spawned; },
+  });
+  const hang = new Promise((resolve, reject) => setTimeout(() => reject(new Error(
+    `local-build.sh still ran ${HANG_MS / 1000}s after it started. Its processes:\n${leftovers(fixture)}`)), HANG_MS).unref());
+  const ended = run.then(() => true, () => true);
+  const held = () => fs.existsSync(stub.replayPid) && fs.readFileSync(stub.replayPid, "utf8").trim() !== ""
+    && slotCalls(stub.argvLog).some((call) => call.startsWith("hold "));
+  while (!held()) {
+    assert.equal(await Promise.race([ended, hang, new Promise((r) => setTimeout(r, 50))]), undefined, "local-build.sh ended before the replay lane was held");
+  }
+  const lane = Number(slotCalls(stub.argvLog).find((call) => call.startsWith("hold ")).split(" ").pop());
+  process.kill(-child.pid, "SIGKILL");
+  const result = await Promise.race([run, hang]);
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  const alive = () => { try { process.kill(lane, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 250 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(alive(), false, `the replay lane ${lane} outlived the KILL of the build's process group`);
+  // A group KILL that lands while a watchdog forks misses the new child (review r2 of test-pass-stall); such a child ends
+  // within a second of its pass, so wait for that before naming what is left.
+  assert.equal(await settledLeftovers(fixture), "", "the KILL of the build's process group left these processes running");
+  await assertNoWatchdogSleep(timeout);
+});
+
+test("a replay xcodebuild that ignores TERM is killed after PARENTODO_BG_STOP_SECONDS, before the release", async (t) => {
+  const fixture = makeFixture(t);
+  const stub = stubSlowReplayStop(fixture);
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { ...stub.environment, UNIT_STUB: "fail", REPLAY_IGNORES_TERM: "1", PARENTODO_BG_STOP_SECONDS: "1" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /still running 1s after TERM; killing/);
+  assert.deepEqual(slotCalls(stub.argvLog).map(laneHold), [`acquire --simulator ${SECOND_SIM}`, "hold --slot 7 --pid <lane>", "release --slot 7 --keep-derived-data (replay xcodebuild gone)"]);
+});
+
+// The watchdog of each pass sleeps for the pass's timeout. Killing only the watchdog's shell left that sleep running
+// for up to an hour after every pass. A timeout no other run uses names this run's sleeps.
+test("a test pass leaves no watchdog sleep behind", async (t) => {
+  const fixture = makeFixture(t);
+  const timeout = String(100000 + crypto.randomInt(900000));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { TEST_TIMEOUT: timeout },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(xcresultPasses(fixture), ["unit", "integration", REPLAY_BUNDLE]);
+  const sleeps = () => execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" })
+    .split("\n").filter((line) => line.trim().endsWith(`/bin/sleep ${timeout}`));
+  for (let i = 0; i < 250 && sleeps().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(sleeps(), [], "a watchdog sleep outlived its pass");
+});
+
+test("a stuck pass is stopped by its watchdog once the pass's timeout has passed", async (t) => {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) while :; do /bin/sleep 0.05; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { TEST_TIMEOUT: "2" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /TIMEOUT: unit tests stuck for 2s!/);
+  assert.match(result.stdout, /unit tests FAILED/);
+  assert.equal(leftovers(fixture), "", "the stuck xcodebuild outlived its pass");
+});
+
+// Ledger 122: a hung pass (train 1: XCTest relaunched after an allowance timeout and ran nothing) waited out the whole
+// pass timeout. The stall check ends it once the pass log stops growing, long before the timeout.
+test("a pass whose log stops growing is stopped by the stall check long before its timeout", async (t) => {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) echo "Test Suite started"; while :; do /bin/sleep 0.05; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /unit stall check: the pass fails after 3s with no new output/);
+  assert.match(result.stdout, /STALL: unit tests wrote no output for 3s/);
+  assert.doesNotMatch(result.stdout, /TIMEOUT: unit tests stuck/);
+  assert.match(result.stdout, /unit tests FAILED/);
+  assert.equal(leftovers(fixture), "", "the stalled xcodebuild outlived its pass");
+});
+
+function hungUnitPass(t, { exitOnTerm = false } = {}) {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    exitOnTerm ? "trap 'exit 0' TERM" : "",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) echo "Executed 5 tests"; while :; do /bin/sleep 0.05; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  return fixture;
+}
+
+// Review r1 of test-pass-stall: bash read 08 as octal and the watchdog died, so neither STALL nor TIMEOUT ended the pass.
+test("a stall setting with a leading zero is read as base-10 seconds: 08 stalls after 8 s, 0900 means 900 s", async (t) => {
+  const fixture = hungUnitPass(t);
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "08", PARENTODO_TEST_STALL_POLL_SECONDS: "01" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /STALL: unit tests wrote no output for 8s/);
+  assert.equal(leftovers(fixture), "", "the stalled xcodebuild outlived its pass");
+  const plain = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--phase", "unit"], environment: { PARENTODO_TEST_STALL_SECONDS: "0900" } });
+  assert.equal(plain.status, 0, plain.stdout + plain.stderr);
+  assert.match(plain.stdout, /unit stall check: the pass fails after 900s with no new output/);
+});
+
+test("a stall setting that is not whole seconds of 1 or more fails the pass before any test runs", async (t) => {
+  for (const [name, value] of [["PARENTODO_TEST_STALL_SECONDS", "abc"], ["PARENTODO_TEST_STALL_SECONDS", "00"], ["PARENTODO_TEST_STALL_SECONDS", "-5"], ["PARENTODO_TEST_STALL_POLL_SECONDS", "1.5"]]) {
+    const fixture = makeFixture(t);
+    const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"], environment: { [name]: value } });
+    assert.notEqual(result.status, 0, `${name}=${value}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stdout + result.stderr, new RegExp(`ERROR: ${name}=${value.replace(".", "\\.")} is not a whole number of seconds of 1 or more`));
+    assert.doesNotMatch(result.stdout, /unit tests passed/);
+  }
+});
+
+test("a stall watchdog that breaks stops the pass red instead of leaving it to hang", async (t) => {
+  const fixture = hungUnitPass(t);
+  const broken = path.join(fixture.root, "date-broken");
+  // date +%s answers junk once the unit pass hangs, so the stall loop's arithmetic fails.
+  writeExecutable(path.join(fixture.binDir, "date"), [
+    "#!/bin/bash",
+    `if [ "$1" = +%s ] && [ -f ${JSON.stringify(broken)} ]; then echo "not-a-number"; exit 0; fi`,
+    'exec /bin/date "$@"',
+    "",
+  ].join("\n"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8")
+    .replace('echo "Executed 5 tests";', `echo "Executed 5 tests"; : > ${JSON.stringify(broken)};`));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /ERROR: the unit stall watchdog failed \(exit \d+\); the pass is stopped so it cannot hang!/);
+  assert.doesNotMatch(result.stdout, /unit tests passed/);
+  assert.equal(leftovers(fixture), "", "the xcodebuild of the broken watchdog outlived its pass");
+});
+
+// The pid a run's process recorded under the given role (run_record_self writes the role into its record in
+// RUN_PID_DIR, which local-build.sh makes under TMPDIR).
+function recordedPid(fixture, role) {
+  for (const dir of fs.readdirSync(fixture.tmpDir).filter((name) => name.startsWith("parentodo-local-build-pids."))) {
+    let names;
+    try { names = fs.readdirSync(path.join(fixture.tmpDir, dir)); } catch { continue; }
+    for (const name of names.filter((entry) => /^\d+$/.test(entry))) {
+      let content;
+      try { content = fs.readFileSync(path.join(fixture.tmpDir, dir, name), "utf8").trim(); } catch { continue; }
+      if (content === role) return Number(name);
+    }
+  }
+  return undefined;
+}
+
+const hasChild = (pid) => {
+  try { execFileSync("pgrep", ["-P", String(pid)], { stdio: "ignore" }); return true; } catch { return false; }
+};
+
+async function settledLeftovers(fixture) {
+  for (let i = 0; i < 300 && leftovers(fixture) !== ""; i++) await new Promise((r) => setTimeout(r, 100));
+  return leftovers(fixture);
+}
+
+// Review r2 of test-pass-stall: killed alone, the stall watchdog left its loop polling as an orphan that held
+// local-build.sh's output for the stall time (900 s at the default). The watchdog is found from its pid record once its
+// loop runs. Both waits are stall bounds that fail loud: 1200 polls of 100 ms to find it, and 3000 polls after the KILL
+// for a run whose TIMEOUT watchdog ends it at 20 s; on the second the case kills the build's process group.
+test("a KILL of the stall watchdog alone leaves no loop behind that polls on or holds the build's output", async (t) => {
+  const fixture = hungUnitPass(t);
+  let child;
+  const run = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "20", PARENTODO_TEST_STALL_SECONDS: "900", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+    onSpawn: (spawned) => { child = spawned; },
+  });
+  const ended = run.then(() => true, () => true);
+  const poll = () => Promise.race([ended, new Promise((r) => setTimeout(() => r(false), 100))]);
+  let watchdog;
+  for (let polls = 0; watchdog === undefined; polls++) {
+    const pid = recordedPid(fixture, "unit-stall");
+    if (pid !== undefined && hasChild(pid)) watchdog = pid;
+    else if (await poll()) {
+      const early = await run;
+      assert.fail(`the pass ended before its stall watchdog was found:\n${early.stdout}${early.stderr}`);
+    } else if (polls >= 1200) {
+      process.kill(-child.pid, "SIGKILL");
+      assert.fail(`no "unit-stall" pid record with a running loop after 1200 polls. Processes:\n${leftovers(fixture)}`);
+    }
+  }
+  process.kill(watchdog, "SIGKILL");
+  for (let polls = 0; !(await poll()); polls++) {
+    if (polls >= 3000) {
+      const left = leftovers(fixture);
+      process.kill(-child.pid, "SIGKILL");
+      assert.fail(`the build did not end 3000 polls after the stall watchdog's KILL. Processes:\n${left}`);
+    }
+  }
+  const result = await run;
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /TIMEOUT: unit tests stuck for 20s!/);
+  assert.equal(await settledLeftovers(fixture), "", "the stall loop outlived its watchdog");
+});
+
+test("a pass a watchdog stopped fails even when xcodebuild exits 0 on the TERM", async (t) => {
+  const fixture = hungUnitPass(t, { exitOnTerm: true });
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /STALL: unit tests wrote no output for 3s/);
+  assert.match(result.stdout, /unit tests FAILED/);
+  assert.doesNotMatch(result.stdout, /unit tests passed/);
+});
+
+test("a pass that keeps writing output runs past the stall time and passes", async (t) => {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) for i in $(seq 1 16); do echo "still testing $i"; /bin/sleep 0.5; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout, /STALL: /);
+  assert.match(result.stdout, /unit tests passed/);
+});
+
+test("without a setting the stall check gives a pass 900 s, three times the test plan allowance", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /unit stall check: the pass fails after 900s with no new output/);
+});
+
+// The EXIT trap stops every process of the run but the emulators, which cleanup_emulators stops in order afterwards.
+test("the exit stop leaves the emulators it started to cleanup_emulators", async (t) => {
+  const fixture = makeFixture(t);
+  const emulatorLog = path.join(fixture.root, "emulator.log");
+  fs.writeFileSync(path.join(fixture.root, "scripts", "dev", "emulator-lib.sh"), [
+    'start_or_reuse_emulators() { ( exec /bin/sleep 300 ) > /dev/null 2>&1 & echo "$!" > "$EMU_PID_FILE"; _EMU_I_STARTED=true; }',
+    "cleanup_emulators() {",
+    '  local pid; pid="$(cat "$EMU_PID_FILE")"',
+    '  case "$(ps -o stat= -p "$pid")" in ""|Z*) echo gone ;; *) echo running; kill "$pid" ;; esac >> "$EMULATOR_LOG"',
+    "}",
+    "emulators_running() { return 0; }",
+    "emulator_probe() { return 0; }",
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { EMU_PID_FILE: path.join(fixture.root, "emulator.pid"), EMULATOR_LOG: emulatorLog },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(fs.readFileSync(emulatorLog, "utf8"), "running\n");
 });
 
 runCases();

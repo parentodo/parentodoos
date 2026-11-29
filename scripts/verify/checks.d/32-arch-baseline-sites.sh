@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# run-checks: push-range
+# run-checks: tree
+# run-checks: toolchain swift --version
 # ARCH_BASELINE_SITES: a commit that changes only scripts/verify/arch-ratchet-baseline.json still runs the
 # architecture checker, so a count set below the real number of sites fails at commit time, not later in Xcode.
 # 11-architecture.sh --staged looks only at Swift files, so this entry runs it on the whole tree.

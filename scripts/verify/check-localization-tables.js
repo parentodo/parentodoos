@@ -184,7 +184,6 @@ const INTERNAL_LITERALS = [
   { file: "Repositories/TodoRepository.swift", literal: "TodoRepository", reason: "NSError domain" },
   { file: "Store/FamilyDataStoreCustomTodoCreation.swift", literal: "FamilyDataStore", reason: "NSError domain" },
   { file: "Store/FamilyDataStore+GuideCreation.swift", literal: "FamilyDataStore", reason: "NSError domain" },
-  { file: "Repositories/TodoRepository.swift", literal: "Todo updated_at is unavailable in the local revision cache", reason: FIELD_NAMES },
   {
     file: "Repositories/TodoLifecycleAPIClientRepository.swift",
     literal: "Custom Todo window resolution is unavailable.",

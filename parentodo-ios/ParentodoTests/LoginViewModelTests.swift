@@ -18,7 +18,7 @@ struct LoginViewModelTests {
         let user = MockUserRepository()
         user.stubbedOnboarded = onboarded
         let geo = MockGeoRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: geo)
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, geoRepository: geo, session: MockSession(auth: auth)))
         return (vm, auth, user)
     }
 
@@ -125,7 +125,8 @@ struct LoginViewModelTests {
     @MainActor func invalidPersistedSessionSignsOut() async {
         let (vm, auth, _) = Self.makeSUT()
         auth.stubbedCurrentAuthResult = Self.testResult
-        auth.stubbedSessionValidationError = AuthError.missingGoogleToken
+        // r1 B1: only a definitive Auth answer (SessionEnded) means the persisted session is invalid.
+        auth.stubbedSessionValidationError = SessionEnded()
 
         let result = await vm.checkExistingSession()
 
@@ -254,7 +255,7 @@ struct LoginViewModelTests {
     @Test("onLogin routes to main when onboarded and ATT authorized")
     @MainActor func routeToMainWhenOnboarded() async {
         let (vm, _, _) = Self.makeSUT(authResult: Self.testResult, onboarded: true)
-        vm.attStatusProvider = { "authorized" }
+        vm.signIn.attStatusProvider = { "authorized" }
         await vm.signInWithEmail(email: "a@b.com", password: "pass", isNewAccount: false)
         let appState = AppState()
         await vm.onLogin(appState: appState)
@@ -264,7 +265,7 @@ struct LoginViewModelTests {
     @Test("onLogin routes to ATT when onboarded but ATT not determined")
     @MainActor func routeToATTWhenNotDetermined() async {
         let (vm, _, _) = Self.makeSUT(authResult: Self.testResult, onboarded: true)
-        vm.attStatusProvider = { "notDetermined" }
+        vm.signIn.attStatusProvider = { "notDetermined" }
         await vm.signInWithEmail(email: "a@b.com", password: "pass", isNewAccount: false)
         let appState = AppState()
         await vm.onLogin(appState: appState)
@@ -274,7 +275,7 @@ struct LoginViewModelTests {
     @Test("onLogin routes to onboarding when not onboarded")
     @MainActor func routeToOnboardingNotOnboarded() async {
         let (vm, _, _) = Self.makeSUT(authResult: Self.testResult, onboarded: false)
-        vm.attStatusProvider = { "authorized" }
+        vm.signIn.attStatusProvider = { "authorized" }
         await vm.signInWithEmail(email: "a@b.com", password: "pass", isNewAccount: false)
         let appState = AppState()
         await vm.onLogin(appState: appState)

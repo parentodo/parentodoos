@@ -13,7 +13,7 @@ test("preflight doctor refuses a functions package with no node_modules and name
 
   const result = runPreflight(fixture, handoff);
   assert.equal(result.status, 2, result.stderr);
-  assert.match(result.stdout, /functions\/node_modules missing or incomplete: no finished npm install with firebase-admin.*Run: \(cd functions && npm ci\)/);
+  assert.match(result.stdout, /functions\/node_modules missing or incomplete: no finished npm install with firebase-admin.*Run: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
   const payload = readPayload(fixture);
   assert.ok(payload.refusals.some((entry) => entry.includes("functions/node_modules missing")));
 });
@@ -30,7 +30,7 @@ test("preflight doctor refuses an empty functions/node_modules and links the mai
 
   const empty = runPreflight(fixture, handoff);
   assert.equal(empty.status, 2, empty.stdout);
-  assert.match(empty.stdout, /no finished npm install with firebase-admin.*Run: \(cd functions && npm ci\)/);
+  assert.match(empty.stdout, /no finished npm install with firebase-admin.*Run: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
 
   writeInstalledFunctionsDeps(path.join(fixture.root, "parentodoos", "functions", "node_modules"));
   runPreflight(fixture, handoff);
@@ -53,8 +53,41 @@ test("preflight doctor refuses a functions/node_modules with firebase-admin but 
 
   const result = runPreflight(fixture, handoff);
   assert.equal(result.status, 2, result.stdout);
-  assert.match(result.stdout, /no finished npm install with firebase-admin.*Run: \(cd functions && npm ci\)/);
+  assert.match(result.stdout, /no finished npm install with firebase-admin.*Run: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
   assert.equal(fs.lstatSync(modules).isSymbolicLink(), false, "a folder with files is not replaced");
+});
+
+// The gate refuses an install made for another package-lock.json; preflight passed it, and local-build's functions
+// phase then ran on the old deps (review of 2e8c8d06). Nor may the main checkout's old install be linked in.
+test("preflight doctor refuses a functions/node_modules installed for another package-lock.json, and links only a current main install", (t) => {
+  const fixture = makeFixture(t);
+  writeFunctionsFixture(fixture, { engines: { node: "22" } }, { functions: { runtime: "nodejs22" } }, { installed: false });
+  const versions = (v) => JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/firebase-admin": { version: v } } }) + "\n";
+  fs.writeFileSync(path.join(fixture.worktree, "functions", "package-lock.json"), versions("2.0.0"));
+  const modules = path.join(fixture.worktree, "functions", "node_modules");
+  writeInstalledFunctionsDeps(modules);
+  fs.writeFileSync(path.join(modules, ".package-lock.json"), versions("1.0.0"));
+  const main = path.join(fixture.root, "parentodoos", "functions", "node_modules");
+  writeInstalledFunctionsDeps(main);
+  fs.writeFileSync(path.join(main, ".package-lock.json"), versions("1.0.0"));
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+  const row = () => readPayload(fixture).checks.find((entry) => entry.id === "functions_dependencies");
+
+  const stale = runPreflight(fixture, handoff);
+  assert.equal(stale.status, 2, stale.stdout);
+  assert.match(stale.stdout, /functions\/node_modules was installed for another package-lock\.json.*Run: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
+  assert.equal(fs.lstatSync(modules).isSymbolicLink(), false, "a folder with files is not replaced");
+
+  fs.rmSync(modules, { recursive: true });
+  const oldMain = runPreflight(fixture, handoff);
+  assert.equal(oldMain.status, 2, oldMain.stdout);
+  assert.equal(fs.existsSync(modules), false, "the main checkout's install for another lock was linked");
+
+  fs.writeFileSync(path.join(main, ".package-lock.json"), versions("2.0.0"));
+  runPreflight(fixture, handoff);
+  assert.deepEqual([row().passed, row().applied], [true, true], JSON.stringify(row()));
+  assert.ok(fs.lstatSync(modules).isSymbolicLink(), "a current main install is linked");
 });
 
 test("preflight doctor refuses a Swift file that is not in the generated Xcode project", (t) => {

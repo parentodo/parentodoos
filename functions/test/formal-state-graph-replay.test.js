@@ -20,35 +20,12 @@ const { UNSUPPORTED_ALLOWLIST, seedDocs, currentState, runShift, stepDifferences
 const GRAPH_DIR = path.join(__dirname, "..", "..", "parentodo-ios", "ParentodoTests", "Fixtures", "FormalStateGraph");
 const sha = (text) => crypto.createHash("sha256").update(text).digest("hex");
 
-// Owner decisions of 2026-11-22 the model states and the server does not do yet (catalog
-// docs/policies/domain/schedule-shift-rules.md). A code lane that implements one deletes its rule. The first rule
-// whose predicate matches an edge owns it. Both rules are about whether and why a step is refused, so a difference in
-// a Todo field under either is unexplained.
+// Owner decisions the model states and the server does not do yet (catalog docs/policies/domain/schedule-shift-rules.md)
+// get a rule here. A code lane that implements one deletes its rule. The first rule whose predicate matches an edge owns
+// it. A rule is about whether and why a step is refused, so a difference in a Todo field under it is unexplained. None
+// is open now.
 const OUTCOME_ONLY = /^(outcome|error):[a-z_]+$/;
-const KNOWN_DIFFERENCES = [
-  {
-    rule: "SR-065 (Q-05)",
-    decision: "the server must refuse a pinned chain request with invalid_chain_intent; chainShiftRequestFields still accepts it",
-    matches: (edge) => edge.step.action === "ShiftChain" && edge.step.mode === "pinned",
-    signatures: {
-      "error:target_not_pending": { edges: 6130, sha256: "c62ac06df60dc96c420974ea4fde5b5c1e6c21f04015df253b121f112673edec" },
-      "error:window_end_before_today": { edges: 237, sha256: "c28ee3fc10362e28e3b7ceb63b62be457646a190d5878a5250f8280c405c6be3" },
-      "outcome:accepted": { edges: 32509, sha256: "f834354288e6d5de08ede27be0537ea6a3440d0ac9b0ed136b0b7389fa4359cb" },
-    },
-  },
-  {
-    rule: "SR-006 (Q-03)",
-    decision: "a shift carries the client's civil today; the server must refuse one more than a day from its date "
-      + "(today_out_of_range) and check the past floor with the client today; it has no today field and checks with its own date",
-    matches: (edge) => edge.trace.serverToday !== edge.trace.today,
-    signatures: {
-      "error:target_not_pending": { edges: 1824, sha256: "556471ca29fbe0660ca0a8b1612cf323f95f5609ca4cc56059ecfe267192cbee" },
-      "error:window_end_before_today": { edges: 729, sha256: "5098b8cdb796f4510bac7f07a2dce34a21f7bd1c21594da241112fe290e3a009" },
-      "outcome:accepted": { edges: 14957, sha256: "03d3320ffa82d62d9a39fe882ebfa03dad4f6b5413dfa1de678d545cbd95fc6f" },
-      "outcome:window_end_before_today": { edges: 16673, sha256: "94988e3be37aa5a513b09b24b4e2667707247d30de2f07cbc61d7eaa61a55e55" },
-    },
-  },
-];
+const KNOWN_DIFFERENCES = [];
 
 function loadGraph() {
   const header = JSON.parse(fs.readFileSync(path.join(GRAPH_DIR, "graph.json"), "utf8"));

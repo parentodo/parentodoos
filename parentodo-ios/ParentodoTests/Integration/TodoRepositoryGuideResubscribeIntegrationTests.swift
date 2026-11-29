@@ -219,7 +219,7 @@ struct TodoRepositoryGuideResubscribeEmulatorIntegrationTests {
 /// whose window ended before the send day.
 @MainActor
 private func makeGuideLifecycleRepository() -> TodoRepository {
-    let repository = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository())
+    let repository = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository(clock: .device))
     repository.operationDrainClock = { Date(timeIntervalSince1970: 1_704_067_200) }
     return repository
 }
@@ -259,7 +259,7 @@ private func makeResubscribeGuide(id: String) -> Guide {
 
 @MainActor
 private func waitForGuideRecord(in store: FamilyDataStore, guideId: String) async throws -> GuideRecord {
-    let deadline = Date().addingTimeInterval(15)
+    let deadline = Date().addingTimeInterval(75)
     while Date() < deadline {
         if let record = store.activeGuides.first(where: { $0.id == guideId }) { return record }
         try await Task.sleep(for: .milliseconds(100))
@@ -269,7 +269,7 @@ private func waitForGuideRecord(in store: FamilyDataStore, guideId: String) asyn
 
 @MainActor
 private func waitForTodos(in store: FamilyDataStore, step: String, where predicate: ([Todo]) -> Bool) async throws {
-    let deadline = Date().addingTimeInterval(30)
+    let deadline = Date().addingTimeInterval(150)
     while Date() < deadline {
         if predicate(store.todos) { return }
         try await Task.sleep(for: .milliseconds(100))
@@ -316,7 +316,7 @@ private func customTodoFields(title: String) -> [String: Any] {
 @MainActor
 private func drainGuideOperations(repo: TodoRepository, familyId: String) async throws {
     let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
-    let deadline = Date().addingTimeInterval(30)
+    let deadline = Date().addingTimeInterval(150)
     while Date() < deadline {
         await repo.drainOperations(familyId: familyId)
         let queued = try await familyRef.collection("operations")

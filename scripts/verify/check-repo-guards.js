@@ -8,6 +8,7 @@
 // FONT_REGISTERED        every bundled font file is in Info.plist UIAppFonts, and every UIAppFonts entry exists
 // TOOL_WORDS             orca/omo/omx/omc (agent-tool names) do not leak into scripts or AGENTS/CLAUDE docs
 // TEST_REFERENCE         "-only-testing:Target/Class/method" in docs and skills names a test that exists
+// CHANGED_PATHS          checks, hooks and the gate list what changed only through scripts/verify/lib/changed-paths.js
 const fs = require("node:fs");
 const path = require("node:path");
 const { REPO_ROOT, parseMode, listFiles, readFile } = require("./lib/repo-files");
@@ -23,6 +24,7 @@ const TOOL_WORDS = /\b(orca|omo|omx|omc)\b|\.omos?\//i;
 const TOOL_WORDS_ALLOW = [
   { file: /^scripts\/verify\/check-modularity\.js$/, re: /"\.om[cx]"/, reason: "IGNORED_DIRECTORIES: the walker must skip tool state folders" },
   { file: /^scripts\/verify\/(check-modularity\.test|check-repo-guards(\.test)?)\.js$/, re: /./, reason: "tests and this checker name the words they ban" },
+  { file: /^scripts\/verify\/poteto-playbook-gate\.test\.js$/, re: /"\.omo"/, reason: "the test loads the gate adapter that lives in that folder" },
   { file: /^scripts\/review\/review-receipt-identity\.test\.js$/, re: /omo-native-code-reviewer/, reason: "a free-text reviewer name that really sits in old receipts; the test proves record refuses it" },
 ];
 const TOOL_WORDS_SCOPE = /^scripts\/|(^|\/)(AGENTS|CLAUDE)\.md$/;
@@ -102,6 +104,29 @@ function toolWords(ctx) {
   return out;
 }
 
+// A git diff, diff-index or diff-tree that prints names (not diff-files, which compares the working tree with the index).
+const LISTER = /\bdiff(?:-index|-tree)?\b(?![-\w])[^\n]*--name-(?:only|status)\b/;
+const LISTER_SCOPE = /^scripts\/(verify|review)\/.*\.(js|sh)$|^scripts\/build\/git-hooks\/[^/.]+$/;
+const LISTER_ALLOW = [
+  { file: /^scripts\/verify\/lib\/changed-paths\.js$/, reason: "the shared lister itself" },
+  { file: /\.test\.js$/, reason: "a test reads what its own fixture changed" },
+  { file: /^scripts\/verify\/check-arch-ratchet-raise\.js$/, reason: "pairs a renamed Swift file with its baseline entry (rename detection, -M); a list of paths would lose the pair" },
+];
+
+function changedPathListers(ctx) {
+  const out = [];
+  for (const rel of ctx.files) {
+    if (!LISTER_SCOPE.test(rel) || LISTER_ALLOW.some((a) => a.file.test(rel))) continue;
+    const text = ctx.read(rel);
+    if (text === null) continue;
+    text.split("\n").forEach((line, i) => {
+      if (!LISTER.test(line)) return;
+      out.push(`CHANGED_PATHS: a check lists changed paths with its own git diff, which can drop the old side of a rename, at ${rel}:${i + 1}. Fix: call changedPaths() from scripts/verify/lib/changed-paths.js (shell: node scripts/verify/lib/changed-paths.js --staged [--present] [-- <pathspec>])`);
+    });
+  }
+  return out;
+}
+
 function testReferences(ctx) {
   const testFiles = { ParentodoTests: [], ParentodoUITests: [] };
   for (const f of ctx.files) {
@@ -128,7 +153,7 @@ function testReferences(ctx) {
   return out;
 }
 
-const RULES = [otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences];
+const RULES = [otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences, changedPathListers];
 
 function run(ctx) {
   return RULES.flatMap((rule) => rule(ctx));
@@ -146,4 +171,4 @@ function main(argv, root = REPO_ROOT) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { main, run, otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences };
+module.exports = { main, run, otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences, changedPathListers };

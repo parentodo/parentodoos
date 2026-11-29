@@ -135,7 +135,8 @@ extension TodoRepository {
             let operation = TodoMutationOperation(
                 familyId: familyId,
                 actorUID: actorUID,
-                payload: payload(subscription)
+                payload: payload(subscription),
+                createdAt: clock()
             )
             guard operation.isValidForPersistence else {
                 throw TodoRepositoryMutationError.invalidPayload

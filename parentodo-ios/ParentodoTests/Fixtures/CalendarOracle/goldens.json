@@ -1,0 +1,1009 @@
+{
+ "goldens": [
+  {
+   "cr": "CR-014",
+   "expected": "2027-02-28",
+   "id": "G01",
+   "input": {
+    "date": "2027-01-31",
+    "offset": {
+     "month": 1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2028-02-29",
+   "id": "G02",
+   "input": {
+    "date": "2028-01-31",
+    "offset": {
+     "month": 1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2100-02-28",
+   "id": "G03",
+   "input": {
+    "date": "2100-01-31",
+    "offset": {
+     "month": 1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2000-02-29",
+   "id": "G04",
+   "input": {
+    "date": "2000-01-31",
+    "offset": {
+     "month": 1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "1900-02-28",
+   "id": "G05",
+   "input": {
+    "date": "1900-01-31",
+    "offset": {
+     "month": 1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2029-02-28",
+   "id": "G06",
+   "input": {
+    "date": "2028-02-29",
+    "offset": {
+     "year": 1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2100-02-28",
+   "id": "G07",
+   "input": {
+    "date": "2096-02-29",
+    "offset": {
+     "year": 4
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2029-03-29",
+   "id": "G08",
+   "input": {
+    "date": "2028-02-29",
+    "offset": {
+     "month": 1,
+     "year": 1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2027-03-29",
+   "id": "G09",
+   "input": {
+    "date": "2028-02-29",
+    "offset": {
+     "month": 1,
+     "year": -1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2027-03-01",
+   "id": "G10",
+   "input": {
+    "date": "2027-01-31",
+    "offset": {
+     "day": 1,
+     "month": 1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2027-02-27",
+   "id": "G11",
+   "input": {
+    "date": "2027-03-31",
+    "offset": {
+     "day": -1,
+     "month": -1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2027-03-07",
+   "id": "G12",
+   "input": {
+    "date": "2027-01-31",
+    "offset": {
+     "month": 1,
+     "week_of_year": 1
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-014",
+   "expected": "2028-02-29",
+   "id": "G13",
+   "input": {
+    "date": "2027-12-31",
+    "offset": {
+     "month": 2
+    }
+   },
+   "kind": "add"
+  },
+  {
+   "cr": "CR-042",
+   "expected": "2027-03-01..2027-03-31",
+   "id": "G14",
+   "input": {
+    "offset": {
+     "month": 1
+    },
+    "window": {
+     "end": "2027-02-28",
+     "start": "2027-02-01"
+    }
+   },
+   "kind": "guide_stored"
+  },
+  {
+   "cr": "CR-042",
+   "expected": "2028-02-01..2028-02-29",
+   "id": "G15",
+   "input": {
+    "offset": {
+     "month": -1
+    },
+    "window": {
+     "end": "2028-03-31",
+     "start": "2028-03-01"
+    }
+   },
+   "kind": "guide_stored"
+  },
+  {
+   "cr": "CR-042",
+   "expected": "2027-02-28..2027-02-28",
+   "id": "G16",
+   "input": {
+    "offset": {
+     "month": 1
+    },
+    "window": {
+     "end": "2027-01-31",
+     "start": "2027-01-30"
+    }
+   },
+   "kind": "guide_stored"
+  },
+  {
+   "cr": "CR-042",
+   "expected": "2027-02-28..2027-03-06",
+   "id": "G17",
+   "input": {
+    "offset": {
+     "month": 1
+    },
+    "window": {
+     "end": "2027-02-06",
+     "start": "2027-01-31"
+    }
+   },
+   "kind": "guide_stored"
+  },
+  {
+   "cr": "CR-075",
+   "expected": "2027-02-28..2027-03-02",
+   "id": "G18",
+   "input": {
+    "offset": {
+     "month": 1
+    },
+    "window": {
+     "end": "2027-01-31",
+     "start": "2027-01-29"
+    }
+   },
+   "kind": "custom"
+  },
+  {
+   "cr": "CR-075",
+   "expected": "2027-03-01..2027-03-31",
+   "id": "G19",
+   "input": {
+    "offset": {
+     "month": 1
+    },
+    "window": {
+     "end": "2027-02-28",
+     "start": "2027-02-01"
+    }
+   },
+   "kind": "custom"
+  },
+  {
+   "cr": "CR-075",
+   "expected": "2028-02-01..2028-02-29",
+   "id": "G20",
+   "input": {
+    "offset": {
+     "month": -1
+    },
+    "window": {
+     "end": "2028-03-31",
+     "start": "2028-03-01"
+    }
+   },
+   "kind": "custom"
+  },
+  {
+   "cr": "CR-075",
+   "expected": "2029-02-01..2029-02-28",
+   "id": "G21",
+   "input": {
+    "offset": {
+     "month": 12
+    },
+    "window": {
+     "end": "2028-02-29",
+     "start": "2028-02-01"
+    }
+   },
+   "kind": "custom"
+  },
+  {
+   "cr": "CR-075",
+   "expected": "2027-03-21..2027-03-28",
+   "id": "G22",
+   "input": {
+    "offset": {
+     "month": 1
+    },
+    "window": {
+     "end": "2027-02-28",
+     "start": "2027-02-21"
+    }
+   },
+   "kind": "custom"
+  },
+  {
+   "cr": "CR-075",
+   "expected": "2027-05-01..2027-05-31",
+   "id": "G22a",
+   "input": {
+    "picked": "2027-05-01",
+    "window": {
+     "end": "2027-02-28",
+     "start": "2027-02-01"
+    }
+   },
+   "kind": "custom"
+  },
+  {
+   "cr": "CR-075",
+   "expected": "2027-03-02..2027-03-29",
+   "id": "G22b",
+   "input": {
+    "offset": {
+     "day": 1,
+     "month": 1
+    },
+    "window": {
+     "end": "2027-02-28",
+     "start": "2027-02-01"
+    }
+   },
+   "kind": "custom"
+  },
+  {
+   "cr": "CR-075",
+   "expected": "2027-03-01..2027-03-27",
+   "id": "G22c",
+   "input": {
+    "offset": {
+     "month": 1
+    },
+    "window": {
+     "end": "2027-02-27",
+     "start": "2027-02-01"
+    }
+   },
+   "kind": "custom"
+  },
+  {
+   "cr": "CR-075",
+   "expected": "2027-02-15..2027-03-17",
+   "id": "G22d",
+   "input": {
+    "picked": "2027-02-15",
+    "window": {
+     "end": "2027-01-31",
+     "start": "2027-01-01"
+    }
+   },
+   "kind": "custom"
+  },
+  {
+   "cr": "CR-075",
+   "expected": "2027-02-01..2027-03-31",
+   "id": "G22e",
+   "input": {
+    "offset": {
+     "month": 1
+    },
+    "window": {
+     "end": "2027-02-28",
+     "start": "2027-01-01"
+    }
+   },
+   "kind": "custom"
+  },
+  {
+   "cr": "CR-030",
+   "expected": "2100-02-01..2100-02-28 / 2000-02-01..2000-02-29 / 1900-02-01..1900-02-28",
+   "id": "G23",
+   "input": {
+    "selections": [
+     {
+      "kind": "month",
+      "month": 2,
+      "part": "all",
+      "year": 2100
+     },
+     {
+      "kind": "month",
+      "month": 2,
+      "part": "all",
+      "year": 2000
+     },
+     {
+      "kind": "month",
+      "month": 2,
+      "part": "all",
+      "year": 1900
+     }
+    ],
+    "today": "1900-01-01"
+   },
+   "kind": "select"
+  },
+  {
+   "cr": "CR-030",
+   "expected": "2028-02-21..2028-02-29",
+   "id": "G24",
+   "input": {
+    "selections": [
+     {
+      "kind": "month",
+      "month": 2,
+      "part": "late",
+      "year": 2028
+     }
+    ],
+    "today": "2026-11-22"
+   },
+   "kind": "select"
+  },
+  {
+   "cr": "CR-030",
+   "expected": "2027-01-21..2027-01-31",
+   "id": "G24b",
+   "input": {
+    "selections": [
+     {
+      "kind": "month",
+      "month": 1,
+      "part": "late",
+      "year": 2027
+     }
+    ],
+    "today": "2026-11-22"
+   },
+   "kind": "select"
+  },
+  {
+   "cr": "CR-031",
+   "expected": "2026-11-22..2026-11-28 / 2026-11-16..2026-11-22 / 2026-11-21..2026-11-27",
+   "id": "G25",
+   "input": {
+    "cases": [
+     {
+      "first_weekday": 1,
+      "kinds": [
+       "thisWeek"
+      ],
+      "today": "2026-11-22"
+     },
+     {
+      "first_weekday": 2,
+      "kinds": [
+       "thisWeek"
+      ],
+      "today": "2026-11-22"
+     },
+     {
+      "first_weekday": 7,
+      "kinds": [
+       "thisWeek"
+      ],
+      "today": "2026-11-22"
+     }
+    ]
+   },
+   "kind": "weeks"
+  },
+  {
+   "cr": "CR-031",
+   "expected": "2026-12-28..2027-01-03 ; 2027-01-04..2027-01-10",
+   "id": "G26",
+   "input": {
+    "cases": [
+     {
+      "first_weekday": 2,
+      "kinds": [
+       "thisWeek",
+       "nextWeek"
+      ],
+      "today": "2027-01-01"
+     }
+    ]
+   },
+   "kind": "weeks"
+  },
+  {
+   "cr": "CR-031",
+   "expected": "2026-12-28..2027-01-03 ; 2027-01-04..2027-01-10 / 2026-12-28..2027-01-03 ; 2027-01-04..2027-01-10 / 2026-12-28..2027-01-03 ; 2027-01-04..2027-01-10",
+   "id": "G27",
+   "input": {
+    "cases": [
+     {
+      "first_weekday": 2,
+      "kinds": [
+       "thisWeek",
+       "nextWeek"
+      ],
+      "today": "2027-01-01"
+     },
+     {
+      "first_weekday": 2,
+      "kinds": [
+       "thisWeek",
+       "nextWeek"
+      ],
+      "today": "2027-01-01"
+     },
+     {
+      "first_weekday": 2,
+      "kinds": [
+       "thisWeek",
+       "nextWeek"
+      ],
+      "today": "2027-01-01"
+     }
+    ],
+    "minimum_days_in_first_week": [
+     1,
+     4,
+     7
+    ]
+   },
+   "kind": "weeks"
+  },
+  {
+   "cr": "CR-005",
+   "expected": "2027-09-05..2027-09-05",
+   "id": "G28",
+   "input": {
+    "selections": [
+     {
+      "kind": "tomorrow"
+     }
+    ],
+    "today": "2027-09-04",
+    "zone": "America/Santiago"
+   },
+   "kind": "select"
+  },
+  {
+   "cr": "CR-031",
+   "expected": "2027-09-05..2027-09-11",
+   "id": "G29",
+   "input": {
+    "cases": [
+     {
+      "first_weekday": 1,
+      "kinds": [
+       "thisWeek"
+      ],
+      "today": "2027-09-05"
+     }
+    ],
+    "zone": "America/Santiago"
+   },
+   "kind": "weeks"
+  },
+  {
+   "cr": "CR-005",
+   "expected": "2027-03-28..2027-03-28",
+   "id": "G30",
+   "input": {
+    "selections": [
+     {
+      "kind": "tomorrow"
+     }
+    ],
+    "today": "2027-03-27",
+    "zone": "America/Nuuk"
+   },
+   "kind": "select"
+  },
+  {
+   "cr": "CR-022",
+   "expected": "2027-02-28..2027-02-28 ; 2027-03-31..2027-03-31",
+   "id": "G31",
+   "input": {
+    "baseline": {
+     "duration": null,
+     "end": "2027-01-31",
+     "portion": null,
+     "start": "2027-01-31"
+    },
+    "deltas": [
+     {
+      "month": 1
+     },
+     {
+      "month": 1
+     }
+    ],
+    "window": {
+     "duration": null,
+     "end": "2027-01-31",
+     "portion": null,
+     "start": "2027-01-31"
+    }
+   },
+   "kind": "guide_sequence"
+  },
+  {
+   "cr": "CR-042",
+   "expected": "2027-02-28..2027-02-28 ; 2027-03-28..2027-03-31",
+   "id": "G32",
+   "input": {
+    "baseline": null,
+    "deltas": [
+     {
+      "month": 1
+     },
+     {
+      "month": 1
+     }
+    ],
+    "window": {
+     "duration": null,
+     "end": "2027-01-31",
+     "portion": null,
+     "start": "2027-01-31"
+    }
+   },
+   "kind": "guide_sequence"
+  },
+  {
+   "cr": "CR-022",
+   "expected": "2027-02-28..2027-02-28 ; 2027-01-31..2027-01-31",
+   "id": "G33",
+   "input": {
+    "baseline": {
+     "duration": null,
+     "end": "2027-01-31",
+     "portion": null,
+     "start": "2027-01-31"
+    },
+    "deltas": [
+     {
+      "month": 1
+     },
+     {
+      "month": -1
+     }
+    ],
+    "window": {
+     "duration": null,
+     "end": "2027-01-31",
+     "portion": null,
+     "start": "2027-01-31"
+    }
+   },
+   "kind": "guide_sequence"
+  },
+  {
+   "cr": "CR-042",
+   "expected": "2027-02-28..2027-02-28 ; 2027-01-28..2027-01-31",
+   "id": "G34",
+   "input": {
+    "baseline": null,
+    "deltas": [
+     {
+      "month": 1
+     },
+     {
+      "month": -1
+     }
+    ],
+    "window": {
+     "duration": null,
+     "end": "2027-01-31",
+     "portion": null,
+     "start": "2027-01-31"
+    }
+   },
+   "kind": "guide_sequence"
+  },
+  {
+   "cr": "CR-022",
+   "expected": "2027-03-01..2027-03-02",
+   "id": "G35",
+   "input": {
+    "baseline": {
+     "duration": {
+      "day": 2
+     },
+     "end": "2027-01-31",
+     "portion": null,
+     "start": "2027-01-30"
+    },
+    "pinned_delta": {
+     "month": 1
+    },
+    "relative_delta": {
+     "day": 1
+    }
+   },
+   "kind": "bridge"
+  },
+  {
+   "cr": "CR-022",
+   "expected": "2029-03-29..2029-03-29",
+   "id": "G36",
+   "input": {
+    "baseline": {
+     "duration": null,
+     "end": "2028-02-29",
+     "portion": null,
+     "start": "2028-02-29"
+    },
+    "deltas": [
+     {
+      "month": 1,
+      "year": 1
+     }
+    ],
+    "window": {
+     "duration": null,
+     "end": "2028-02-29",
+     "portion": null,
+     "start": "2028-02-29"
+    }
+   },
+   "kind": "guide_sequence"
+  },
+  {
+   "cr": "CR-022",
+   "expected": "2027-01-31..2027-02-28",
+   "id": "G47",
+   "input": {
+    "baseline": {
+     "duration": {
+      "month": 1
+     },
+     "end": "2027-02-27",
+     "portion": null,
+     "start": "2027-01-30"
+    },
+    "deltas": [
+     {
+      "day": 1
+     }
+    ],
+    "window": {
+     "duration": {
+      "month": 1
+     },
+     "end": "2027-02-27",
+     "portion": null,
+     "start": "2027-01-30"
+    }
+   },
+   "kind": "guide_sequence"
+  },
+  {
+   "cr": "CR-001",
+   "expected": "valid / invalid / invalid / invalid / invalid",
+   "id": "G37",
+   "input": {
+    "strings": [
+     "2000-02-29",
+     "1900-02-29",
+     "2100-02-29",
+     "2027-04-31",
+     "2027-13-01"
+    ]
+   },
+   "kind": "strict"
+  },
+  {
+   "cr": "CR-080",
+   "expected": "refused:window_end_before_today / accepted",
+   "id": "G38",
+   "input": {
+    "ends": [
+     "2026-11-21",
+     "2026-11-22"
+    ],
+    "today": "2026-11-22"
+   },
+   "kind": "past_check"
+  },
+  {
+   "cr": "CR-006",
+   "expected": "utc-12=2026-11-21/2026-11-22, utc=2026-11-22/2026-11-22, kiritimati=2026-11-23/2026-11-23, client 2026-11-23=ok, client 2026-11-24=refused",
+   "id": "G39",
+   "input": {
+    "clients": [
+     "2026-11-23",
+     "2026-11-24"
+    ],
+    "instants": [
+     1795347000,
+     1795348800
+    ]
+   },
+   "kind": "zone_facts"
+  },
+  {
+   "cr": "CR-RANGE",
+   "expected": "refused:date_out_of_range",
+   "id": "G40",
+   "input": {
+    "delta": {
+     "month": 1
+    },
+    "today": "2026-11-22",
+    "todo": {
+     "end": "2100-12-25",
+     "start": "2100-12-20"
+    }
+   },
+   "kind": "solo_shift"
+  },
+  {
+   "cr": "CR-RANGE",
+   "expected": "refused:date_out_of_range",
+   "id": "G41",
+   "input": {
+    "delta": {
+     "month": 1
+    },
+    "today": "2026-11-22",
+    "todo": {
+     "end": "2100-12-31",
+     "guide_id": "g1",
+     "start": "2100-12-15",
+     "subscription_id": "s1"
+    }
+   },
+   "kind": "solo_shift"
+  },
+  {
+   "cr": "CR-RANGE",
+   "expected": "refused:date_out_of_range",
+   "id": "G42",
+   "input": {
+    "delta": {
+     "year": 8000
+    },
+    "today": "2026-11-22",
+    "todo": {
+     "end": "2027-01-12",
+     "start": "2027-01-10"
+    }
+   },
+   "kind": "solo_shift"
+  },
+  {
+   "cr": "CR-RANGE",
+   "expected": "refused:date_out_of_range",
+   "id": "G43",
+   "input": {
+    "delta": {
+     "day": -1
+    },
+    "today": "2026-11-22",
+    "todo": {
+     "end": "1900-01-01",
+     "guide_id": "g1",
+     "start": "1900-01-01",
+     "subscription_id": "s1"
+    }
+   },
+   "kind": "solo_shift"
+  },
+  {
+   "cr": "CR-001",
+   "expected": "strict=yes supported=no / strict=yes supported=no",
+   "id": "G44",
+   "input": {
+    "strings": [
+     "1899-12-31",
+     "2101-01-01"
+    ]
+   },
+   "kind": "supported"
+  },
+  {
+   "cr": "SR-004",
+   "expected": "2027-02-01..2027-02-28",
+   "id": "G45",
+   "input": {
+    "device_calendar": "buddhist",
+    "locale": "th_TH",
+    "selections": [
+     {
+      "kind": "month",
+      "month": 2,
+      "part": "all",
+      "year": 2027
+     }
+    ],
+    "today": "2026-11-22"
+   },
+   "kind": "select"
+  },
+  {
+   "cr": "SR-004",
+   "expected": "2026-11-21..2026-11-27",
+   "id": "G46",
+   "input": {
+    "cases": [
+     {
+      "first_weekday": 7,
+      "kinds": [
+       "thisWeek"
+      ],
+      "today": "2026-11-22"
+     }
+    ],
+    "device_calendar": "islamicUmmAlQura",
+    "locale": "ar_SA"
+   },
+   "kind": "weeks"
+  }
+ ],
+ "header": {
+  "bundle_rules_sha256": "c60dcd2879f86ba03b1922f63af12805713ad0fdc0ce77eaafcc6559459aabbb",
+  "cr_ids": [
+   "CR-001",
+   "CR-002",
+   "CR-005",
+   "CR-006",
+   "CR-010",
+   "CR-013",
+   "CR-014",
+   "CR-022",
+   "CR-030",
+   "CR-031",
+   "CR-042",
+   "CR-043",
+   "CR-075",
+   "CR-080",
+   "CR-RANGE"
+  ],
+  "generator": "calendar-oracle 1",
+  "python": "3.9.6",
+  "schedule_shift_rules_sha256": "0db77e0fe8a459ae50ea44ba770e74f906a1140fac4f2c12b4f73237c67be303",
+  "tz_offsets": {
+   "range": "2026-01-01T00:00:00Z..2031-01-01T00:00:00Z",
+   "zones": {
+    "America/Los_Angeles": [
+     "start -08:00",
+     "2026-03-08T10:00:00Z -08:00>-07:00",
+     "2026-11-01T09:00:00Z -07:00>-08:00",
+     "2027-03-14T10:00:00Z -08:00>-07:00",
+     "2027-11-07T09:00:00Z -07:00>-08:00",
+     "2028-03-12T10:00:00Z -08:00>-07:00",
+     "2028-11-05T09:00:00Z -07:00>-08:00",
+     "2029-03-11T10:00:00Z -08:00>-07:00",
+     "2029-11-04T09:00:00Z -07:00>-08:00",
+     "2030-03-10T10:00:00Z -08:00>-07:00",
+     "2030-11-03T09:00:00Z -07:00>-08:00"
+    ],
+    "America/Nuuk": [
+     "start -02:00",
+     "2026-03-29T01:00:00Z -02:00>-01:00",
+     "2026-10-25T01:00:00Z -01:00>-02:00",
+     "2027-03-28T01:00:00Z -02:00>-01:00",
+     "2027-10-31T01:00:00Z -01:00>-02:00",
+     "2028-03-26T01:00:00Z -02:00>-01:00",
+     "2028-10-29T01:00:00Z -01:00>-02:00",
+     "2029-03-25T01:00:00Z -02:00>-01:00",
+     "2029-10-28T01:00:00Z -01:00>-02:00",
+     "2030-03-31T01:00:00Z -02:00>-01:00",
+     "2030-10-27T01:00:00Z -01:00>-02:00"
+    ],
+    "America/Santiago": [
+     "start -03:00",
+     "2026-04-05T03:00:00Z -03:00>-04:00",
+     "2026-09-06T04:00:00Z -04:00>-03:00",
+     "2027-04-04T03:00:00Z -03:00>-04:00",
+     "2027-09-05T04:00:00Z -04:00>-03:00",
+     "2028-04-02T03:00:00Z -03:00>-04:00",
+     "2028-09-03T04:00:00Z -04:00>-03:00",
+     "2029-04-08T03:00:00Z -03:00>-04:00",
+     "2029-09-02T04:00:00Z -04:00>-03:00",
+     "2030-04-07T03:00:00Z -03:00>-04:00",
+     "2030-09-08T04:00:00Z -04:00>-03:00"
+    ],
+    "Asia/Kathmandu": [
+     "start +05:45"
+    ],
+    "Asia/Seoul": [
+     "start +09:00"
+    ],
+    "Australia/Lord_Howe": [
+     "start +11:00",
+     "2026-04-04T15:00:00Z +11:00>+10:30",
+     "2026-10-03T15:30:00Z +10:30>+11:00",
+     "2027-04-03T15:00:00Z +11:00>+10:30",
+     "2027-10-02T15:30:00Z +10:30>+11:00",
+     "2028-04-01T15:00:00Z +11:00>+10:30",
+     "2028-09-30T15:30:00Z +10:30>+11:00",
+     "2029-03-31T15:00:00Z +11:00>+10:30",
+     "2029-10-06T15:30:00Z +10:30>+11:00",
+     "2030-04-06T15:00:00Z +11:00>+10:30",
+     "2030-10-05T15:30:00Z +10:30>+11:00"
+    ],
+    "Etc/GMT+12": [
+     "start -12:00"
+    ],
+    "Pacific/Kiritimati": [
+     "start +14:00"
+    ],
+    "UTC": [
+     "start +00:00"
+    ]
+   }
+  },
+  "tzdata": "2026f-rearguard"
+ },
+ "today": "2026-11-22"
+}

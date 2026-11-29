@@ -28,7 +28,7 @@ async function upgradeGuide(
   databaseId,
   {
     uid, familyId, actorMemberId, operationId, guideId, subjectMemberId, toVersion,
-    expectedSubscriptionUpdatedAt,
+    expectedSubscriptionUpdatedAt, today,
   },
   now = new Date(),
 ) {
@@ -110,7 +110,7 @@ async function upgradeGuide(
     checked.guide,
     Number(toVersion),
     now,
-    { familyId, subjectMemberId, operationId },
+    { familyId, subjectMemberId, operationId, today },
   );
 }
 

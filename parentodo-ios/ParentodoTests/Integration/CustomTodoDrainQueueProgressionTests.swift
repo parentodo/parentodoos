@@ -22,7 +22,7 @@ struct CustomTodoDrainQueueProgressionTests {
         try await fixture.patch("todos", "todo-1", pendingTodoFields())
 
         // A late week drain is sent as the picked week (SR-073); the emulated server refuses it as past.
-        let repo = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository())
+        let repo = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository(clock: .device))
         repo.operationActorUIDProvider = { family.uid }
 
         let weekPayload = TodoCustomTodoCreatePayload(
@@ -82,7 +82,7 @@ struct CustomTodoDrainQueueProgressionTests {
     @MainActor func endedPickedWeekIsRejectedAsPast() async throws {
         let family = try await AuthenticatedFamilyFixture.make(prefix: "integ-custom-past-week")
         defer { family.signOut() }
-        let repo = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository())
+        let repo = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository(clock: .device))
         repo.operationActorUIDProvider = { family.uid }
         // 2026-07-05 is a Sunday and firstWeekday 1 is Sunday, so the server accepts the week's
         // shape and refuses it only because it ended before the drain day.

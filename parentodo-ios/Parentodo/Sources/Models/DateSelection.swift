@@ -207,11 +207,7 @@ extension DateSelection {
             }
         }
 
-        guard let futureDate = calendar.date(
-            byAdding: .month,
-            value: 11,
-            to: today
-        ) else {
+        guard let futureDate = calendar.addingCivilMonths(11, to: today) else {
             return (currentYear + 1, currentMonth)
         }
         let comps = calendar.dateComponents(

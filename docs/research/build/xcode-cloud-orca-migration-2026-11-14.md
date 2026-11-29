@@ -166,7 +166,7 @@ Node·Java·Firebase 작업이 Cloud에서 기술적으로 불가능하다는 �
 
 `.gitignore:105`는 생성된 `Parentodo.xcodeproj/project.pbxproj`를 제외한다. `project.yml`이 현재 프로젝트 생성의 출처다. Cloud 초기 설정과 새 체크아웃이 인식할 수 있는 안정적인 프로젝트를 어떻게 제공할지 결정해야 한다. [R1][A6]
 
-`project.yml:5`에는 `xcodeVersion: "16.0"` 선언이 있고, 같은 파일 137행의 주석에는 Xcode 27.3 전제가 있다. 이 선언의 의도와 실제 선택할 Cloud 툴체인을 대조하고, 생성 결과의 차이를 확인해야 한다. 선언값 하나로 실제 컴파일러 버전이나 Cloud 가용 버전을 추정하지 않는다. [R1]
+`parentodo-ios/project.yml:5`에는 `xcodeVersion: "16.0"` 선언이 있고, 같은 파일 137행의 주석에는 Xcode 27.3 전제가 있다. 이 선언의 의도와 실제 선택할 Cloud 툴체인을 대조하고, 생성 결과의 차이를 확인해야 한다. 선언값 하나로 실제 컴파일러 버전이나 Cloud 가용 버전을 추정하지 않는다. [R1]
 
 검토할 첫 안은 **재현 가능한 생성 프로젝트와 공유 scheme을 저장소에 제공하고, XcodeGen 결과가 어긋나지 않게 확인하는 방식**이다. 생성 결과를 추적하는 비용이 생기므로 기존 생성 정책과 함께 검토해야 한다. 생성 정책을 유지한 채 후처리 스크립트만 추가하는 안은 Cloud 초기 프로젝트 발견부터 입증해야 한다. 둘 다 아직 구현하지 않았다.
 
@@ -278,12 +278,12 @@ Orca 레인마다 사소한 수정 때마다 빌드를 요청하면 쿼터를 �
 | ID | 파일 위치 | 확인한 내용 |
 |---|---|---|
 | R1 | `.gitignore:105`, `parentodo-ios/project.yml` | 생성 프로젝트 제외와 XcodeGen 설정 |
-| R2 | `scripts/build/lib/test-passes.sh:38-48,225-237,255-330,354-466` | 세 테스트 pass, emulator 초기화, 실행 수, coverage 산출물 |
-| R3 | `scripts/dev/emulator-lib.sh:76-92`, `scripts/build/build-slot.sh:227-294` | localhost 포트·프로세스·슬롯 상태 |
+| R2 | `scripts/build/lib/test-passes.sh` at 996e3026, lines 38-48,225-237,255-330,354-466 | 세 테스트 pass, emulator 초기화, 실행 수, coverage 산출물 |
+| R3 | `scripts/dev/emulator-lib.sh:78-94`, `scripts/build/build-slot.sh`의 `leased_slots`~`choose_derived_data` | localhost 포트·프로세스·슬롯 상태 |
 | R4 | `parentodo-ios/fastlane/Fastfile:40-107,115-174` | plist, match, 서명, 아카이브, 업로드 |
 | R5 | `scripts/release/release-verify.sh:18-61` | 브랜치·HEAD·시뮬레이터·릴리스 게이트 |
-| R6 | `scripts/review/review-receipt.sh:19-20,77-93,220-240` | 리뷰 영수증과 보고서 경로·실행 수 |
-| R7 | `scripts/build/local-build.sh:236-240`, `scripts/build/sim-guard.sh:28,155` | 기준 커밋에서의 UDID 형식 검사와 부팅 상한 |
+| R6 | `scripts/review/review-receipt.sh:19-20,77-93,225-245` | 리뷰 영수증과 보고서 경로·실행 수 |
+| R7 | `scripts/build/local-build.sh:250-254`, `scripts/build/sim-guard.sh:30,158` | 기준 커밋에서의 UDID 형식 검사와 부팅 상한 |
 
 병렬 조사 기록은 별도 작업 트리에서 작성됐다. 그 작업 트리는 제거됐고, 세 보고서는 이 저장소 `docs/research/build/`에 복원했다. 세 레인 모두 같은 기준 커밋에서 시작했다.
 

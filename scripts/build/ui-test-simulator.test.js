@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const crypto = require("node:crypto");
 
 const id = "AAAAAAAA-1111-2222-3333-444444444444";
 const duo = "BBBBBBBB-1111-2222-3333-444444444444";
@@ -176,15 +177,20 @@ test("prepare still refuses when the target viewer never appears", (t) => {
 });
 
 // Review M3: unit runs use the same device without the UI lock, so a reboot would kill another lane's xcodebuild.
+// sim-pool.sh reads the real process table, so the UDID is this run's own: another run's fake xcodebuild is not this one.
 test("prepare refuses instead of rebooting a windowless target that a live xcodebuild is using", async (t) => {
-  const run = fixture(t, [pro, pool], "afterBoot");
+  const poolId = crypto.randomUUID().toUpperCase();
+  const run = fixture(t, [pro, { ...pool, udid: poolId }], "afterBoot");
   const fake = path.join(run.root, "xcodebuild");
   // ps names a process by the file it was started from, so bash started as .../xcodebuild is an xcodebuild to ps; a script
   // named xcodebuild is not (its executable is bash), and sim-pool.sh counts executables only.
   fs.symlinkSync("/bin/bash", fake);
   const busy = require("node:child_process").spawn(fake, ["-c", "sleep 30; :", "test-without-building", "-destination", `platform=iOS Simulator,id=${poolId}`], { stdio: "ignore" });
   t.after(() => busy.kill("SIGKILL"));
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  for (const end = Date.now() + 600000; !spawnSync("/bin/ps", ["-o", "comm=", "-p", String(busy.pid)], { encoding: "utf8" }).stdout.trim().endsWith("/xcodebuild"); ) {
+    assert.ok(Date.now() < end, "the fake xcodebuild never started");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 
   const result = run("prepare", poolId);
   assert.equal(result.status, 2, result.stderr);

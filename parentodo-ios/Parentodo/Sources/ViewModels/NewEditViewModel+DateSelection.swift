@@ -12,7 +12,7 @@ extension NewEditViewModel {
     var monthScope: ClosedRange<Date>? {
         guard case .month(let year, let month) = selectedChip else { return nil }
         guard let start = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
-              let nextMonthStart = calendar.date(byAdding: .month, value: 1, to: start),
+              let nextMonthStart = calendar.addingCivilMonths(1, to: start),
               let end = calendar.date(byAdding: .second, value: -1, to: nextMonthStart)
         else { return nil }
         return start...end

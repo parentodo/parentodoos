@@ -13,7 +13,7 @@
 
 ## 실패 방향 세 가지
 
-1. **예산 초과** — 상한도 baseline도 넘겼다. 이런 줄이 출력된다: `MODULARITY: scripts/verify/foo.js has 736 lines, over the 600-line budget of rule scripts-js at scripts/verify/foo.js:1. Fix: split the file by domain into smaller files (parsing, rules, CLI, ...) that each fit the budget; do not raise the budget.` 기본 해법은 **파일을 쪼개는 것**이다. baseline 항목을 추가하는 것이 아니다. baseline에 이미 항목이 있는 파일이 기록된 줄 수를 넘으면 `more than the N its baseline entry accepts ... Fix: bring it back to N lines or fewer, or split the file ...`이 출력된다. 이때도 숫자를 올리지 않고 줄이거나 쪼갠다.
+1. **예산 초과** — 상한도 baseline도 넘겼다. 이런 줄이 출력된다: `MODULARITY: scripts/verify/<file>.js has 736 lines, over the 600-line budget of rule scripts-js at scripts/verify/<file>.js:1. Fix: split the file by domain into smaller files (parsing, rules, CLI, ...) that each fit the budget; do not raise the budget.` 기본 해법은 **파일을 쪼개는 것**이다. baseline 항목을 추가하는 것이 아니다. baseline에 이미 항목이 있는 파일이 기록된 줄 수를 넘으면 `more than the N its baseline entry accepts ... Fix: bring it back to N lines or fewer, or split the file ...`이 출력된다. 이때도 숫자를 올리지 않고 줄이거나 쪼갠다.
 2. **이유 없음** — baseline 항목에 `reason`이 없거나 공백뿐이다. `baseline entry needs a reason (why this file is allowed to stay over budget)`이 출력된다. 이 실패는 측정을 멈추지 않으므로, 같은 실행의 다른 발견(예산 초과, 오래된 예외)과 함께 한 번에 출력되고 exit 1로 끝난다.
 3. **오래된 예외** — baseline에 있는데 이미 예산 안으로 들어왔거나(`39 is inside the 400 budget`) 더 이상 측정되지 않는다(`no longer measured (file moved or deleted)`). 이 방향이 없으면 예외 목록이 실제보다 커지고, 이유 문장은 사실이 아니게 된다.
 

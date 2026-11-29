@@ -201,11 +201,12 @@ targets:
       - path: ParentodoTests
         excludes:
           - Fixtures
-      # A folder reference keeps the Fixtures tree (FormalTraces/tlc, FormalTraces/seed, FormalStateGraph,
+      # A folder reference keeps the Fixtures tree (FormalTraces/tlc, FormalTraces/seed, FormalStateGraph, FormalSyncGraph,
       # ShiftParity) intact.
       - path: ParentodoTests/Fixtures
         type: folder
         buildPhase: resources
+        optional: true
     dependencies:
       - target: Parentodo
     settings:

@@ -9,11 +9,11 @@
 
 ## 1. 증상
 
-병합 트리의 최종 `local-build.sh` unit pass가 `ForbiddenAPIsTests.uiTestsUseAccessibilityIdentifiersForAppElements`에서 실패했다(`ForbiddenAPIsTests.swift:45`).
+병합 트리의 최종 `local-build.sh` unit pass가 `ForbiddenAPIsTests.uiTestsUseAccessibilityIdentifiersForAppElements`에서 실패했다(`parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift` at 5cd1a914, line 45).
 `/tmp/gate-xcloud-final-build.log:6429-6433`이 거절한 항목은 하나다.
 
 ```
-UserFlowUITests+GuideStatusSettings.swift:340: app.buttons["contents-guide-child-\(guide.memberId)"]
+UserFlowUITests+GuideStatusSettings.swift at caf94af9, line 340: app.buttons["contents-guide-child-\(guide.memberId)"]
 ```
 
 이 selector는 앱이 선언한 안정 식별자(`contents-guide-child-<memberId>`)이고, 완료된 UI 흐름에서 통과했다.
@@ -55,7 +55,7 @@ bash scripts/build/xcodebuild-test.sh \
 
 | 구분 | 래퍼 marker | xcresult | 실패 지점 |
 |---|---|---|---|
-| red (수정 전) | `EXECUTED=2 RESULT=fail` | `/tmp/cov-ui-forbidden/red.xcresult` — passed 1 / failed 1 | `ForbiddenAPIsTests.swift:45`, 위 리터럴 |
+| red (수정 전) | `EXECUTED=2 RESULT=fail` | `/tmp/cov-ui-forbidden/red.xcresult` — passed 1 / failed 1 | `parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift` at 5cd1a914, line 45, 위 리터럴 |
 | green (수정 후) | `EXECUTED=3 RESULT=pass` | `/tmp/cov-ui-forbidden/green.xcresult` — 3 passed / 0 failed / 0 skipped (device 집계 13 passed) | 없음 |
 | green2 (리뷰 LOW 반영 후) | `EXECUTED=3 RESULT=pass` | `/tmp/cov-ui-forbidden/green2.xcresult` — 3 passed / 0 failed / 0 skipped | 없음 |
 

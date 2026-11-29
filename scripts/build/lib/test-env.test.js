@@ -1,0 +1,64 @@
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { execFileSync, spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const test = require("node:test");
+const { SEALED, sealedEnv } = require("./test-env");
+
+const REPO = path.join(__dirname, "..", "..", "..");
+
+// Variables a script reads that are machine or slot context, not a skip or cache switch: a test child keeps them.
+const CONTEXT = [
+  "PARENTODO_BG_STOP_SECONDS", "PARENTODO_BUILD_SLOT_MIN_FREE_GB", "PARENTODO_CHECK_ROOT", "PARENTODO_RATCHET_BASE", "PARENTODO_BUILD_SLOT_STATE_DIR", "PARENTODO_BUILD_SLOTS",
+  "PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CONFIG_DIR", "PARENTODO_EMULATOR_LEASE_DIR", "PARENTODO_EMULATOR_LEASE_POLL_SECONDS",
+  "PARENTODO_EMULATOR_LEASE_WAIT_SECONDS", "PARENTODO_EMULATOR_WARMUP_SECONDS", "PARENTODO_EMULATOR_WARM_WORKERS", "PARENTODO_EMULATOR_PORT_OFFSET", "PARENTODO_EMULATOR_STALL_SECONDS", "PARENTODO_NIGHTLY_BRANCH", "PARENTODO_NIGHTLY_BUILDSLOT",
+  "PARENTODO_NIGHTLY_DIR", "PARENTODO_NIGHTLY_WORKTREE", "PARENTODO_RECORD_ROOT", "PARENTODO_REPLAY_SIMULATOR_IDS",
+  "PARENTODO_REVIEW_RECEIPTS_DIR", "PARENTODO_RULES_PROJECT", "PARENTODO_SIM_DEVICES_DIR", "PARENTODO_SIMULATOR_GUI",
+  "PARENTODO_SIMULATOR_ID", "PARENTODO_SIMULATOR_MENU_CALL_SECONDS", "PARENTODO_SIMULATOR_WINDOW_SECONDS",
+  "PARENTODO_UI_TEST_MAX_CONCURRENT", "PARENTODO_UI_TEST_WAIT_POLL_SECONDS", "PARENTODO_UI_TEST_WAIT_SECONDS", "PARENTODO_VIEWER_POLL_MS",
+];
+
+// Each sealed switch at the value that turns a skip or a cache off (or points somewhere a test does not own).
+const switchedOn = () => Object.fromEntries(SEALED.filter((name) => name !== "NODE_TEST_CONTEXT").map((name) => [name,
+  { PARENTODO_REPLAY_TIER: "nightly", PARENTODO_SCRIPT_TESTS_STAMP: "/nonexistent/stamp", PARENTODO_BUILD_LOG: "/nonexistent/build.log",
+    PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: "0000000000000000000000000000000000000000",
+    PARENTODO_FIGMA_NODE: "1:2", PARENTODO_CPU_ARCH: "x86_64", PARENTODO_AXIOM_GATE: "off",
+    PARENTODO_REPLAY_CACHE_DIR: "/nonexistent/cache", BUILD_SLOT: "caller-slot" }[name] ?? "1"]));
+
+test("sealedEnv drops every sealed switch, keeps context, lets extra set any of them, and leaves process.env alone", (t) => {
+  const saved = { ...process.env };
+  t.after(() => { for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name]; Object.assign(process.env, saved); });
+  Object.assign(process.env, switchedOn(), { NODE_TEST_CONTEXT: "child-v8", PARENTODO_SIMULATOR_ID: "caller-sim" });
+
+  const env = sealedEnv({ PARENTODO_FELT_SCROLL: "1", EXTRA: "x" });
+  for (const name of SEALED.filter((name) => name !== "PARENTODO_FELT_SCROLL")) assert.equal(env[name], undefined, name);
+  assert.equal(env.PARENTODO_FELT_SCROLL, "1");
+  assert.equal(env.EXTRA, "x");
+  assert.equal(env.PARENTODO_SIMULATOR_ID, "caller-sim");
+  assert.equal(env.PATH, process.env.PATH);
+  assert.equal(process.env.PARENTODO_RENDER_NO_SKIP, "1", "sealedEnv changed the caller's own environment");
+});
+
+test("every PARENTODO_ variable a script reads is either sealed from test children or named as context", () => {
+  const files = execFileSync("git", ["ls-files", "scripts", "parentodo-ios/scripts"], { cwd: REPO, encoding: "utf8" }).split("\n")
+    .filter((file) => file && !/\.(test|fixture)\.js$/.test(file) && !file.includes("/fixtures/") && fs.existsSync(path.join(REPO, file)));
+  const read = new Set(files.flatMap((file) => fs.readFileSync(path.join(REPO, file), "utf8").match(/PARENTODO_[A-Z0-9_]*[A-Z0-9]/g) ?? []));
+  // A TEST_RUNNER_<NAME> switch is sealed under its full name; the scan also sees <NAME> inside it.
+  const sealed = (name) => SEALED.includes(name) || SEALED.includes("TEST_RUNNER_" + name);
+  const unclassified = [...read].filter((name) => !sealed(name) && !CONTEXT.includes(name)).sort();
+  assert.deepEqual(unclassified, [], "add each to SEALED in scripts/build/lib/test-env.js when it changes what a run skips, caches or owns, else to CONTEXT here");
+  assert.deepEqual(CONTEXT.filter((name) => !read.has(name)), [], "CONTEXT names a variable no script reads any more; delete it");
+});
+
+// The gate of 2026-11-24 ran preflight's script tests with these switches set; the render-stamp cases failed.
+test("the render-stamp cases of local-build.test.js pass with every sealed switch set in the caller", () => {
+  const env = { ...process.env, ...switchedOn() };
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawnSync(process.execPath, ["--test", "--test-reporter=tap",
+    "--test-name-pattern=an unchanged render input set skips exactly the manifest suites|--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites",
+    path.join(__dirname, "..", "local-build.test.js")], { cwd: REPO, env, encoding: "utf8", timeout: 1800000 });
+  const count = (key) => Number((run.stdout.match(new RegExp(`^# ${key} (\\d+)$`, "m")) ?? [])[1]);
+  assert.equal(run.status, 0, run.stdout.slice(-4000) + run.stderr);
+  assert.equal(count("pass"), 2, run.stdout.slice(-2000));
+  assert.equal(count("fail"), 0, run.stdout.slice(-2000));
+});

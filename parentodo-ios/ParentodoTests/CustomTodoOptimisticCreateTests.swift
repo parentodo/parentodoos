@@ -131,7 +131,8 @@ struct CustomTodoOptimisticCreateTests {
         let repo = TodoRepository(serverMutationAPI: server)
         repo.operationActorUIDProvider = { "user-1" }
         let enqueued = OperationBox()
-        repo.operationEnqueueOverride = { enqueued.operations.append($0) }
+        repo.syncStorage = FakeTodoSyncStorage()
+        repo.syncStorageProbe.onWriteOperation = { enqueued.operations.append($0) }
 
         try await repo.createCustomTodos(
             familyId: familyId,

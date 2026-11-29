@@ -3,32 +3,106 @@ Git-hook checks. scripts/verify/run-checks.sh runs every file in this folder exc
 Who calls it, and on what content
 - pre-commit runs "run-checks.sh --staged": the content of the index, which is what the commit will hold.
 - commit-msg runs "run-checks.sh --commit-msg <file>": only the checks that read commit messages (see below).
-- pre-push runs "run-checks.sh --commit <sha>" for each commit it pushes: the content of that commit.
+- pre-push runs the checks once per pushed ref, on the commit that ref gets, however many commits the push holds.
+  A lane ref: "run-checks.sh --range <base> <sha>", where <base> is the commit the remote ref has now (the remote sha
+  git gives the hook), or the remote dev/build for a new ref, and only when a push of this clone checked its tree:
+  each passing pre-push run adds the tree to <git-common-dir>/parentodo-checked-trees, and a base whose tree is not
+  listed there is not trusted. A range that changes any file of the check harness gets every check on the whole tree
+  instead: isHarness in scripts/verify/lib/changed-paths.js, which takes everything under scripts/ but the *.test.js
+  files (the hooks, the runner, the checks and every helper they run or load, scripts/build and scripts/tools
+  included), .githooks, the root and scripts package.json and lockfiles, .claude/settings*.json and functions/tools.
+  changed-paths.test.js walks the scripts a check names by path and fails when one is outside it; inputs a check reads
+  by other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder) are covered by that
+  check's own --staged triggers. So a targeted run only ever judges a change with the checks that judged its base, and
+  the record keys on the tree alone. The record belongs to this clone and its hooks: never copy
+  parentodo-checked-trees between clones or keep one written by older hooks.
+  A push whose working copy holds other scripts/verify or scripts/build/git-hooks files than the pushed commit (the
+  runner and the hooks run from the working copy) also gets every check, and records nothing. A remote tip can come from the GitHub editor, "Update branch", a clone
+  without hooks or --no-verify, and then no check saw it. Never a merge base either: that can be a commit no check saw
+  (a cherry-pick runs no pre-commit). dev/build, main, prod/build, and a lane whose <base> is missing or not trusted:
+  "run-checks.sh --commit <sha>", so a fresh clone pays one whole-tree run per lane. The list does not key on the
+  toolchain: a tree recorded under one swiftlint or node version stays trusted after an upgrade that would fail
+  unchanged files, so such a failure shows only at the next whole-tree run of that check (a push of dev/build, main
+  or prod/build, or a merge gate row that runs it, below), not at the push. A commit pushed to several refs at once gets the strongest run any of them needs, once:
+  dev/build, then --commit, then --range.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
+- Known limits of the targeted lane push (by design). The merge gate does not close them: through run-checks.sh it
+  runs only checks 10, 11, 14 and 15 (verify-arch.sh, design and full tiers) and 50 (local-build's functions phase, full
+  tier) on the tree that lands, and a push of dev/build runs every check only after the landing: a push-range check sees only the inputs its --staged trigger list or the harness list
+  names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
+  the CHANGED_PATHS guard reads one line at a time. Symlinks are limited to two shapes (check 14, below) so that no
+  check has to follow a link.
 
 The tree under check
-- For --staged, --commit-msg and --commit the runner writes the content to a temporary git worktree and runs the
+- For --staged, --commit-msg, --commit and --range the runner writes the content to a temporary git worktree and runs the
   checks that this content holds, from there. An unstaged edit, an untracked file or another checked-out branch
   cannot change the result, and a commit is judged by the checks it contains.
 - PARENTODO_CHECK_ROOT is the top of the tree under check. It is also the working directory of the check, the
   answer of "git rev-parse --show-toplevel", and "$(dirname "$0")/../../.." (in node: __dirname of a file in it).
 - Read files only under PARENTODO_CHECK_ROOT. Never read the checkout the user works in.
 - The tree is a real git checkout. For --staged its index holds the staged content and its HEAD is the HEAD of the
-  commit in progress, so "git diff --cached --name-only" lists the staged files. For --commit its HEAD is that commit
+  commit in progress, so "node scripts/verify/lib/changed-paths.js --staged" lists the staged files. For --commit its HEAD is that commit
   and nothing is staged. Branches and remote refs are those of the clone.
+- For --range a check gets one of two trees. By default: --all, HEAD is the pushed commit and nothing is staged, the
+  same as --commit. With "# run-checks: push-range" (see below): --staged, HEAD is <base> and the content of the
+  pushed commit is staged, so "node scripts/verify/lib/changed-paths.js --staged" lists every file the push changes.
+- The repo tracks symlinks of two shapes only, <dir>/CLAUDE.md -> AGENTS.md and .claude/skills/<name> ->
+  ../../.agents/skills/<name>; 14-symlinks.sh refuses any other (symlinkProblems in scripts/verify/lib/changed-paths.js).
+  A link elsewhere would let a folder-reading check see a change its own path never shows. The git hooks run check 14,
+  and so does verify-arch.sh in the design and full merge gates. A new link outside docs/** makes a design or full
+  change, so it meets check 14 at the gate. The tier alone does not keep such links out: diff-risk.js --range gives a
+  changed file the tier of each link that points at it or at a folder holding it, with the link text resolved as the
+  OS does, but it compares names exactly, where the Mac's file system ignores case and Unicode form, and it maps
+  nothing for a changed middle link of a chain or a changed folder or gitlink above a link's target. Such a change has
+  the tier of its own path; check 14 at the gate refuses every link but the two allowed shapes. A name spelled in
+  another case than its link target (for example agents.md behind CLAUDE.md -> AGENTS.md) is a known gap of the tier;
+  see issue #137 (https://github.com/parentodo/parentodoos/issues/137). Check 15 also refuses a scanned
+  folder that is reached through a link, and reads a .swift link under its folders only when the file it points at is
+  inside those folders too.
 - The tree holds tracked files only. It has no node_modules, no build output and no ignored file. A check that needs
   installed dependencies installs them once into a cache outside the tree, keyed by the lockfile, and links them in
   (see 50-functions-tests.sh).
 - Write nothing outside the tree except caches under "$(scripts/build/build-paths.sh derived-data-root)".
+
+A check runs once per tree
+- Each check declares its input scope in its first 10 lines. "# run-checks: tree": the result depends only on the
+  tree under check (for --staged: the staged tree and HEAD's tree), on node, and on the output of each command named
+  on a "# run-checks: toolchain <command>" line. "# run-checks: outside": the check also reads refs, commit history,
+  commit messages, the push target, the network or anything else the tree does not hold. A check that declares
+  neither runs every time, and check-stamps.test.js fails until it declares one. When in doubt, write "outside": it
+  costs a run, a wrong "tree" skips a check.
+- A tree check that passes is recorded in refs/parentodo-checks/ (scripts/verify/check-stamps.js; only a commit that
+  file makes counts). Only run-checks.sh records a pass, after the check passed; an agent command that runs
+  "check-stamps.js record" or writes the store by hand is refused (CHECK-PASS-FORGED). A later run with the same input prints "already passed on tree <12 hex>: <id>" and skips the
+  check. The input is what the check was given: --all on a tree (--commit, a clean --all, and the checks of a --range
+  push without push-range), or --staged on a tree over HEAD's tree (--staged, and the push-range checks of --range).
+  A --staged pass judges only a change, so it never stands for --all, --commit or the merge gate. --commit-msg uses
+  no pass. A clean --all runs its tree checks without a pass on a snapshot of HEAD (run-checks.sh --commit HEAD), so
+  every pass is judged on the tree alone and an ignored file of the checkout cannot make one. A checkout with any
+  change or untracked file neither records nor skips. A failed check records nothing. An outside check runs every
+  time. PARENTODO_GATE_NO_CACHE=1 runs every check and records nothing.
+- Each record also prunes the store: a ref whose last pass is older than 14 days, and every ref past the newest
+  1000, goes. A pruned pass only means the check runs again.
+- The merge gate records the same passes and reads none (MERGE_GATE=true): local-build's functions phase is check 50
+  and verify-arch.sh runs checks 10, 11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]".
 
 Contract for one check
 - Path: scripts/verify/checks.d/<NN>-<name>.sh, two digits, lowercase name, executable bit committed (git add --chmod=+x).
   The logic can live in a node script that the .sh calls. Keep helpers, fixtures and tests outside this folder: every
   file here except README has to be a check.
 - Argument: exactly one of
-    --staged   look only at staged files. List them with: git diff --cached --name-only -z --diff-filter=d
+    --staged   look only at staged files. List them with scripts/verify/lib/changed-paths.js, never with your own
+               git diff: node scripts/verify/lib/changed-paths.js --staged [--present] [-- <pathspec>], or
+               changedPaths({ root, staged: true }) in node. A rename counts as its old and its new path, so a file
+               moved out of what the check watches still triggers it. The CHANGED_PATHS guard (55-repo-guards.sh)
+               fails a check that runs git diff --name-only or --name-status itself.
     --all      look at the whole tree.
   The runner passes --all for a pushed commit.
+- A check that is slow with --all puts the line "# run-checks: push-range" in its first 10 lines. A lane push then
+  calls it with --staged over the whole pushed range instead of --all. Only declare it when --staged finds, for any
+  set of changed files, everything --all finds: a deleted file, a changed rule file or baseline, and a change to the
+  checker itself must all make --staged do the work. Today: 10, 11, 32, 43, 46, 50. Every other check runs --all on
+  every push, as before, so a new check loses nothing by default.
 - A check that reads the commit message puts the line "# run-checks: commit-msg" in its first 10 lines. The
   commit-msg hook then calls it with two arguments, "--commit-msg <file>", and the staged content as the tree. It
   still gets --staged and --all like every check, and exits 0 there when it has nothing to say. Checks without that
@@ -53,14 +127,40 @@ Contract for one check
 
 Slow checks (the rest take under a second; measured on the M4)
 - 11-architecture.sh: the first run for a version of parentodo-ios/ArchitectureRules builds the checker, about 5
-  minutes on the M4 and 7 on an Intel Mac. Every worktree then shares that build; later runs take under a second.
+  minutes on the M4 and 7 on an Intel Mac. Every worktree then shares that build; later runs take under a second. The
+  merge gate (MERGE_GATE=true) builds the checker every time and runs that build, not the cached one.
 - 50-functions-tests.sh: the first run for a functions/package-lock.json installs the dependencies (npm ci
-  --ignore-scripts, needs the network, about a minute). Later runs take about 2 seconds.
+  --ignore-scripts, needs the network, about a minute).
+  --staged (a commit, and a lane push over its range) runs only the unit test files that the change can affect and
+  prints one line that names them and the reason. scripts/verify/functions-test-deps.txt lists, per test file, every
+  repo path it loads or reads; scripts/verify/functions-test-deps.js --select picks the tests with a changed path in
+  their lines (or under a folder they list), every staged test file, and every test file without lines. A change no
+  test reads runs none. A change to the list selects the tests whose entries differ from the list at HEAD (the full
+  set when HEAD's list cannot be read); a graph replay among them is checked at the merge gate only. A change to the harness (functions/package.json, package-lock.json,
+  functions/tools/, the selector, the tracer, this check, scripts/build/lib/functions-deps.sh) runs the full set, and so does a
+  file that changes how node finds or reads a module (any package.json under functions/, an .npmrc, .nvmrc or
+  .node-version, any node_modules path) and any selector error. The full set runs every test, the graph replays among
+  them, and takes minutes. A selection never runs a graph replay (a test file named *-graph-replay.test.js): it
+  leaves them to the merge gate, which runs every test, and prints one more line that names the ones the change
+  selected ("FUNCTIONS: graph replays left to the merge gate, ..."). A change that only graph replays read runs none.
+  A selection without them takes seconds.
+  The list is recorded, never written by hand: node scripts/verify/functions-test-deps.js --record [<test>...] runs
+  the tests under scripts/verify/functions-test-trace.js (a --require preload that reaches every test process, worker
+  thread and node child) and writes what they load, read, and the names a relative require tried before the file it
+  found (a file added there would take its place). The selected tests of a commit run under the same tracer, and a
+  read that the list lacks fails the commit with that command as the fix. --all, and the merge gate
+  (scripts/build/local-build.sh), run every test under the tracer (--check) and fail when the list is incomplete or
+  names a test that is gone, so a stale list cannot pass the gate.
+  What the tracer cannot see: the reads of a command that is not node (the test is then listed with "*" and always
+  selected), a dynamic import() of an ES module, a test that replaces an fs function, a child process that clears
+  NODE_OPTIONS, and node's own reads of package.json, .npmrc and node_modules (those files select the full set). functions-test-deps.test.js fails when functions/ gains one of the middle two; a run with no trace
+  for a test fails as FUNCTIONS:DEPS_UNTRACED.
 - 13-doc-source-paths.sh: 2 to 5 seconds on --all.
 - 43-formal-model.sh: about 5 seconds on an idle M4 (TLC trace export and diff; 23 to 27 s measured under heavy load),
   only when the change touches the formal date scheduler model, its coverage.txt files or its trace fixtures. The full
   model check (about 22 s idle, 2 to 4 minutes under heavy load) runs in the merge gate only.
 - Each run also writes the temporary tree: about 0.5 seconds.
+- PARENTODO_CHECKS_TIMING=1 makes the runner print "<check> <seconds>s" for every check, to find a slow one.
 - make setup (scripts/setup.sh) calls 11-architecture.sh and 50-functions-tests.sh with --warm, so a
   fresh clone pays these costs once, before its first commit. --warm fills the cache and exits 0; the runner never
   passes it. 10-swiftlint.sh has no --warm: SwiftLint keys its cache by file path and time, and a hook lints a fresh
@@ -75,7 +175,8 @@ The runner fails when
 
 Number ranges in use
 - 10-19 iOS source and docs: scripts/verify/checks.d/10-swiftlint.sh, scripts/verify/checks.d/11-architecture.sh,
-  scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh
+  scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh,
+  scripts/verify/checks.d/15-ios-source-scans.sh
 - 20-29 shell scripts: scripts/verify/checks.d/20-shell-pipefail.sh
 - 40-49 models, design tokens, words and project settings: scripts/verify/checks.d/40-formal-sync.sh,
   scripts/verify/checks.d/41-tokens.sh, scripts/verify/checks.d/42-glossary.sh, scripts/verify/checks.d/43-formal-model.sh,
@@ -87,5 +188,5 @@ Number ranges in use
 - 70-79 agent guard (skills, Claude settings, raw xcodebuild, merge gate): scripts/verify/checks.d/70-skill-references.sh,
   scripts/verify/checks.d/71-skill-links.sh, scripts/verify/checks.d/72-claude-settings.sh,
   scripts/verify/checks.d/73-raw-xcodebuild.sh, scripts/verify/checks.d/74-merge-gate.sh,
-  scripts/verify/checks.d/75-simulator-guard.sh
+  scripts/verify/checks.d/75-simulator-guard.sh, scripts/verify/checks.d/76-gate-no-skip.sh
 - 80-89 commit message: scripts/verify/checks.d/80-commit-subject.sh

@@ -4,11 +4,11 @@
 // checker would read different entries).
 // The architecture checker accepts a file whose site count equals its entry, so a raised
 // count or a new entry would let new sites through. This compares the baseline with an
-// older copy: --staged against HEAD, --all against the merge base with dev/build
-// (origin/dev/build when there is no local dev/build; PARENTODO_RATCHET_BASE overrides
-// the ref). An entry may follow its file through a rename that git detects, with the
-// same or a lower count. Git hooks run it through
-// scripts/verify/checks.d/31-arch-ratchet-raise.sh.
+// older copy: --staged against HEAD, --all against every merge base of HEAD with dev/build
+// and origin/dev/build (lib/landing-base.js: the remote side of a push to dev/build, HEAD
+// itself only for a lane push of a landed head; PARENTODO_RATCHET_BASE overrides the refs).
+// An entry may follow its file through a rename that git detects, with the same or a lower
+// count. Git hooks run it through scripts/verify/checks.d/31-arch-ratchet-raise.sh.
 "use strict";
 
 const { execFileSync } = require("child_process");
@@ -142,21 +142,24 @@ function succeeds(root, args) {
   }
 }
 
-/** The commit --all compares with, or { error } when no base ref can be found. */
-function baseCommit(root, env) {
-  const refs = env.PARENTODO_RATCHET_BASE ? [env.PARENTODO_RATCHET_BASE] : ["dev/build", "origin/dev/build"];
-  const ref = refs.find((candidate) => succeeds(root, ["rev-parse", "--verify", "--quiet", `${candidate}^{commit}`]));
-  if (!ref) {
+/** The commits --all compares with (every landing base), or { error } when none can be found. */
+function baseCommits(root, env) {
+  const { landingBase, LANDING_REFS } = require("./lib/landing-base.js");
+  const refs = env.PARENTODO_RATCHET_BASE ? [env.PARENTODO_RATCHET_BASE] : LANDING_REFS;
+  const landing = landingBase(root, refs, env);
+  if (landing.error === "no-ref") {
     const fix = env.PARENTODO_RATCHET_BASE
       ? `set PARENTODO_RATCHET_BASE to a branch or commit that exists, or unset it and run: git fetch origin dev/build`
       : "run: git fetch origin dev/build";
     return { error: `ARCH_RATCHET_RAISED: cannot find ${refs.join(" or ")} to compare the baseline with, so a raised count would go unseen, at ${BASELINE}:1. Fix: ${fix}.` };
   }
-  try {
-    return { commit: git(root, ["merge-base", "HEAD", ref]).trim() };
-  } catch {
-    return { error: `ARCH_RATCHET_RAISED: this branch shares no history with ${ref}, so the baseline cannot be compared, at ${BASELINE}:1. Fix: branch from dev/build (git fetch origin dev/build, then rebase or recreate the branch on it).` };
+  if (landing.error === "head-is-ref") {
+    return { error: `ARCH_RATCHET_RAISED: HEAD is the tip of ${landing.refs.join(" and ")} and no remote side of the push is known, so the baseline cannot be compared with what landed before, at ${BASELINE}:1. Fix: run: git fetch origin dev/build.` };
   }
+  if (landing.error) {
+    return { error: `ARCH_RATCHET_RAISED: this branch shares no history with ${landing.refs.join(" or ")}, so the baseline cannot be compared, at ${BASELINE}:1. Fix: branch from dev/build (git fetch origin dev/build, then rebase or recreate the branch on it).` };
+  }
+  return { commits: landing.commits };
 }
 
 /** The baseline text at a revision spec such as "HEAD:" or ":" (the index), or null when it has none. */
@@ -165,32 +168,31 @@ function baselineAt(root, prefix) {
   return succeeds(root, ["cat-file", "-e", spec]) ? git(root, ["show", spec]) : null;
 }
 
-function run(mode, root, env) {
-  let base;
-  let head;
-  let diffArgs;
-  if (mode === "--staged") {
-    if (!succeeds(root, ["rev-parse", "--verify", "--quiet", "HEAD"])) return { problems: [] };
-    base = baselineAt(root, "HEAD:");
-    head = baselineAt(root, ":");
-    diffArgs = ["diff", "--cached", "-M", "--name-status", "-z", "HEAD"];
-  } else if (mode === "--all") {
-    const found = baseCommit(root, env);
-    if (found.error) return { problems: [found.error] };
-    base = baselineAt(root, `${found.commit}:`);
-    const file = path.join(root, BASELINE);
-    head = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
-    diffArgs = ["diff", "-M", "--name-status", "-z", found.commit];
-  } else {
-    return { usage: true };
-  }
-  if (head === null) return { problems: [] };
+// The problems of head against one older copy of the baseline (null: none there yet). diffArgs list the renames.
+function judge(root, base, head, diffArgs) {
   if (base === null) {
     const duplicate = duplicateProblem(head);
-    return { problems: duplicate ? [duplicate] : [] };
+    return duplicate ? [duplicate] : [];
   }
   const renames = parseRenames(git(root, [...diffArgs, "--", SOURCES]));
-  return { problems: raised(base, head, renames) };
+  return raised(base, head, renames);
+}
+
+function run(mode, root, env) {
+  if (mode === "--staged") {
+    if (!succeeds(root, ["rev-parse", "--verify", "--quiet", "HEAD"])) return { problems: [] };
+    const head = baselineAt(root, ":");
+    if (head === null) return { problems: [] };
+    return { problems: judge(root, baselineAt(root, "HEAD:"), head, ["diff", "--cached", "-M", "--name-status", "-z", "HEAD"]) };
+  }
+  if (mode !== "--all") return { usage: true };
+  const found = baseCommits(root, env);
+  if (found.error) return { problems: [found.error] };
+  const file = path.join(root, BASELINE);
+  const head = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+  if (head === null) return { problems: [] };
+  const problems = found.commits.flatMap((commit) => judge(root, baselineAt(root, `${commit}:`), head, ["diff", "-M", "--name-status", "-z", commit]));
+  return { problems: [...new Set(problems)] };
 }
 
 function main(mode) {

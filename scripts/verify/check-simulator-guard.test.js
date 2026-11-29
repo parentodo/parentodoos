@@ -82,3 +82,11 @@ test("the guard counts only as a call: a comment naming it, or a call through an
   const reported = check(dir).map((line) => line.split(" ")[1]).sort();
   assert.deepEqual(reported, ["scripts/commented.sh", "scripts/delegated.sh"]);
 });
+
+test("a test fixture helper (*.fixture.js), which only tests load, is out of scope like a test file", (t) => {
+  const dir = sandbox(t, {
+    "scripts/build/local-build.fixture.js": 'const stub = "if [ \\"$1 $2\\" = \\"simctl launch\\" ]";\nspawnSync("xcrun", ["simctl", "boot", udid]);\n',
+    "scripts/build/picker.js": 'spawnSync("xcrun", ["simctl", "boot", udid]);\n',
+  });
+  assert.deepEqual(check(dir).map((line) => line.split(" ")[1]), ["scripts/build/picker.js"]);
+});

@@ -129,8 +129,8 @@ struct TodoRepositoryIntegrationTests {
         try await todo(id)
         let api = RecordingLifecycleAPI(); let repo = TodoRepository(lifecycleAPI: api)
         repo.operationActorUIDProvider = { fixture.uid }
-        repo.operationEnqueueOverride = { _ in }
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorageProbe.onWriteOperation = { _ in }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
         _ = try await repo.fetchTodos(familyId: id)
         try await repo.softDeleteTodo(familyId: id, todoId: "todo-1", actorMemberId: fixture.parentMemberId)
         // Since 2026-11-07 delete is a client transaction: the callable is not used and the document

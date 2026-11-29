@@ -69,30 +69,30 @@ to: ELSE IF \E c \in Todos : ~SortsBefore(c, t) /\ EndsBeforeToday(Moved(todo[c]
 invariant: ChainMovesExactSuffix
 pass: core
 why: tie-break inverted: a same-start Todo with a lower sort_order joins the chain
-file: FuzzyDateScheduler.tla
-from: THEN SortOrder[a] < SortOrder[b]
-to: THEN SortOrder[a] > SortOrder[b]
+file: ShiftCore.tla
+from: THEN sortOrder[a] < sortOrder[b]
+to: THEN sortOrder[a] > sortOrder[b]
 
 invariant: ChainMovesExactSuffix
 pass: core
 why: id tie-break inverted
-file: FuzzyDateScheduler.tla
-from: ELSE IdRank(a) < IdRank(b)
-to: ELSE IdRank(a) > IdRank(b)
+file: ShiftCore.tla
+from: ELSE idRank[a] < idRank[b]
+to: ELSE idRank[a] > idRank[b]
 
 invariant: ChainMovesExactSuffix
 pass: core
 why: chain ignores the subscription: another subscription's Todo and custom Todos join the chain
-file: FuzzyDateScheduler.tla
-from: ChainCandidates(t) == {c \in Todos : sub[c] = sub[t] /\ todo[c].status = "pending"}
-to: ChainCandidates(t) == {c \in Todos : todo[c].status = "pending"}
+file: ShiftCore.tla
+from: ChainCandidates(st, subs, t) == {c \in DOMAIN st : subs[c] = subs[t] /\ st[c].status = "pending"}
+to: ChainCandidates(st, subs, t) == {c \in DOMAIN st : st[c].status = "pending"}
 
 invariant: ChainMovesExactSuffix
 pass: core
 why: chain moves done Todos (the round-1 contract wording)
-file: FuzzyDateScheduler.tla
-from: ChainCandidates(t) == {c \in Todos : sub[c] = sub[t] /\ todo[c].status = "pending"}
-to: ChainCandidates(t) == {c \in Todos : sub[c] = sub[t]}
+file: ShiftCore.tla
+from: ChainCandidates(st, subs, t) == {c \in DOMAIN st : subs[c] = subs[t] /\ st[c].status = "pending"}
+to: ChainCandidates(st, subs, t) == {c \in DOMAIN st : subs[c] = subs[t]}
 
 invariant: SoloMovesOnlyTarget
 pass: core
@@ -208,14 +208,14 @@ to: ELSE IF FALSE THEN Refuse(step, "not_pending") \* solo
 
 invariant: ShiftRefusalReason
 pass: core
-why: the server accepts a pinned chain request and moves the target alone (server today; Q-05, SR-065)
+why: the server accepts a pinned chain request and moves the target alone (server before c2c2f0a0, #105; decision: refuse, Q-05, SR-065)
 file: FuzzyDateScheduler.tla
 from:     Refuse(Step("ShiftChain", t, d, "pinned", NoOcc), "invalid_chain_intent")
 to:     IF todo[t].status = "pending" THEN Commit(Step("ShiftChain", t, d, "pinned", NoOcc), [todo EXCEPT ![t].window = Moved(@, d), ![t].intent = Pinned(Moved(todo[t].window, d))], lostBase) ELSE Refuse(Step("ShiftChain", t, d, "pinned", NoOcc), "not_pending")
 
 invariant: ShiftRefusalReason
 pass: core
-why: the floor uses the server date instead of the client today (server today; Q-03, SR-006)
+why: the floor uses the server date instead of the client today (server before fix/server-q03-shift-today, 2026-11-25; Q-03, SR-006)
 file: FuzzyDateScheduler.tla
 from: EndsBeforeToday(w) == w.end < civilToday
 to: EndsBeforeToday(w) == w.end < serverToday

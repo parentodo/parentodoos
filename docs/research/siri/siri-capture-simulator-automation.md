@@ -48,7 +48,7 @@ Shortcuts 앱을 띄우고 첫 실행 온보딩을 닫은 뒤, 라이브러리 �
 이 층이 증명하는 것은 **iOS가 앱의 인텐트를 등록하고 Shortcuts 표면에 노출한다**까지다.
 
 Shortcuts 앱을 구동하는 XCUITest로 자동화했고 2026-11-08에 통과했다. 이후 그 테스트는 저장소 규칙
-(`ForbiddenAPIsTests.uiTestsUseAccessibilityIdentifiersForAppElements`)과 충돌해 제거했다. 규칙은
+(당시 `ForbiddenAPIsTests.uiTestsUseAccessibilityIdentifiersForAppElements`, 지금은 `scripts/verify/check-ios-source-scans.js`의 `UI_TEST_VISIBLE_COPY` 규칙)과 충돌해 제거했다. 규칙은
 UI 테스트가 앱 요소를 화면 문구로 찾지 못하게 하는데, Shortcuts는 우리 앱이 아니라 식별자를 넣을 수
 없다. 그래서 이 층은 수동 확인으로 남긴다.
 
@@ -56,8 +56,8 @@ UI 테스트가 앱 요소를 화면 문구로 찾지 못하게 하는데, Short
 
 이 경로에서 Cloud Functions는 todo 문서를 쓰지 않는다. 서버는 window를 확정해
 `family/{familyId}/customTodoReceipts/{todoId}`에 영수증을 쓰고, 클라이언트 트랜잭션이 그 영수증을 읽어
-`family/{familyId}/todos/{todoId}`를 Rules 아래에서 쓴다(`TodoRepositoryOperationTransactions.swift:203-247`,
-`functions/src/custom-todos.js:60-99`).
+`family/{familyId}/todos/{todoId}`를 Rules 아래에서 쓴다(`TodoRepositoryOperationTransactions.swift:208-252`,
+`functions/src/custom-todos.js:89-128`).
 
 `SiriCaptureServerWriteTests`는 이 체인을 통째로 검증한다. 인텐트를 실행하고, 작업 문서의 상태가
 `acknowledged`로 바뀌는 것을 스냅샷 리스너로 기다린 뒤, 영수증과 todo 문서를 둘 다 읽어

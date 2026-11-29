@@ -16,6 +16,7 @@ const modules = [
   require("../src/index-todos"),
   require("../src/index-members"),
   require("../src/index-invites"),
+  require("../src/index-account"),
 ];
 
 test("every exported callable is wrapped for input and output logging exactly once", () => {
@@ -23,7 +24,7 @@ test("every exported callable is wrapped for input and output logging exactly on
 
   assert.deepStrictEqual([...wrapped].sort(), exported);
   assert.deepStrictEqual(exported, [
-    "acceptJoinFamily", "archiveMember", "archiveTodo", "commitChainShift", "createFamilyInvite",
+    "acceptJoinFamily", "archiveMember", "archiveTodo", "commitChainShift", "createFamilyInvite", "deleteAccount",
     "hardDeleteExpiredTodo", "lookupFamilyInvite", "resolveCustomTodoWindow", "restoreMember",
     "restoreTodo", "unsubscribeGuide", "upgradeGuide",
   ].sort());

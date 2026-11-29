@@ -80,6 +80,39 @@ extension LayerConfig {
                     fix: "Make the type a struct or a final class with only let properties, mark it @MainActor, or guard its state with OSAllocatedUnfairLock. Do not add a baseline entry to get past this check."
                 )
             ),
+            .forbidFoundationMonthMath(
+                helperFile: "Models/CivilMonthMath.swift",
+                helperFunctions: ["civilDate", "addingCivilMonths"],
+                allowedExtensions: [
+                    AllowedDateExtension(
+                        file: "Models/Calendar+Gregorian.swift",
+                        type: "Calendar",
+                        members: ["gregorian", "gregorianMonthName"],
+                        reason: "builds a Gregorian calendar from the device's settings and names a month; moves no date"
+                    ),
+                    AllowedDateExtension(
+                        file: "Models/DataModelSchedulePolicy.swift",
+                        type: "DateComponents",
+                        members: [
+                            "todoSchedulingComponentNames", "unsupportedTodoSchedulingComponents",
+                            "unsupportedTodoSchedulingFields", "usesOnlyTodoSchedulingFields", "addingTodoSchedulingFields",
+                            "applyingAsSingleTodoOffset", "combined",
+                        ],
+                        reason: "the Todo offset fields; a date moves only through civilDate. It stays in this file because the F-6 lanes edit it"
+                    ),
+                    AllowedDateExtension(
+                        file: "Models/ScheduleResolver.swift",
+                        type: "Calendar",
+                        members: ["civilNoon"],
+                        reason: "sets the hour to noon; moves no month or year"
+                    ),
+                ],
+                text: RuleText(
+                    ruleID: "CIVIL_MONTH_MATH",
+                    message: "adds months or years with Foundation, or with a unit or components this check cannot see. Foundation clamps Feb 29 twice and rolls DateComponents over, so the date can differ from the server's (functions/src/lifecycle-dates.js addCalendarComponents).",
+                    fix: "Call Calendar.civilDate(byAdding:to:) or Calendar.addingCivilMonths(_:to:) from Models/CivilMonthMath.swift. For days or weeks write the unit itself, as in date(byAdding: .day, value: n, to: date). To build a date from parts, compute the month with addingCivilMonths and read year and month back with dateComponents."
+                )
+            ),
             .requireKebabCaseAccessibilityIdentifier(
                 text: RuleText(
                     ruleID: "ACCESSIBILITY_ID_KEBAB_CASE",

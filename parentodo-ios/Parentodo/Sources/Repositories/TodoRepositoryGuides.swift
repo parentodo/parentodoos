@@ -47,7 +47,7 @@ extension TodoRepository {
         id: String,
         data: [String: Any]
     ) throws -> GuideSubscriptionRecord {
-        let subscription = try guideSubscriptionFromDocument(id: id, data: data)
+        let subscription = try GuideSubscription(id: id, firestoreData: data)
         guard let guideRecordId = (data["guide_document_id"] as? String) ?? (data["guide_id"] as? String),
               !guideRecordId.isEmpty else {
             throw GuideProjectionError.malformedSubscription(
@@ -56,101 +56,6 @@ extension TodoRepository {
             )
         }
         return GuideSubscriptionRecord(guideRecordId: guideRecordId, subscription: subscription)
-    }
-
-    private func guideSubscriptionFromDocument(
-        id: String,
-        data: [String: Any]
-    ) throws -> GuideSubscription {
-        let identity = try guideSubscriptionIdentity(id: id, data: data)
-        let anchorRef = try guideSubscriptionAnchor(
-            id: id,
-            data: data,
-            subjectKind: identity.subjectKind
-        )
-        return GuideSubscription(
-            id: id,
-            guideId: identity.guideId,
-            subjectKind: identity.subjectKind,
-            subjectMemberId: data["subject_member_id"] as? String,
-            anchorRef: anchorRef,
-            guideVersion: identity.guideVersion,
-            startedAt: try requiredStartedAt(id: id, data: data),
-            revisionDate: try optionalDate("updated_at", id: id, data: data),
-            unsubscribedAt: try optionalDate("unsubscribed_at", id: id, data: data),
-            pendingUpgradeTo: try optionalInt("pending_upgrade_to", id: id, data: data),
-            approvedAt: try optionalDate("approved_at", id: id, data: data),
-            anchor: data["anchor_backfill"] as? String == "conflict" ? nil : GuideAnchor(firestoreData: data["anchor"]),
-            anchorBackfill: (data["anchor_backfill"] as? String).flatMap(GuideAnchorBackfill.init(rawValue:))
-        )
-    }
-
-    private func guideSubscriptionIdentity(
-        id: String,
-        data: [String: Any]
-    ) throws -> GuideSubscriptionIdentity {
-        guard !id.isEmpty else {
-            throw GuideProjectionError.malformedSubscription(documentId: id, field: "document_id")
-        }
-        guard let guideId = data["guide_id"] as? String, !guideId.isEmpty else {
-            throw GuideProjectionError.malformedSubscription(documentId: id, field: "guide_id")
-        }
-        guard let rawKind = data["subject_kind"] as? String,
-              let subjectKind = SubjectKind(rawValue: rawKind) else {
-            throw GuideProjectionError.malformedSubscription(documentId: id, field: "subject_kind")
-        }
-        guard let guideVersion = data["guide_version"] as? Int, guideVersion > 0 else {
-            throw GuideProjectionError.malformedSubscription(documentId: id, field: "guide_version")
-        }
-        return GuideSubscriptionIdentity(
-            guideId: guideId,
-            subjectKind: subjectKind,
-            guideVersion: guideVersion
-        )
-    }
-
-    private func guideSubscriptionAnchor(
-        id: String,
-        data: [String: Any],
-        subjectKind: SubjectKind
-    ) throws -> AnchorRef {
-        guard let value = data["anchor_ref"], let anchorRef = decodeAnchorRef(value) else {
-            throw GuideProjectionError.malformedSubscription(documentId: id, field: "anchor_ref")
-        }
-        if subjectKind == .member {
-            guard let memberId = data["subject_member_id"] as? String,
-                  !memberId.isEmpty,
-                  memberId == anchorRef.ownerMemberId else {
-                throw GuideProjectionError.malformedSubscription(
-                    documentId: id,
-                    field: "subject_member_id"
-                )
-            }
-        }
-        return anchorRef
-    }
-
-    private func requiredStartedAt(id: String, data: [String: Any]) throws -> Date {
-        guard let timestamp = data["subscribed_at"] as? Timestamp else {
-            throw GuideProjectionError.malformedSubscription(documentId: id, field: "subscribed_at")
-        }
-        return timestamp.dateValue()
-    }
-
-    private func optionalDate(_ field: String, id: String, data: [String: Any]) throws -> Date? {
-        guard let value = data[field], !(value is NSNull) else { return nil }
-        guard let timestamp = value as? Timestamp else {
-            throw GuideProjectionError.malformedSubscription(documentId: id, field: field)
-        }
-        return field == "updated_at" ? TodoMutationTimestampRepository.revisionDate(timestamp) : timestamp.dateValue()
-    }
-
-    private func optionalInt(_ field: String, id: String, data: [String: Any]) throws -> Int? {
-        guard let value = data[field], !(value is NSNull) else { return nil }
-        guard let integer = value as? Int else {
-            throw GuideProjectionError.malformedSubscription(documentId: id, field: field)
-        }
-        return integer
     }
 
     private func guideRecordFromSubscriptions(
@@ -183,6 +88,102 @@ extension TodoRepository {
             pendingUpgradeTo: pendingUpgradeTargets.first,
             subscriptions: subscriptions
         )
+    }
+}
+
+extension GuideSubscription {
+    /// Decodes one guideSubscriptions document. A subscription the anchor backfill marked conflict has no anchor
+    /// (ADR 0002), so a replay that decodes through here drops it exactly as the app does.
+    init(id: String, firestoreData data: [String: Any]) throws {
+        let identity = try Self.identity(id: id, data: data)
+        let anchorRef = try Self.anchorRef(
+            id: id,
+            data: data,
+            subjectKind: identity.subjectKind
+        )
+        self.init(
+            id: id,
+            guideId: identity.guideId,
+            subjectKind: identity.subjectKind,
+            subjectMemberId: data["subject_member_id"] as? String,
+            anchorRef: anchorRef,
+            guideVersion: identity.guideVersion,
+            startedAt: try Self.requiredStartedAt(id: id, data: data),
+            revisionDate: try Self.optionalDate("updated_at", id: id, data: data),
+            unsubscribedAt: try Self.optionalDate("unsubscribed_at", id: id, data: data),
+            pendingUpgradeTo: try Self.optionalInt("pending_upgrade_to", id: id, data: data),
+            approvedAt: try Self.optionalDate("approved_at", id: id, data: data),
+            anchor: data["anchor_backfill"] as? String == "conflict" ? nil : GuideAnchor(firestoreData: data["anchor"]),
+            anchorBackfill: (data["anchor_backfill"] as? String).flatMap(GuideAnchorBackfill.init(rawValue:))
+        )
+    }
+
+    private static func identity(
+        id: String,
+        data: [String: Any]
+    ) throws -> GuideSubscriptionIdentity {
+        guard !id.isEmpty else {
+            throw GuideProjectionError.malformedSubscription(documentId: id, field: "document_id")
+        }
+        guard let guideId = data["guide_id"] as? String, !guideId.isEmpty else {
+            throw GuideProjectionError.malformedSubscription(documentId: id, field: "guide_id")
+        }
+        guard let rawKind = data["subject_kind"] as? String,
+              let subjectKind = SubjectKind(rawValue: rawKind) else {
+            throw GuideProjectionError.malformedSubscription(documentId: id, field: "subject_kind")
+        }
+        guard let guideVersion = data["guide_version"] as? Int, guideVersion > 0 else {
+            throw GuideProjectionError.malformedSubscription(documentId: id, field: "guide_version")
+        }
+        return GuideSubscriptionIdentity(
+            guideId: guideId,
+            subjectKind: subjectKind,
+            guideVersion: guideVersion
+        )
+    }
+
+    private static func anchorRef(
+        id: String,
+        data: [String: Any],
+        subjectKind: SubjectKind
+    ) throws -> AnchorRef {
+        guard let value = data["anchor_ref"], let anchorRef = TodoRepository.decodeAnchorRefForTransaction(value) else {
+            throw GuideProjectionError.malformedSubscription(documentId: id, field: "anchor_ref")
+        }
+        if subjectKind == .member {
+            guard let memberId = data["subject_member_id"] as? String,
+                  !memberId.isEmpty,
+                  memberId == anchorRef.ownerMemberId else {
+                throw GuideProjectionError.malformedSubscription(
+                    documentId: id,
+                    field: "subject_member_id"
+                )
+            }
+        }
+        return anchorRef
+    }
+
+    private static func requiredStartedAt(id: String, data: [String: Any]) throws -> Date {
+        guard let timestamp = data["subscribed_at"] as? Timestamp else {
+            throw GuideProjectionError.malformedSubscription(documentId: id, field: "subscribed_at")
+        }
+        return timestamp.dateValue()
+    }
+
+    private static func optionalDate(_ field: String, id: String, data: [String: Any]) throws -> Date? {
+        guard let value = data[field], !(value is NSNull) else { return nil }
+        guard let timestamp = value as? Timestamp else {
+            throw GuideProjectionError.malformedSubscription(documentId: id, field: field)
+        }
+        return field == "updated_at" ? TodoMutationTimestampRepository.revisionDate(timestamp) : timestamp.dateValue()
+    }
+
+    private static func optionalInt(_ field: String, id: String, data: [String: Any]) throws -> Int? {
+        guard let value = data[field], !(value is NSNull) else { return nil }
+        guard let integer = value as? Int else {
+            throw GuideProjectionError.malformedSubscription(documentId: id, field: field)
+        }
+        return integer
     }
 }
 

@@ -1,0 +1,273 @@
+# Swift anchor graph replay: differing edges per shard (see FormalAnchorGraphReplayTests). One "<shard>\t<entries>" line per shard.
+shift-000	-
+shift-001	-
+shift-002	-
+shift-003	-
+shift-004	-
+shift-005	-
+shift-006	-
+shift-007	-
+shift-008	-
+shift-009	-
+shift-010	-
+shift-011	-
+shift-012	-
+shift-013	-
+shift-014	-
+shift-015	-
+shift-016	-
+shift-017	-
+shift-018	-
+shift-019	-
+shift-020	-
+shift-021	-
+shift-022	-
+shift-023	-
+shift-024	-
+shift-025	-
+shift-026	-
+shift-027	-
+shift-028	-
+shift-029	-
+shift-030	-
+shift-031	-
+shift-032	-
+shift-033	-
+shift-034	-
+shift-035	-
+shift-036	-
+shift-037	-
+shift-038	-
+shift-039	-
+shift-040	-
+shift-041	-
+shift-042	-
+shift-043	-
+shift-044	-
+shift-045	-
+shift-046	-
+shift-047	-
+shift-048	-
+shift-049	-
+shift-050	-
+shift-051	-
+shift-052	-
+shift-053	-
+shift-054	-
+shift-055	-
+shift-056	-
+shift-057	-
+shift-058	-
+shift-059	-
+shift-060	-
+shift-061	-
+shift-062	-
+shift-063	-
+shift-064	-
+shift-065	-
+shift-066	-
+shift-067	-
+shift-068	-
+shift-069	-
+shift-070	-
+shift-071	-
+shift-072	-
+shift-073	-
+shift-074	-
+shift-075	-
+shift-076	-
+shift-077	-
+shift-078	-
+shift-079	-
+shift-080	-
+shift-081	-
+shift-082	-
+shift-083	-
+shift-084	-
+shift-085	-
+shift-086	-
+shift-087	-
+shift-088	-
+shift-089	-
+shift-090	-
+shift-091	-
+shift-092	-
+shift-093	-
+shift-094	-
+shift-095	-
+shift-096	-
+shift-097	-
+shift-098	-
+shift-099	-
+shift-100	-
+shift-101	-
+shift-102	-
+shift-103	-
+shift-104	-
+shift-105	-
+shift-106	-
+shift-107	-
+shift-108	-
+shift-109	-
+shift-110	-
+shift-111	-
+shift-112	-
+shift-113	-
+shift-114	-
+shift-115	-
+shift-116	-
+shift-117	-
+shift-118	-
+shift-119	-
+shift-120	-
+shift-121	-
+shift-122	-
+shift-123	-
+shift-124	-
+shift-125	-
+shift-126	-
+shift-127	-
+shapes-000	G36 ShiftSolo t2.end=15:84935fac651b; LC-ROW EditBirth member.row=1224:6b92ee52a035
+shapes-001	G36 ShiftSolo t2.end=39:05a185afc770; LC-ROW EditBirth member.row=697:00cbe79c5f36
+shapes-002	G36 ShiftSolo t2.end=8:8f9568069a8d; LC-ROW EditBirth member.row=2593:1661da5d476d
+shapes-003	G36 ShiftSolo t2.end=12:ef51d0c5a714; LC-ROW EditBirth member.row=1034:828f5115da49
+shapes-004	G36 ShiftSolo t2.end=6:8bdf819809bd; LC-ROW EditBirth member.row=751:c4ad1428c9d3
+shapes-005	LC-ROW EditBirth member.row=610:4f9a26b4e3fa
+shapes-006	G36 ShiftSolo t2.end=6:6a7e37e1acac; LC-ROW EditBirth member.row=638:e73ff52d41a1
+shapes-007	G36 ShiftSolo t2.end=4:9b1009478a4f; LC-ROW EditBirth member.row=635:4c4eb9d25256
+shapes-008	G36 ShiftSolo t2.end=18:5213300cc2c9; LC-ROW EditBirth member.row=699:b983c34870de
+shapes-009	G36 ShiftSolo t2.end=16:020068ff0c44; LC-ROW EditBirth member.row=643:15303a3eb2ce
+shapes-010	G36 ShiftSolo t2.end=3:5cb6ae443b5d; LC-ROW EditBirth member.row=639:12ee0e30d1fb
+shapes-011	G36 ShiftSolo t2.end=7:17b14905f515; LC-ROW EditBirth member.row=681:d5688e1cd063
+shapes-012	G36 ShiftSolo t2.end=19:dd52f13cd61a; LC-ROW EditBirth member.row=677:e592bde4f68d
+shapes-013	G36 ShiftSolo t2.end=54:aeb203c3da51; LC-ROW EditBirth member.row=633:079c126aa711
+shapes-014	G36 ShiftSolo t2.end=10:10ec9e431dfd; LC-ROW EditBirth member.row=640:937cfa41129b
+shapes-015	G36 ShiftSolo t2.end=12:eefc56c419d1; LC-ROW EditBirth member.row=634:683529703fd5
+recalc-000	LC-ROW EditBirth member.row=2177:d26f861298af
+recalc-001	LC-ROW EditBirth member.row=2444:3b005e7ca64a
+recalc-002	LC-ROW EditBirth member.row=3864:e8cd75c1262a
+recalc-003	LC-ROW EditBirth member.row=2019:a15fc32ccf41
+recalc-004	LC-ROW EditBirth member.row=1747:a2a63255943e
+recalc-005	LC-ROW EditBirth member.row=1723:50db1cb4f1d0
+recalc-006	LC-ROW EditBirth member.row=3735:3c98b203d329
+recalc-007	LC-ROW EditBirth member.row=3303:7f1ed0f4a6bd
+recalc-008	LC-ROW EditBirth member.row=2078:0a329a457506
+recalc-009	LC-ROW EditBirth member.row=1985:1359a5c33b09
+recalc-010	LC-ROW EditBirth member.row=1625:c81466e06eec
+recalc-011	LC-ROW EditBirth member.row=1812:f60341b31b24
+recalc-012	LC-ROW EditBirth member.row=2207:81b2d1999033
+recalc-013	LC-ROW EditBirth member.row=4594:b2ea66a1198b
+recalc-014	LC-ROW EditBirth member.row=4479:49632d70fe7b
+recalc-015	LC-ROW EditBirth member.row=2381:aa1b50d01fdd
+recalc-016	LC-ROW EditBirth member.row=3592:5cc731e12f34
+recalc-017	LC-ROW EditBirth member.row=2337:632c2e12c407
+recalc-018	LC-ROW EditBirth member.row=1612:498e7bc29aa5
+recalc-019	LC-ROW EditBirth member.row=2608:5d03db38246c
+recalc-020	LC-ROW EditBirth member.row=3141:b4e9c54e14a1
+recalc-021	LC-ROW EditBirth member.row=2132:2209a371832f
+recalc-022	LC-ROW EditBirth member.row=2888:b5cf921905c5
+recalc-023	LC-ROW EditBirth member.row=2278:789f86963bd3
+recalc-024	LC-ROW EditBirth member.row=1588:433353d449f7
+recalc-025	LC-ROW EditBirth member.row=2746:cfd0f4c94ec1
+recalc-026	LC-ROW EditBirth member.row=3153:6d2726054016
+recalc-027	LC-ROW EditBirth member.row=1879:e0e3b6b01c50
+recalc-028	LC-ROW EditBirth member.row=2634:ff30409b58f2
+recalc-029	LC-ROW EditBirth member.row=1460:ebaa08cede47
+recalc-030	LC-ROW EditBirth member.row=2727:70b3a7c7eb51
+recalc-031	LC-ROW EditBirth member.row=2040:0fe101fc4b8a
+recalc-032	LC-ROW EditBirth member.row=1708:d8fa235459b3
+recalc-033	LC-ROW EditBirth member.row=1554:de25f860d76e
+recalc-034	LC-ROW EditBirth member.row=2062:92cb358403a7
+recalc-035	LC-ROW EditBirth member.row=2045:3d6d0e53a4b8
+recalc-036	LC-ROW EditBirth member.row=1458:65a9fdbcecb7
+recalc-037	LC-ROW EditBirth member.row=1585:4df291bbf07b
+recalc-038	LC-ROW EditBirth member.row=1560:d33a866a6176
+recalc-039	LC-ROW EditBirth member.row=1942:4e49d96872b2
+recalc-040	LC-ROW EditBirth member.row=1547:5f59e273bcc4
+recalc-041	LC-ROW EditBirth member.row=1463:f142e19d1ef4
+recalc-042	LC-ROW EditBirth member.row=1354:3398db28f9ec
+recalc-043	LC-ROW EditBirth member.row=1162:caaa0cda5101
+recalc-044	G36 ShiftChain t2.end=6:11f94841cddb; G36 ShiftSolo t2.end=3:70eda77806fb; LC-ROW EditBirth member.row=1079:77077e229441
+recalc-045	LC-ROW EditBirth member.row=1117:14e22186253e
+recalc-046	LC-ROW EditBirth member.row=1059:b18b1c90139e
+recalc-047	LC-ROW EditBirth member.row=995:5fdc7b49fb28
+recalc-048	G36 ShiftChain t2.end=6:1796d5c2999b; G36 ShiftSolo t2.end=3:14e1d6b4ef4d; LC-ROW EditBirth member.row=1068:e577c89e9e7e
+recalc-049	LC-ROW EditBirth member.row=965:b3f31260ac0b
+recalc-050	LC-ROW EditBirth member.row=1635:692cf4c16b3c
+recalc-051	LC-ROW EditBirth member.row=1575:a0eb3398d88a
+recalc-052	LC-ROW EditBirth member.row=1491:478caf4329cf
+recalc-053	LC-ROW EditBirth member.row=1617:b715f3d2b6b5
+recalc-054	LC-ROW EditBirth member.row=1383:5034de2f3b73
+recalc-055	G36 ShiftChain t2.end=6:dad46722bcfb; G36 ShiftSolo t2.end=3:a3d7841ea335; LC-ROW EditBirth member.row=1086:ad5d73c1a7ef
+recalc-056	LC-ROW EditBirth member.row=1448:888cd2023d32
+recalc-057	LC-ROW EditBirth member.row=1358:89e95cb6b3df
+recalc-058	LC-ROW EditBirth member.row=1245:c085bf5e73ed
+recalc-059	LC-ROW EditBirth member.row=1291:629c793352bf
+recalc-060	LC-ROW EditBirth member.row=1257:66bd005bae28
+recalc-061	LC-ROW EditBirth member.row=1359:61e69d24acf0
+recalc-062	LC-ROW EditBirth member.row=1788:5235409e5897
+recalc-063	LC-ROW EditBirth member.row=1566:49cf070961c7
+recalc-064	LC-ROW EditBirth member.row=1271:df4a05bda309
+recalc-065	LC-ROW EditBirth member.row=1356:2fe282701372
+recalc-066	LC-ROW EditBirth member.row=1177:82fe8a46e4bb
+recalc-067	LC-ROW EditBirth member.row=1493:53e68cf3047b
+recalc-068	LC-ROW EditBirth member.row=1472:2ed9f4c9de75
+recalc-069	LC-ROW EditBirth member.row=1416:b2fc28a7297d
+recalc-070	LC-ROW EditBirth member.row=1136:a305241cc00b
+recalc-071	LC-ROW EditBirth member.row=1276:68f4afdcbeed
+recalc-072	LC-ROW EditBirth member.row=1175:1442299bde54
+recalc-073	LC-ROW EditBirth member.row=1169:8234f3e883c7
+recalc-074	LC-ROW EditBirth member.row=1296:2078f5eca31e
+recalc-075	LC-ROW EditBirth member.row=1305:4f525cebb656
+recalc-076	LC-ROW EditBirth member.row=1097:049d3e84fc0f
+recalc-077	LC-ROW EditBirth member.row=1345:273bbbdcfcee
+recalc-078	LC-ROW EditBirth member.row=1102:e7840089d002
+recalc-079	LC-ROW EditBirth member.row=1086:e01a65c25ddf
+recalc-080	LC-ROW EditBirth member.row=1113:a0adc19ef962
+recalc-081	LC-ROW EditBirth member.row=1012:044dbefee79c
+recalc-082	LC-ROW EditBirth member.row=1444:d1d137b4ebfd
+recalc-083	LC-ROW EditBirth member.row=1505:a004d106f1ed
+recalc-084	LC-ROW EditBirth member.row=1386:3012c11c4ff7
+recalc-085	LC-ROW EditBirth member.row=1422:b194a2c55e2a
+recalc-086	LC-ROW EditBirth member.row=1460:a101872dc2c5
+recalc-087	LC-ROW EditBirth member.row=1356:43ae44a2e5e6
+recalc-088	G36 ShiftChain t2.end=6:639c8366e04d; G36 ShiftSolo t2.end=3:6550c77ac78a; LC-ROW EditBirth member.row=1072:2dcdc7b71023
+recalc-089	LC-ROW EditBirth member.row=1263:c92a3efbd181
+recalc-090	LC-ROW EditBirth member.row=1216:fda88f30d97e
+recalc-091	LC-ROW EditBirth member.row=1164:271dda0c49e8
+recalc-092	LC-ROW EditBirth member.row=1429:a793b4e09b8f
+recalc-093	LC-ROW EditBirth member.row=1146:b09011b400ba
+recalc-094	LC-ROW EditBirth member.row=1216:b20c67544955
+recalc-095	LC-ROW EditBirth member.row=1304:e624aeb6c585
+recalc-096	LC-ROW EditBirth member.row=1065:dc86e2490bfe
+recalc-097	LC-ROW EditBirth member.row=1103:69f93b3da5c7
+recalc-098	LC-ROW EditBirth member.row=1151:d81f22bbb96c
+recalc-099	LC-ROW EditBirth member.row=1058:e87d013bfaac
+recalc-100	LC-ROW EditBirth member.row=1011:1531ee12e08a
+recalc-101	LC-ROW EditBirth member.row=1191:4d81ea2ba4dc
+recalc-102	LC-ROW EditBirth member.row=1694:4dfe41ed7f76
+recalc-103	LC-ROW EditBirth member.row=2139:b436cba0234d
+recalc-104	LC-ROW EditBirth member.row=1504:7e3a3e98b78c
+recalc-105	LC-ROW EditBirth member.row=3946:7993c9b76e03
+recalc-106	LC-ROW EditBirth member.row=2145:a57d595ac96e
+recalc-107	LC-ROW EditBirth member.row=2493:8ffe018aee7e
+recalc-108	LC-ROW EditBirth member.row=1802:001dd5a7fd19
+recalc-109	LC-ROW EditBirth member.row=1851:25de78a93683
+recalc-110	LC-ROW EditBirth member.row=1590:f57a5b721869
+recalc-111	LC-ROW EditBirth member.row=1252:19da2a5d8530
+recalc-112	LC-ROW EditBirth member.row=1052:69d36967861d
+recalc-113	LC-ROW EditBirth member.row=929:805ef47724fc
+recalc-114	LC-ROW EditBirth member.row=912:ca4aa6857841
+recalc-115	LC-ROW EditBirth member.row=1404:15f61ca7967b
+recalc-116	LC-ROW EditBirth member.row=1225:f664f4c65aac
+recalc-117	LC-ROW EditBirth member.row=1146:8149058922b8
+recalc-118	LC-ROW EditBirth member.row=1109:dee4601bd9a5
+recalc-119	LC-ROW EditBirth member.row=1313:e11734eb9c7b
+recalc-120	LC-ROW EditBirth member.row=960:1c1e8429f95f
+recalc-121	LC-ROW EditBirth member.row=1329:97e16a2e4251
+recalc-122	LC-ROW EditBirth member.row=1268:80eb4a8933ba
+recalc-123	LC-ROW EditBirth member.row=1028:378307317fb2
+recalc-124	LC-ROW EditBirth member.row=1090:0089648e64d8
+recalc-125	LC-ROW EditBirth member.row=1030:b494ddb9182b
+recalc-126	LC-ROW EditBirth member.row=984:f8a34c36e2b1
+recalc-127	LC-ROW EditBirth member.row=1000:93a72c58a270

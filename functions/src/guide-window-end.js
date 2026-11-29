@@ -50,19 +50,32 @@ function classifyGuideWindowEnd(todo, anchorDate = null) {
   return { kind: "unmatched" };
 }
 
+// F15: a write after create (a status change, say) does not stop the trim; a moved or pinned window does.
 async function normalizeCreatedGuideTodo(snapshot, now = new Date()) {
-  const result = classifyGuideWindowEnd(snapshot.data());
+  const created = snapshot.data();
+  const result = classifyGuideWindowEnd(created);
   if (result.kind !== "exclusive") return result;
-  try {
-    await snapshot.ref.update(
-      { ...result.fields, updated_at: now, updated_by: "system" },
-      { lastUpdateTime: snapshot.updateTime },
-    );
-  } catch (error) {
-    if (error?.code === FAILED_PRECONDITION) return { kind: "changedSinceCreate" };
-    throw error;
+  let updateTime = snapshot.updateTime;
+  let attemptAt = now;
+  for (;;) {
+    try {
+      await snapshot.ref.update({ ...result.fields, updated_at: attemptAt, updated_by: "system" }, { lastUpdateTime: updateTime });
+      return result;
+    } catch (error) {
+      if (error?.code !== FAILED_PRECONDITION) throw error;
+    }
+    const current = await snapshot.ref.get();
+    const data = current.exists ? current.data() : null;
+    if (!data
+      || data.window_start !== created.window_start
+      || data.window_end !== created.window_end
+      || classifyGuideWindowEnd(data).kind !== "exclusive") {
+      return { kind: "changedSinceCreate" };
+    }
+    updateTime = current.updateTime;
+    // A retry is dated at its re-read, never before the write it retries over.
+    attemptAt = current.readTime.toDate();
   }
-  return result;
 }
 
 module.exports = { classifyGuideWindowEnd, normalizeCreatedGuideTodo };

@@ -24,7 +24,7 @@
 
 ## 2. 테스트 검증
 
-- **"a stale reclaimer restores a lock acquired after its read"** (scripts/build/ui-test-lock.test.js:112-124): B의 "읽음"을 죽은 pid + 가짜 start 인자로 고정하고, A의 "획득 후" 상태를 fifo로 정지시킨 실제 홀더 프로세스(holdLock, :26-42)로 모델링한다 — 즉 B-read → A-acquire → B-reclaim 순서가 sleep이 아니라 관측된 READY 배리어로 결정적으로 고정된다. assert: exit 2, stderr `lock ownership changed while reclaiming`, `dir/pid` == 홀더 pid(:120), `dir/start` == `ps -o lstart=` 실측값(:122-123). **A의 live pid와 start가 보존됨과 B의 거부를 모두 단언한다.** try_reclaim을 직접 호출하는 화이트박스 시임이지만, acquire의 사전 검사(소유자 사망 판정)는 별도 테스트("a reused live pid...", "a complete record with a dead owner...")가 담당하므로 합리적 분해다.
+- **"a stale reclaimer restores a lock acquired after its read"** (scripts/build/ui-test-lock.test.js:113-125): B의 "읽음"을 죽은 pid + 가짜 start 인자로 고정하고, A의 "획득 후" 상태를 fifo로 정지시킨 실제 홀더 프로세스(holdLock, :26-42)로 모델링한다 — 즉 B-read → A-acquire → B-reclaim 순서가 sleep이 아니라 관측된 READY 배리어로 결정적으로 고정된다. assert: exit 2, stderr `lock ownership changed while reclaiming`, `dir/pid` == 홀더 pid(:120), `dir/start` == `ps -o lstart=` 실측값(:122-123). **A의 live pid와 start가 보존됨과 B의 거부를 모두 단언한다.** try_reclaim을 직접 호출하는 화이트박스 시임이지만, acquire의 사전 검사(소유자 사망 판정)는 별도 테스트("a reused live pid...", "a complete record with a dead owner...")가 담당하므로 합리적 분해다.
 - **"try_reclaim removes only the exact stale record it read"** (:126-138): 정확 일치 시 tombstone을 지우고 **`.reclaim.` 잔여 디렉터리가 없음**을 `readdirSync` 필터로 단언한다(:136). 확인 완료 — 잔여 없음.
 
 ## 3. Findings
@@ -59,12 +59,12 @@
 
 ## 6. 기존 요구사항 재확인
 
-- **단일 공유 mutex**: 진입점 3개 모두 `ui-test-lock.sh` source + acquire/release (xcodebuild-test.sh:103-104 EXIT trap, lib/test-passes.sh:145·147·238·243·247·252 모든 반환 경로, verify-onboarding.sh:257·287·320·338 cleanup_on_exit trap 내 release). `ui-test-lock.test.js`의 진입점 소스 검사 테스트도 112에 포함.
+- **단일 공유 mutex**: 진입점 3개 모두 `ui-test-lock.sh` source + acquire/release (xcodebuild-test.sh:103-104 EXIT trap, lib/test-passes.sh:144·147·238·243·247·252 모든 반환 경로, verify-onboarding.sh:262·287·320·338 cleanup_on_exit trap 내 release). `ui-test-lock.test.js`의 진입점 소스 검사 테스트도 112에 포함.
 - **불완전 기록 = 사망 아님, 거부**: 프로브 2와 스위트로 확인.
 - **release는 자기 기록만**: pid+start 대조 후 rm (lib:93-98), 스위트 "release from another shell leaves the owner's lock in place".
 - **비-UI 동작 / 앱 소스 불변**: 통합 범위에서 `parentodo-ios/Parentodo/` 변경 없음(diff 비어 있음). `parentodo-ios/scripts/test.sh`는 자체 xcodebuild 중복 구현을 지우고 `local-build.sh`로 위임하는 변경(bbe8cfd, 이전 승인 범위)으로 UI 게이트 목적에 부합.
 - **레인 보고서**: "이 수치는 스크립트 테스트 수다. 앱 UI flow 실행 수가 아니다." 명시(:58 부근) + 전체 local-build UI flow 미실행을 범위 제한으로 정직하게 기록. `DONE-VERIFIED` / `Executed 112 tests` 존재 → `review-receipt.sh record --evidence` + `verify-report` 요건 충족.
-- **영수증이 리뷰-보고서 커밋까지 커버 가능**: `review-receipt.sh` `cmd_verify`(scripts/review/review-receipt.sh:146-160)는 `is_ancestor(r_base, rev) && is_ancestor(rev, r_head)`를 요구한다. 즉 리뷰 보고서 커밋이 HEAD에 추가된 **후에** `record --range dev/build..<최종 head>`로 기록하면 최종 head를 커버한다(반대로 1494b46을 head로 먼저 기록하면 이후 커밋을 커버하지 못하니 순서 준수 필요).
+- **영수증이 리뷰-보고서 커밋까지 커버 가능**: `review-receipt.sh` `cmd_verify`(`scripts/review/review-receipt.sh` at e85b7071, lines 146-160)는 `is_ancestor(r_base, rev) && is_ancestor(rev, r_head)`를 요구한다. 즉 리뷰 보고서 커밋이 HEAD에 추가된 **후에** `record --range dev/build..<최종 head>`로 기록하면 최종 head를 커버한다(반대로 1494b46을 head로 먼저 기록하면 이후 커밋을 커버하지 못하니 순서 준수 필요).
 
 ## 결론
 

@@ -44,7 +44,7 @@ struct TodoLifecycleViewModelTests {
         #expect(softDeletePurgeAt.timeIntervalSinceNow > (29 * 24 * 60 * 60))
         #expect(softDeletePurgeAt.timeIntervalSinceNow <= (30 * 24 * 60 * 60))
 
-        try await waitForRepositoryTask()
+        try await waitForWrite(store, "soft delete") { repo.softDeleteCalled }
         #expect(repo.softDeleteCalled)
         #expect(repo.capturedLifecycleTodoId == "todo-1")
         #expect(repo.capturedActorMemberId == "parent-1")
@@ -63,19 +63,19 @@ struct TodoLifecycleViewModelTests {
         let archivePurgeAt = try #require(store.todos[0].pendingPurgeAt)
         #expect(archivePurgeAt.timeIntervalSinceNow > (29 * 24 * 60 * 60))
         #expect(archivePurgeAt.timeIntervalSinceNow <= (30 * 24 * 60 * 60))
-        try await waitForRepositoryTask()
+        try await waitForWrite(store, "archive") { repo.archiveCalled }
         #expect(repo.archiveCalled)
 
         store.todos = [makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .skipped)]
         viewModel.restore(store.todos[0], store: store)
         #expect(store.todos[0].status == .skipped)
-        try await waitForRepositoryTask()
+        try await waitForWrite(store, "restore") { repo.restoreCalled }
         #expect(repo.restoreCalled)
 
         store.todos = [makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .pending)]
         viewModel.undoDelete(store.todos[0], store: store)
         #expect(store.todos[0].status == .pending)
-        try await waitForRepositoryTask()
+        try await waitForWrite(store, "undo delete") { repo.undoDeleteCalled }
         #expect(repo.undoDeleteCalled)
     }
 
@@ -89,7 +89,7 @@ struct TodoLifecycleViewModelTests {
         #expect(viewModel.canRequestPermanentDelete(store.todos[0], store: store))
         viewModel.requestPermanentDeleteConfirmation(for: store.todos[0], store: store)
         viewModel.confirmPermanentDelete(store: store)
-        try await waitForRepositoryTask()
+        try await waitForWrite(store, "permanent delete") { repo.permanentDeleteCalled }
 
         #expect(!viewModel.isPermanentDeleteConfirmationPresented)
         #expect(viewModel.errorMessage == nil)
@@ -131,7 +131,8 @@ struct TodoLifecycleViewModelTests {
             store: store
         ) == .unavailable("This Todo must be retained while its archived member history is protected."))
 
-        try await waitForRepositoryTask()
+        // Both refusals are synchronous, so no write may be in flight now; a write never started cannot land later.
+        #expect(store.todoMutationOwners.isEmpty && store.permanentDeleteOwners.isEmpty, "no write was started")
         #expect(!repo.permanentDeleteCalled)
     }
 
@@ -187,7 +188,19 @@ struct TodoLifecycleViewModelTests {
         )
     }
 
-    private func waitForRepositoryTask() async throws {
-        try await Task.sleep(for: .milliseconds(20))
+    /// Waits until the mock repository saw the write and the store has no write in flight, bounded at 120 s (a wide bound: a loaded Mac must not fail it).
+    @MainActor
+    private func waitForWrite(_ store: FamilyDataStore, _ name: String, seen: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(120))
+        while !(seen() && store.todoMutationOwners.isEmpty && store.permanentDeleteOwners.isEmpty) {
+            guard ContinuousClock.now < deadline else {
+                let inFlight = store.todoMutationOwners.keys.sorted() + store.permanentDeleteOwners.keys.sorted()
+                Issue.record("\(name) not finished in 120 s: repository saw it \(seen()), writes in flight \(inFlight)")
+                throw WriteWaitTimeout()
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
     }
+
+    private struct WriteWaitTimeout: Error {}
 }

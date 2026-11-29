@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# run-checks: tree
+# run-checks: toolchain yq --version || ruby --version
 # XcodeGen config sanity for parentodo-ios/project.yml.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
@@ -11,7 +13,7 @@ case "${1:-}" in
 esac
 
 status=0
-line="$(grep -n 'bundleIdPrefix' "$yml" | head -n 1 | cut -d: -f1 || true)"
+line="$(grep -n 'bundleIdPrefix' "$yml" | sed -n 1p | cut -d: -f1 || true)"
 if [ -n "$line" ]; then
   echo "PROJECT-YML: bundleIdPrefix makes the bundle id depend on a default that tools strip silently at $yml:$line. Fix: delete that line and keep the explicit PRODUCT_BUNDLE_IDENTIFIER in the base settings."
   status=1
@@ -29,8 +31,8 @@ else
   exit 1
 fi
 if ! error="$("${parse[@]}" 2>&1 >/dev/null)"; then
-  line="$(printf '%s' "$error" | grep -oE 'line [0-9]+' | head -n 1 | cut -d' ' -f2 || true)"
-  echo "PROJECT-YML: the file is not valid YAML ($(printf '%s' "$error" | head -n 1)) at $yml:${line:-1}. Fix: repair the indentation or quoting on that line."
+  line="$(printf '%s' "$error" | grep -oE 'line [0-9]+' | sed -n 1p | cut -d' ' -f2 || true)"
+  echo "PROJECT-YML: the file is not valid YAML ($(printf '%s' "$error" | sed -n 1p)) at $yml:${line:-1}. Fix: repair the indentation or quoting on that line."
   exit 1
 fi
 
@@ -54,7 +56,7 @@ if ! arm="$("${json[@]}" | node -e '
   echo "PROJECT-YML: the build phase \"[Hooks] Arm git hooks\" could not be read, because ${json[0]} (YAML to JSON) or node failed with the error above, at $yml:1. Fix: run \"${json[0]} --version\" and \"node --version\" in Terminal and reinstall the one that fails (brew reinstall ${json[0]} or brew reinstall node)."
   exit 1
 fi
-line="$(grep -n 'name: "\[Hooks\] Arm git hooks"' "$yml" | head -n 1 | cut -d: -f1 || true)"
+line="$(grep -n 'name: "\[Hooks\] Arm git hooks"' "$yml" | sed -n 1p | cut -d: -f1 || true)"
 case "$arm" in
   ok) ;;
   missing)

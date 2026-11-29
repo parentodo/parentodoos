@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const { sealedEnv } = require("../build/lib/test-env");
 
 const repo = path.join(__dirname, "..", "..");
 const entries = ["70-skill-references.sh", "71-skill-links.sh", "72-claude-settings.sh", "73-raw-xcodebuild.sh", "74-merge-gate.sh"];
@@ -10,16 +11,16 @@ const entries = ["70-skill-references.sh", "71-skill-links.sh", "72-claude-setti
 for (const entry of entries) {
   const script = path.join(__dirname, "checks.d", entry);
 
-  test(entry + " is executable and passes --all on today's tree within 5 s", () => {
+  test(entry + " is executable and passes --all on today's tree", () => {
     assert.ok(fs.statSync(script).mode & 0o111, entry + " is not executable");
-    const started = Date.now();
-    const result = spawnSync(script, ["--all"], { cwd: repo, encoding: "utf8" });
+    // No wall-clock bound (owner order 2026-11-26): 70-skill-references.sh and 73-raw-xcodebuild.sh passed in
+    // well under 5 s alone and failed the gate at load 35. The pass on today's tree is the behavior under test.
+    const result = spawnSync(script, ["--all"], { cwd: repo, encoding: "utf8", env: sealedEnv() });
     assert.equal(result.status, 0, result.stderr);
-    assert.ok(Date.now() - started < 5000, entry + " took " + (Date.now() - started) + " ms");
   });
 
   test(entry + " refuses an unknown mode with the contract message", () => {
-    const result = spawnSync(script, ["--bogus"], { cwd: repo, encoding: "utf8" });
+    const result = spawnSync(script, ["--bogus"], { cwd: repo, encoding: "utf8", env: sealedEnv() });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /^[A-Z-]+: unknown mode '--bogus' at scripts\/verify\/checks\.d\/\S+:1\. Fix: pass --staged or --all\.$/m);
   });
@@ -28,7 +29,7 @@ for (const entry of entries) {
 const ID = { "70-skill-references.sh": "SKILL-REFS", "71-skill-links.sh": "SKILLS-LINKED", "72-claude-settings.sh": "CLAUDE-SETTINGS", "73-raw-xcodebuild.sh": "RAW-XCODEBUILD", "74-merge-gate.sh": "MERGE-GATE" };
 
 function sh(cwd, cmd, args, input) {
-  const env = { ...process.env };
+  const env = sealedEnv();
   for (const key of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"]) delete env[key];
   return spawnSync(cmd, args, { cwd, env, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }

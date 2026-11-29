@@ -79,10 +79,17 @@ function inviteProjection(invite, token) {
   };
 }
 
+// 3.5: a uid whose account deletion was requested may not re-link to a family or recreate its documents.
+async function assertNoAccountDeletion(transaction, db, uid) {
+  const fence = await transaction.get(db.collection("accountDeletions").doc(uid));
+  if (fence.exists) throw new Error("account_deletion_requested");
+}
+
 async function consumeInviteLookupQuota(databaseId, uid, now = new Date()) {
   const db = dbFor(databaseId);
   const ref = db.collection("inviteLookupRateLimits").doc(uid);
   await db.runTransaction(async (transaction) => {
+    await assertNoAccountDeletion(transaction, db, uid);
     const snap = await transaction.get(ref);
     const data = snap.data() || {};
     const windowStartedAt = normalizeDate(data.window_started_at);
@@ -137,6 +144,7 @@ async function acceptJoinFamily(databaseId, { uid, familyId, userId, inviteToken
 
   await db.runTransaction(async (transaction) => {
     if (uid !== userId) throw new Error("auth_user_mismatch");
+    await assertNoAccountDeletion(transaction, db, uid);
     const [familySnap, inviteSnap, userSnap] = await Promise.all([
       transaction.get(familyRef),
       transaction.get(inviteRef),

@@ -6,7 +6,7 @@ import FirebaseFirestore
 /// whose window ended before the send day.
 @MainActor
 func makeUpgradeRepository() -> TodoRepository {
-    let repository = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository())
+    let repository = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository(clock: .device))
     repository.operationDrainClock = { Date(timeIntervalSince1970: 1_704_067_200) }
     return repository
 }
@@ -15,8 +15,8 @@ func makeUpgradeRepository() -> TodoRepository {
 func configureUpgradeActor(on repository: TodoRepository) {
     repository.operationActorUIDProvider = { "test-uid" }
     repository.operationActorMemberIDProvider = { _, _ in "parent-1" }
-    repository.operationEnqueueOverride = { _ in }
-    repository.operationAcknowledgementOverride = { _ in }
+    repository.syncStorageProbe.onWriteOperation = { _ in }
+    repository.syncStorageProbe.onAcknowledgement = { _ in }
 }
 
 func makeUpgradeGuideRecord(memberIDs: [String]) -> GuideRecord {
@@ -113,7 +113,7 @@ func upgradeGuideDocumentV2(guideId: String) -> [String: Any] {
 @MainActor
 func drainUpgradeOperations(repo: TodoRepository, familyId: String) async throws {
     let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
-    let deadline = Date().addingTimeInterval(15)
+    let deadline = Date().addingTimeInterval(75)
     while Date() < deadline {
         await repo.drainOperations(familyId: familyId)
         let queued = try await familyRef.collection("operations")
