@@ -19,7 +19,7 @@
 - `inviteLookupRateLimits/{uid}`: `lookupFamilyInvite`의 UID별 조회 횟수 창을 저장하는 서버 전용 문서다. 클라이언트 접근은 거부한다.
 - `accountDeletionRequests/{uid}`: 계정 삭제 큐이자 감사 기록이다. 빌드와 상관없이 `parentodo-prod`에만 있다. `next_attempt_at` 하나가 큐 키이자 lease이고, 완료되면 9999-12-31 sentinel이 된다. `family_cases`에는 Family ID 없이 `shared | lastParent | formerMember`만 남기며, `purge_after`(완료 후 30일)에 sweeper가 지운다. 클라이언트 접근은 거부한다.
 - `accountDeletions/{uid}`: 각 DB의 계정 삭제 fence다. `families` 맵(Family ID별 `member_ids`, `case`, `purged`)과 `database_done`을 담고, 완료 시 `families`는 `{}`가 된다. 본인만 `get`할 수 있고 list와 쓰기는 거부한다. fence가 있으면 Rules는 `users/{uid}` create·update와 Family create를 거부한다.
-- `purgedFamilies/{familyId}`: 매일 퍼지가 Family를 지운 뒤 하루 후(`recheck_after`) 같은 경로를 다시 지우기 위한 서버 전용 표식이다.
+- `purgedFamilies/{familyId}`: 퍼지된 Family ID의 영구 tombstone이다(`purged_at`). 모든 퍼지(계정 삭제 5단계와 매일 퍼지)가 첫 삭제 전에 쓰고 지우지 않는다. Rules는 tombstone이 있는 ID의 Family create를 거부하므로, 퍼지 뒤에 남은 sweep이 다시 만든 Family를 지우거나 퍼지 잔여물이 다시 읽히는 일이 없다. 매일 퍼지는 `recheck_after`(하루 뒤)도 쓰고, re-check는 경로를 다시 지운 뒤 이 필드만 지운다. 서버 전용이며 클라이언트 접근은 거부한다.
 - 계정 삭제가 남기는 필드: 다른 Parent가 남은 Family에서 삭제된 Parent의 Member는 `name: ""`, `user_id: null`, `archived_by: "system"`, `deletion_reason: "accountDeleted"`가 되고, Rules는 이 Member의 update를 거부한다. Family의 `created_by`는 null일 수 있다.
 
 ## Custom Todo

@@ -18,6 +18,8 @@ const { purgeExpiredDeletedFamilies } = require("../src/maintenance");
 const { memberUpdatedHandler, memberDeletedHandler } = require("../src/member-triggers");
 const { archiveMember, restoreMember } = require("../src/members");
 const deletionHooks = require("../src/deletion-hooks");
+const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
+const { unlinkedClient, commitBootstrap, linkedToMissingFamily } = require("./client-bootstrap");
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
   throw new Error("Emulator integration prerequisites missing: run scripts/verify/run-functions-emulator-suite.sh.");
@@ -423,7 +425,32 @@ test("D6: the daily purge's re-check removes a write that landed after the purge
 
   await purgeExpiredDeletedFamilies(DATABASE, new Date(NOW.getTime() + DAY), 500);
   assert.deepEqual(await underFamily(familyRef), []);
-  assert.equal((await db.collection("purgedFamilies").doc(familyId).get()).exists, false, "the marker is deleted after the re-check");
+  const tombstone = await db.collection("purgedFamilies").doc(familyId).get();
+  assert.equal(tombstone.exists, true, "the tombstone stays after the re-check");
+  assert.equal(tombstone.data().recheck_after, undefined, "and leaves the re-check queue");
+});
+
+test("family ID reuse: the daily purge's ID stays refused before and after its re-check, which keeps the tombstone", async () => {
+  await assertEmulatorEnforcesRules({ firestoreHost: process.env.FIRESTORE_EMULATOR_HOST, projectId: PROJECT_ID, databaseId: DATABASE });
+  const { recheckPurgedFamilies } = require("../src/family-purge");
+  const auth = admin.auth();
+  const { familyId, familyRef } = await seedFamily({ label: "reuse-daily", family: deletedFamily() });
+  const [former, control] = [await unlinkedClient(auth, db, "reuse-daily-former"), await unlinkedClient(auth, db, "reuse-daily-control")];
+  assert.equal((await purgeFamily(db, familyRef, NOW, { markRecheck: true })).state, "purged");
+
+  const fresh = await commitBootstrap(db, control, uniqueId("reuse-daily-fresh"));
+  assert.equal(fresh.status, 200, `control: the same batch at a fresh ID is allowed: ${fresh.body}`);
+  const before = await commitBootstrap(db, former, familyId);
+  await recheckPurgedFamilies(db, new Date(NOW.getTime() + DAY));
+  assert.deepEqual(await linkedToMissingFamily(db, [former.uid, control.uid]), [], "no users doc links to a missing family");
+  assert.equal(before.status, 403, `the create before the re-check is refused: ${before.body}`);
+
+  assert.equal((await db.collection("purgedFamilies").doc(familyId).get()).exists, true, "the re-check keeps the tombstone");
+  const due = await db.collection("purgedFamilies").where("recheck_after", "<=", new Date(NOW.getTime() + 2 * DAY)).get();
+  assert.equal(due.docs.some((doc) => doc.id === familyId), false, "the next day's re-check does not return it");
+  const after = await commitBootstrap(db, former, familyId);
+  assert.equal(after.status, 403, `the create after the re-check is refused: ${after.body}`);
+  assert.equal((await familyRef.get()).exists, false);
 });
 
 
