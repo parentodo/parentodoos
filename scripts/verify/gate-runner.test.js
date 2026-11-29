@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { runRows, parsePlan } = require("./gate-runner");
+const { runRows, parsePlan, headTree } = require("./gate-runner");
 const { GATES, afterFor } = require("./diff-risk");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
@@ -223,3 +223,42 @@ test("every local-build.sh row of every tier in diff-risk.js GATES passes --gate
   assert.ok(rows.length > 0, "diff-risk.js GATES has no local-build.sh row");
   for (const row of rows) assert.match(row, /\s--gate(\s|$)/, row);
 });
+
+for (const source of ["repo", "global"]) {
+  test(`git config (${source}): status.showUntrackedFiles=no hides no untracked file from the clean tree check`, (t) => {
+    const dir = tmp(t);
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+    const git = (...args) => assert.equal(spawnSync("git", args, { cwd: dir, env }).status, 0, args.join(" "));
+    git("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
+    git("add", "a.txt");
+    git("commit", "-q", "-m", "a");
+    const global = path.join(dir, ".git", "test-global-config");
+    git("config", ...(source === "repo" ? [] : ["--file", global]), "status.showUntrackedFiles", "no");
+    fs.writeFileSync(path.join(dir, "diff-risk"), "module.exports = {};\n");
+    assert.equal(headTree(dir, source === "repo" ? env : { ...env, GIT_CONFIG_GLOBAL: global }).clean, false);
+  });
+}
+
+for (const hidden of ["core.fsmonitor", "--assume-unchanged", "--skip-worktree"]) {
+  test(`${hidden} hides no edit from the clean and unchanged tree checks`, (t) => {
+    const dir = tmp(t);
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+    const git = (...args) => assert.equal(spawnSync("git", args, { cwd: dir, env }).status, 0, args.join(" "));
+    git("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
+    git("add", "a.txt");
+    git("commit", "-q", "-m", "a");
+    if (hidden === "core.fsmonitor") {
+      const hook = path.join(dir, ".git", "fsmonitor-hook");
+      fs.writeFileSync(hook, '#!/bin/sh\nprintf "token\\0"\n', { mode: 0o755 });
+      git("config", "core.fsmonitor", hook);
+      git("status", "--porcelain");
+      git("status", "--porcelain");
+    } else git("update-index", hidden, "a.txt");
+    const head = headTree(dir, env);
+    fs.appendFileSync(path.join(dir, "a.txt"), "edit\n");
+    assert.equal(headTree(dir, env).clean, false);
+    assert.equal(head.unchanged(), false);
+  });
+}

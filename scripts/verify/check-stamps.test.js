@@ -287,3 +287,19 @@ test("a prune deletes passes older than the limit and past the newest kept, and 
   const left = git("for-each-ref", "--format=%(refname)", "refs/parentodo-checks/").split("\n").sort();
   assert.deepEqual(left, [ref(1), ref(3), "refs/parentodo-checks/all/" + tree()].sort());
 });
+
+for (const hidden of ["core.fsmonitor", "--assume-unchanged"]) {
+  test(`an edit that ${hidden} hides from git status still makes the checkout dirty: no pass counts`, (t) => {
+    const { run, repo, git } = sandbox(t);
+    assert.equal(run(["--all"]).status, 0);
+    if (hidden === "core.fsmonitor") {
+      const hook = path.join(repo, ".git", "fsmonitor-hook");
+      fs.writeFileSync(hook, '#!/bin/sh\nprintf "token\\0"\n', { mode: 0o755 });
+      git("config", "core.fsmonitor", hook);
+      git("status", "--porcelain");
+      git("status", "--porcelain");
+    } else git("update-index", hidden, "data.txt");
+    fs.writeFileSync(path.join(repo, "data.txt"), "edited\n");
+    assert.deepEqual(run(["--all"]).ran, sorted(ALL_IDS));
+  });
+}
