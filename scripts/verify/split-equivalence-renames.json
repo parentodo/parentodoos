@@ -368,6 +368,6 @@
     "from": "js: closed world: each load or run form of attack 4 fails the pin test",
     "to": "js: each load or run form of attack 4 fails the pin test",
     "reason": "harness-scope r3fix3: the pin test is a bounded written contract (scripts/verify/checks.d/README), not a closed world, so the title no longer says so. The test still proves that each load or run form of attack 4 fails.",
-    "commit": "0000000"
+    "commit": "40b97a0101095b6ec61929c8d5926d983967fae8"
   }
 ]
