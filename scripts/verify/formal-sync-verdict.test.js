@@ -53,6 +53,13 @@ test("a property checked outside the PROPERTIES block makes a temporal counterex
   assert.deepEqual(verdict(text, TEMPORAL, ["QueueDrains", "RetriesSettle"]), { QueueDrains: "no", RetriesSettle: "no" });
 });
 
+test("a comment or a second name in the PROPERTIES block makes a temporal counterexample unnamed", () => {
+  const commented = cfg("PROPERTIES", "    QueueDrains", "    \\* RetriesSettle", "    RetriesSettle");
+  assert.deepEqual(verdict(commented, TEMPORAL, ["QueueDrains", "RetriesSettle"]), { QueueDrains: "no", RetriesSettle: "no" });
+  const twoOnOneLine = cfg("PROPERTIES", "    QueueDrains RetriesSettle");
+  assert.deepEqual(verdict(twoOnOneLine, TEMPORAL, ["QueueDrains", "RetriesSettle"]), { QueueDrains: "no", RetriesSettle: "no" });
+});
+
 test("an invariant or action property violation names that one only", () => {
   const inv = verdict(cfg("INVARIANTS", "    DeadEndIsQuiet"), "Error: Invariant DeadEndIsQuiet is violated.\n", ["DeadEndIsQuiet", "QueueDrains"]);
   assert.deepEqual(inv, { DeadEndIsQuiet: "yes", QueueDrains: "no" });
