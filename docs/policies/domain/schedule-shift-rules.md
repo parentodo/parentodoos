@@ -328,7 +328,7 @@
 - **출처**: `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift`(`monthChips`, `isSelectable`).
 - **TLA 모델**: no.
 - **Node 테스트**: no(클라이언트 규칙).
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/DateSelectionTests.swift` › monthChipsDefaultGenerates12Months, monthChipsIgnoreAGuideRangeThatEndedBeforeThisMonth, anEndedPortionOfThisMonthIsNotSelectable. `parentodo-ios/ParentodoTests/NewEditPastWindowTests.swift` › thisMonthOffersOnlyPortionsThatEndTodayOrLater. `parentodo-ios/ParentodoTests/NewEditDatePickerStoredDayTests.swift` › thePickerShowsTheStoredPastDay, pickingAnotherPastDayInTheEditIsRefusedOnSave, createInTheSameMonthStartsThePickerAtToday.
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/DateSelectionTests.swift` › monthChipsDefaultGenerates12Months, monthChipsIgnoreAGuideRangeThatEndedBeforeThisMonth, anEndedPortionOfThisMonthIsNotSelectable. `parentodo-ios/ParentodoTests/NewEditPastWindowTests.swift` › thisMonthOffersOnlyPortionsThatEndTodayOrLater. `parentodo-ios/ParentodoTests/NewEditDatePickerStoredDayTests.swift` › thePickerShowsTheStoredPastDay, pickingAnotherPastDayInTheEditIsRefusedOnSave, createInTheSameMonthStartsThePickerAtToday, anotherMonthInTheEditStartsThePickerAtToday, anOverdueMonthPortionEditStartsThePickerAtToday.
 - **trace replay**: out of scope.
 
 ### SR-033 Custom Todo의 확정 window는 서버가 정한다

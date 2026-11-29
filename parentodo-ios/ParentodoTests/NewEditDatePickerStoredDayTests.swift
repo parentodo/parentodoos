@@ -71,7 +71,36 @@ struct NewEditDatePickerStoredDayTests {
         #expect(vm.datePickerRange?.lowerBound == calendar.startOfDay(for: day(20)))
     }
 
+    @Test func anotherMonthInTheEditStartsThePickerAtToday() {
+        let october5 = calendar.date(from: DateComponents(year: 2026, month: 10, day: 5, hour: 12))!
+        let (vm, _, _) = edit(of: DateSelection.resolve(
+            chip: .month(year: 2026, month: 10), portion: .specificDate, selectedDate: october5,
+            calendar: calendar, today: day(20)
+        ))
+        vm.selectChip(.month(year: 2026, month: 11))
+        vm.selectPortion(.specificDate)
+
+        #expect(vm.datePickerRange?.lowerBound == calendar.startOfDay(for: day(20)))
+    }
+
+    @Test func anOverdueMonthPortionEditStartsThePickerAtToday() {
+        let (vm, _, _) = edit(of: DateSelection.resolve(
+            chip: .month(year: 2026, month: 11), portion: .early, calendar: calendar, today: day(20)
+        ))
+        #expect(vm.scheduleLocked == false)
+        vm.selectPortion(.specificDate)
+
+        #expect(vm.datePickerRange?.lowerBound == calendar.startOfDay(for: day(20)))
+    }
+
     private func overdueDayEdit() -> (NewEditViewModel, FamilyDataStore, MockTodoRepository) {
+        edit(of: DateSelection.resolve(
+            chip: .month(year: 2026, month: 11), portion: .specificDate, selectedDate: day(5),
+            calendar: calendar, today: day(20)
+        ))
+    }
+
+    private func edit(of stored: ResolvedWindow) -> (NewEditViewModel, FamilyDataStore, MockTodoRepository) {
         let repo = MockTodoRepository()
         let store = FamilyDataStore(todoRepo: repo, familyRepo: MockFamilyRepository())
         store.familyId = "test-family"
@@ -84,13 +113,6 @@ struct NewEditDatePickerStoredDayTests {
                 isBorn: true, birthDate: nil, userId: "user-1"
             )
         ]
-        let stored = DateSelection.resolve(
-            chip: .month(year: 2026, month: 11),
-            portion: .specificDate,
-            selectedDate: day(5),
-            calendar: calendar,
-            today: now
-        )
         let todo = Todo(
             id: "todo-1", guideId: nil, title: "Overdue Todo",
             subjectKindOverride: .family, subjectMemberIdOverride: nil, sortOrder: 1,

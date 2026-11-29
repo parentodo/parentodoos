@@ -30,6 +30,8 @@ import Foundation
         #expect(DateSelection.refusesWindow(stored, stored: nil, today: "2026-11-20"))
         #expect(DateSelection.refusesWindow(stored, stored: stored, today: "2026-11-20") == false)
         #expect(DateSelection.refusesWindow(dayInside, stored: stored, today: "2026-11-20"))
+        let sameEnd = DateSelection.WindowKey(start: "2026-11-10", end: "2026-11-10", precision: "day")
+        #expect(DateSelection.refusesWindow(sameEnd, stored: stored, today: "2026-11-20"))
         #expect(DateSelection.refusesWindow(later, stored: stored, today: "2026-11-20") == false)
     }
 
