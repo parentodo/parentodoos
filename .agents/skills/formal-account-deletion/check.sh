@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs TLC on the AccountDeletion cfgs and records the result, distinct and generated states, depth and seconds.
 #   .agents/skills/formal-account-deletion/check.sh [out-dir] [cfg ...]
-# Default cfgs: single, race, twodb, liveness (the four decided cfgs, each must PASS), then
+# Default cfgs: single, race, twodb, liveness, liveness-forged (the five decided cfgs, each must PASS), then
 # reach-race, reach-resume, reach-stray (the replay seeds' states), which must be VIOLATED:
 # their result is XFAIL, and a clean pass of one of them fails this script.
 # TLC_WORKERS sets the worker count (default 4).
@@ -14,7 +14,7 @@ WORKERS="${TLC_WORKERS:-4}"
 OUT_DIR="${1:-/tmp/formal-account-deletion-out}"
 shift || true
 CFGS=("$@")
-[[ ${#CFGS[@]} -gt 0 ]] || CFGS=(single.cfg race.cfg twodb.cfg liveness.cfg reach-race.cfg reach-resume.cfg reach-stray.cfg)
+[[ ${#CFGS[@]} -gt 0 ]] || CFGS=(single.cfg race.cfg twodb.cfg liveness.cfg liveness-forged.cfg reach-race.cfg reach-resume.cfg reach-stray.cfg)
 
 # The pinned jar and the Java and jar lookup: scripts/verify/lib/tla-toolchain.sh (TLA_TOOLCHAIN when run from a copy).
 TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-${SCRIPT_DIR}/../../../scripts/verify/lib/tla-toolchain.sh}"
