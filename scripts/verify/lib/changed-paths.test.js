@@ -85,8 +85,8 @@ test("isHarness takes only the runner, the lister, the pass store, the hooks, th
 
 const JUDGED = {
   "scripts/verify/run-checks.sh": [
-    { re: /^scripts\/verify\/checks\.d\/\d\d-[a-z0-9-]+\.sh$/, why: "the checks: a push-range one is on its own runner list, any other runs --all on every lane push", via: ["scripts/verify/run-checks.sh:238", "scripts/verify/run-checks.sh:288"], opaque: "each check is a seed of its own, walked by this test with its own lists" },
-    { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit", via: ["scripts/verify/run-checks.sh:72"], opaque: "it reads the nightly records and sets no verdict" },
+    { re: /^scripts\/verify\/checks\.d\/\d\d-[a-z0-9-]+\.sh$/, why: "the checks: a push-range one is on its own runner list, any other runs --all on every lane push", via: ["scripts/verify/run-checks.sh:335"], opaque: "each check is a seed of its own, walked by this test with its own lists" },
+    { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit", via: ["scripts/verify/run-checks.sh:99"], opaque: "it reads the nightly records and sets no verdict" },
   ],
   "scripts/verify/checks.d/43-formal-model.sh": [
     { re: /^\.agents\/skills\/formal-date-scheduler\//, why: "the model folder, whose scripts the checker runs; any change there triggers its --staged (check-formal-model.js triggers)", via: ["scripts/verify/check-formal-model.js:93"] },
@@ -135,6 +135,15 @@ const append = (line) => (text) => text + line + "\n";
 
 test("the pin fixture passes as it is", (t) => {
   assert.deepEqual(pinProblems(pinRepo(t), FUNCTIONS_JUDGED), []);
+});
+
+// The lock forms the runner and the slots take pass (lockf -s -t 0 9, flock -n 9); a word after the descriptor is a
+// command of its own, and a trailing operand must not hide it.
+test("lockf and flock pass with their descriptor alone and fail with any command after it", (t) => {
+  for (const form of ["lockf -s -t 0 9", "flock -n 9"]) assert.deepEqual(pinProblems(pinRepo(t, { [PROBE]: append(form) }), FUNCTIONS_JUDGED), [], form);
+  for (const form of ['lockf -s -t 0 9 bash "$TARGET"', 'lockf -s -t 0 9 bash "$TARGET" 0', 'flock 9 bash "$TARGET" 0']) {
+    assert.ok(pinProblems(pinRepo(t, { [PROBE]: append(form) }), FUNCTIONS_JUDGED).some((p) => /\b(?:lockf|flock)\b/.test(p)), form);
+  }
 });
 
 test("a site whose file is not one string literal fails the pin test unless its check lists it on a dynamic line", (t) => {

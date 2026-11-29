@@ -70,6 +70,8 @@ function hookTree(t) {
   fs.copyFileSync(path.join(scriptsRoot, "verify/check-split-equivalence.js"), path.join(tree, "scripts/verify/check-split-equivalence.js"));
   fs.mkdirSync(path.join(tree, "scripts/verify/lib"));
   for (const file of ["changed-paths.js", "gate-stamp.js"]) fs.copyFileSync(path.join(scriptsRoot, "verify/lib", file), path.join(tree, "scripts/verify/lib", file));
+  fs.mkdirSync(path.join(tree, "scripts/build/lib"), { recursive: true });
+  fs.copyFileSync(path.join(scriptsRoot, "build/lib/hook-slots.sh"), path.join(tree, "scripts/build/lib/hook-slots.sh"));
   // $0 is the link in this tree, so every tree's stub has the same body and writes its own ran.txt.
   linkBody(path.join(tree, "scripts/verify/run-checks.sh"), '#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../../ran.txt"\n');
   const ran = path.join(tree, "ran.txt");
@@ -81,10 +83,16 @@ function hookTree(t) {
 // would inherit it.
 const gitHome = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hook-test-home-"));
 process.on("exit", () => fs.rmSync(gitHome, { recursive: true, force: true }));
+// The check slots of this test run, not the machine's: a real push that holds those must not make a fixture push wait.
+const slotDir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-slot-pool-"));
+process.on("exit", () => fs.rmSync(slotDir, { recursive: true, force: true }));
 const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_CONFIG"))),
   HOME: gitHome,
   XDG_CONFIG_HOME: gitHome,
+  PARENTODO_HOOK_SLOT_DIR: slotDir,
+  PARENTODO_HOOK_SLOTS_LONG: "64",
+  PARENTODO_HOOK_SLOTS_SHORT: "64",
   GIT_AUTHOR_NAME: "Hook Test",
   GIT_AUTHOR_EMAIL: "hook@example.test",
   GIT_COMMITTER_NAME: "Hook Test",
@@ -198,7 +206,7 @@ function buildArmedRepo(dir) {
   };
   linkHooks(path.join(repo, "scripts/build/git-hooks"));
   for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", "review/lib/self-eligible.sh", "review/lib/covering-candidates.sh", "review/lib/report-rules.sh", "review/lib/direct-exempt.sh",
-    "verify/check-split-equivalence.js", "verify/lib/changed-paths.js", "verify/lib/gate-stamp.js", "verify/checks.d/README"]) copy(file);
+    "verify/check-split-equivalence.js", "verify/lib/changed-paths.js", "verify/lib/gate-stamp.js", "verify/checks.d/README", "build/lib/hook-slots.sh"]) copy(file);
   for (const file of ["verify/run-checks.sh", "verify/checks.d/80-commit-subject.sh"]) linkScript(path.join(repo, "scripts", file), file);
   linkBody(path.join(repo, "scripts/verify/checks.d/10-data.sh"), [
     "#!/usr/bin/env bash",
