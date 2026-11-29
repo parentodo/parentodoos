@@ -6,16 +6,15 @@ const { parentsOf } = require("./doc-cites-history.js");
 // The gate row that runs every check of run-checks.sh, check 14 included.
 const ALL_CHECKS_ROW = "scripts/verify/run-checks.sh --all";
 
-// The rows the gate of a stamp ran: GATES[tier] of scripts/verify/diff-risk.js at the stamped commit (the gate
-// refuses a dirty tree, so that file is what ran). The file runs in a context of its own that holds no object of this
-// process (its require returns an empty object, and only a JSON string comes back); null when it cannot be read or
-// loaded there, or lists no rows for tier.
+// The rows the gate of a stamp ran: GATES[tier] of scripts/verify/gate-tiers.json at the stamped commit (the gate
+// refuses a dirty tree, so that file is what ran), read as data: no code of the commit runs. null when the commit has
+// no such file, it is not JSON, or it lists no rows for tier.
 function gateRowsAt(root, tip, tier) {
-  const shown = gitOk(root, ["show", `${tip}:scripts/verify/diff-risk.js`]);
+  const shown = gitOk(root, ["show", `${tip}:scripts/verify/gate-tiers.json`]);
   if (shown.status !== 0) return null;
-  const source = `var module = { exports: {} }; var exports = module.exports; var require = function () { return {}; };\n${shown.stdout.replace(/^#!.*/, "")}\n;JSON.stringify(module.exports && module.exports.GATES && module.exports.GATES[${JSON.stringify(tier)}])`;
-  let rows;
-  try { rows = JSON.parse(require("node:vm").runInNewContext(source, Object.create(null)) ?? "null"); } catch { return null; }
+  let tiers;
+  try { tiers = JSON.parse(shown.stdout); } catch { return null; }
+  const rows = tiers && tiers.GATES && Object.hasOwn(tiers.GATES, tier) ? tiers.GATES[tier] : null;
   return Array.isArray(rows) ? rows : null;
 }
 
@@ -25,8 +24,7 @@ function gateRowsAt(root, tip, tier) {
 // the chain of judged segments is unbroken, so those gates judged the push up to it. A stamp with no recorded base,
 // without the all-checks row, or whose recorded base is any other commit (a dev/build commit no gate judged, or a lane
 // commit from before the lane merged dev/build) ends the chain. A stamp is a ref any local process can write, the same
-// trust as check 74's. lib/gate-stamps.js loads diff-risk.js of the working tree (its RANK), which is code of the push,
-// so it is loaded only when there are stamps at all.
+// trust as check 74's.
 // Inside the merge gate (MERGE_GATE=true) no stamp is read: the gate's own run judges from the landing base, which is
 // what its stamp then stands for (check 76).
 function trustedTip(root, landing) {
@@ -37,8 +35,8 @@ function trustedTip(root, landing) {
     const from = trusted || landing;
     const gated = ref(`refs/gates/${tier}/${tree}`);
     // The stamp is keyed by tree, but drift depends on history: it counts for the commit its gate ran on, or for a
-    // --no-ff merge of that commit onto its recorded base.
-    const ranOn = gated === tip || (gated !== "" && parentsOf(root, tip).join(" ") === `${from} ${gated}`);
+    // --no-ff merge of that commit onto its recorded base, with the same tree.
+    const ranOn = gated === tip || (gated !== "" && parentsOf(root, tip).join(" ") === `${from} ${gated}` && gitOk(root, ["rev-parse", `${gated}^{tree}`]).stdout.trim() === tree);
     if (!ranOn || ref(`refs/gates/base/${tier}/${tree}`) !== from || !(gateRowsAt(root, tip, tier) || []).includes(ALL_CHECKS_ROW)) break;
     trusted = tip;
   }
