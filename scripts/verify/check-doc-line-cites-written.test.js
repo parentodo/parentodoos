@@ -548,3 +548,33 @@ test("--all: an old cite in a doc renamed in one commit and rewritten in a later
     if (!fixed) assert.match(push.stdout, new RegExp(`DOC_LINE_DRIFT: this change moves the text that ${doc.replace(/[./]/g, "\\$&")} cites as src/a\\.js:10 to line 7 of src/a\\.js, at ${doc.replace(/[./]/g, "\\$&")}:1\\.`), label);
   }
 });
+
+// The landing-side path pairs a renamed doc only while the base holds the same doc there: dev/build may have put
+// another doc at that path, with a number that is right for it (attack on 805afd37, L2d; red at base 07fa0805).
+test("--all: a renamed doc is not paired with another doc that the base put at its old path", (t) => {
+  const prose = `${Array.from({ length: 12 }, (_, i) => `prose line ${i} about the guide flow`).join("\n")}\n`;
+  for (const cite of ["10", "7"]) {
+    const r = repo(t);
+    r.put("docs/a.md", `see src/a.js:10\n${prose}`);
+    r.commit("a right cite lands");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    r.sh("mv", "docs/a.md", "docs/b.md");
+    r.commit("the lane renames the doc");
+    r.sh("checkout", "-q", "dev/build");
+    r.put("src/a.js", code(10));
+    r.put("docs/a.md", "another doc: see src/a.js:10 for line10\nit has nothing else in common\n");
+    r.commit("dev/build moves the code and puts another doc at docs/a.md");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "lane");
+    spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-commit", "dev/build"], { cwd: r.dir, env });
+    r.put("docs/b.md", `see src/a.js:${cite}\n${prose}`);
+    r.put("docs/a.md", "another doc: see src/a.js:10 for line10\nit has nothing else in common\n");
+    r.put("src/a.js", code(10));
+    r.commit("merge dev/build");
+    assert.equal(r.sh("rev-list", "--parents", "-n", "1", "HEAD").split(" ").length, 3);
+    const push = r.all();
+    assert.equal(push.status, cite === "10" ? 1 : 0, `${cite}: ${push.stdout}${push.stderr}`);
+    if (cite === "10") assert.match(push.stdout, /DOC_LINE_DRIFT: .*docs\/b\.md cites as src\/a\.js:10.*at docs\/b\.md:1\./);
+  }
+});
