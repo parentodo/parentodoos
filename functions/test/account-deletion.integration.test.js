@@ -15,6 +15,7 @@ const { STEP_NAMES } = require("../src/account-deletion-steps");
 const { acceptJoinFamily, consumeInviteLookupQuota } = require("../src/invites");
 const { restoreMember } = require("../src/members");
 const deletionHooks = require("../src/deletion-hooks");
+const { createLifecycleOperation } = require("../src/lifecycle-operations-store");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 for (const name of ["FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST", "FUNCTIONS_EMULATOR_HOST"]) {
@@ -558,6 +559,30 @@ test("D1: a dev-database family is deleted through the prod record, with its map
   assert.deepEqual((await dev.collection("accountDeletions").doc(uid).get()).data().families, {});
   assert.deepEqual(await underPath(familyRef), []);
   assert.equal((await dev.collection("users").doc(uid).get()).exists, false);
+});
+
+test("stall check: more than STALL_STEPS lifecycle operation creates in one test are not a stalled step", async () => {
+  const familyId = uniqueId("stall-creates");
+  for (let index = 0; index <= STALL_STEPS; index += 1) {
+    await createLifecycleOperation("(default)", familyId, "member-archive-cascade", [`todo:${index}`], {}, NOW, { subject: `parent-${index}` });
+  }
+  const control = stallHooks();
+  const uid = uniqueId("stall-control");
+  for (let count = 1; count < STALL_STEPS; count += 1) await control.afterStep(STEP_NAMES[0], { uid });
+  await assert.rejects(control.afterStep(STEP_NAMES[0], { uid }), /stall:/, "a deletion step replayed STALL_STEPS times is still a stall");
+  stalls.length = 0;
+});
+
+test("stall check: a stalled archive chunk reports the rows under the operation's target_rows_id", async () => {
+  const familyId = uniqueId("stall-rows");
+  const { operationId } = await createLifecycleOperation("(default)", familyId, "member-archive-cascade", ["todo:a", "todo:b", "todo:c"], {}, NOW, { subject: "parent-rows" });
+  const probe = stallHooks();
+  const context = { databaseId: "(default)", familyId, operationId };
+  for (let count = 1; count < STALL_CHUNKS; count += 1) await probe.afterStep("archiveCascadeChunk", context);
+  await assert.rejects(probe.afterStep("archiveCascadeChunk", context), /stall:/);
+  assert.equal(stalls.length, 1);
+  assert.equal(stalls[0].itemCount, 3, "the stall report counts the operation's three target rows");
+  stalls.length = 0;
 });
 
 const FUNCTIONS_BASE = `http://${process.env.FUNCTIONS_EMULATOR_HOST}/${PROJECT_ID}/us-central1`;
