@@ -210,7 +210,7 @@ function landCopiesRule(repo, line = "dev/build") {
 }
 const legacyBefore = (repo) => run(repo, ["legacy-before"]);
 
-const checkRange = (repo, range) => spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv() });
+const checkRange = (repo, range, extraEnv = {}) => spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv(extraEnv) });
 const outputOf = (result) => `${result.stdout}${result.stderr}`;
 
 function integrationRepo(t, integration) {

@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { REVIEWER, AUTHOR, stampReport, laneReport, git, run, makeRepo, commit, commitFiles, receiptDir, sh, integrationRepo, landCopiesRule, legacyBefore, checkRange, outputOf } = require("./review-receipt.fixture.js");
 
@@ -104,6 +106,45 @@ function markerMovedOrReadded(t, at) {
 test("a lane that deletes or moves the marker in its own head stays after the cutoff, and so does dev/build after a delete and a second add", (t) => markerMovedOrReadded(t, fromRoot));
 test("a lane that deletes or moves the marker in its own head stays after the cutoff, and so does dev/build after a delete and a second add, also when run from a subdirectory", (t) => markerMovedOrReadded(t, subdirOf));
 
+const PATHSPEC_ENVS = ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"];
+function markerMovedOnDevBuild(t) {
+  const repo = integrationRepo(t, "dev/build");
+  const { before } = landCopiesRule(repo);
+  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "mv", "scripts/review/lib/report-store.sh", "scripts/review/lib/moved.sh");
+  git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "move the marker away");
+  const lane = copylessReceipt(repo, git(repo, "rev-parse", "HEAD"));
+  git(repo, "checkout", "-q", "dev/build");
+  const tipBefore = git(repo, "rev-parse", "HEAD");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge the lane that moved the marker", "lane");
+  return { repo, before, lane, landed: tipBefore + "..HEAD" };
+}
+test("a pathspec env var does not move LEGACY_BEFORE when the dev/build tip no longer holds the marker", (t) => {
+  const { repo, before } = markerMovedOnDevBuild(t);
+  for (const name of PATHSPEC_ENVS) {
+    const cutoff = run(repo, ["legacy-before"], { [name]: "1" });
+    assert.equal(cutoff.status, 0, name + ": " + cutoff.stderr);
+    assert.equal(cutoff.stdout.trim(), before, name + "=1 must leave LEGACY_BEFORE at the dev/build commit before the landing");
+  }
+});
+test("a pathspec env var does not let verify-report read the report path of a copyless lane after the landing", (t) => {
+  const { repo, lane } = markerMovedOnDevBuild(t);
+  for (const name of PATHSPEC_ENVS) {
+    const result = run(repo, ["verify-report", lane], { [name]: "1" });
+    assert.notEqual(result.status, 0, name + "=1 must not let a copyless receipt of " + lane + " read its report paths");
+    assert.match(result.stderr, /REPORT-COPY: .* has no reportSha256/);
+    assert.match(result.stderr, /is not in the history of LEGACY_BEFORE/);
+  }
+});
+test("a pathspec env var does not let check-review-receipts cover a copyless landing after the copies", (t) => {
+  const { repo, landed } = markerMovedOnDevBuild(t);
+  for (const name of PATHSPEC_ENVS) {
+    const checked = checkRange(repo, landed, { [name]: "1" });
+    assert.notEqual(checked.status, 0, name + "=1 must not cover the copyless landing " + landed);
+    assert.match(outputOf(checked), /REPORT-COPY: .* has no reportSha256/);
+  }
+});
+
 function noDevBuildBranch(t, at) {
   const repo = makeRepo(t);
   const head = copylessReceipt(repo, commit(repo, "old landing"));
@@ -149,14 +190,18 @@ test("a first-parent walk that comes back empty while the dev/build tip holds th
   const late = train(repo, "late", { land: false });
   landCopiesRule(repo);
   git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge the late train", "late");
-  const magicOff = { GIT_LITERAL_PATHSPECS: "1" };
+  const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-empty-walk-"));
+  t.after(() => fs.rmSync(stubDir, { recursive: true, force: true }));
+  const realGit = spawnSync("bash", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  fs.writeFileSync(path.join(stubDir, "git"), `#!/bin/bash\n[ "$1" = rev-list ] && [ "$2" = --first-parent ] && exit 0\nexec ${JSON.stringify(realGit)} "$@"\n`, { mode: 0o755 });
+  const emptyWalk = { PATH: stubDir + ":" + process.env.PATH };
   const unreadable = /cannot be placed before the report copies, because git cannot read where they landed/;
   for (const head of [early, late]) {
-    const result = run(subdirOf(repo), ["verify-report", head], magicOff);
+    const result = run(subdirOf(repo), ["verify-report", head], emptyWalk);
     assert.notEqual(result.status, 0, "an empty walk must not make " + head + " legacy");
     assert.match(result.stderr, unreadable);
   }
-  const cutoff = run(subdirOf(repo), ["legacy-before"], magicOff);
+  const cutoff = run(subdirOf(repo), ["legacy-before"], emptyWalk);
   assert.notEqual(cutoff.status, 0, "an empty walk has no LEGACY_BEFORE, not the dev/build tip: " + cutoff.stdout);
   assert.match(cutoff.stderr, /LEGACY-BEFORE: /);
 });
