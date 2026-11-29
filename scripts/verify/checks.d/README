@@ -74,7 +74,9 @@ The tree under check
   checks that nothing differs from the index; a tree that fails this is removed and made again. So a run writes only
   the files that differ from the last one. One run at a time holds the tree (a kernel lock on
   parentodo-check-snapshot.lock). A second run in the same worktree, a machine without lockf or flock, and a tree git
-  cannot fill get a temporary worktree instead, removed when the run ends, and the run says so in one line.
+  cannot fill get a temporary worktree instead, removed when the run ends, and the run says so in one line. The
+  merge gate (MERGE_GATE=true) always checks a temporary worktree: a tool may keep results by file path and time, as
+  SwiftLint does, and the kept tree has the same paths in every run.
 - PARENTODO_CHECK_ROOT is the top of the tree under check. It is also the working directory of the check, the
   answer of "git rev-parse --show-toplevel", and "$(dirname "$0")/../../.." (in node: __dirname of a file in it).
 - Read files only under PARENTODO_CHECK_ROOT. Never read the checkout the user works in.
@@ -206,7 +208,8 @@ Slow checks (the rest take under a second; measured on the M4)
 - Every hook run appends one line to <git-common-dir>/parentodo-hook-timing.log: time (UTC), hook (pre-commit,
   commit-msg, pre-push), tree (12 hex), mode, checks run, seconds, seconds waited for a check slot, exit code,
   tab-separated. The hooks set PARENTODO_HOOK and the runner writes the line as it ends, also when it fails; a log
-  that cannot be written never fails the hook. "node scripts/verify/hook-timing.js report [--log <file>]" prints, per
+  that cannot be written never fails the hook. PARENTODO_HOOK_TIMING_LOG names another file (a test that commits
+  through the real hooks sets it). "node scripts/verify/hook-timing.js report [--log <file>]" prints, per
   hook, the runs and the p50 and p95 of the seconds and of the slot wait. A commit that ends in the merge or
   protected-branch branch of pre-commit never reaches the runner and logs nothing.
 - make setup (scripts/setup.sh) calls 11-architecture.sh and 50-functions-tests.sh with --warm, so a

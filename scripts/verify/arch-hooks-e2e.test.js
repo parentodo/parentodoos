@@ -60,6 +60,8 @@ function commit(message) {
 
 before(() => {
   scratch = fs.mkdtempSync(path.join(os.tmpdir(), "swiftrules-e2e-"));
+  // These commits run the real hooks of this clone: their times, two of them refusals, stay out of its timing log.
+  process.env.PARENTODO_HOOK_TIMING_LOG = path.join(scratch, "hook-timing.log");
   tree = path.join(scratch, "tree");
   execFileSync("git", ["worktree", "add", "--quiet", "--detach", tree, "HEAD"], { cwd: repo });
   try {

@@ -35,7 +35,8 @@
 set -euo pipefail
 
 # A hook names itself in PARENTODO_HOOK, and its run then ends with one line in <git-common-dir>/parentodo-hook-timing.log
-# (scripts/verify/hook-timing.js reads it). Neither variable reaches a check, so a run that a check starts logs nothing.
+# (scripts/verify/hook-timing.js reads it), or in the file PARENTODO_HOOK_TIMING_LOG names. Neither PARENTODO_HOOK nor
+# PARENTODO_HOOK_WAIT reaches a check, so a run that a check starts logs nothing.
 hook="${PARENTODO_HOOK:-}"
 waited="${PARENTODO_HOOK_WAIT:-0}"
 unset PARENTODO_HOOK PARENTODO_HOOK_WAIT
@@ -48,9 +49,10 @@ log_run() {
   local status=$? common
   [ -n "$hook" ] || return 0
   [[ "$waited" =~ ^[0-9]+(\.[0-9]+)?$ ]] || waited=0
-  common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
+  common="${PARENTODO_HOOK_TIMING_LOG:-}"
+  [ -n "$common" ] || common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/parentodo-hook-timing.log" || return 0
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$hook" "$(printf '%s' "${tree:--}" | cut -c1-12)" "$asked" "$ran" \
-    "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began_at")" "$waited" "$status" >>"$common/parentodo-hook-timing.log" || true
+    "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began_at")" "$waited" "$status" >>"$common" || true
 }
 trap 'log_run 2>/dev/null || true' EXIT
 
@@ -183,18 +185,27 @@ if [ "$mode" != --all ]; then
     ! fill >/dev/null 2>&1 || return 0
     git worktree remove --force "$kept" >/dev/null 2>&1 || true
     rm -rf "$kept"
-    git worktree prune >/dev/null 2>&1 || true
-    git worktree add --quiet --detach --no-checkout "$kept" "$head" >&2 && fill
+    # --force takes the path over from a registration whose folder is gone. Never "git worktree prune": that drops
+    # every worktree whose folder is missing, such as a lane on a volume that is not mounted.
+    git worktree add --force --quiet --detach --no-checkout "$kept" "$head" >&2 && fill
   }
-  busy=0
-  keep || busy=$?
-  if [ "$busy" -eq 0 ]; then
+  # The merge gate checks a new tree every time: a tool may keep results by file path and time (SwiftLint does), and
+  # the kept tree has the same paths in every run.
+  busy=gate
+  if [ "${MERGE_GATE:-false}" != true ]; then
+    busy=0
+    keep || busy=$?
+  fi
+  if [ "$busy" = 0 ]; then
     snapshot="$kept"
   else
     exec 9>&-
     # 75: lockf could not take the lock at once.
-    if [ "$busy" -eq 75 ]; then busy="in use by another run"; else busy="not usable (no lockf or flock, or git could not fill it; the lines above say why)"; fi
-    echo "run-checks: the kept snapshot of this worktree is $busy, so this run checks a temporary copy." >&2
+    case "$busy" in
+      gate) ;;
+      75) echo "run-checks: the kept snapshot of this worktree is in use by another run, so this run checks a temporary copy." >&2 ;;
+      *) echo "run-checks: the kept snapshot of this worktree is not usable (no lockf or flock, or git could not fill it; the lines above say why), so this run checks a temporary copy." >&2 ;;
+    esac
     snapshot="$scratch/tree"
     git worktree add --quiet --detach --no-checkout "$snapshot" "$head" >&2
     git -C "$snapshot" read-tree "$tree"
