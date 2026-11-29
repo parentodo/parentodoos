@@ -8,9 +8,10 @@ import UIKit
 /// day can then be picked, and the save refuses it (SR-074).
 @Suite("NewEdit date picker keeps the stored day", .serialized) @MainActor
 struct NewEditDatePickerStoredDayTests {
+    /// The host zone, because the edit prefill parses the stored day in the process time zone.
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+        calendar.timeZone = .current
         return calendar
     }()
 
