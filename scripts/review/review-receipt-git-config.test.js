@@ -1,10 +1,11 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const { spawnSync } = require("node:child_process");
-const { git, run, makeRepo, commitFiles, scenario, stampReport, forgeSelf, receiptDir, swiftTests, assertSelfRefused } = require("./review-receipt.fixture.js");
+const { git, run, makeRepo, commitFiles, scenario, stampReport, forgeSelf, receiptDir, swiftTests, assertSelfAccepted, assertSelfRefused } = require("./review-receipt.fixture.js");
 
 const PINNED_CHECK = path.join(__dirname, "..", "verify", "check-pinned-test-values.js");
 const PINNED = "parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift";
@@ -344,4 +345,56 @@ test("self receipt: skills, hooks, .claude and .agents inside a test folder are 
   ]) {
     assertSelfRefused(scenario(t, null, { [file]: "x\n" }), file);
   }
+});
+
+// Points one index entry at another blob or mode and keeps HEAD's cached tree, so git status still reads the index
+// as HEAD's tree.
+function forgeIndexEntry(dir, name, { oid, mode }) {
+  const file = path.join(dir, ".git", "index");
+  const buf = fs.readFileSync(file);
+  assert.equal(buf.readUInt32BE(4), 2, "the forge writes an index v2");
+  let found = false;
+  for (let i = 0, at = 12; i < buf.readUInt32BE(8); i++) {
+    const len = buf.readUInt16BE(at + 60) & 0xfff;
+    if (buf.toString("utf8", at + 62, at + 62 + len) === name) {
+      found = true;
+      if (oid) Buffer.from(oid, "hex").copy(buf, at + 40);
+      if (mode) buf.writeUInt32BE(mode, at + 24);
+    }
+    at += Math.floor((62 + len + 8) / 8) * 8;
+  }
+  assert.ok(found, name + " is not in the index");
+  const body = buf.subarray(0, buf.length - 20);
+  fs.writeFileSync(file, Buffer.concat([body, crypto.createHash("sha1").update(body).digest()]));
+}
+
+for (const how of ["core.worktree", "GIT_WORK_TREE"]) {
+  test(`${how} at another checkout of HEAD hides no edit from the TREE-DIRTY check`, (t) => {
+    const { repo, base } = scenario(t, { "docs/tracked.md": "# t\n" }, { "docs/x.md": "# x\n" });
+    const other = repo + "-wt";
+    t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+    git(repo, "worktree", "add", "--detach", "-q", other, "HEAD");
+    fs.appendFileSync(path.join(repo, "docs", "tracked.md"), "dirty\n");
+    if (how === "core.worktree") git(repo, "config", "core.worktree", other);
+    const env = how === "GIT_WORK_TREE" ? { GIT_WORK_TREE: other } : {};
+    assert.equal(spawnSyncGit(repo, env, "status", "--porcelain"), "", "git must read the other checkout");
+    assertTreeDirty(repo, base, env, how);
+  });
+}
+
+test("an index entry forged to another blob, with HEAD's cached tree kept, is named by the TREE-DIRTY check", (t) => {
+  const { repo, base } = scenario(t, { "docs/tracked.md": "# t\n" }, { "docs/x.md": "# x\n" });
+  git(repo, "read-tree", "HEAD");
+  fs.writeFileSync(path.join(repo, "docs", "tracked.md"), "# EVIL\n");
+  forgeIndexEntry(repo, "docs/tracked.md", { oid: git(repo, "hash-object", "-w", "docs/tracked.md") });
+  assert.equal(git(repo, "status", "--porcelain"), "", "the cached tree must hide the forged entry from git status");
+  assertTreeDirty(repo, base, {}, "docs/tracked.md: the index entry is not HEAD's");
+});
+
+test("with core.fileMode=false an exec bit git does not track is no TREE-DIRTY offender", (t) => {
+  const s = scenario(t, { "docs/tracked.md": "# t\n" }, { "docs/x.md": "# x\n" });
+  git(s.repo, "config", "core.fileMode", "false");
+  fs.chmodSync(path.join(s.repo, "docs", "tracked.md"), 0o755);
+  assert.equal(git(s.repo, "status", "--porcelain"), "");
+  assertSelfAccepted(s);
 });

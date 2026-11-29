@@ -1,6 +1,7 @@
 // The pass store of the checks (check-stamps.js) and its use by run-checks.sh: a tree check that passed on a tree is
 // skipped on that tree, an outside check runs every time, and only a commit the runner made counts as a pass.
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -372,4 +373,59 @@ test("a runner without scripts/verify/lib/tree-bytes.js counts no pass on --all"
   assert.equal(run(["--all"]).status, 0);
   fs.rmSync(path.join(repo, "scripts", "verify", "lib", "tree-bytes.js"));
   assert.deepEqual(run(["--all"]).ran, sorted(ALL_IDS));
+});
+
+// Points one index entry at another blob or mode and keeps HEAD's cached tree, so git status still reads the index
+// as HEAD's tree.
+function forgeIndexEntry(dir, name, { oid, mode }) {
+  const file = path.join(dir, ".git", "index");
+  const buf = fs.readFileSync(file);
+  assert.equal(buf.readUInt32BE(4), 2, "the forge writes an index v2");
+  let found = false;
+  for (let i = 0, at = 12; i < buf.readUInt32BE(8); i++) {
+    const len = buf.readUInt16BE(at + 60) & 0xfff;
+    if (buf.toString("utf8", at + 62, at + 62 + len) === name) {
+      found = true;
+      if (oid) Buffer.from(oid, "hex").copy(buf, at + 40);
+      if (mode) buf.writeUInt32BE(mode, at + 24);
+    }
+    at += Math.floor((62 + len + 8) / 8) * 8;
+  }
+  assert.ok(found, name + " is not in the index");
+  const body = buf.subarray(0, buf.length - 20);
+  fs.writeFileSync(file, Buffer.concat([body, crypto.createHash("sha1").update(body).digest()]));
+}
+
+for (const how of ["core.worktree", "GIT_WORK_TREE"]) {
+  test(`${how} at another checkout of HEAD hides no edit: no pass counts`, (t) => {
+    const { run, repo, git } = sandbox(t);
+    assert.equal(run(["--all"]).status, 0);
+    const other = path.join(path.dirname(repo), "other");
+    git("worktree", "add", "--detach", "-q", other, "HEAD");
+    fs.writeFileSync(path.join(repo, "data.txt"), "edited\n");
+    if (how === "core.worktree") git("config", "core.worktree", other);
+    const extra = how === "GIT_WORK_TREE" ? { GIT_WORK_TREE: other } : {};
+    assert.equal(spawnSync("git", ["status", "--porcelain"], { cwd: repo, env: { ...env, ...extra }, encoding: "utf8" }).stdout, "", "git must read the other checkout");
+    assert.deepEqual(run(["--all"], extra).ran, sorted(ALL_IDS));
+  });
+}
+
+test("an index entry forged to another blob, with HEAD's cached tree kept, makes the checkout dirty: no pass counts", (t) => {
+  const { run, repo, git } = sandbox(t);
+  assert.equal(run(["--all"]).status, 0);
+  const file = "scripts/verify/checks.d/README";
+  git("read-tree", "HEAD");
+  fs.writeFileSync(path.join(repo, file), "evil\n");
+  forgeIndexEntry(repo, file, { oid: git("hash-object", "-w", file) });
+  assert.equal(git("status", "--porcelain"), "", "the cached tree must hide the forged entry from git status");
+  assert.deepEqual(run(["--all"]).ran, sorted(ALL_IDS));
+});
+
+test("with core.fileMode=false an exec bit git does not track leaves the checkout clean: the passes count", (t) => {
+  const { run, repo, git } = sandbox(t);
+  git("config", "core.fileMode", "false");
+  assert.equal(run(["--all"]).status, 0);
+  fs.chmodSync(path.join(repo, "data.txt"), 0o755);
+  assert.equal(git("status", "--porcelain"), "");
+  assert.deepEqual(run(["--all"]).ran, sorted(OUTSIDE_IDS));
 });

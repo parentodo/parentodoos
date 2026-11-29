@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -367,4 +368,89 @@ test("a git that fails while the tree is read leaves the tree neither clean nor 
   const broken = { ...env, PATH: path.dirname(shim) + ":" + env.PATH };
   assert.equal(headTree(dir, broken).clean, false);
   assert.equal(headTree(dir, broken).unchanged(), false);
+});
+
+// Points one index entry at another blob or mode and keeps HEAD's cached tree, so git status still reads the index
+// as HEAD's tree.
+function forgeIndexEntry(dir, name, { oid, mode }) {
+  const file = path.join(dir, ".git", "index");
+  const buf = fs.readFileSync(file);
+  assert.equal(buf.readUInt32BE(4), 2, "the forge writes an index v2");
+  let found = false;
+  for (let i = 0, at = 12; i < buf.readUInt32BE(8); i++) {
+    const len = buf.readUInt16BE(at + 60) & 0xfff;
+    if (buf.toString("utf8", at + 62, at + 62 + len) === name) {
+      found = true;
+      if (oid) Buffer.from(oid, "hex").copy(buf, at + 40);
+      if (mode) buf.writeUInt32BE(mode, at + 24);
+    }
+    at += Math.floor((62 + len + 8) / 8) * 8;
+  }
+  assert.ok(found, name + " is not in the index");
+  const body = buf.subarray(0, buf.length - 20);
+  fs.writeFileSync(file, Buffer.concat([body, crypto.createHash("sha1").update(body).digest()]));
+}
+
+function laneRepo(t) {
+  const dir = fs.realpathSync(tmp(t));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  const git = (...args) => {
+    const out = spawnSync("git", args, { cwd: dir, env, encoding: "utf8" });
+    assert.equal(out.status, 0, args.join(" ") + ": " + out.stderr);
+    return out.stdout;
+  };
+  git("init", "-q", "-b", "main");
+  fs.mkdirSync(path.join(dir, "sub"));
+  fs.writeFileSync(path.join(dir, "sub", "a.txt"), "a\n");
+  git("add", "-A");
+  git("commit", "-q", "-m", "a");
+  return { dir, env, git };
+}
+
+for (const how of ["core.worktree", "GIT_WORK_TREE"]) {
+  test(`${how} at another checkout of HEAD hides no edit from the clean and unchanged tree checks`, (t) => {
+    const { dir, env, git } = laneRepo(t);
+    const other = dir + "-wt";
+    t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+    git("worktree", "add", "--detach", "-q", other, "HEAD");
+    const head = headTree(dir, env);
+    assert.equal(head.clean, true);
+    fs.writeFileSync(path.join(dir, "sub", "a.txt"), "EVIL\n");
+    if (how === "core.worktree") git("config", "core.worktree", other);
+    const judge = how === "GIT_WORK_TREE" ? { ...env, GIT_WORK_TREE: other } : env;
+    assert.equal(spawnSync("git", ["status", "--porcelain"], { cwd: dir, env: judge, encoding: "utf8" }).stdout, "", "git must read the other checkout");
+    const seen = headTree(dir, judge);
+    assert.equal(seen.clean, false);
+    assert.equal(seen.unchanged(), false);
+    if (how === "core.worktree") assert.equal(head.unchanged(), false);
+  });
+}
+
+for (const kind of ["blob", "mode"]) {
+  test(`an index entry forged to another ${kind}, with HEAD's cached tree kept, leaves the tree neither clean nor unchanged`, (t) => {
+    const { dir, env, git } = laneRepo(t);
+    const head = headTree(dir, env);
+    assert.equal(head.clean, true);
+    git("read-tree", "HEAD");
+    if (kind === "blob") {
+      fs.writeFileSync(path.join(dir, "sub", "a.txt"), "EVIL\n");
+      forgeIndexEntry(dir, "sub/a.txt", { oid: git("hash-object", "-w", "sub/a.txt").trim() });
+    } else {
+      fs.chmodSync(path.join(dir, "sub", "a.txt"), 0o755);
+      forgeIndexEntry(dir, "sub/a.txt", { mode: 0o100755 });
+    }
+    assert.equal(git("status", "--porcelain"), "", "the cached tree must hide the forged entry from git status");
+    assert.equal(headTree(dir, env).clean, false);
+    assert.equal(head.unchanged(), false);
+  });
+}
+
+test("with core.fileMode=false an exec bit git does not track leaves the tree clean and unchanged", (t) => {
+  const { dir, env, git } = laneRepo(t);
+  git("config", "core.fileMode", "false");
+  const head = headTree(dir, env);
+  fs.chmodSync(path.join(dir, "sub", "a.txt"), 0o755);
+  assert.equal(git("status", "--porcelain"), "");
+  assert.equal(headTree(dir, env).clean, true);
+  assert.equal(head.unchanged(), true);
 });

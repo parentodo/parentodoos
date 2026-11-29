@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const crypto = require("node:crypto");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
@@ -156,4 +157,110 @@ test("a folder outside any repository fails closed: null, and the CLI prints a ?
   assert.equal(out.status, 2);
   assert.match(out.stdout, /^\? git rev-parse --show-toplevel failed/);
   assert.equal(cli(dir, "--nope").status, 2);
+});
+
+// Points one index entry at another blob or mode and keeps HEAD's cached tree, so git status still reads the index
+// as HEAD's tree.
+function forgeIndexEntry(dir, name, { oid, mode }) {
+  const file = path.join(dir, ".git", "index");
+  const buf = fs.readFileSync(file);
+  assert.equal(buf.readUInt32BE(4), 2, "the forge writes an index v2");
+  let found = false;
+  for (let i = 0, at = 12; i < buf.readUInt32BE(8); i++) {
+    const len = buf.readUInt16BE(at + 60) & 0xfff;
+    if (buf.toString("utf8", at + 62, at + 62 + len) === name) {
+      found = true;
+      if (oid) Buffer.from(oid, "hex").copy(buf, at + 40);
+      if (mode) buf.writeUInt32BE(mode, at + 24);
+    }
+    at += Math.floor((62 + len + 8) / 8) * 8;
+  }
+  assert.ok(found, name + " is not in the index");
+  const body = buf.subarray(0, buf.length - 20);
+  fs.writeFileSync(file, Buffer.concat([body, crypto.createHash("sha1").update(body).digest()]));
+}
+
+for (const kind of ["blob", "mode"]) {
+  test(`full mode names an index entry forged to another ${kind} that git status calls HEAD's; bytes-only compares no tree`, (t) => {
+    const r = repo(t);
+    r.git("read-tree", "HEAD");
+    const file = path.join(r.dir, "docs", "b.md");
+    if (kind === "blob") {
+      fs.writeFileSync(file, "EVIL\n");
+      forgeIndexEntry(r.dir, "docs/b.md", { oid: r.git("hash-object", "-w", "docs/b.md").trim() });
+    } else {
+      fs.chmodSync(file, 0o755);
+      forgeIndexEntry(r.dir, "docs/b.md", { mode: 0o100755 });
+    }
+    assert.equal(r.git("status", "--porcelain"), "", "the cached tree must hide the forged entry from git status");
+    assert.notEqual(r.git("ls-files", "-s", "docs/b.md"), r.git("ls-tree", "HEAD", "docs/b.md").replace(" blob ", " ").replace("\t", " 0\t"));
+    assert.deepEqual(treeChanges(r.dir, env), ["docs/b.md: the index entry is not HEAD's"]);
+    assert.deepEqual(treeChanges(r.dir, env, { bytesOnly: true }), []);
+  });
+}
+
+test("full mode names a path only in the index and a path only in HEAD", (t) => {
+  const r = repo(t);
+  fs.writeFileSync(path.join(r.dir, "new.md"), "t\n");
+  r.git("add", "new.md");
+  r.git("rm", "-q", "--cached", "a.sh");
+  assert.deepEqual(treeChanges(r.dir, env, { untracked: "no" }).filter((l) => l.includes("HEAD")), ["new.md: the index entry is not HEAD's", "a.sh: HEAD has it and the index does not"]);
+});
+
+for (const target of ["another checkout of HEAD", "the checkout itself"]) {
+  test(`core.worktree set to ${target} fails closed in both modes: null, and the CLI names the key and exits 2`, (t) => {
+    const r = repo(t);
+    const other = r.dir + "-wt";
+    t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+    r.git("worktree", "add", "--detach", "-q", other, "HEAD");
+    fs.writeFileSync(path.join(r.dir, "docs", "b.md"), "EVIL\n");
+    r.git("config", "core.worktree", target === "the checkout itself" ? r.dir : other);
+    assert.equal(treeChanges(r.dir, env), null);
+    assert.equal(treeChanges(r.dir, env, { bytesOnly: true }), null);
+    const out = cli(r.dir);
+    assert.equal(out.status, 2);
+    assert.match(out.stdout, /^\? core\.worktree is set/);
+  });
+}
+
+test("GIT_WORK_TREE at another checkout of HEAD fails closed in both modes, at the checkout itself it is clean", (t) => {
+  const r = repo(t);
+  const other = r.dir + "-wt";
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  r.git("worktree", "add", "--detach", "-q", other, "HEAD");
+  assert.deepEqual(treeChanges(r.dir, { ...env, GIT_WORK_TREE: r.dir }), []);
+  fs.writeFileSync(path.join(r.dir, "docs", "b.md"), "EVIL\n");
+  const moved = { ...env, GIT_WORK_TREE: other };
+  assert.equal(spawnSync("git", ["status", "--porcelain"], { cwd: r.dir, env: moved, encoding: "utf8" }).stdout, "", "git must read the other checkout");
+  assert.equal(treeChanges(r.dir, moved), null);
+  assert.equal(treeChanges(path.join(r.dir, "docs"), moved, { bytesOnly: true }), null);
+  const out = spawnSync("node", [CLI], { cwd: r.dir, env: moved, encoding: "utf8" });
+  assert.equal(out.status, 2);
+  assert.match(out.stdout, /GIT_WORK_TREE/);
+});
+
+test("a linked worktree and a folder in it are clean in both modes", (t) => {
+  const r = repo(t);
+  const other = r.dir + "-wt";
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  r.git("worktree", "add", "--detach", "-q", other, "HEAD");
+  assert.deepEqual(treeChanges(other, env), []);
+  assert.deepEqual(treeChanges(path.join(other, "docs"), env, { bytesOnly: true }), []);
+  fs.writeFileSync(path.join(other, "docs", "b.md"), "EVIL\n");
+  assert.deepEqual(treeChanges(path.join(other, "docs"), env).map((l) => l.split(":")[0]), [" M docs/b.md", "docs/b.md"]);
+});
+
+test("with core.fileMode=false an exec bit git does not track is no offender; with core.fileMode=true it is", (t) => {
+  const r = repo(t);
+  r.git("config", "core.fileMode", "false");
+  fs.chmodSync(path.join(r.dir, "docs", "b.md"), 0o755);
+  fs.writeFileSync(path.join(r.dir, "new.sh"), "t\n", { mode: 0o755 });
+  r.git("add", "new.sh");
+  r.git("commit", "-q", "-m", "new script");
+  assert.match(r.git("ls-files", "-s", "new.sh"), /^100644 /);
+  assert.equal(r.git("status", "--porcelain"), "");
+  assert.deepEqual(treeChanges(r.dir, env), []);
+  assert.deepEqual(treeChanges(r.dir, env, { bytesOnly: true }), []);
+  r.git("config", "core.fileMode", "true");
+  assert.deepEqual(treeChanges(r.dir, env, { bytesOnly: true }), ["docs/b.md has an exec bit that is not its index mode 100644", "new.sh has an exec bit that is not its index mode 100644"]);
 });

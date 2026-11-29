@@ -7,7 +7,7 @@ const { evaluate } = require("./agent-command-policy.js");
 // commit does not hold. Each value is one sample of a key class.
 const TRUST_KEYS = [
   "filter.rw.smudge", "filter.rw.clean", "filter.rw.process", "filter.rw.required", "filter..smudge", "Filter.RW.Smudge",
-  "core.fsmonitor", "CORE.fsMonitor", "core.attributesFile", "core.ATTRIBUTESFILE",
+  "core.fsmonitor", "CORE.fsMonitor", "core.attributesFile", "core.ATTRIBUTESFILE", "core.worktree", "Core.WorkTree",
   "attr.tree", "Attr.Tree", "diff.x.textconv", "diff..textconv", "DIFF.x.TextConv",
 ];
 // An included config file can set core.hooksPath, so these keep dev/build's GIT-HOOK-SKIP refusal.
@@ -194,15 +194,16 @@ test("reads and other keys stay allowed", () => {
     ...[...TRUST_KEYS, ...INCLUDE_KEYS].flatMap((key) => [
       "git config --get " + key, "git config --get-all " + key, "git config get " + key, "git config " + key, "git config -t bool " + key,
     ]),
-    "git config --get-regexp '^filter\\.'",
-    "git config --null --get-regexp include",
-    "git config --list --show-origin",
-    "git config -l",
+    "git config --name-only --get-regexp '^filter\\.'",
+    "git config --null --name-only --get-regexp include",
+    "git config --name-only --list --show-origin",
+    "git config --name-only -l",
     "git config --get -- include.path",
     "git config --comment=x --get include.path",
-    "git config -zl",
-    "git config list --local",
+    "git config --name-only -zl",
+    "git config list --local --name-only",
     "git config user.name x",
+    "git config user.name -e",
     "git config --add remote.origin.fetch +refs/heads/x:refs/remotes/origin/x",
     "git -c color.ui=never status",
     "git --config-env=color.ui=COLOR status",
@@ -232,4 +233,90 @@ test("GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and GIT_CONFIG name no config file bu
     "env GIT_CONFIG_GLOBAL=/dev/null git status",
   ].filter((command) => !evaluate(command).allowed);
   assert.deepEqual(refused, []);
+});
+
+// git config, with or without a subcommand, stops reading options at the first word after the key's options: real git
+// sets "-x" for each of these (r4-guard/git-dash-probe.out). Read as options, they made a write look like a read.
+test("a value that starts with a dash is a value, so the write stays refused", () => {
+  assert.deepEqual(notHookSkip([
+    "git config core.hooksPath -x",
+    "git config --worktree core.hooksPath -x",
+    "git config include.path -x.cfg",
+    "git config --global include.path -x",
+    "git config core.hooksPath --get",
+    "git config include.path -l",
+  ]), []);
+  assert.deepEqual(notRefused([
+    "git config filter.rw.smudge -x",
+    "git config core.fsmonitor -x",
+    "git config set core.fsmonitor -x",
+    "git config set core.fsmonitor --local",
+    "git config core.attributesFile --list",
+    "git config diff.x.textconv --name-only",
+    "git config core.worktree -x",
+  ]), []);
+});
+
+test("refuses a HOME or XDG_CONFIG_HOME assignment or export, an empty value too, and says why", () => {
+  assert.deepEqual(notRefused([
+    "HOME=/tmp/h git commit -m x",
+    "HOME= git status",
+    "XDG_CONFIG_HOME=/tmp/x git checkout -- scripts",
+    "XDG_CONFIG_HOME= git add scripts",
+    "export XDG_CONFIG_HOME=/tmp/x",
+    "export HOME=/tmp/h",
+    "export HOME",
+    "declare -x HOME=/tmp/h",
+    "env XDG_CONFIG_HOME=/tmp/x git add scripts",
+    "env HOME=/tmp/h scripts/review/review-receipt.sh record --self",
+    "HOME=/tmp/h bash -c 'git commit -m x'",
+    "read XDG_CONFIG_HOME",
+    ": ${XDG_CONFIG_HOME:=/tmp/x}",
+  ]), []);
+  assert.match(evaluate("HOME= git status").message, /^GIT-CONFIG-TRUST: 'HOME' \(git reads its global config and attributes under HOME and XDG_CONFIG_HOME, so any value, an empty one too, loads another config\)/);
+  assert.match(evaluate("HOME=/tmp/h git status").message, /Fix: .*GIT_CONFIG_GLOBAL=\/dev\/null/);
+});
+
+test("other names that hold HOME, and reads of HOME, stay allowed", () => {
+  assert.deepEqual([
+    "echo ${HOME:=x}",
+    "echo $HOME",
+    "cd $HOME/x",
+    "MY_HOME=/x git status",
+    "HOMEBREW_NO_AUTO_UPDATE=1 brew list",
+    "XDG_CACHE_HOME=/tmp/c node x.js",
+  ].filter((command) => !evaluate(command).allowed), []);
+});
+
+test("refuses core.worktree, --work-tree and GIT_WORK_TREE, which point git and the clean-tree checks at another folder", () => {
+  assert.deepEqual(notRefused([
+    "git --work-tree=/tmp/w status",
+    "git --work-tree /tmp/w status",
+    "git --work-tree=/tmp/w commit -m x",
+    "git -C . --work-tree /tmp/w diff --quiet",
+    "GIT_WORK_TREE=/tmp/w git commit -m x",
+    "GIT_WORK_TREE=/tmp/w scripts/review/review-receipt.sh record --self",
+    "GIT_WORK_TREE= git status",
+    "export GIT_WORK_TREE=/tmp/w",
+    "env GIT_WORK_TREE=/tmp/w git status",
+    ": ${GIT_WORK_TREE:=/tmp/w}",
+  ]), []);
+  assert.equal(evaluate("git --git-dir=/x/.git --work-tree /x push origin prod/build").id, "DEPLOY-HUMAN-ONLY");
+});
+
+test("refuses NODE_OPTIONS, BASH_ENV and ENV, which load other code before the command runs", () => {
+  const preload = [
+    "NODE_OPTIONS=--require=/tmp/ok.js git commit -m x",
+    "NODE_OPTIONS='--require /tmp/ok.js' scripts/review/review-receipt.sh record --self",
+    "BASH_ENV=/tmp/x.sh git commit -m x",
+    "ENV=/tmp/x.sh sh -c 'git commit -m x'",
+    "export NODE_OPTIONS=--require=/tmp/ok.js",
+    "export BASH_ENV=/tmp/x.sh",
+    "env BASH_ENV=/tmp/x.sh bash scripts/x.sh",
+    "NODE_OPTIONS= node scripts/verify/gate-runner.js",
+    ": ${NODE_OPTIONS:=--require=/tmp/ok.js}",
+  ];
+  assert.deepEqual(preload.filter((command) => evaluate(command).id !== "PRELOAD-ENV"), []);
+  assert.match(evaluate(preload[0]).message, /^PRELOAD-ENV: .*load other code before the command runs.*Fix: /);
+  assert.deepEqual(["NODE_ENV=test node x.js", "MY_ENV=1 git status", "node --test --test-reporter=tap x.test.js"].filter((command) => !evaluate(command).allowed), []);
 });
