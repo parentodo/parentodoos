@@ -23,8 +23,9 @@ flush() {
   [[ ${#block[@]} -eq 0 ]] && return 0
   local line key value inv="" cfg="" why="" file="" from="" to=""
   for line in "${block[@]}"; do
-    key="${line%%: *}"
-    value="${line#*: }"
+    key="${line%%:*}"
+    value="${line#*:}"
+    value="${value# }"
     case "$key" in
       invariant) inv="$value" ;; cfg) cfg="$value" ;; why) why="$value" ;;
       file) file="$value" ;; from) from="$value" ;; to) to="$value" ;;
