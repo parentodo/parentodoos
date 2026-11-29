@@ -90,6 +90,7 @@ test("a covered file that changed without a fingerprint update fails and names t
   put(root, "src/planner.js", "v2\n");
   g(root, "add", "-A");
   assert.match(staged(root)[0] || "", notChecked);
+  assert.deepEqual(all(root), [], "--all reads HEAD, not the index");
   g(root, "commit", "-qm", "planner v2");
   const problems = all(root);
   assert.equal(problems.length, 1);
