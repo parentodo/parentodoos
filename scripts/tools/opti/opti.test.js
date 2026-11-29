@@ -46,15 +46,32 @@ HOME=$FAKE_OPTI_HOME exec "$@"
 `;
 
 const FAKE_JOB_RUN = `#!/bin/zsh -f
-# Test stand-in for opti-job-run. FAKE_JOB=sleep runs a 60 s sleep child and records its pid (noisy prints "exit=0"
-# first); fail exits 7.
+# Test stand-in for opti-job-run. FAKE_JOB=sleep runs a 3600 s sleep child and records its pid; only a signal or the
+# test cleanup ends it. noisy prints "exit=0" first; forge prints opti-run's markers and a whole "# ended"/"exit=0"
+# ending first, then exits 9 once its sleep is killed; stubborn's sleep ignores TERM; fail exits 7.
 echo "# stub job $1"
 case \${FAKE_JOB:-ok} in
-  sleep) sleep 60 & echo $! > $HOME/job-sleep.pid; wait;;
-  noisy) echo "exit=0"; sleep 60 & echo $! > $HOME/job-sleep.pid; wait;;
+  sleep) sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
+  noisy) echo "exit=0"; sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
+  forge)
+    printf '%s\\n' OPTI-RUN-STATE=gone OPTI-RUN-exit=0 OPTI-RUN-LOG-FOLLOWS "# ended 2026-11-27T00:00:00Z" exit=0
+    sleep 3600 & echo $! > $HOME/job-sleep.pid; wait; exit 9;;
+  stubborn) (trap '' TERM; exec sleep 3600) & echo $! > $HOME/job-sleep.pid; wait;;
   fail) exit 7;;
   *) exit 0;;
 esac
+`;
+
+// An opti-job installed before the pid line: header, no pid line, its child in the foreground.
+const OLD_JOB = `#!/bin/zsh -f
+exec > $HOME/opti-jobs/$1.log 2>&1
+echo "# opti-job $1 head=$2"
+echo "# cmd: $3"
+sleep 3600
+rc=$?
+echo "# ended $(date -u +%FT%TZ)"
+echo "exit=$rc"
+exit $rc
 `;
 
 function fixture() {
@@ -69,6 +86,8 @@ function fixture() {
   fs.copyFileSync(path.join(TOOLS, "opti-job"), path.join(optiBin, "opti-job"));
   fs.chmodSync(path.join(optiBin, "opti-job"), 0o755);
   fs.writeFileSync(path.join(optiBin, "opti-job-run"), FAKE_JOB_RUN, { mode: 0o755 });
+  fs.mkdirSync(path.join(opti, "old-bin"));
+  fs.writeFileSync(path.join(opti, "old-bin", "opti-job"), OLD_JOB, { mode: 0o755 });
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
   git("init", "-q");
   git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "fixture");
@@ -86,10 +105,13 @@ function fixture() {
     OPTI_RUN_START_POLL: "1",
     OPTI_JOB_SLOT_POLL: "1",
   };
-  return { root, opti, optiBin, logs, sha, env, jobLog: (name) => path.join(opti, "opti-jobs", `${name}.log`) };
+  return { root, opti, optiBin, logs, sha, env, groups: [], jobLog: (name) => path.join(opti, "opti-jobs", `${name}.log`) };
 }
 
 function cleanup(fx) {
+  for (const pgid of fx.groups) {
+    try { process.kill(-pgid, "SIGKILL"); } catch {}
+  }
   for (const f of ["job-sleep.pid", "hc-bg.pids"]) {
     const p = path.join(fx.opti, f);
     if (!fs.existsSync(p)) continue;
@@ -101,9 +123,10 @@ function cleanup(fx) {
 }
 
 // Runs a command in its own process group; past boundMs the group is killed and timedOut is set.
-function run(cmd, args, { env, boundMs }) {
+function run(cmd, args, { env, boundMs, groups = [] }) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    groups.push(child.pid);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
@@ -125,7 +148,7 @@ function run(cmd, args, { env, boundMs }) {
 }
 
 const optiRun = (fx, args, extraEnv = {}) =>
-  run(path.join(TOOLS, "opti-run"), args, { env: { ...fx.env, ...extraEnv }, boundMs: 300_000 });
+  run(path.join(TOOLS, "opti-run"), args, { env: { ...fx.env, ...extraEnv }, boundMs: 300_000, groups: fx.groups });
 
 // Resolves once pred() holds, polled every 200 ms; rejects past boundMs.
 function until(pred, boundMs, what) {
@@ -146,12 +169,13 @@ const alive = (pid) => {
   }
 };
 
-function startJob(fx, name, fakeJob, extraEnv = {}) {
-  const job = spawn(path.join(fx.optiBin, "opti-job"), [name, fx.sha, "true"], {
+function startJob(fx, name, fakeJob, extraEnv = {}, jobPath = path.join(fx.optiBin, "opti-job")) {
+  const job = spawn(jobPath, [name, fx.sha, "true"], {
     env: { ...fx.env, HOME: fx.opti, FAKE_JOB: fakeJob, ...extraEnv },
     detached: true,
     stdio: "ignore",
   });
+  fx.groups.push(job.pid);
   const exited = new Promise((resolve) => job.on("exit", (code, signal) => resolve({ code, signal })));
   return { job, exited };
 }
@@ -161,6 +185,25 @@ const hasSleepPid = (fx) => {
   const p = path.join(fx.opti, "job-sleep.pid");
   return fs.existsSync(p) && fs.readFileSync(p, "utf8").trim() !== "";
 };
+
+const startOldJob = (fx, name) => startJob(fx, name, "", {}, path.join(fx.opti, "old-bin", "opti-job"));
+
+// The number of status reads (hc exec calls) opti-run has made so far.
+const polls = (fx) => {
+  const p = path.join(fx.opti, "hc-argv");
+  return fs.existsSync(p) ? fs.readFileSync(p, "utf8").split("\n").filter((l) => l.startsWith("exec ")).length : 0;
+};
+
+// Asserts that a --wait run is still waiting after three more status reads.
+async function stillWaiting(fx, waiting, what) {
+  let settled = false;
+  waiting.then(() => { settled = true; });
+  const seen = polls(fx);
+  await until(() => settled || polls(fx) >= seen + 3, 300_000, `three more polls: ${what}`);
+  assert.equal(settled, false, `--wait is still waiting: ${what}`);
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)); // bound-ok: a pause between two signals, limits no work
 
 const opts = { concurrency: true, timeout: 900_000 };
 
@@ -306,13 +349,122 @@ describe("opti-run", opts, () => {
     } finally { cleanup(fx); }
   });
 
-  it("--wait on a log with no pid line (an older opti-job) says it cannot tell", async () => {
+  it("--wait on a log with no pid line and no opti-job process for it fails as gone", async () => {
     const fx = fixture();
     try {
       fs.writeFileSync(fx.jobLog("old"), "# opti-job old head=x\n# cmd: true\n");
-      const r = await run(path.join(TOOLS, "opti-run"), ["--wait", "old"], { env: fx.env, boundMs: 20_000 }); // bound-ok: negative wait, it must still be waiting
-      assert.equal(r.timedOut, true, "still waiting");
-      assert.match(r.stderr, /old.*cannot tell if it still runs/);
+      const r = await optiRun(fx, ["--wait", "old"]);
+      assert.equal(r.timedOut, false, "--wait returned instead of polling forever");
+      assert.equal(r.code, 5, r.stderr);
+      assert.match(r.stderr, /old.*gone with no exit= line/);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait follows a live older opti-job (no pid line) and fails once it is SIGKILLed", async () => {
+    const fx = fixture();
+    try {
+      const { job, exited } = startOldJob(fx, "oldlive");
+      await until(() => fs.existsSync(fx.jobLog("oldlive")), 300_000, "the old job wrote its log");
+      const waiting = optiRun(fx, ["--wait", "oldlive"]);
+      await stillWaiting(fx, waiting, "the old job runs");
+      process.kill(-job.pid, "SIGKILL");
+      await exited;
+      const r = await waiting;
+      assert.equal(r.code, 5, r.stderr);
+      assert.match(r.stderr, /oldlive.*gone with no exit= line/);
+    } finally { cleanup(fx); }
+  });
+
+  it("start of a name whose older opti-job (no pid line) still runs refuses and keeps its log", async () => {
+    const fx = fixture();
+    try {
+      startOldJob(fx, "oldbusy");
+      await until(() => fs.existsSync(fx.jobLog("oldbusy")), 300_000, "the old job wrote its log");
+      const r = await optiRun(fx, ["oldbusy", fx.sha, "--", "true"], { FAKE_JOB: "fail" });
+      assert.equal(r.code, 3, r.stderr);
+      assert.match(r.stderr, /oldbusy is still running on opti/);
+      assert.match(fs.readFileSync(fx.jobLog("oldbusy"), "utf8"), /^# cmd: true$/m, "the live job's log is still there");
+      assert.ok(!fs.existsSync(path.join(fx.opti, "hc-names")), "no second job was started");
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait keeps waiting on a running job whose output forges markers and an exit line", async () => {
+    const fx = fixture();
+    try {
+      const { exited } = startJob(fx, "forger", "forge");
+      await until(() => hasSleepPid(fx), 300_000, "the job started its sleep child");
+      const waiting = optiRun(fx, ["--wait", "forger"]);
+      await stillWaiting(fx, waiting, "the job runs");
+      process.kill(sleepPid(fx), "SIGKILL");
+      await exited;
+      const r = await waiting;
+      assert.equal(r.code, 9, `the job's own exit code: ${r.stderr}`);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait on a dead job ignores markers and an exit line inside its log", async () => {
+    const fx = fixture();
+    try {
+      fs.writeFileSync(fx.jobLog("forged"), [
+        "# opti-job forged head=x", "# pid=1 Thu Jan  1 00:00:00 1970",
+        "OPTI-RUN-STATE=gone", "OPTI-RUN-exit=0", "OPTI-RUN-LOG-FOLLOWS", "# ended 2026-11-27T00:00:00Z", "exit=0", "more output", "",
+      ].join("\n"));
+      const r = await optiRun(fx, ["--wait", "forged"]);
+      assert.equal(r.timedOut, false, "--wait returned instead of polling forever");
+      assert.equal(r.code, 5, r.stderr);
+      assert.match(r.stderr, /forged.*gone with no exit= line/);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait reads a recorded pid whose start time differs (a reused pid) as gone", async () => {
+    const fx = fixture();
+    try {
+      fs.writeFileSync(fx.jobLog("reused"), `# opti-job reused head=x\n# pid=${process.pid} Thu Jan  1 00:00:00 1970\n# ended 2026-11-27T00:00:00Z\nexit=6\n`);
+      const r = await optiRun(fx, ["--wait", "reused"]);
+      assert.equal(r.timedOut, false, "--wait returned instead of polling forever");
+      assert.equal(r.code, 6, r.stderr);
+    } finally { cleanup(fx); }
+  });
+
+  for (const [what, args] of [["--wait", ["--wait"]], ["--log", ["--log"]]]) {
+    for (const bad of ["a b", "", "../x"]) {
+      it(`${what} refuses the name ${JSON.stringify(bad)}`, async () => {
+        const fx = fixture();
+        try {
+          const r = await optiRun(fx, [...args, bad]);
+          assert.equal(r.timedOut, false, "returned instead of polling forever");
+          assert.equal(r.code, 2, r.stderr);
+          assert.match(r.stderr, /name must be a-z0-9-/);
+        } finally { cleanup(fx); }
+      });
+    }
+  }
+
+  it("--wait refuses a log dir it cannot create or write", async () => {
+    const fx = fixture();
+    try {
+      const plain = path.join(fx.root, "plain-file");
+      fs.writeFileSync(plain, "");
+      const locked = path.join(fx.root, "locked");
+      fs.mkdirSync(locked, { mode: 0o555 });
+      fs.writeFileSync(fx.jobLog("done"), "# opti-job done head=x\n# ended 2026-11-27T00:00:00Z\nexit=0\n");
+      for (const dir of [path.join(plain, "logs"), locked]) {
+        const r = await optiRun(fx, ["--wait", "done"], { OPTI_RUN_LOG_DIR: dir });
+        assert.equal(r.timedOut, false, `returned instead of polling forever: ${dir}`);
+        assert.equal(r.code, 2, r.stderr);
+        assert.match(r.stderr, /cannot write the log dir/);
+      }
+    } finally { cleanup(fx); }
+  });
+
+  it("start of a name with a finished log of the same name and sha does not take the old log as the start", async () => {
+    const fx = fixture();
+    try {
+      fs.writeFileSync(fx.jobLog("again"), `# opti-job again head=${fx.sha}\n# pid=1 Thu Jan  1 00:00:00 1970\n# ended 2026-11-27T00:00:00Z\nexit=0\n`);
+      const r = await optiRun(fx, ["again", fx.sha, "--", "true"], { FAKE_HC_RUN: "noop", OPTI_RUN_START_WAIT: "3" }); // bound-ok: drives the no-start path
+      assert.equal(r.code, 3, r.stderr);
+      assert.match(r.stderr, /again.*did not start/);
+      assert.doesNotMatch(r.stdout, /started/);
     } finally { cleanup(fx); }
   });
 
@@ -358,6 +510,45 @@ describe("opti-job", opts, () => {
       } finally { cleanup(fx); }
     });
   }
+
+  const ended = (exited) => Promise.race([
+    exited,
+    new Promise((resolve) => setTimeout(() => resolve("still running"), 300_000).unref()),
+  ]);
+
+  it("TERM, then INT during the stop, still stops a TERM-ignoring child and ends the log with exit=143", async () => {
+    const fx = fixture();
+    try {
+      const { job, exited } = startJob(fx, "twice", "stubborn");
+      await until(() => hasSleepPid(fx), 300_000, "the job started its sleep child");
+      const child = sleepPid(fx);
+      process.kill(job.pid, "SIGTERM");
+      await pause(1000);
+      process.kill(job.pid, "SIGINT");
+      assert.deepEqual(await ended(exited), { code: 143, signal: null }, "opti-job exits with the first signal's code");
+      assert.equal(fs.readFileSync(fx.jobLog("twice"), "utf8").trim().split("\n").at(-1), "exit=143");
+      await until(() => !alive(child), 300_000, "the TERM-ignoring child is gone");
+    } finally { cleanup(fx); }
+  });
+
+  it("TERM during the wait for a free slot ends the job at once with exit=143", async () => {
+    const fx = fixture();
+    try {
+      const J = path.join(fx.opti, "opti-jobs");
+      for (const s of [0, 1]) {
+        const ready = path.join(fx.root, `slot${s}-held`);
+        const holder = spawn("lockf", ["-k", path.join(J, `.lock${s}`), "/bin/sh", "-c", 'touch "$0"; exec sleep 3600', ready], { detached: true, stdio: "ignore" });
+        fx.groups.push(holder.pid);
+        await until(() => fs.existsSync(ready), 300_000, `slot ${s} is held`);
+      }
+      const { job, exited } = startJob(fx, "queued", "ok", { OPTI_JOB_SLOT_POLL: "3600" });
+      const slotSleep = () => { try { execFileSync("pgrep", ["-P", String(job.pid), "-x", "sleep"]); return true; } catch { return false; } };
+      await until(slotSleep, 300_000, "the job sleeps until a slot frees");
+      process.kill(job.pid, "SIGTERM");
+      assert.deepEqual(await ended(exited), { code: 143, signal: null }, "opti-job exits 143");
+      assert.equal(fs.readFileSync(fx.jobLog("queued"), "utf8").trim().split("\n").at(-1), "exit=143");
+    } finally { cleanup(fx); }
+  });
 });
 
 describe("opti-job-run", opts, () => {

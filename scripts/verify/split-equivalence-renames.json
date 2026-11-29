@@ -313,5 +313,12 @@
     "to": "js: the merge gate runs a row again on a tree it passed before, and records no row pass",
     "reason": "Pre-review attack of gate-no-stamp F3: the \"gate: <row>\" pass had no reader and is no longer written; the test still proves the row runs on the second gate and now proves the pass store stays empty.",
     "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: --wait on a log with no pid line (an older opti-job) says it cannot tell",
+    "to": "js: --wait on a log with no pid line and no opti-job process for it fails as gone",
+    "reason": "The old test pinned the hang (a 20 s negative wait on an older opti-job log). opti-run now checks on opti for a live opti-job process in that state, so a log with no pid line and no process fails as gone; the live case has its own test.",
+    "commit": "0000000"
   }
 ]
