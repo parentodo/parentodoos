@@ -2,48 +2,12 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { execFileSync, spawnSync } = require("child_process");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const { raised, parseRenames } = require("./check-arch-ratchet-raise");
+const { raised, parseRenames, ratchetedIDs } = require("./check-arch-ratchet-raise");
+const { BASELINE, SOURCES, entry, doc, scratchRepo, runCheck, LAYER_CONFIG, layerConfig, newEntries, repoWithConfig } = require("./check-arch-ratchet-raise.fixture");
 
-const SCRIPT = path.join(__dirname, "check-arch-ratchet-raise.js");
-const BASELINE = "scripts/verify/arch-ratchet-baseline.json";
-const SOURCES = "parentodo-ios/Parentodo/Sources";
 const today = fs.readFileSync(path.join(__dirname, "..", "..", BASELINE), "utf8");
-const entry = (count) => ({ count, reason: "old" });
-const doc = (rules) => JSON.stringify({ rules });
-
-// A hook may run this test with GIT_DIR and GIT_INDEX_FILE set; they must not reach the scratch repos.
-const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
-
-/** A scratch repo whose first commit, on branch `branch`, holds Models/A.swift and a baseline of one site. */
-function scratchRepo(t, branch) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-raise-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const git = (...args) =>
-    execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      cwd: root,
-      env: cleanEnv,
-      encoding: "utf8",
-    });
-  const put = (file, text) => {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    fs.writeFileSync(path.join(root, file), text);
-  };
-  git("init", "-q", "-b", branch);
-  put(`${SOURCES}/Models/A.swift`, "struct A {\n    let made = Date()\n    let name = \"a\"\n    let size = 1\n}\n");
-  put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } }));
-  git("add", "-A");
-  git("commit", "-q", "-m", "base");
-  return { root, git, put };
-}
-
-function runCheck(root, mode, env = {}) {
-  const result = spawnSync("node", [SCRIPT, mode], { env: { ...cleanEnv, PARENTODO_CHECK_ROOT: root, ...env }, encoding: "utf8" });
-  return { status: result.status, out: result.stdout + result.stderr };
-}
 
 // No past instance: the baseline is new in this lane. The fixtures are the ways to cheat it.
 test("a raised count fails and names the old number", () => {
@@ -250,4 +214,338 @@ test("a git mv with its entry moved passes --staged and --all; moving the entry 
   const moved = runCheck(repo.root, "--staged");
   assert.strictEqual(moved.status, 1, moved.out);
   assert.match(moved.out, /adds a new entry for Models\/Other\.swift/);
+});
+
+// The same-commit exception: a rule id that this commit adds to ratchetedRuleIDs may bring its first entries.
+const RULE_TABLE = "parentodo-ios/ArchitectureRules/Sources/architecture-check/Rules+Views.swift";
+
+test("raised: entries of a newly ratcheted id pass, a raised count of that id and any other id still fail", () => {
+  const base = doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } });
+  const head = doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries });
+  assert.deepStrictEqual(raised(base, head, new Map(), new Set(["UI_NEW_RULE"])), []);
+  assert.strictEqual(raised(base, head, new Map(), new Set()).length, 1, "without the exception it is a new entry");
+  const other = doc({ NO_RAW_NOW: { "Models/A.swift": entry(1), "Models/B.swift": entry(1) }, ...newEntries });
+  assert.match(raised(base, other, new Map(), new Set(["UI_NEW_RULE"]))[0], /the NO_RAW_NOW baseline adds a new entry for Models\/B\.swift/);
+});
+
+test("--staged: one commit that adds the id to the set and its entries passes", (t) => {
+  const repo = repoWithConfig(t, ["NO_RAW_NOW"]);
+  repo.put(LAYER_CONFIG, layerConfig(["NO_RAW_NOW", "UI_NEW_RULE"]));
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 0, result.out);
+});
+
+// No past instance: guards the exception from becoming a standing licence for the id.
+test("--staged: an id that HEAD already ratchets cannot get a new entry (not the same commit)", (t) => {
+  const repo = repoWithConfig(t, ["NO_RAW_NOW", "UI_NEW_RULE"]);
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /the UI_NEW_RULE baseline adds a new entry for Models\/A\.swift \(2\)/);
+});
+
+// No past instance: a hard ban moved into the ratchet would otherwise turn every violation into an allowed entry.
+test("--staged: an id that exists at HEAD as a hard ban cannot be moved into the set with entries", (t) => {
+  const repo = scratchRepo(t, "dev/build");
+  repo.put(LAYER_CONFIG, layerConfig(["NO_RAW_NOW"]));
+  repo.put(RULE_TABLE, 'let rules = [.forbid(ruleID: "UI_NEW_RULE", message: "x")]\n');
+  repo.git("add", "-A");
+  repo.git("commit", "-q", "-m", "hard ban");
+  repo.put(LAYER_CONFIG, layerConfig(["NO_RAW_NOW", "UI_NEW_RULE"]));
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /the UI_NEW_RULE baseline adds a new entry/);
+});
+
+// No past instance: the exception is for the new id only.
+test("--staged: raising an old id in the commit that adds a new id still fails", (t) => {
+  const repo = repoWithConfig(t, ["NO_RAW_NOW"]);
+  repo.put(LAYER_CONFIG, layerConfig(["NO_RAW_NOW", "UI_NEW_RULE"]));
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(2) }, ...newEntries }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /the NO_RAW_NOW baseline raises Models\/A\.swift from 1 to 2/);
+  assert.doesNotMatch(result.out, /UI_NEW_RULE/);
+});
+
+// No past instance: an unreadable set must not read as "every id is new".
+test("--staged: a set that cannot be parsed gives no exception", (t) => {
+  for (const [name, broken] of [["no block", "extension LayerConfig {}\n"], ["no string ids", layerConfig([])]]) {
+    const repo = repoWithConfig(t, ["NO_RAW_NOW"]);
+    repo.put(LAYER_CONFIG, broken);
+    repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+    repo.git("add", "-A");
+    const result = runCheck(repo.root, "--staged");
+    assert.strictEqual(result.status, 1, `${name}: ${result.out}`);
+  }
+  const brokenBase = repoWithConfig(t, []);
+  brokenBase.put(LAYER_CONFIG, layerConfig(["UI_NEW_RULE"]));
+  brokenBase.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  brokenBase.git("add", "-A");
+  assert.strictEqual(runCheck(brokenBase.root, "--staged").status, 1, "a base set with no ids is unreadable");
+  const missingFile = scratchRepo(t, "dev/build");
+  missingFile.put(LAYER_CONFIG, layerConfig(["UI_NEW_RULE"]));
+  missingFile.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  missingFile.git("add", "-A");
+  assert.strictEqual(runCheck(missingFile.root, "--staged").status, 1, "no config at HEAD gives no exception");
+});
+
+test("--all: an id new relative to the landing base passes, an id the base already ratchets fails", (t) => {
+  const repo = repoWithConfig(t, ["NO_RAW_NOW"]);
+  repo.git("update-ref", "refs/heads/dev/build", "HEAD");
+  repo.git("checkout", "-q", "-b", "lane");
+  repo.put(LAYER_CONFIG, layerConfig(["NO_RAW_NOW", "UI_NEW_RULE"]));
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  repo.git("add", "-A");
+  repo.git("commit", "-q", "-m", "the lane adds the rule and its entries");
+  const env = { PARENTODO_RATCHET_BASE: "dev/build" };
+  const fresh = runCheck(repo.root, "--all", env);
+  assert.strictEqual(fresh.status, 0, fresh.out);
+
+  const already = repoWithConfig(t, ["NO_RAW_NOW", "UI_NEW_RULE"]);
+  already.git("update-ref", "refs/heads/dev/build", "HEAD");
+  already.git("checkout", "-q", "-b", "lane");
+  already.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  already.git("add", "-A");
+  already.git("commit", "-q", "-m", "the lane adds entries to a ratcheted id");
+  const late = runCheck(already.root, "--all", env);
+  assert.strictEqual(late.status, 1, late.out);
+  assert.match(late.out, /the UI_NEW_RULE baseline adds a new entry/);
+});
+
+// Review guide-s1 r1: a renamed id is not a new id. A commit that drops a rule id gets no exception.
+const ruleTable = (ids) => `let rules = [\n${ids.map((id) => `    .forbid(ruleID: "${id}", message: "x"),\n`).join("")}]\n`;
+const oldRatchet = { UI_NO_REPOSITORY: { "Models/A.swift": entry(12) } };
+
+/** A scratch repo whose base ratchets UI_NO_REPOSITORY (A.swift: 12), declares its rule, and ratchets nothing else. */
+function repoWithRatchetedRule(t, branch = "dev/build") {
+  const repo = scratchRepo(t, branch);
+  repo.put(LAYER_CONFIG, layerConfig(["UI_NO_REPOSITORY"]));
+  repo.put(RULE_TABLE, ruleTable(["UI_NO_REPOSITORY"]));
+  repo.put(BASELINE, doc(oldRatchet));
+  repo.git("add", "-A");
+  repo.git("commit", "-q", "-m", "ratcheted rule");
+  return repo;
+}
+
+test("--staged: renaming a ratcheted id and raising its count in the same commit fails", (t) => {
+  const repo = repoWithRatchetedRule(t);
+  repo.put(LAYER_CONFIG, layerConfig(["UI_NO_REPO_ACCESS"]));
+  repo.put(RULE_TABLE, ruleTable(["UI_NO_REPO_ACCESS"]));
+  repo.put(BASELINE, doc({ UI_NO_REPO_ACCESS: { "Models/A.swift": entry(17), "Models/B.swift": entry(3) } }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /the UI_NO_REPO_ACCESS baseline adds a new entry for Models\/A\.swift \(17\)/);
+  assert.match(result.out, /the UI_NO_REPO_ACCESS baseline adds a new entry for Models\/B\.swift \(3\)/);
+});
+
+test("--staged: renaming a hard-ban id into a new ratcheted id with entries fails", (t) => {
+  const repo = repoWithConfig(t, ["NO_RAW_NOW"]);
+  repo.put(RULE_TABLE, ruleTable(["UI_HARD_BAN"]));
+  repo.git("add", "-A");
+  repo.git("commit", "-q", "-m", "a hard ban");
+  repo.put(LAYER_CONFIG, layerConfig(["NO_RAW_NOW", "UI_NEW_RULE"]));
+  repo.put(RULE_TABLE, ruleTable(["UI_NEW_RULE"]));
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /the UI_NEW_RULE baseline adds a new entry/);
+});
+
+test("--staged: a genuinely new id beside unchanged old ids passes", (t) => {
+  const repo = repoWithRatchetedRule(t);
+  repo.put(LAYER_CONFIG, layerConfig(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+  repo.put(RULE_TABLE, ruleTable(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+  repo.put(BASELINE, doc({ ...oldRatchet, ...newEntries }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 0, result.out);
+});
+
+test("--staged: removing an old ratcheted id with its entries while adding a new id with entries fails", (t) => {
+  const repo = repoWithRatchetedRule(t);
+  repo.put(LAYER_CONFIG, layerConfig(["NO_RAW_NOW", "UI_NEW_RULE"]));
+  repo.put(RULE_TABLE, ruleTable(["UI_NEW_RULE"]));
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /the UI_NEW_RULE baseline adds a new entry/);
+});
+
+test("--all: a rename relative to the landing base fails, a plain addition passes", (t) => {
+  const env = { PARENTODO_RATCHET_BASE: "dev/build" };
+  const renamed = repoWithRatchetedRule(t);
+  renamed.git("update-ref", "refs/heads/dev/build", "HEAD");
+  renamed.git("checkout", "-q", "-b", "lane");
+  renamed.put(LAYER_CONFIG, layerConfig(["UI_NO_REPO_ACCESS"]));
+  renamed.put(RULE_TABLE, ruleTable(["UI_NO_REPO_ACCESS"]));
+  renamed.put(BASELINE, doc({ UI_NO_REPO_ACCESS: { "Models/A.swift": entry(17), "Models/B.swift": entry(3) } }));
+  renamed.git("add", "-A");
+  renamed.git("commit", "-q", "-m", "rename");
+  const bad = runCheck(renamed.root, "--all", env);
+  assert.strictEqual(bad.status, 1, bad.out);
+  assert.match(bad.out, /the UI_NO_REPO_ACCESS baseline adds a new entry for Models\/A\.swift \(17\)/);
+
+  const added = repoWithRatchetedRule(t);
+  added.git("update-ref", "refs/heads/dev/build", "HEAD");
+  added.git("checkout", "-q", "-b", "lane");
+  added.put(LAYER_CONFIG, layerConfig(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+  added.put(RULE_TABLE, ruleTable(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+  added.put(BASELINE, doc({ ...oldRatchet, ...newEntries }));
+  added.git("add", "-A");
+  added.git("commit", "-q", "-m", "add");
+  const ok = runCheck(added.root, "--all", env);
+  assert.strictEqual(ok.status, 0, ok.out);
+});
+
+test("--staged: dropping an id from the set while its rule stays still gives no exception for a new id", (t) => {
+  const repo = repoWithRatchetedRule(t);
+  repo.put(LAYER_CONFIG, layerConfig(["NO_RAW_NOW", "UI_NEW_RULE"]));
+  repo.put(RULE_TABLE, ruleTable(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /the UI_NEW_RULE baseline adds a new entry/);
+});
+
+// No past instance: a block-commented id is not in the set, so it must not earn the exception.
+test("ratchetedIDs: a block-commented id is not read, and --staged gives it no exception", (t) => {
+  const withComments = layerConfig(["NO_RAW_NOW"]).replace(
+    '"NO_RAW_NOW",\n',
+    '"NO_RAW_NOW",\n        /* "UI_NEW_RULE",\n           "UI_OTHER_RULE", */\n        // "UI_THIRD_RULE",\n'
+  );
+  assert.deepStrictEqual([...ratchetedIDs(withComments)], ["NO_RAW_NOW"]);
+  const repo = repoWithConfig(t, ["NO_RAW_NOW"]);
+  repo.put(LAYER_CONFIG, withComments);
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, ...newEntries }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /the UI_NEW_RULE baseline adds a new entry for Models\/A\.swift \(2\)/);
+});
+
+// Review guide-s1 r1 attempt 2: judge by the baseline content. A newly ratcheted id gets no exception when the same
+// commit removes or lowers any old entry, however the ids are spelled.
+const dead = (id) => `// Renamed from ruleID: "${id}"\n`;
+
+test("--staged: a rename that keeps the old id as a dead set member and a comment, and raises the count, fails", (t) => {
+  const repo = repoWithRatchetedRule(t);
+  repo.put(LAYER_CONFIG, layerConfig(["UI_NO_REPOSITORY", "UI_NO_REPO_ACCESS"]));
+  repo.put(RULE_TABLE, dead("UI_NO_REPOSITORY") + ruleTable(["UI_NO_REPO_ACCESS"]));
+  repo.put(BASELINE, doc({ UI_NO_REPO_ACCESS: { "Models/A.swift": entry(17), "Models/B.swift": entry(3) } }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /the UI_NO_REPO_ACCESS baseline adds a new entry for Models\/A\.swift \(17\)/);
+});
+
+test("--staged: a split that lowers an old entry and adds the moved sites under a new id fails", (t) => {
+  const repo = repoWithRatchetedRule(t);
+  repo.put(LAYER_CONFIG, layerConfig(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+  repo.put(RULE_TABLE, ruleTable(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+  repo.put(BASELINE, doc({ UI_NO_REPOSITORY: { "Models/A.swift": entry(10) }, UI_NEW_RULE: { "Models/A.swift": entry(9) } }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /the UI_NEW_RULE baseline adds a new entry for Models\/A\.swift \(9\)/);
+});
+
+test("--staged: a new id with an old entry removed or lowered in the same commit fails", (t) => {
+  const twoOld = { UI_NO_REPOSITORY: { "Models/A.swift": entry(12), "Models/B.swift": entry(3) } };
+  for (const [name, old] of [
+    ["entry removed", { UI_NO_REPOSITORY: { "Models/A.swift": entry(12) } }],
+    ["id block removed", {}],
+    ["count lowered", { UI_NO_REPOSITORY: { "Models/A.swift": entry(12), "Models/B.swift": entry(2) } }],
+  ]) {
+    const repo = repoWithRatchetedRule(t);
+    repo.put(BASELINE, doc(twoOld));
+    repo.git("add", "-A");
+    repo.git("commit", "-q", "-m", "two old entries");
+    repo.put(LAYER_CONFIG, layerConfig(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+    repo.put(RULE_TABLE, ruleTable(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+    repo.put(BASELINE, doc({ ...old, ...newEntries }));
+    repo.git("add", "-A");
+    const result = runCheck(repo.root, "--staged");
+    assert.strictEqual(result.status, 1, `${name}: ${result.out}`);
+    assert.match(result.out, /the UI_NEW_RULE baseline adds a new entry/, name);
+  }
+});
+
+test("--staged: a commit that only lowers or removes old entries passes", (t) => {
+  const repo = repoWithRatchetedRule(t);
+  repo.put(BASELINE, doc({ UI_NO_REPOSITORY: { "Models/A.swift": entry(10) } }));
+  repo.git("add", "-A");
+  assert.strictEqual(runCheck(repo.root, "--staged").status, 0, "lowered");
+  repo.put(BASELINE, doc({}));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 0, result.out);
+});
+
+test("--staged: a rule id that survives only in a comment or a block comment of the head rule sources gives no exception", (t) => {
+  for (const hidden of [dead("UI_NO_REPOSITORY"), '/* ruleID: "UI_NO_REPOSITORY" */\n', '/* a /* nested */ ruleID: "UI_NO_REPOSITORY" */\n']) {
+    const repo = repoWithRatchetedRule(t);
+    repo.put(LAYER_CONFIG, layerConfig(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+    repo.put(RULE_TABLE, hidden + ruleTable(["UI_NEW_RULE"]));
+    repo.put(BASELINE, doc({ ...oldRatchet, ...newEntries }));
+    repo.git("add", "-A");
+    const result = runCheck(repo.root, "--staged");
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /the UI_NEW_RULE baseline adds a new entry/);
+  }
+});
+
+test("--staged: a rule id that is a literal in a string with // before it still counts", (t) => {
+  const repo = repoWithRatchetedRule(t);
+  repo.put(LAYER_CONFIG, layerConfig(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+  repo.put(RULE_TABLE, 'let url = "http://x" // c\n' + ruleTable(["UI_NO_REPOSITORY", "UI_NEW_RULE"]));
+  repo.put(BASELINE, doc({ ...oldRatchet, ...newEntries }));
+  repo.git("add", "-A");
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 0, result.out);
+});
+
+test("--all: a split fails, a plain shrink passes, and a new id beside unchanged entries passes", (t) => {
+  const env = { PARENTODO_RATCHET_BASE: "dev/build" };
+  const lane = (repo, ids, baseline, rules = ids) => {
+    repo.git("update-ref", "refs/heads/dev/build", "HEAD");
+    repo.git("checkout", "-q", "-b", "lane");
+    repo.put(LAYER_CONFIG, layerConfig(ids));
+    repo.put(RULE_TABLE, ruleTable(rules));
+    repo.put(BASELINE, doc(baseline));
+    repo.git("add", "-A");
+    repo.git("commit", "-q", "-m", "lane");
+    return runCheck(repo.root, "--all", env);
+  };
+  const split = lane(repoWithRatchetedRule(t), ["UI_NO_REPOSITORY", "UI_NEW_RULE"], {
+    UI_NO_REPOSITORY: { "Models/A.swift": entry(10) },
+    UI_NEW_RULE: { "Models/A.swift": entry(9) },
+  });
+  assert.strictEqual(split.status, 1, split.out);
+  assert.match(split.out, /the UI_NEW_RULE baseline adds a new entry for Models\/A\.swift \(9\)/);
+  const shrink = lane(repoWithRatchetedRule(t), ["UI_NO_REPOSITORY"], { UI_NO_REPOSITORY: { "Models/A.swift": entry(10) } });
+  assert.strictEqual(shrink.status, 0, shrink.out);
+  const fresh = lane(repoWithRatchetedRule(t), ["UI_NO_REPOSITORY", "UI_NEW_RULE"], { ...oldRatchet, ...newEntries });
+  assert.strictEqual(fresh.status, 0, fresh.out);
+  const dried = lane(repoWithRatchetedRule(t), ["UI_NO_REPOSITORY", "UI_NEW_RULE"], { ...oldRatchet, ...newEntries }, ["UI_NEW_RULE"]);
+  assert.strictEqual(dried.status, 1, dried.out);
+});
+
+test("raised: a renamed file that keeps its count is not a removed old entry, a lowered one is", () => {
+  const base = doc({ OLD: { "Models/A.swift": entry(2) } });
+  const renames = new Map([["Models/C.swift", "Models/A.swift"]]);
+  const moved = doc({ OLD: { "Models/C.swift": entry(2) }, ...newEntries });
+  assert.deepStrictEqual(raised(base, moved, renames, new Set(["UI_NEW_RULE"])), []);
+  const lowered = doc({ OLD: { "Models/C.swift": entry(1) }, ...newEntries });
+  assert.strictEqual(raised(base, lowered, renames, new Set(["UI_NEW_RULE"])).length, 1);
 });
