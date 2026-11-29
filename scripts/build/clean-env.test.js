@@ -166,3 +166,14 @@ test("the env names an attacker slips through are dropped in row, hook and runne
   assert.deepEqual(Object.keys(viaBash).filter((n) => n in attack && n !== "HOME" || n in gitOwn), [], "clean-env.sh row passes an attack name");
   assert.equal(viaBash.HOME, os.userInfo().homedir, "clean-env.sh row: HOME");
 });
+
+test("clean-env.js refuses a table whose fence value ends in /, since a link before that slash is followed", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-clean-env-slash-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const real = fs.readFileSync(path.join(__dirname, "lib", "clean-env.allow"), "utf8");
+  const table = real.replace(/^(XDG_CONFIG_HOME\s+fence:\S+\s+)(\S+)/m, (_, head, value) => head + value + "/");
+  assert.notEqual(table, real, "clean-env.allow has no XDG_CONFIG_HOME fence line");
+  fs.copyFileSync(path.join(__dirname, "lib", "clean-env.js"), path.join(dir, "clean-env.js"));
+  fs.writeFileSync(path.join(dir, "clean-env.allow"), table);
+  assert.throws(() => require(path.join(dir, "clean-env.js")), /clean-env\.allow:\d+: a fence value never ends in \//);
+});

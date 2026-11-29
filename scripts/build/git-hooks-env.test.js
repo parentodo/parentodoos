@@ -245,19 +245,22 @@ test("clean_env starts again once, refuses an env that is still not clean then, 
   assert.match(forged.out, /still not clean after one restart/);
 });
 
-test("clean_env empties each fence folder before the hook runs, and refuses a fence it cannot empty or that is a link", (t) => {
+function fenceProbe(t) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-clean-env-fence-")));
   t.after(() => {
-    spawnSync("chmod", ["-R", "u+w", dir]);
+    spawnSync("chmod", ["-R", "u+rwx", dir]);
     fs.rmSync(dir, { recursive: true, force: true });
   });
   fs.mkdirSync(path.join(dir, "lib"));
   fs.copyFileSync(path.join(scriptsRoot, "build/lib/clean-env.sh"), path.join(dir, "lib/clean-env.sh"));
-  const fence = path.join(dir, "no-cloud");
   const real = fs.readFileSync(path.join(scriptsRoot, "build/lib/clean-env.allow"), "utf8");
-  const table = real.replace(/^(XDG_CONFIG_HOME\s+fence:\S+\s+)\S+/m, (_, head) => head + fence);
-  assert.notEqual(table, real, "clean-env.allow has no XDG_CONFIG_HOME fence line");
-  fs.writeFileSync(path.join(dir, "lib/clean-env.allow"), table);
+  const writeTable = (value) => {
+    const table = real.replace(/^(XDG_CONFIG_HOME\s+fence:\S+\s+)\S+/m, (_, head) => head + value);
+    assert.notEqual(table, real, "clean-env.allow has no XDG_CONFIG_HOME fence line");
+    fs.writeFileSync(path.join(dir, "lib/clean-env.allow"), table);
+  };
+  const fence = path.join(dir, "no-cloud");
+  writeTable(fence);
   const probe = path.join(dir, "probe");
   fs.writeFileSync(probe, ["#!/bin/bash -p", '. "${0%/*}/lib/clean-env.sh"', 'clean_env hook "$0" "$@"', 'echo "ran $XDG_CONFIG_HOME"', ""].join("\n"), { mode: 0o755 });
   const run = () => {
@@ -269,6 +272,11 @@ test("clean_env empties each fence folder before the hook runs, and refuses a fe
     fs.writeFileSync(path.join(at, "configstore", "firebase-tools.json"), JSON.stringify({ user: { email: "planted@example.invalid" }, tokens: { refresh_token: "planted" } }));
     fs.writeFileSync(path.join(at, ".hidden"), "x\n");
   };
+  return { dir, fence, writeTable, run, plant };
+}
+
+test("clean_env empties each fence folder before the hook runs, and refuses a fence it cannot empty or that is a link", (t) => {
+  const { dir, fence, run, plant } = fenceProbe(t);
 
   plant(fence);
   const planted = run();
@@ -296,6 +304,30 @@ test("clean_env empties each fence folder before the hook runs, and refuses a fe
   assert.equal(linked.status, 1, "a fence that is a link let the hook run: " + linked.out);
   assert.doesNotMatch(linked.out, /^ran /m);
   assert.ok(fs.existsSync(path.join(elsewhere, "configstore", "firebase-tools.json")), "clean_env emptied the folder a fence link points at");
+});
+
+test("clean_env refuses a fence folder it cannot read, where a planted firebase login stays readable by path", (t) => {
+  const { fence, run, plant } = fenceProbe(t);
+  plant(fence);
+  fs.chmodSync(fence, 0o300);
+  const unreadable = run();
+  fs.chmodSync(fence, 0o700);
+  assert.equal(unreadable.status, 1, "a fence folder clean_env cannot read let the hook run: " + unreadable.out);
+  assert.match(unreadable.out, /^HOOKS: the fence XDG_CONFIG_HOME=\S+ still holds something after clean_env emptied it, or it is a link.*Fix: /m);
+  assert.doesNotMatch(unreadable.out, /^ran /m);
+});
+
+test("clean_env refuses a fence value that ends in /, and leaves the folder a link before that slash points at", (t) => {
+  const { dir, fence, writeTable, run, plant } = fenceProbe(t);
+  const elsewhere = path.join(dir, "elsewhere");
+  plant(elsewhere);
+  fs.symlinkSync(elsewhere, fence);
+  writeTable(fence + "/");
+  const slashed = run();
+  assert.equal(slashed.status, 1, "a fence value with a trailing slash let the hook run: " + slashed.out);
+  assert.match(slashed.out, /^HOOKS: the fence XDG_CONFIG_HOME=\S+\/ still holds something after clean_env emptied it, .*Fix: /m);
+  assert.doesNotMatch(slashed.out, /^ran /m);
+  assert.ok(fs.existsSync(path.join(elsewhere, "configstore", "firebase-tools.json")), "clean_env emptied the folder a fence value with a trailing slash points at through a link");
 });
 
 test("check-review-receipts.sh run by hand refuses a landing with no receipt under a caller's BASH_ENV or fake dirname", (t) => {
