@@ -117,3 +117,38 @@ why: r2 B3, the re-check without its guard: recheckPurgedFamilies sweeps a famil
 file: AccountDeletion.tla
 from:     /\ ~fam[f].exists          \* the same daily run purges and re-marks a family that still exists before re-checks
 to:     /\ TRUE
+
+invariant: ActiveParentFamilyNeverPurged
+cfg: single.cfg
+why: M16a, the Rules' validFamilyCreate does not read purgedFamilies/{f}: a former Member re-creates the purged ID during the final-pass wait and step 7 deletes the live family
+file: AccountDeletion.tla
+from:     /\ ~tomb[f]   \* Rules: validFamilyCreate, the tombstone
+to:     /\ TRUE
+
+invariant: ResidueOnlyWhileGone
+cfg: single.cfg
+why: M16b, the same missing Rules guard: a cascade write left under the purged path becomes readable through the reborn family
+file: AccountDeletion.tla
+from:     /\ ~tomb[f]   \* Rules: validFamilyCreate, the tombstone
+to:     /\ TRUE
+
+invariant: EveryRequestCompletes
+cfg: liveness-forged.cfg
+why: M16c, the same missing Rules guard: a run dies between step 5's purge and final_pass_after, the ID is reborn, and step 5 throws family_purge_not_eligible on every retry
+file: AccountDeletion.tla
+from:     /\ ~tomb[f]   \* Rules: validFamilyCreate, the tombstone
+to:     /\ TRUE
+
+invariant: ActiveParentFamilyNeverPurged
+cfg: single.cfg
+why: M17, step 5's purgeFamily writes no tombstone (the code before the fix): the ID is re-created during the final-pass wait
+file: AccountDeletion.tla
+from:                    /\ tomb' = [tomb EXCEPT ![f] = tomb[f] \/ fam[f].exists]   \* step 5: purgeFamily writes purgedFamilies/{f} before its first delete
+to:                    /\ UNCHANGED tomb
+
+invariant: ActiveParentFamilyNeverPurged
+cfg: single.cfg
+why: M18, recheckPurgedFamilies deletes the tombstone (marker.ref.delete(), the code before the fix): a daily purge and its re-check run before a deletion's final pass of the same family
+file: AccountDeletion.tla
+from:     /\ tomb' = tomb                                     \* recheck_after: FieldValue.delete(), the tombstone stays
+to:     /\ tomb' = [tomb EXCEPT ![f] = FALSE]
