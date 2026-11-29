@@ -244,6 +244,9 @@ verify_with() {
       own_fail="$(own_content_message "${rev_sha:0:12}" "$own_paths")"
     elif [ "$shape" = pull ] && ! is_clean_merge "$rev_sha" "$first_parent" "$merged_parent"; then
       own_fail="$(clean_merge_message "${rev_sha:0:12}")"
+    elif [ "$shape" = line ] && [ -n "$RANGE_BASE" ] && ! keeps_both_sides "$rev_sha" "$first_parent" "$merged_parent"; then
+      # Before any receipt lookup, so no way of covering the merged parent can land a merge that drops a side.
+      own_fail="$(clean_merge_message "${rev_sha:0:12}" line)"
     else
       for file in "${receipts[@]}"; do
         [ "$(field verdict "$file")" = "APPROVE" ] || continue

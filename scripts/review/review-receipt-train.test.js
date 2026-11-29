@@ -106,8 +106,7 @@ test("range mode refuses a train's self-receipted docs lane whose merge takes th
   assert.equal(sh(repo, ...HOOKLESS, "commit", "-m", "merge docs-lane").status, 0);
   for (const [when, checked] of Object.entries(checkBeforeAndAfterFastForward(repo, start))) {
     assert.notEqual(checked.status, 0, `${when}: the merge lands a code revert`);
-    assert.match(outputOf(checked), /independent receipt is required/, `${when}: ${outputOf(checked)}`);
-    assert.ok(outputOf(checked).includes("functions/src/c.js"), `${when}: ${outputOf(checked)}`);
+    assert.match(outputOf(checked), /must keep both sides, but [0-9a-f]{12} does not at functions\/src\/c\.js/, `${when}: ${outputOf(checked)}`);
   }
 });
 
