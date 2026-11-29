@@ -248,6 +248,92 @@ test("staged: the covered-file list comes from the index, not the working tree",
   assert.match(checkStaged(root, ["src/planner.js"])[0] || "", /src\/planner\.js is covered by the formal-demo formal model/);
 });
 
+// Attack pass adv-formal-sync-2 F1, F2: a step-by-step "newer ancestor" rule let a re-sync forgive what an earlier commit
+// had undone (sync moved back, or the sync line unreadable in the parent). A re-sync names exactly its parent.
+test("a re-sync names exactly the parent commit, in both modes", () => {
+  for (const pick of ["moved back, then forward", "unreadable, then restored"]) {
+    const { root, sync } = fixture();
+    const cov = ".agents/skills/formal-demo/coverage.txt";
+    const write = (line) => fs.writeFileSync(path.join(root, cov), `${line}\nsrc/planner.js\n`);
+    write(`sync ${g(root, "rev-parse", "--short", "HEAD")}`);
+    fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+    g(root, "commit", "-qam", "planner v2 with re-sync");
+    const synced = g(root, "rev-parse", "--short", "HEAD~1");
+    write(pick === "moved back, then forward" ? `sync ${sync}` : `sync ${synced.toUpperCase()}`);
+    g(root, "commit", "-qam", "undo the sync line");
+    fs.writeFileSync(path.join(root, "src/planner.js"), "v3\n");
+    write(`sync ${synced}`);
+    g(root, "add", "-A");
+    assert.match(checkStaged(root, ["src/planner.js", cov])[0] || "", /not re-synced in this commit/, pick);
+    g(root, "commit", "-qm", "planner v3, sync line back to the old value");
+    assert.match(checkAll(root)[0] || "", /made under this check[\s\S]*planner v3/, pick);
+  }
+});
+
+// Attack pass F3: a merge that takes the code from one side and the model from the other joins two unchecked halves.
+test("a merge that joins one side's code with the other side's model is drift", () => {
+  const { root } = fixture();
+  const cov = ".agents/skills/formal-demo/coverage.txt";
+  const model = ".agents/skills/formal-demo/Model.tla";
+  fs.writeFileSync(path.join(root, model), "m1\n");
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "model m1");
+  const fork = g(root, "rev-parse", "HEAD");
+  const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
+  const lane = (file, text) => {
+    fs.writeFileSync(path.join(root, file), text);
+    fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\n`);
+    g(root, "commit", "-qam", `${file} with re-sync`);
+  };
+  lane("src/planner.js", "code A\n");
+  g(root, "checkout", "-q", "-b", "lane", fork);
+  lane(model, "model B\n");
+  g(root, "checkout", "-q", main);
+  g(root, "merge", "-q", "--no-edit", "lane");
+  assert.match(checkAll(root)[0] || "", /made under this check[\s\S]*Merge branch 'lane'/);
+});
+
+// Attack pass F4: rev-parse resolves a ref before a short object name, so a branch named like the sync sha replaced it.
+test("a branch named like the short sync sha does not replace the sync commit", () => {
+  const { root, sync } = fixture();
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+  g(root, "commit", "-qam", "planner v2, no re-sync");
+  g(root, "branch", sync, "HEAD");
+  assert.match(checkAll(root)[0] || "", /planner v2/);
+});
+
+// Attack pass F5: rebase --committer-date-is-author-date keeps an old committer date, so the old joined merges are named
+// by sha, and a joined merge with any date counts as made under the check.
+test("a joined merge with an old date is still made under the check", () => {
+  const { root } = fixture();
+  const cov = ".agents/skills/formal-demo/coverage.txt";
+  fs.writeFileSync(path.join(root, "src/other.js"), "o1\n");
+  fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\nsrc/other.js\n`);
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "cover other.js");
+  const fork = g(root, "rev-parse", "HEAD");
+  const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
+  const lane = (file, text) => {
+    fs.writeFileSync(path.join(root, file), text);
+    fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\nsrc/other.js\n`);
+    g(root, "commit", "-qam", `${file} with re-sync`);
+  };
+  lane("src/planner.js", "v2\n");
+  g(root, "checkout", "-q", "-b", "lane", fork);
+  lane("src/other.js", "o2\n");
+  g(root, "checkout", "-q", main);
+  gOld(root, "merge", "-q", "--no-edit", "lane");
+  baseline(root, { "formal-demo": { reason: "old lag" } });
+  assert.match(checkAll(root)[0] || "", /made under this check[\s\S]*Merge branch 'lane'/);
+});
+
+// Attack pass 07: the staged list held only the paths the new side has, so a git mv of a covered file passed --staged.
+test("staged: moving a covered file away needs a re-sync", () => {
+  const { root } = fixture();
+  g(root, "mv", "src/planner.js", "src/planner2.js");
+  assert.match(main(["--staged"], root) === 1 ? "red" : "green", /red/);
+});
+
 test("an entry for a model that no longer lags must be deleted", () => {
   const { root } = fixture();
   baseline(root, { "formal-demo": { reason: "old lag" } });

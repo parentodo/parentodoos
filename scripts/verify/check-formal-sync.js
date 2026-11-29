@@ -4,15 +4,16 @@
 //   node scripts/verify/check-formal-sync.js [--staged|--all]
 // Each .agents/skills/formal-*/ folder carries coverage.txt: a "sync <sha>" line plus the files the model covers.
 //   --all     fail when a covered file changed after the sync sha in a commit made under this check (see below)
-//   --staged  fail when a covered file is staged and the staged coverage.txt does not move the sync line to a newer
-//             ancestor of HEAD (the covered-file list is read from the index)
+//   --staged  fail when a covered file is staged (or moved away) and the staged coverage.txt does not set the sync line
+//             to HEAD (the covered-file list is read from the index)
 // A drift commit is made under the check when its own tree holds CHECK_REL or its committer date is after GUARDED_SINCE.
 // Such drift went around the check (--no-verify, or a branch forked before the check) and always fails. Other drift is
 // old lag: nothing could refuse it, so it passes when formal-sync-baseline.json gives a reason.
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { REPO_ROOT, parseMode, listFiles, git } = require("./lib/repo-files");
+const { REPO_ROOT, parseMode, git } = require("./lib/repo-files");
+const { changedPaths } = require("./lib/changed-paths");
 
 const SKILLS_DIR = ".agents/skills";
 const BASELINE_REL = "scripts/verify/formal-sync-baseline.json";
@@ -21,9 +22,13 @@ const CHECK_REL = "scripts/verify/checks.d/40-formal-sync.sh";
 // rebase and cherry-pick reset the committer date. A date set by hand (GIT_COMMITTER_DATE) is a deliberate bypass, like
 // --no-verify; this check stops mistakes, not attackers.
 const GUARDED_SINCE = "2026-11-21T08:27:37Z";
-// A merge that only joined covered changes from both sides (no hand edit) was not drift before the join rule. The newest
-// such merge on dev/build is b14df71d; joined merges committed up to then are old lag whatever their tree holds.
-const JOINED_SINCE = "2026-11-27T00:10:25Z";
+// Merges that joined covered changes from both sides before the join rule existed. They are old lag whatever their date
+// or tree: a rebase with --committer-date-is-author-date keeps an old date, so no date cutoff can name them.
+const OLD_JOINED = new Set([
+  "6cd0634eea4d259b800477533ae5150cd92ebefc",
+  "3bc595902b85662c99745828dc6e37062447fa36",
+  "b14df71ddef522d881c730ed919e8a139f08f7b8",
+]);
 const FIX = "Fix: run /maintain-formal-verification-skill for this skill, then set the sync line in its coverage.txt to the current parent commit (git rev-parse HEAD), in the commit that changes the covered file (after a merge: in a new commit, because a re-sync inside a merge is not seen)";
 
 function parseCoverage(text) {
@@ -52,6 +57,14 @@ const commitOf = (root, rev) => {
     return null;
   }
 };
+// The one commit whose object id starts with the written hex. rev-parse would prefer a ref of the same name over a short
+// object id; --disambiguate lists objects only.
+const syncCommit = (root, sync) => {
+  if (!sync || !/^[0-9a-f]{4,40}$/.test(sync)) return null;
+  const objects = git(["rev-parse", `--disambiguate=${sync}`], root).split("\n").filter(Boolean);
+  const commits = objects.filter((oid) => git(["cat-file", "-t", oid], root).trim() === "commit");
+  return commits.length === 1 ? commits[0] : null;
+};
 const isAncestor = (root, a, b) => {
   try {
     git(["merge-base", "--is-ancestor", a, b], root);
@@ -60,9 +73,9 @@ const isAncestor = (root, a, b) => {
     return false;
   }
 };
-const differs = (root, a, b, files) => {
+const differs = (root, a, b, paths) => {
   try {
-    git(["diff", "--quiet", a, b, "--", ...files], root);
+    git(["diff", "--quiet", a, b, "--", ...paths], root);
     return false;
   } catch {
     return true;
@@ -77,68 +90,47 @@ const show = (root, spec) => {
   }
 };
 
-// A move of the sync line from oldSync to newSync is a re-sync on top of parent when newSync is a commit that parent
-// holds and oldSync (if any) is an older commit than newSync. A longer spelling of the same sha, a move back, or a
-// value that is no commit is an edit, not a re-sync.
-function syncMoved(root, oldSync, newSync, parent) {
-  const next = newSync && commitOf(root, newSync);
-  if (!next || !isAncestor(root, next, parent)) return false;
-  if (!oldSync) return true;
-  const prev = commitOf(root, oldSync);
-  return Boolean(prev) && prev !== next && isAncestor(root, prev, next);
-}
-
-// A commit that changed a covered file AND moved the sync line of that skill's coverage.txt is a re-sync, not drift:
-// it attests that the model was re-run for that change. The sync sha cannot name the commit that holds it, so a merge
-// is never a re-sync of itself.
+// A commit that changed a covered file AND set the sync line of that skill's coverage.txt to its own parent is a re-sync,
+// not drift: it attests that the model was re-run on the code it builds on. Any other value (an older commit, a longer
+// spelling of the old one, a value moved back in an earlier commit) attests nothing about this code. The sync sha cannot
+// name the commit that holds it, so a merge is never a re-sync of itself.
 function driftCommits(root, sync, files, coverageRel) {
-  if (!commitOf(root, sync)) return null;
+  const base = syncCommit(root, sync);
+  if (!base) return null;
   // --full-history: a side branch that a merge joined is not hidden behind the other parent.
-  const lines = git(["log", "--full-history", "--no-merges", "--format=%H %s", `${sync}..HEAD`, "--", ...files], root).split("\n").filter(Boolean);
-  // A merge is drift when its covered files equal no parent's: it joined covered changes from more than one side, or a
-  // conflict was edited by hand. The model was checked against neither result, so a later commit must re-sync to it.
-  for (const m of git(["log", "--full-history", "--merges", "--format=%H%x00%P%x00%s", `${sync}..HEAD`, "--", ...files], root).split("\n").filter(Boolean)) {
+  const lines = git(["log", "--full-history", "--no-merges", "--format=%H %s", `${base}..HEAD`, "--", ...files], root).split("\n").filter(Boolean);
+  // A merge is drift when its covered files and model (the skill's .tla and .cfg files) equal no parent's: it joined
+  // covered changes from more than one side, one side's code with the other's model, or a conflict was edited by hand.
+  // The model was checked against none of these, so a later commit must re-sync to the merge.
+  const skillDir = coverageRel && path.dirname(coverageRel);
+  const joined = coverageRel ? [...files, `${skillDir}/*.tla`, `${skillDir}/*.cfg`] : files;
+  for (const m of git(["log", "--full-history", "--merges", "--format=%H%x00%P%x00%s", `${base}..HEAD`, "--", ...files], root).split("\n").filter(Boolean)) {
     const [sha, parentList, subject] = m.split("\0");
-    if (parentList.split(" ").every((p) => differs(root, p, sha, files))) lines.push(`${sha} ${subject}`);
+    if (parentList.split(" ").every((p) => differs(root, p, sha, joined))) lines.push(`${sha} ${subject}`);
   }
   if (!coverageRel) return lines;
   return lines.filter((l) => {
     const sha = l.split(" ")[0];
-    const parent = git(["rev-list", "--parents", "-n", "1", sha], root).trim().split(" ").slice(1);
-    if (parent.length !== 1) return true;
-    return !syncMoved(root, syncAt(show(root, `${parent[0]}:${coverageRel}`)), syncAt(show(root, `${sha}:${coverageRel}`)), parent[0]);
+    const parents = git(["rev-list", "--parents", "-n", "1", sha], root).trim().split(" ").slice(1);
+    return parents.length !== 1 || syncCommit(root, syncAt(show(root, `${sha}:${coverageRel}`))) !== parents[0];
   });
 }
 
-// The drift merges that only joined covered changes from their parents, with no hand edit in the covered files.
-function joinedMerges(root, drift, files) {
-  return new Set(
-    drift
-      .map((l) => l.split(" ")[0])
-      .filter((sha) => git(["rev-list", "--parents", "-n", "1", sha], root).trim().split(" ").length > 2)
-      .filter((sha) => !git(["show", "--remerge-diff", "--format=", sha, "--", ...files], root).trim()),
-  );
-}
-
-// The drift commits made under the check: their own tree holds CHECK_REL, or their committer date is after guardedSince.
-// A joined merge is made under the check when its committer date is after joinedSince.
-// A cutoff that does not parse guards every commit (fail closed).
-function guardedCommits(root, drift, guardedSince = GUARDED_SINCE, joined = new Set(), joinedSince = JOINED_SINCE) {
+// The drift commits made under the check: their own tree holds CHECK_REL, or their committer date is after guardedSince,
+// and they are not one of the OLD_JOINED merges. A cutoff that does not parse guards every commit (fail closed).
+function guardedCommits(root, drift, guardedSince = GUARDED_SINCE) {
   if (drift.length === 0) return [];
   const shas = drift.map((l) => l.split(" ")[0]);
   const input = shas.map((h) => `${h}:${CHECK_REL}\n`).join("");
   const answers = execFileSync("git", ["cat-file", "--batch-check"], { cwd: root, input, encoding: "utf8" }).split("\n");
   const times = git(["show", "-s", "--format=%ct", ...shas], root).split("\n");
   const cutoff = Date.parse(guardedSince) / 1000;
-  const joinedCutoff = Date.parse(joinedSince) / 1000;
-  return drift.filter((_, i) =>
-    joined.has(shas[i]) ? !(Number(times[i]) <= joinedCutoff) : !/ missing$/.test(answers[i]) || !(Number(times[i]) <= cutoff),
-  );
+  return drift.filter((_, i) => !OLD_JOINED.has(shas[i]) && (!/ missing$/.test(answers[i]) || !(Number(times[i]) <= cutoff)));
 }
 
 const short = (l) => l.slice(0, 8) + l.slice(40);
 
-function checkAll(root, { guardedSince = GUARDED_SINCE, joinedSince = JOINED_SINCE } = {}) {
+function checkAll(root, { guardedSince = GUARDED_SINCE } = {}) {
   const problems = [];
   const baselinePath = path.join(root, BASELINE_REL);
   const baseline = fs.existsSync(baselinePath) ? JSON.parse(fs.readFileSync(baselinePath, "utf8")) : {};
@@ -163,17 +155,16 @@ function checkAll(root, { guardedSince = GUARDED_SINCE, joinedSince = JOINED_SIN
     for (const f of missing) {
       problems.push(`FORMAL_SYNC: ${skill} covers ${f}, which no longer exists at ${loc}. Fix: the file moved or was deleted; update coverage.txt after running /maintain-formal-verification-skill`);
     }
-    const present = files.filter((f) => !missing.includes(f));
-    const drift = driftCommits(root, sync, present, loc);
+    const drift = driftCommits(root, sync, files.filter((f) => !missing.includes(f)), loc);
     if (drift === null) {
       problems.push(`FORMAL_SYNC: ${skill} sync commit ${sync} is not in this clone at ${loc}. Fix: fetch full history (git fetch --unshallow), or re-sync the model and set a commit that exists`);
       continue;
     }
-    if (!isAncestor(root, commitOf(root, sync), "HEAD")) {
+    if (!isAncestor(root, syncCommit(root, sync), "HEAD")) {
       problems.push(`FORMAL_SYNC: ${skill} sync commit ${sync} is not an ancestor of HEAD, so it proves nothing about this history at ${loc}:1. ${FIX}`);
       continue;
     }
-    const guarded = guardedCommits(root, drift, guardedSince, joinedMerges(root, drift, present), joinedSince);
+    const guarded = guardedCommits(root, drift, guardedSince);
     const old = drift.length - guarded.length;
     if (guarded.length) {
       const newest = guarded.slice(0, 3).map((l) => "    " + short(l)).join("\n");
@@ -205,7 +196,7 @@ function checkStaged(root, staged) {
     const { sync, files } = parseCoverage(text);
     const touched = files.filter((f) => stagedSet.has(f));
     const head = commitOf(root, "HEAD");
-    const resynced = stagedSet.has(loc) && Boolean(head) && syncMoved(root, syncAt(show(root, `HEAD:${loc}`)), sync, head);
+    const resynced = stagedSet.has(loc) && Boolean(head) && syncCommit(root, sync) === head;
     if (touched.length && !resynced) {
       problems.push(
         `FORMAL_SYNC: ${touched[0]} is covered by the ${skill} formal model but the model was not re-synced in this commit (${touched.length} covered file(s) staged) at ${loc}:1. ${FIX}, and stage coverage.txt with this change`,
@@ -217,10 +208,10 @@ function checkStaged(root, staged) {
 
 function main(argv, root = REPO_ROOT) {
   const mode = parseMode(argv);
-  const problems = mode === "staged" ? checkStaged(root, listFiles("staged", root)) : checkAll(root);
+  const problems = mode === "staged" ? checkStaged(root, changedPaths({ root, staged: true })) : checkAll(root);
   for (const p of problems) console.error(p);
   return problems.length ? 1 : 0;
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { main, parseCoverage, checkAll, checkStaged, driftCommits, guardedCommits, CHECK_REL, GUARDED_SINCE, JOINED_SINCE };
+module.exports = { main, parseCoverage, checkAll, checkStaged, driftCommits, guardedCommits, CHECK_REL, GUARDED_SINCE };
