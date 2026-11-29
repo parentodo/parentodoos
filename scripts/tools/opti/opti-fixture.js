@@ -50,7 +50,7 @@ const FAKE_JOB_RUN = `#!/bin/zsh -f
 # ending (with opti-job's real pid) first, then exits 9 once its sleep is killed; stubborn's sleep ignores TERM; endforge ends its output with
 # opti-job's ending lines and sleeps; nonl and dots end their output without a newline; straggler exits 0 and leaves
 # a child that prints a line once $HOME/release exists; chatty exits 0 while its child writes 3000 lines, each
-# followed by a partial one; fail exits 7.
+# followed by a partial one; fail exits 7; held exits 7 once $HOME/release-held exists.
 echo "# stub job $1"
 case \${FAKE_JOB:-ok} in
   sleep) sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
@@ -66,16 +66,18 @@ case \${FAKE_JOB:-ok} in
   straggler) (while [ ! -e $HOME/release ]; do sleep 0.2; done; echo "late output") & echo $! > $HOME/job-sleep.pid; exit 0;;
   dots) printf '....'; sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
   fail) exit 7;;
+  held) while [ ! -e $HOME/release-held ]; do sleep 0.2; done; exit 7;;
   *) exit 0;;
 esac
 `;
 
-// An opti-job installed before the pid line: header, no pid line, its child in the foreground.
+// An opti-job installed before the version stamp: header, no stamp, its child in the foreground until
+// $HOME/old-release exists.
 const OLD_JOB = `#!/bin/zsh -f
 exec > $HOME/opti-jobs/$1.log 2>&1
 echo "# opti-job $1 head=$2"
 echo "# cmd: $3"
-sleep 3600
+while [ ! -e $HOME/old-release ]; do sleep 0.2; done
 rc=$?
 echo "# ended $(date -u +%FT%TZ)"
 echo "exit=$rc"
@@ -196,6 +198,25 @@ const hasSleepPid = (fx) => {
 };
 
 const startOldJob = (fx, name) => startJob(fx, name, "", {}, path.join(fx.opti, "old-bin", "opti-job"));
+const installOldJob = (fx) => fs.copyFileSync(path.join(fx.opti, "old-bin", "opti-job"), path.join(fx.optiBin, "opti-job"));
+
+// The job id a start printed (id=<id>); the bare name when it printed none (dd5850f7 had no ids).
+const jobId = (r, name) => (r.stdout.match(/^id=(\S+)$/m) || [null, name])[1];
+
+// A finished job's log and exit file as opti-job writes them. A pid whose start time differs reads as gone.
+function finishedLog(fx, id, code, { body = "", pid = 1 } = {}) {
+  fs.writeFileSync(fx.jobLog(id), `# opti-job ${id} head=x\n# version=2\n# pid=${pid} Thu Jan  1 00:00:00 1970\n# cmd: true\n${body}# ended 2026-11-27T00:00:00Z pid=${pid}\nexit=${code}\n`);
+  fs.writeFileSync(exitFile(fx, id), `${code}\n`);
+}
+const exitFile = (fx, id) => path.join(fx.opti, "opti-jobs", `.${id}.exit`);
+
+// A review clone on opti whose origin holds the fixture commit; returns the origin's path.
+function clone(fx) {
+  const origin = path.join(fx.root, "origin.git");
+  execFileSync("git", ["clone", "-q", "--bare", fx.env.OPTI_RUN_REPO, origin]);
+  execFileSync("git", ["clone", "-q", origin, path.join(fx.opti, "review-clone")]);
+  return origin;
+}
 
 // The number of status reads (hc exec calls) opti-run has made so far.
 const polls = (fx) => {
@@ -215,5 +236,6 @@ async function stillWaiting(fx, waiting, what) {
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)); // bound-ok: a pause between two signals, limits no work
 
 module.exports = {
-  TOOLS, SHA_ABSENT, fixture, cleanup, run, optiRun, until, alive, startJob, startOldJob, sleepPid, hasSleepPid, stillWaiting, pause,
+  TOOLS, SHA_ABSENT, fixture, cleanup, run, optiRun, until, alive, startJob, startOldJob, installOldJob, sleepPid, hasSleepPid, stillWaiting, pause,
+  jobId, finishedLog, exitFile, clone,
 };

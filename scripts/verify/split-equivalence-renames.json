@@ -320,5 +320,40 @@
     "to": "js: --wait on a log with no pid line and no opti-job process for it fails as gone",
     "reason": "The old test pinned the hang (a 20 s negative wait on an older opti-job log). opti-run now checks on opti for a live opti-job process in that state, so a log with no pid line and no process fails as gone; the live case has its own test.",
     "commit": "5a468ee00cc9fb80f132d01e65fe4a2fdfdd9e13"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: --wait on a log with no pid line and no opti-job process for it fails as gone",
+    "to": "js: --wait on a log without the version stamp and no opti-job process for it exits 6",
+    "reason": "Review F3 (opti-run-fail-loud r3): a log without opti-job's version stamp can no longer give a result, so this ended job exits 6 (unverifiable) instead of 5.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: --wait reads the exit code of an older opti-job whose output had no final newline",
+    "to": "js: --wait on an older opti-job's log that ends exit=0 exits 6, because its result cannot be trusted",
+    "reason": "Review F3 (opti-run-fail-loud r3): the old-ending parsing is deleted, so an older opti-job's exit=0 ending (the review's p3 shape) now exits 6.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: start of a name whose job still runs refuses and keeps the live job's log",
+    "removed": true,
+    "reason": "Review F1 (opti-run-fail-loud r3): every start gets its own job id, so a second start of a name no longer meets the first job's log and needs no refusal; opti-result.test.js covers two starts of one name.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: start of a name whose older opti-job (no pid line) still runs refuses and keeps its log",
+    "removed": true,
+    "reason": "Review F1 (opti-run-fail-loud r3): a start uses a new job id and never reads or deletes another job's log, so there is no older log to keep.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: start over a log with no pid line refuses and keeps the log when pgrep fails on opti",
+    "removed": true,
+    "reason": "Review F1 (opti-run-fail-loud r3): a start no longer checks other jobs' logs with pgrep; it refuses only when its new id's log exists (opti-result.test.js).",
+    "commit": "0000000"
   }
 ]
