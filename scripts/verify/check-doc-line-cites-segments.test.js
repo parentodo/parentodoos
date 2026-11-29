@@ -218,6 +218,7 @@ test("a dev/build push: diff-risk.js at a stamped tip cannot reach the check's p
     r.put("scripts/verify/diff-risk.js", `module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: { full: ${JSON.stringify(ALL_ROWS)} } };\n${escape}\n`);
     r.commit("a stamped tip whose diff-risk.js tries to end the check");
     r.stamp(r.base);
+    r.put("scripts/verify/diff-risk.js", `module.exports = { RANK: { docs: 0, design: 1, full: 2 }, GATES: { full: ${JSON.stringify(ALL_ROWS)} } };\n`);
     r.put("docs/a.md", "see src/a.js:10 (line7)\n");
     r.commit("a right cite");
     r.put("src/a.js", code(10));
