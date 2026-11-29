@@ -66,6 +66,7 @@ case \${FAKE_JOB:-ok} in
   straggler) (while [ ! -e $HOME/release ]; do sleep 0.2; done; echo "late output") & echo $! > $HOME/job-sleep.pid; exit 0;;
   dots) printf '....'; sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
   fail) exit 7;;
+  ro) print 0 > $HOME/opti-jobs/.$1.exit; chmod 444 $HOME/opti-jobs/.$1.exit; exit 1;;
   held) while [ ! -e $HOME/release-held ]; do sleep 0.2; done; exit 7;;
   *) exit 0;;
 esac
@@ -181,7 +182,7 @@ const alive = (pid) => {
 };
 
 function startJob(fx, name, fakeJob, extraEnv = {}, jobPath = path.join(fx.optiBin, "opti-job")) {
-  const job = spawn(jobPath, [name, fx.sha, "true"], {
+  const job = spawn(jobPath, [name, fx.sha, "true", "v2"], {
     env: { ...fx.env, HOME: fx.opti, FAKE_JOB: fakeJob, ...extraEnv },
     detached: true,
     stdio: "ignore",
@@ -209,7 +210,7 @@ function jobId(r) {
 
 // A finished job's log and exit file as opti-job writes them. A pid whose start time differs reads as gone.
 function finishedLog(fx, id, code, { body = "", pid = 1 } = {}) {
-  fs.writeFileSync(fx.jobLog(id), `# opti-job ${id} head=x\n# version=2\n# pid=${pid} Thu Jan  1 00:00:00 1970\n# cmd: true\n${body}# ended 2026-11-27T00:00:00Z pid=${pid}\nexit=${code}\n`);
+  fs.writeFileSync(fx.jobLog(id), `# opti-job ${id} head=x\n# version=2\n# pid=${pid} Thu Jan  1 00:00:00 1970\n# cmd: true\n${body}# ended 2026-11-27T00:00:00Z\nexit=${code}\n`);
   fs.writeFileSync(exitFile(fx, id), `${code}\n`);
 }
 const exitFile = (fx, id) => path.join(fx.opti, "opti-jobs", `.${id}.exit`);

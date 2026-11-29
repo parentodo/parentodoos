@@ -262,7 +262,7 @@ describe("opti-run", opts, () => {
   it("--wait reads the exit code of a finished opti-job that its parent has not reaped", async () => {
     const fx = fixture();
     try {
-      const parent = spawn("/bin/zsh", ["-f", "-c", '"$0" "$@" & exec sleep 3600', path.join(fx.optiBin, "opti-job"), "zombie-0a0b0c", fx.sha, "true"], {
+      const parent = spawn("/bin/zsh", ["-f", "-c", '"$0" "$@" & exec sleep 3600', path.join(fx.optiBin, "opti-job"), "zombie-0a0b0c", fx.sha, "true", "v2"], {
         env: { ...fx.env, HOME: fx.opti, FAKE_JOB: "fail" },
         detached: true,
         stdio: "ignore",

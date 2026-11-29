@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
-  TOOLS, fixture, cleanup, optiRun, until, startJob, installOldJob, hasSleepPid, stillWaiting, jobId, finishedLog, exitFile, clone,
+  TOOLS, fixture, cleanup, run, optiRun, until, startJob, installOldJob, hasSleepPid, stillWaiting, jobId, finishedLog, exitFile, clone,
 } = require("./opti-fixture.js");
 
 const opts = { concurrency: true, timeout: 900_000 };
@@ -106,6 +106,54 @@ describe("opti-run results", opts, () => {
       const r = await optiRun(fx, ["--wait", jobId(s)]);
       assert.match(read(path.join(fx.logs, `${jobId(s)}.log`)), /^piped-ran$/m, "the real opti-job-run ran the command");
       assert.equal(r.code, 1, r.stdout);
+    } finally { cleanup(fx); }
+  });
+
+  it("a command list whose first command fails ends non-zero and --wait exits non-zero", async () => {
+    const fx = fixture();
+    try {
+      clone(fx);
+      const env = { OPTI_JOB_RUN: path.join(TOOLS, "opti-job-run"), USER: "opti" };
+      const s = await optiRun(fx, ["listed", fx.sha, "--", "false; echo listed-ran"], env);
+      assert.equal(s.code, 0, s.stderr);
+      const r = await optiRun(fx, ["--wait", jobId(s)]);
+      assert.match(read(path.join(fx.logs, `${jobId(s)}.log`)), /^# worktree /m, "the real opti-job-run ran the command");
+      assert.equal(r.code, 1, r.stdout);
+    } finally { cleanup(fx); }
+  });
+
+  it("opti-job called the way an older opti-run calls it refuses and ends exit=2", async () => {
+    const fx = fixture();
+    try {
+      const r = await run(path.join(fx.optiBin, "opti-job"), ["oldcall", fx.sha, "true"], {
+        env: { ...fx.env, HOME: fx.opti, FAKE_JOB: "ok" }, boundMs: 300_000, groups: fx.groups,
+      });
+      assert.equal(r.code, 2, "opti-job exits 2");
+      const log = read(fx.jobLog("oldcall"));
+      assert.match(log, /^exit=2$/m, `the log ends exit=2: ${log}`);
+      assert.doesNotMatch(log, /^exit=0$/m);
+      assert.doesNotMatch(log, /^# stub job/m, "the job did not run");
+    } finally { cleanup(fx); }
+  });
+
+  it("a job that leaves a read-only exit file holding 0 still gets its own code", async () => {
+    const fx = fixture();
+    try {
+      const { exited } = startJob(fx, "ro-0a0b0c", "ro");
+      await exited;
+      const r = await optiRun(fx, ["--wait", "ro-0a0b0c"]);
+      assert.equal(r.code, 1, r.stdout + r.stderr);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait keeps waiting when hc's output cap cuts the exit marker", async () => {
+    const fx = fixture();
+    try {
+      finishedLog(fx, "capped-0a0b0c", 10);
+      const waiting = optiRun(fx, ["--wait", "capped-0a0b0c"], { FAKE_HC_CAP: "35" });
+      await stillWaiting(fx, waiting, "the reply has no log delimiter");
+      process.kill(-fx.groups.at(-1), "SIGKILL");
+      await waiting;
     } finally { cleanup(fx); }
   });
 
