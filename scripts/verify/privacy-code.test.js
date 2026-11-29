@@ -333,7 +333,7 @@ const geoManifest = (deps) => ({ "Packages/Geo/Package.swift": GEO_PACKAGE(", de
 // SwiftPM reads labels, strings and comments as Swift does, so the url: or id: that makes a dependency remote must be an
 // argument label of the .package call itself, never text inside a string, a comment or a nested call. SwiftPM picks
 // Package@swift-<V>.swift for the highest V the toolchain meets unless Package.swift's own tools version is at least V
-// (probe7-spm.log), so which manifest counts depends on the toolchain, and the scan reads them all.
+// (Swift 6.3.3), so which manifest counts depends on the toolchain, and the scan reads them all.
 const FOLLOWED = {
   "a path string holding ,url:": [geoManifest(".package(path: \"../Deep,url:x\")"), { "Packages/Deep,url:x/Package.swift": DEEP_PACKAGE["Packages/Deep/Package.swift"],
     "Packages/Deep,url:x/Sources/D/D.swift": "let m = CLLocationManager()\n" }, "Packages/Deep,url:x/Sources/D/D.swift: CLLocationManager"],
@@ -354,6 +354,8 @@ const UNREADABLE = {
   "url: as a label of a call inside the path": ".package(path: pick(\"../Deep\", url: \"https://example.com/x\"))",
   "id: as the first label of a call inside the path": ".package(path: local(id: \"../Deep\"))",
   "a raw string path": ".package(path: #\"../Deep\"#)",
+  "a raw string holding \", url: \"": ".package(path: #\"../Deep\", url: \"x\"#)",
+  "an interpolation holding \", url: \"": ".package(path: \"\\(f(\", url: \"))\")",
 };
 for (const [name, dep] of Object.entries(UNREADABLE)) {
   test("a dependency with " + name + " is a hit, never remote", (t) => {
@@ -367,7 +369,7 @@ test("a registry (id:) or source control (url:) dependency is remote, so the sca
   assert.deepEqual(scan(geoFixture(t, geoManifest(remote))).hits, []);
 });
 
-// What xcodegen 2.46.0 puts in a Sources phase (probe7-ext.log), and the headers and module maps those files include.
+// What xcodegen 2.46.0 puts in a Sources phase, and the headers and module maps those files include.
 const COMPILED_EXT = ["c", "cc", "cp", "cpp", "cxx", "S", "metal", "iig", "gyb", "h", "hh", "hpp", "hxx", "pch", "inc", "def", "modulemap"];
 for (const ext of COMPILED_EXT) {
   test("the scan reads a ." + ext + " file in a source folder", (t) => {
