@@ -19,6 +19,7 @@ const lanes = {};
 const lane = (name, options) => (lanes[name] ||= laneClone(options));
 const checksLane = () => lane("checks", { branch: "red-fixture-lane", heavy: true });
 const casesLane = () => lane("cases", { branch: "red-proof-lane", plant: plantCases });
+const rowFakesLane = () => lane("rowFakes", { branch: "red-proof-lane", heavy: true, plant: plantRowFakes });
 function plantCases(dir) {
   const check = fs.readFileSync(path.join(dir, "scripts/verify/checks.d", CASES_CHECK));
   const at = check.indexOf("\nset -euo pipefail\n");
@@ -29,6 +30,29 @@ function plantCases(dir) {
     .replace("@line of set -e@", () => String(line));
   assert.doesNotMatch(cases, /"@[^"\n]*@"/, "every pin of the cases file is filled in");
   fs.writeFileSync(path.join(dir, CASES), cases);
+}
+// The two fakes of the fifth attack (2026-11-28), planted in the tests of the real rows as the attacker planted them.
+// 74 prints its usage error, and 43 its "could not run" refusal, in the shape of a finding under the row's id.
+const USAGE_74 = "usage fake: the check refuses an unknown mode";
+const COULD_NOT_RUN_43 = [
+  ['const stale = runHook({ STUB_STATUS: "1" });', 'const stale = runHook({ STUB_STATUS: "2", STUB_SAY: "ERROR: java not found (set JAVA)" });'],
+  ["assert.match(stale.stderr, /FORMAL_TRACES: the committed TLC traces/);", "assert.match(stale.stderr, /FORMAL_TRACES: .*could not run/);"],
+];
+function plantRowFakes(dir) {
+  const formal = path.join(dir, RED["43-formal-model.sh"].file);
+  let text = fs.readFileSync(formal, "utf8");
+  for (const [find, replace] of COULD_NOT_RUN_43) {
+    assert.equal(text.split(find).length - 1, 1, RED["43-formal-model.sh"].file + " must hold this line exactly once for the could-not-run fake: " + find);
+    text = text.replace(find, () => replace);
+  }
+  fs.writeFileSync(formal, text);
+  fs.appendFileSync(path.join(dir, RED["74-merge-gate.sh"].file), `
+test(${JSON.stringify(USAGE_74)}, () => {
+  const r = require("node:child_process").spawnSync("bash", [require("node:path").join(__dirname, "checks.d", "74-merge-gate.sh"), "--bogus"], { encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /^MERGE-GATE: unknown mode/);
+});
+`);
 }
 after(() => {
   for (const one of Object.values(lanes)) one.remove();
@@ -64,7 +88,17 @@ test("a delegated row with no finding ID is named by the parity of the folder an
   assert.match(problems[0].problem, new RegExp("^the delegated row of " + row.replace(".", "\\.") + " has no id"));
 });
 
-const caseEntry = (name, file = CASES) => ({ kind: "delegated", id: "COMMIT-MSG", file, name, why: "a case of the proof" });
+test("a delegated row with no verdict, or with one that any finding of its check matches, is named by the parity of the folder and the table", () => {
+  const row = "74-merge-gate.sh";
+  for (const [verdict, problem] of [[undefined, /^the delegated row of 74-merge-gate\.sh has no verdict/], [/^MERGE-GATE: /, /^the delegated row of 74-merge-gate\.sh has the verdict \/\^MERGE-GATE: \/, which also matches /]]) {
+    const problems = parity(repo, { ...RED, [row]: { ...RED[row], verdict } });
+    assert.equal(problems.length, 1, JSON.stringify(problems));
+    assert.match(problems[0].problem, problem);
+  }
+});
+
+const CASE_VERDICT = /^COMMIT-MSG: the first line ".*" is not in the form /;
+const caseEntry = (name, file = CASES) => ({ kind: "delegated", id: "COMMIT-MSG", verdict: CASE_VERDICT, file, name, why: "a case of the proof" });
 
 test("the proof accepts a test that runs the real check and asserts that it refuses", () => {
   const proof = proveDelegated(casesLane(), CASES_CHECK, caseEntry("real: the check refuses a subject that is no Conventional Commit"));
@@ -89,6 +123,9 @@ const FAKES = [
   ["a test that asserts the error of a tool the check runs on a missing file", caseEntry("missing file: the check refuses a message it cannot read"), /passes without 80-commit-subject\.sh printing a finding: .* no line that starts with "COMMIT-MSG:" and holds " at " and "Fix:"/],
   ["a test that asserts the usage line of the check", caseEntry("usage text: the check refuses an unknown argument"), /passes without 80-commit-subject\.sh printing a finding: .* no line that starts with "COMMIT-MSG:" and holds " at " and "Fix:"/],
   ["a row that does not name the finding ID its check prints", { ...caseEntry("real: the check refuses a subject that is no Conventional Commit"), id: undefined }, /the red entry of 80-commit-subject\.sh has no id/],
+  ["a row with no pattern for the verdict its check prints", { ...caseEntry("real: the check refuses a subject that is no Conventional Commit"), verdict: undefined }, /the red entry of 80-commit-subject\.sh has no verdict/],
+  ["a row whose verdict is only its finding ID", { ...caseEntry("real: the check refuses a subject that is no Conventional Commit"), verdict: /^COMMIT-MSG: / }, /the red entry of 80-commit-subject\.sh has the verdict \/\^COMMIT-MSG: \/, which also matches /],
+  ["a row that cites a line its check does not print", { ...caseEntry("real: the check refuses a subject that is no Conventional Commit"), cites: [/^✖ no such line/] }, /makes 80-commit-subject\.sh print its verdict, but no line that matches \/\^✖ no such line\/, which the row cites/],
   ["a test that fails before the check is replaced", caseEntry("fails already: the check accepts the subject"), /fails on the unchanged 80-commit-subject\.sh/],
   ["a test file preflight's script tests do not run", caseEntry("anything", "functions/test/account-deletion-plan.test.js"), /is not a script test that preflight's check_script_tests runs/],
   ["this file itself", caseEntry("anything", "scripts/verify/checks-red-fixtures.test.js"), /names the red-fixture test itself/],
@@ -98,6 +135,19 @@ for (const [what, entry, problem] of FAKES) {
     const proof = proveDelegated(casesLane(), CASES_CHECK, entry);
     assert.equal(proof.ok, false, `the proof accepted ${what}`);
     assert.match(proof.problem, problem);
+  });
+}
+
+const ROW_FAKES = [
+  ["74-merge-gate.sh", "a test of 74 that asserts its usage error, which has the shape of a finding", (row) => ({ ...row, name: USAGE_74 })],
+  ["43-formal-model.sh", "the test of 43 once it asserts only that the check could not run, which has the shape of a finding", (row) => row],
+];
+for (const [check, what, entryOf] of ROW_FAKES) {
+  test(`the proof rejects ${what}`, (t) => {
+    const proof = proveDelegated(rowFakesLane(), check, entryOf(RED[check]));
+    t.diagnostic(`delegated proof of the fake of ${check}: ${proof.seconds.toFixed(1)} s`);
+    assert.equal(proof.ok, false, `the proof accepted ${what}`);
+    assert.match(proof.problem, new RegExp("passes without " + check.replace(".", "\\.") + " printing a finding: while it ran, the check printed [1-9]\\d* line\\(s\\) and no line that .* matches the verdict of its row"));
   });
 }
 

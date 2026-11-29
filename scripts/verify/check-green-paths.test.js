@@ -486,6 +486,44 @@ test("SWALLOWED-RESULT: a block or function keeps the failure only when nothing 
   assert.match(result.out, finding("SWALLOWED-RESULT", '"|| rm ..." throws away the exit of node', "scripts/verify/run-checks.sh:7"));
 });
 
+test("SWALLOWED-RESULT: braces or a subshell in a condition hide no eraser, and a saved status is thrown away by an exit of 0 after it", (t) => {
+  const erasers = [
+    ['if node a.js || { rm -f "$tmp"; }; then echo ok; fi', "|| { ...; }"],
+    ["if node a.js || { echo failed >&2; }; then echo ok; fi", "|| { ...; }"],
+    ["if node a.js || { true; }; then echo ok; fi", "|| { ...; }"],
+    ["if node a.js || (exit 0); then echo ok; fi", "|| ( ... )"],
+    ["if node a.js || { exit 0; }; then echo ok; fi", "|| { ...; }"],
+    ["until node a.js || { { :; }; }; do sleep 1; done", "|| { ...; }"],
+    ['zero() { local rc=0; node a.js || { rc=$?; return 0; }; return "$rc"; }', "|| { ...; }"],
+    ['bare() { local rc=0; node a.js || { rc=$?; return; }; return "$rc"; }', "|| { ...; }"],
+    ['nested() { local rc=0; node a.js || { rc=$?; if [ -n "${QUIET:-}" ]; then return 0; fi; }; return "$rc"; }', "|| { ...; }"],
+    ["node a.js || { status=$?; exit 0; }", "|| { ...; }"],
+  ];
+  const tail = ['exit "$status"', ""];
+  const script = ["#!/bin/bash", "set -euo pipefail", "status=0", ...erasers.map(([line]) => line), ...tail].join("\n");
+  const bad = tree(t, { [D + "40-quiet.sh"]: QUIET_CHECK, "scripts/verify/run-checks.sh": script }).run();
+  assert.equal(bad.status, 1, bad.out);
+  erasers.forEach(([line, what], i) => assert.match(bad.out, finding("SWALLOWED-RESULT", '"' + what + '" throws away the exit of node', "scripts/verify/run-checks.sh:" + (i + 4)), line));
+  assert.equal(lines(bad.out, "SWALLOWED-RESULT").length, erasers.length, bad.out);
+
+  const keepers = [
+    "#!/bin/bash",
+    "set -euo pipefail",
+    "status=0",
+    'if node a.js || { node b.js; }; then echo "one of them passed"; fi',
+    'if node a.js || (node b.js); then echo "one of them passed"; fi',
+    "if node a.js || { echo failed >&2; false; }; then echo passed; fi",
+    'kept() { local rc=0; node a.js || { rc=$?; echo failed >&2; }; return "$rc"; }',
+    'passed() { local rc; node a.js || { rc=$?; return "$rc"; }; }',
+    "node a.js || { status=$?; echo failed >&2; }",
+    'exit "$status"',
+    "",
+  ].join("\n");
+  const good = tree(t, { [D + "40-quiet.sh"]: QUIET_CHECK, "scripts/verify/run-checks.sh": keepers }).run();
+  assert.equal(good.status, 0, good.out);
+  assert.equal(good.out, "");
+});
+
 test("today's tree passes --all, and its count file lists only files that hold a marker", () => {
   const root = path.join(__dirname, "..", "..");
   const result = spawnSync(process.execPath, [CHECKER, "--all"], { cwd: root, encoding: "utf8", env });
