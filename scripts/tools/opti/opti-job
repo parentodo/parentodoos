@@ -20,11 +20,7 @@ descendants() { local p; for p in $(pgrep -P $1); do descendants $p; done; echo 
 alive() { local p; for p in "$@"; do [[ $(ps -o stat= -p $p 2>/dev/null) == [^Z]* ]] && return 0; done; return 1; }
 # The ending opti-run reads: "# ended <date> pid=<pid>", then "exit=<code>". One write, so output from a child the job
 # left behind cannot land between the two lines.
-ending() {
-  local nl=
-  [ -z "$(tail -c 1 $J/$name.log)" ] || nl=$'\n'
-  printf '%s# ended %s pid=%s%s\nexit=%s\n' "$nl" "$(date -u +%FT%TZ)" $$ "${2:+ (signal $2)}" $1
-}
+ending() { printf '# ended %s pid=%s%s\nexit=%s\n' "$(date -u +%FT%TZ)" $$ "${2:+ (signal $2)}" $1; }
 stop() {
   trap '' HUP INT TERM
   local pids=($(for c in $(pgrep -P $$); do descendants $c; done)) i
