@@ -1,5 +1,5 @@
-// Fails when a check the full merge gate runs disappears: a GATES.full row, a phase the local-build row selects, the
-// line in the script that phase runs, or the git-hook checks a row runs through run-checks.sh --only. The table no
+// Fails when a check the full merge gate runs disappears: a GATES.full row (run-checks.sh --all among them), a phase the
+// local-build row selects, the line in the script that phase runs, or the checks a row runs through --only. The table no
 // longer carries the two rows that ran tests a second time (node --test 'scripts/**/*.test.js' and
 // cd functions && npm test): preflight's check_script_tests and local-build's functions phase, which this test asserts,
 // run the same tests. The functions phase is git-hook check 50 with --all, which runs functions-test-deps.js --check:
@@ -85,6 +85,7 @@ const CHECKS = [
     // Required once diff-risk.js names the suite or the lane that adds its row (functions-emulator-gate.test.js) has landed.
     when: (repo) => (repo.read("scripts/verify/diff-risk.js") || "").includes(EMULATOR_SUITE) || repo.read("scripts/verify/functions-emulator-gate.test.js") !== null,
   },
+  { name: "run-checks --all row", row: /^scripts\/verify\/run-checks\.sh --all$/ },
 ];
 
 const expanded = new WeakMap();
