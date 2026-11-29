@@ -1,6 +1,6 @@
 #!/bin/bash
 # Rebuilds the Mach-O fixtures of privacy-code.test.js. Each one carries one kind of evidence of CoreLocation or
-# AppTrackingTransparency, so a test fails when the built-product check ignores that kind.
+# AppTrackingTransparency, so a test fails when the built-product check ignores that kind. The Swift ones need Xcode.
 set -euo pipefail
 cd "$(dirname "$0")"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
@@ -16,3 +16,8 @@ cc -arch arm64 -arch x86_64 -dynamiclib -o fat-loc-link.dylib "$work/lib.c" -Wl,
 cc -arch arm64 -dynamiclib -o loc-class.dylib "$work/class.c" -Wl,-undefined,dynamic_lookup
 cc -arch arm64 -dynamiclib -o loc-dlopen.dylib "$work/dlopen.c"
 cc -arch arm64 -dynamiclib -o att-link.dylib "$work/att.c" -framework AppTrackingTransparency
+printf 'import AppIntents\nprint(1)\n' > "$work/autolink.swift"
+printf 'import CoreLocation\nlet manager = CLLocationManager()\nprint(manager)\n' > "$work/manager.swift"
+swift() { xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios26.0-simulator -Osize "$@"; }
+swift -o swift-autolink "$work/autolink.swift"
+swift -o swift-cllocationmanager "$work/manager.swift"

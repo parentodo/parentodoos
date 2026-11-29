@@ -569,3 +569,23 @@ test("built product: a tool that cannot run is a failure, never a pass", (t) => 
   fs.writeFileSync(path.join(bin, "otool"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   assertHit(checkProduct(t, appFixture(t), { PATH: bin + ":" + process.env.PATH }), /Parentodo\.app\/Parentodo: cannot run otool -L/);
 });
+
+test("built product: the Swift autolink of libswiftCoreLocation that import AppIntents adds is allowed, and each allowed line is printed", (t) => {
+  const result = checkProduct(t, appFixture(t, { "Parentodo.debug.dylib": "swift-autolink" }));
+  assert.equal(result.status, 0, result.out);
+  assert.match(result.stdout, /allowed \S+Parentodo\.debug\.dylib: otool -L: \/usr\/lib\/swift\/libswiftCoreLocation\.dylib \(.*weak\)/);
+  assert.match(result.stdout, /allowed \S+Parentodo\.debug\.dylib: nm -u: __swift_FORCE_LOAD_\$_swiftCoreLocation/);
+});
+
+test("built product: a Swift binary that creates a CLLocationManager is a hit beside the allowed autolink", (t) => {
+  const result = checkProduct(t, appFixture(t, { "Parentodo.debug.dylib": "swift-cllocationmanager" }));
+  assertHit(result, /Parentodo\.debug\.dylib: otool -L: \/System\/Library\/Frameworks\/CoreLocation\.framework\/CoreLocation/);
+  assert.match(result.stderr, /Parentodo\.debug\.dylib: nm -u: _OBJC_CLASS_\$_CLLocationManager/);
+  assert.match(result.stderr, /Parentodo\.debug\.dylib: strings: _\$sSo17CLLocationManager/);
+});
+
+test("built product: only the autolink's own names are allowed, not a CoreLocation module path from the SDK", (t) => {
+  const sdkModule = "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/CoreLocation.framework/Modules/CoreLocation.swiftmodule";
+  const app = appFixture(t, { "Parentodo.debug.dylib": Buffer.concat([binary("swift-autolink"), Buffer.from("\0" + sdkModule + "\0")]) });
+  assertHit(checkProduct(t, app), /Parentodo\.debug\.dylib: strings: \S+CoreLocation\.framework\/Modules\/CoreLocation\.swiftmodule/);
+});
