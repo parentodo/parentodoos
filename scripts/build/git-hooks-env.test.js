@@ -322,12 +322,19 @@ test("clean_env refuses a fence value that ends in /, and leaves the folder a li
   const elsewhere = path.join(dir, "elsewhere");
   plant(elsewhere);
   fs.symlinkSync(elsewhere, fence);
-  writeTable(fence + "/");
-  const slashed = run();
-  assert.equal(slashed.status, 1, "a fence value with a trailing slash let the hook run: " + slashed.out);
-  assert.match(slashed.out, /^HOOKS: the fence XDG_CONFIG_HOME=\S+\/ still holds something after clean_env emptied it, .*Fix: /m);
-  assert.doesNotMatch(slashed.out, /^ran /m);
-  assert.ok(fs.existsSync(path.join(elsewhere, "configstore", "firebase-tools.json")), "clean_env emptied the folder a fence value with a trailing slash points at through a link");
+  const values = [fence + "/", fence + "/.", path.join(dir, "x") + "/../no-cloud"];
+  const runs = values.map((value) => {
+    plant(elsewhere);
+    writeTable(value);
+    const r = run();
+    return { value, ...r, kept: fs.existsSync(path.join(elsewhere, "configstore", "firebase-tools.json")) };
+  });
+  assert.deepEqual(runs.map((r) => [r.value, r.status, r.kept]), values.map((v) => [v, 1, true]), "a fence value that is not a normalized absolute path let the hook run or emptied the folder a link in it points at: " + runs.map((r) => r.out).join(""));
+  for (const r of runs) {
+    assert.match(r.out, /^HOOKS: the fence XDG_CONFIG_HOME=\S+ still holds something after clean_env emptied it, .*a normalized absolute path, with no \., \.\. or \/ at the end.*Fix: /m, r.value);
+    assert.ok(!r.out.includes("remove " + r.value), r.value + ": the Fix hint says to remove the unnormalized value: " + r.out);
+    assert.doesNotMatch(r.out, /^ran /m, r.value);
+  }
 });
 
 test("check-review-receipts.sh run by hand refuses a landing with no receipt under a caller's BASH_ENV or fake dirname", (t) => {

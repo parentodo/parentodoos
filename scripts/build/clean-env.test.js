@@ -171,9 +171,20 @@ test("clean-env.js refuses a table whose fence value ends in /, since a link bef
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-clean-env-slash-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const real = fs.readFileSync(path.join(__dirname, "lib", "clean-env.allow"), "utf8");
-  const table = real.replace(/^(XDG_CONFIG_HOME\s+fence:\S+\s+)(\S+)/m, (_, head, value) => head + value + "/");
-  assert.notEqual(table, real, "clean-env.allow has no XDG_CONFIG_HOME fence line");
-  fs.copyFileSync(path.join(__dirname, "lib", "clean-env.js"), path.join(dir, "clean-env.js"));
-  fs.writeFileSync(path.join(dir, "clean-env.allow"), table);
-  assert.throws(() => require(path.join(dir, "clean-env.js")), /clean-env\.allow:\d+: a fence value never ends in \//);
+  const reshape = [(v) => v + "/", (v) => v + "/.", (v) => path.posix.dirname(v) + "/x/../" + path.posix.basename(v), (v) => path.posix.basename(v)];
+  const got = reshape.map((change, i) => {
+    const table = real.replace(/^(XDG_CONFIG_HOME\s+fence:\S+\s+)(\S+)/m, (_, head, value) => head + change(value));
+    assert.notEqual(table, real, "clean-env.allow has no XDG_CONFIG_HOME fence line");
+    const at = path.join(dir, String(i));
+    fs.mkdirSync(at);
+    fs.copyFileSync(path.join(__dirname, "lib", "clean-env.js"), path.join(at, "clean-env.js"));
+    fs.writeFileSync(path.join(at, "clean-env.allow"), table);
+    try {
+      require(path.join(at, "clean-env.js"));
+      return [change("~/v"), "read"];
+    } catch (e) {
+      return [change("~/v"), /clean-env\.allow:\d+: a fence value is a normalized absolute path, with no \., \.\. or \/ at the end/.test(e.message) ? "refused" : e.message];
+    }
+  });
+  assert.deepEqual(got, reshape.map((change) => [change("~/v"), "refused"]));
 });
