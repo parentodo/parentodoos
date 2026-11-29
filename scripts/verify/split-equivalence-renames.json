@@ -404,5 +404,12 @@
     "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
     "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
     "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
+  },
+  {
+    "file": "functions/test/family-purge.integration.test.js",
+    "from": "js: purgeFamily deletes every subcollection, the receipts, operation targets and the invite short codes",
+    "to": "js: purgeFamily deletes every subcollection, the receipts and operation targets, and quarantines the invite short codes",
+    "reason": "#140: purgeFamily now marks the family's invite short codes with reusable_after instead of deleting them; the test still proves every subcollection, the receipts and the operation targets are deleted, and now proves the codes stay, marked.",
+    "commit": "442bc3dec43b06427e323792e8c42d7d1de006f8"
   }
 ]

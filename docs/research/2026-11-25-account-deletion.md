@@ -108,7 +108,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 
 ### 3.2 가족 구조에서 중요한 사실
 
-- 가족을 만든 부모의 Member 문서 id는 uid 그 자체다(`firestore.rules:1184-1186`, `validBootstrapParentCreate`). 초대로 들어온 부모의 Member id는 무작위다(`functions/src/invites.js:164-178`). 그래서 만든 사람의 uid는 Member 경로와, 그 Member를 가리키는 Todo의 `updated_by`·`completed_by`·`archived_by`에도 들어 있다.
+- 가족을 만든 부모의 Member 문서 id는 uid 그 자체다(`firestore.rules:1184-1186`, `validBootstrapParentCreate`). 초대로 들어온 부모의 Member id는 무작위다(`functions/src/invites.js:165-179`). 그래서 만든 사람의 uid는 Member 경로와, 그 Member를 가리키는 Todo의 `updated_by`·`completed_by`·`archived_by`에도 들어 있다.
 - 소유자 역할은 없다. `created_by`는 정보용이고 아무 권한 판단도 하지 않는다. 부모 수에는 제한이 없다.
 - "가족 나가기"는 클라이언트 트랜잭션 하나다(`parentodo-ios/Parentodo/Sources/Repositories/FamilyDeletionLifecycle+Feature.swift:91-140`).
   - 가족 문서: uid를 `user_ids`·`active_parent_user_ids`에서 빼고 `archived_parent_user_ids`에 넣는다. 남은 활성 부모가 없으면 `deleted_at`, `scheduled_hard_delete_at`(30일 뒤), `deletion_requested_by`를 쓴다.

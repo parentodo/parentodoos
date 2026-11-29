@@ -38,20 +38,20 @@ Rules는 특정 경로의 `get`/`exists`만 볼 수 있고 쿼리를 실행할 �
 
 - 토큰 조회는 `db.collectionGroup("invites").where("token", "==", token)`이다 (`functions/src/invites.js:114`).
 - short code 조회는 전역 `inviteShortCodes/{shortCode}` 문서를 읽는다 (`functions/src/invites.js:118-124`).
-- `used !== false`이거나 만료면 찾지 못한 것으로 답한다 (`functions/src/invites.js:129-131`).
+- `used !== false`이거나 만료면 찾지 못한 것으로 답한다 (`functions/src/invites.js:130-132`).
 - 호출 전에 사용자별 쿼터를 소비한다 (`functions/src/invites.js:88-105`). 창은 10분, 한도는 20회다.
 
 Rules로 토큰 조회를 허용하려면 `/databases/{db}/documents/{path=**}/invites/{inviteId}`에 `list`를 열어야 한다. 그러면 로그인한 사용자가 `collectionGroup("invites")`를 필터 없이 질의해 모든 가족의 토큰과 short code를 읽을 수 있다. 그 값으로 아무 가족에나 들어갈 수 있으므로 이는 권한 상승이다. 컬렉션 그룹 규칙은 쿼리 필터를 강제할 수 없다. short code 색인을 읽게 하는 것도 같은 문제다. 쿼터는 읽기 요청에서 다른 문서를 트랜잭션으로 갱신하는 동작이라 Rules로 옮길 수 없다.
 
 ### 1.3 `acceptJoinFamily`: KEEP
 
-서버 구현은 `functions/src/invites.js:137-209`이다. 한 트랜잭션에서 다음을 검사하고 쓴다.
+서버 구현은 `functions/src/invites.js:138-210`이다. 한 트랜잭션에서 다음을 검사하고 쓴다.
 
-- 요청자와 `userId`가 같아야 한다 (`functions/src/invites.js:146`).
-- 가족이 존재하고 삭제되지 않았어야 한다 (`functions/src/invites.js:153-155`).
-- invite가 미사용이고 만료 전이어야 한다 (`functions/src/invites.js:156-160`).
-- 사용자에게 `family_id`가 없어야 한다 (`functions/src/invites.js:161-162`).
-- 가족 배열 세 개를 갱신하고 (`functions/src/invites.js:164-169`), 부모 member와 자식 member들을 만들고 (`functions/src/invites.js:170-191`), 사용자 문서를 연결하고 (`functions/src/invites.js:192-196`), invite를 소비한다 (`functions/src/invites.js:197-201`).
+- 요청자와 `userId`가 같아야 한다 (`functions/src/invites.js:147`).
+- 가족이 존재하고 삭제되지 않았어야 한다 (`functions/src/invites.js:154-156`).
+- invite가 미사용이고 만료 전이어야 한다 (`functions/src/invites.js:157-161`).
+- 사용자에게 `family_id`가 없어야 한다 (`functions/src/invites.js:162-163`).
+- 가족 배열 세 개를 갱신하고 (`functions/src/invites.js:165-170`), 부모 member와 자식 member들을 만들고 (`functions/src/invites.js:171-192`), 사용자 문서를 연결하고 (`functions/src/invites.js:193-197`), invite를 소비한다 (`functions/src/invites.js:198-202`).
 
 이 동작은 원자적이고 일회용이다. 문제는 Rules의 참조 방향이다. Firestore Rules에서 한 쓰기의 규칙은 경로로 알 수 있는 문서만 `get`/`getAfter`로 검사할 수 있다.
 
