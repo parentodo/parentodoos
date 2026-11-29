@@ -35,16 +35,17 @@
 //   the staged change writes (--staged), are checked only against the end of the file. A number removed and written
 //   again later in the push is judged at its first write, so it can stay red when right (the by-hand message).
 // - In --all a stamped tip on HEAD's first-parent line (lib/gate-stamps.js) is the landing base when its gate ran the
-//   row "scripts/verify/run-checks.sh --all" (GATES[tier] in diff-risk.js at that commit, read in a context of its
-//   own) against the landing base it records (refs/gates/base/<tier>/<tree>), that base is the landing base or the
-//   previous such tip, and the stamp points at that tip (or the tip is a --no-ff merge of the stamped commit onto that
-//   base: a stamp is keyed by tree, but drift depends on history); the newest tip of that unbroken chain counts. A
-//   cite that a train re-pointed there is then judged from that tip on, and a cite stale at that tip passes: that
-//   gate's check 14 judged it. A stamp with no recorded base (an old stamp) is not used, and the first link that fails
-//   ends the chain, so a lane stamp from before the lane merged dev/build also hides a later right one (red when
-//   right). A stamp is a ref any local process can write, the same trust as check 74 (MERGE-GATE). When any ref is
-//   under refs/gates/, lib/gate-stamps.js loads the working tree's diff-risk.js in this process, as check 74 loads it,
-//   so code there can end the check; a loop in diff-risk.js at a stamped tip hangs it, as in any hook code.
+//   row "scripts/verify/run-checks.sh --all" (GATES[tier] in diff-risk.js at that commit, read in a context of its own)
+//   against the landing base it records (refs/gates/base/<tier>/<tree>), that base is the landing base or the previous
+//   such tip, and the stamp points at that tip (or the tip is a --no-ff merge of the stamped commit onto that base: a
+//   stamp is keyed by tree, but drift depends on history); the newest tip of that unbroken chain counts. A cite that a
+//   train re-pointed there is then judged from that tip on, and a cite stale at that tip passes: that gate's check 14
+//   judged it. A stamp with no recorded base (an old stamp) is not used, and the first link that fails ends the chain,
+//   so a lane stamp from before the lane merged dev/build also hides a later right one (red when right). Inside the
+//   merge gate (MERGE_GATE=true) no stamp is read. A stamp is a ref any local process can write, the same trust as
+//   check 74 (MERGE-GATE). When any ref is under refs/gates/, lib/gate-stamps.js loads the working tree's diff-risk.js
+//   in this process, as check 74 loads it, so code there can end the check; a loop in diff-risk.js at a stamped tip
+//   hangs it, as in any hook code.
 // - In a shallow clone a number the push wrote fails ("this clone is shallow"): its writer may be cut off. With no
 //   landing base at all (a clone too shallow to reach dev/build) --all judges HEAD^ only and notes it on descriptor 3.
 // - A bare-name or suffix cite that the base doc already had, to a file the change moves and edits, resolves to the
@@ -707,7 +708,9 @@ function run(root, mode, rev) {
     // is a ref any local process can write, the same trust as check 74's. lib/gate-stamps.js loads diff-risk.js of the
     // working tree (its RANK), which is code of the push, so it is loaded only when there are stamps at all.
     let trusted = null;
-    if (found.commits.length === 1 && !found.why && gitOk(root, ["for-each-ref", "--count=1", "refs/gates/"]).stdout.trim() !== "") {
+    // Inside the merge gate (MERGE_GATE=true) no stamp is read: the gate's own run judges from the landing base, which
+    // is what its stamp then stands for (check 76).
+    if (found.commits.length === 1 && !found.why && process.env.MERGE_GATE !== "true" && gitOk(root, ["for-each-ref", "--count=1", "refs/gates/"]).stdout.trim() !== "") {
       for (const { tip, tree, tier } of require("./lib/gate-stamps.js").stampedSegments(root, found.commits[0])) {
         const ref = (name) => (tier === null ? "" : gitOk(root, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`]).stdout.trim());
         const from = trusted || found.commits[0];
