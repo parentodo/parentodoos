@@ -325,7 +325,7 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
     };
     if (docEdited && !baseDoc(cite.doc).keys.has(`${cite.file}:${item.a}-${item.b}`)) return atWriter();
     const pair = renamed.get(cite.doc);
-    const fromBase = pair && pair.tree ? verdict(cite, item, pair.tree, cite.file)
+    const fromBase = pair && pair.tree ? verdict(cite, item, pair.tree, pair.resolve(cite.cited).file || cite.file)
       : touched.has(cite.file) ? verdict(cite, item, base, cite.file) : null;
     if (fromBase || !docEdited || !renamed.has(cite.doc)) return fromBase;
     const fromWriter = atWriter();
@@ -601,8 +601,8 @@ function run(root, mode, rev) {
         if (at.tree.has(doc) || at.renamed.has(doc)) continue;
         const [was] = writer.landed(doc);
         if (!was) continue;
-        if (!landedTrees.has(was.sha)) landedTrees.set(was.sha, openTree(root, was.sha));
-        at.renamed.set(doc, { file: was.file, tree: landedTrees.get(was.sha) });
+        if (!landedTrees.has(was.sha)) { const tree = openTree(root, was.sha); landedTrees.set(was.sha, { tree, resolve: resolver(tree.paths) }); }
+        at.renamed.set(doc, { file: was.file, ...landedTrees.get(was.sha) });
       }
     }
   } else {
