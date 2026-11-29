@@ -42,18 +42,18 @@
 // - A renamed or copied doc is read in the base at its old path when git diff -M -C pairs the two (50% similar or more,
 //   whatever diff.renameLimit says; -C also pairs a doc moved away from a path a new stub then takes), and in --all also
 //   when the walk below reaches the doc's old path on the landing side (renamed in one commit, rewritten in a later one);
-//   it is then read in the landing parent it came from, whatever dev/build has since put at that path. An old cite of a
-//   renamed doc is judged at the base and at the commit of the push that wrote the doc, because the base may hold another
-//   doc at the old path; where only that commit finds the text moved (the code moved with the rename and back later), it
-//   stays red by hand, with no Fix. The writer of a number the push wrote is looked up back through the doc's paths in
-//   every commit and every merge parent of the push (any path, also outside docs/), so written, then renamed with or
-//   after the code move, fails. A copy inherits its source's earlier numbers, and a doc added at a path that an older doc
-//   left (by a delete or a rename away) is read as that doc, as a restored doc is, so either can stay red when right,
-//   with the by-hand message or with a Fix that would make the right number wrong (check the cite before applying it).
-//   Not paired, so a cite in the doc counts as written: a doc renamed and rewritten by more than half in one commit, two
-//   docs that swap paths (both paths stay), a copy of a doc that the same commit does not edit (a docs/archive/** doc
-//   copied to a live doc; git finds those only with --find-copies-harder), and a doc deleted in one commit and added at
-//   another path in a later one.
+//   it is then read, and its old cites judged, in the landing parent it came from, whatever dev/build has since put at
+//   that path (the same for a doc dev/build deleted at its own path). An old cite of a renamed doc is judged at the base
+//   and at the commit of the push that wrote the doc, because the base may hold another doc at the old path; where only
+//   that commit finds the text moved (the code moved with the rename and back later), it stays red by hand, with no Fix.
+//   The writer of a number the push wrote is looked up back through the doc's paths in every commit and every merge
+//   parent of the push (any path, also outside docs/), so written, then renamed with or after the code move, fails. A
+//   copy inherits its source's earlier numbers, and a doc added at a path that an older doc left (by a delete or a rename
+//   away) is read as that doc, as a restored doc is, so either can stay red when right, with the by-hand message or with
+//   a Fix that would make the right number wrong (check the cite before applying it). Not paired, so a cite in the doc
+//   counts as written: a doc renamed and rewritten by more than half in one commit, two docs that swap paths (both paths
+//   stay), a copy of a doc that the same commit does not edit (a docs/archive/** doc copied to a live doc; git finds
+//   those only with --find-copies-harder), and a doc deleted in one commit and added at another path in a later one.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
@@ -310,10 +310,11 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
   };
   // One item: null (not judged, or right), { note }, { moved } or { fail }. The in-memory re-judge of a Fix passes
   // written = false: a number the Fix writes has no writer yet.
-  // A number of an edited doc that the base doc had is judged against the base; one the change wrote, against the
-  // commit of the push that wrote it (writer). A doc read at another path in the base (renamed) is judged both ways:
-  // the base doc at that path may be another doc, which a merge carried in, with the same number. When only the
-  // writer finds it moved, the two disagree (the code may have moved back), so the failure is by hand, with no Fix.
+  // A number of an edited doc that the base doc had is judged against the base (a doc read at a landing parent,
+  // against that parent); one the change wrote, against the commit of the push that wrote it (writer). A doc read at
+  // another path (renamed) is judged both ways: the base doc at that path may be another doc, which a merge carried in,
+  // with the same number. When only the writer finds it moved, the two disagree (the code may have moved back), so the
+  // failure is by hand, with no Fix.
   const judge = (cite, item, docEdited = editedDocs.has(cite.doc), written = true) => {
     if (only && !only(cite, item)) return null;
     const atWriter = () => {
@@ -323,7 +324,9 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
       return verdict(cite, item, found.tree, found.file);
     };
     if (docEdited && !baseDoc(cite.doc).keys.has(`${cite.file}:${item.a}-${item.b}`)) return atWriter();
-    const fromBase = touched.has(cite.file) ? verdict(cite, item, base, cite.file) : null;
+    const pair = renamed.get(cite.doc);
+    const fromBase = pair && pair.tree ? verdict(cite, item, pair.tree, cite.file)
+      : touched.has(cite.file) ? verdict(cite, item, base, cite.file) : null;
     if (fromBase || !docEdited || !renamed.has(cite.doc)) return fromBase;
     const fromWriter = atWriter();
     if (!fromWriter || !fromWriter.moved) return fromWriter;
@@ -590,13 +593,13 @@ function run(root, mode, rev) {
     // A number the push wrote is judged against the first commit of the push that holds it (a later commit or a merge
     // may move its code).
     if (hasHead) writer = writerOf(root, found.commits.length ? found.commits : parents);
-    // The doc is read in the landing parent the push took it from: dev/build may since have edited the doc at that
-    // path, replaced it with another doc, or deleted it.
+    // The doc is read in the landing parent the push took it from, also at its own path: dev/build may since have
+    // edited the doc there, replaced it with another doc, or deleted it.
     const landedTrees = new Map();
     for (const at of writer ? bases : []) {
       for (const doc of [...head.paths.keys()].filter(isCiteDoc)) {
         if (at.tree.has(doc) || at.renamed.has(doc)) continue;
-        const [was] = writer.landed(doc).filter(({ file }) => file !== doc);
+        const [was] = writer.landed(doc);
         if (!was) continue;
         if (!landedTrees.has(was.sha)) landedTrees.set(was.sha, openTree(root, was.sha));
         at.renamed.set(doc, { file: was.file, tree: landedTrees.get(was.sha) });
