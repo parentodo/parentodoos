@@ -40,30 +40,32 @@
 //   new path, which the base lacks, so its drift is not read (--staged and --all); DOC_LINE_PATH does not fire either,
 //   because the name still resolves.
 // - A renamed or copied doc is read in the base at its old path when git diff -B -M -C pairs the two (50% similar or
-//   more, whatever diff.renameLimit says; -B also pairs a doc moved over another doc, git mv -f, when either doc is
-//   400 bytes or more, git's floor for -B; -C also pairs a doc moved away from a path a new stub then takes). It is also
-//   read at the path the pairing without -B gives (its own path, when it took in a longer doc), and in --all at each
-//   other path the walk below reaches on the landing side: renamed in one commit and rewritten in a later one, moved
-//   onto a path that an earlier commit of the push deleted, brought from two paths by the two sides of a merge, or at
-//   its own path in an older landing parent. Each such path is one more reading, and every reading is judged (it can
-//   only add failures), so the order the walk lists them in does not matter. A doc is read,
-//   and its old cites judged, in the landing parent it came from, whatever dev/build has since put at that path (the
-//   same for a doc dev/build deleted at its own path). An old cite of a renamed doc is judged at the base
-//   and at the commit of the push that wrote the doc, because the base may hold another doc at the old path; where only
-//   that commit finds the text moved (the code moved with the rename and back later), it stays red by hand, with no Fix.
-//   The writer of a number the push wrote is looked up back through the doc's paths in every commit and every merge
-//   parent of the push (any path, also outside docs/), so written, then renamed with or after the code move, fails. A
-//   copy inherits its source's earlier numbers, a doc added at a path that an older doc left (by a delete or a rename
-//   away) is read as that doc, as a restored doc is, and a doc that reached its path from another path is read at
-//   both, so each can stay red when right, with the by-hand message or with a Fix that would make the right number
-//   wrong (check the cite before applying it). Not paired, so a cite in the doc counts as written: a doc renamed and
-//   rewritten by more than half in one commit, a doc moved over (or swapped with) a doc it is less than half different
-//   from, or one where both docs are under 400 bytes (then read as that doc), a doc whose text another doc takes in
-//   when git pairs that doc with a closer source (a short doc appended to a long one, or two docs joined into a new
-//   one: the short doc's cites count as written in the result), a copy of a doc that the same commit does
-//   not edit (a docs/archive/** doc copied to a live doc; git finds those only with --find-copies-harder), and a doc
-//   deleted in one commit and added at another path in a later one, when the diff from the landing base does not pair
-//   the two (its text changed by more than half).
+//   more, whatever diff.renameLimit says; -B also pairs a doc moved over another doc, git mv -f, when either doc is 400
+//   bytes or more, git's floor for -B, and both are under docs/ or .agents/; -C also pairs a doc moved away from a path
+//   a new stub then takes). It is also read at the path the pairing without -B gives (its own path, when it took in a
+//   longer doc), and in --all at each other path the walk below reaches on the landing side: renamed in one commit and
+//   rewritten in a later one, moved onto a path that an earlier commit of the push deleted, brought from two paths by
+//   the two sides of a merge, or at its own path in an older landing parent. Each such path is one more reading, and
+//   every reading is judged (it can only add failures), so the order the walk lists them in does not matter. A doc is
+//   read, and its old cites judged, in the landing parent it came from, whatever dev/build has since put at that path
+//   (the same for a doc dev/build deleted at its own path). An old cite of a renamed doc is judged at the base and at
+//   the commit of the push that wrote the doc, because the base may hold another doc at the old path; where only that
+//   commit finds the text moved (the code moved with the rename and back later), it stays red by hand, with no Fix. The
+//   writer of a number the push wrote is looked up back through the doc's paths in every commit and every merge parent
+//   of the push (any path, also outside docs/), so written, then renamed with or after the code move, fails. A copy
+//   inherits its source's earlier numbers, a doc added at a path that an older doc left (by a delete or a rename away)
+//   is read as that doc, as a restored doc is, and a doc that reached its path from another path is read at both, so
+//   each can stay red when right, with the by-hand message or with a Fix that would make the right number wrong (check
+//   the cite before applying it). Not paired, so a cite in the doc counts as written: a doc renamed and rewritten by
+//   more than half in one commit, a doc moved over (or swapped with) a doc it is less than half different from, or one
+//   where both docs are under 400 bytes (then read as that doc), a doc whose text another doc takes in when git pairs
+//   that doc with a closer source (a short doc appended to a long one, or two docs joined into a new one: the short
+//   doc's cites count as written in the result), a copy of a doc that the same commit does not edit (a docs/archive/**
+//   doc copied to a live doc; git finds those only with --find-copies-harder), and a doc deleted in one commit and
+//   added at another path in a later one, when the diff from the landing base does not pair the two (its text changed
+//   by more than half). A reading at an older landing parent leaves a number that the landing base's own doc has (on
+//   any line) to the reading at the landing base, because dev/build may have renumbered it; so an old number put back
+//   where the base doc has the same number right on another line passes.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
@@ -437,15 +439,17 @@ function changedPaths(root, args) {
 // Rename and copy pairing for git diff and git diff-tree. -B breaks a path rewritten by more than half into a delete
 // and an add, so a doc moved over another doc (git mv -f, or a copy over it and a delete) pairs as a rename. A doc
 // that takes in a longer doc is then paired with that doc, so each diff is also read without -B (PLAIN), and a doc is
-// read at the path either pairing gives. -C also pairs a doc moved away from a path that a new file (a stub) then
-// takes. -l0 lifts diff.renameLimit, which would switch pairing off with a note on stderr only.
+// read at the path either pairing gives. -B is costly (it scores every modified file), so it reads only DOC_PATHS.
+// -C also pairs a doc moved away from a path that a new file (a stub) then takes. -l0 lifts diff.renameLimit, which
+// would switch pairing off with a note on stderr only.
 const PAIRING = ["-z", "-B", "-M", "-C", "-l0", "--raw", "--diff-filter=RC"];
 const PLAIN = PAIRING.filter((flag) => flag !== "-B");
+const DOC_PATHS = ["--", "docs", ".agents"];
 
 // The cite docs a diff renames or copies, as a map from the new path to { file: the old path }. git diff --raw (-z: ":modes shas
 // R082\0old\0new\0"), because a list of changed paths (changedPaths) drops the pair.
 function docRenames(root, args, flags = PAIRING) {
-  const fields = git(root, ["diff", ...flags, ...args]).toString("utf8").split("\0");
+  const fields = git(root, ["diff", ...flags, ...args, ...(flags === PAIRING ? DOC_PATHS : [])]).toString("utf8").split("\0");
   const renamed = new Map();
   for (let i = 0; i + 2 < fields.length; i += 3) if (isCiteDoc(fields[i + 2])) renamed.set(fields[i + 2], { file: fields[i + 1] });
   return renamed;
@@ -508,8 +512,8 @@ function writerOf(root, landing) {
       const outside = [...new Set(rows.flatMap(([, , ...parents]) => parents))].filter((parent) => !treeOf.has(parent));
       if (outside.length) lines(git(root, ["rev-parse", ...outside.map((parent) => `${parent}^{tree}`)]).toString("utf8")).forEach((tree, i) => treeOf.set(outside[i], tree));
       const pairs = [...new Set(rows.flatMap(([, tree, ...parents]) => parents.map((parent) => `${treeOf.get(parent)} ${tree}`)))];
-      const diffOf = (flags) => (pairs.length ? changesByTreePair(git(root, ["diff-tree", "--stdin", "-r", ...flags.filter((flag) => !flag.startsWith("--diff-filter"))], `${pairs.join("\n")}\n`)) : new Map());
-      push = { rows, treeOf, changes: diffOf(PAIRING), plain: diffOf(PLAIN) };
+      const diffOf = (flags, paths = []) => (pairs.length ? changesByTreePair(git(root, ["diff-tree", "--stdin", "-r", ...flags.filter((flag) => !flag.startsWith("--diff-filter")), ...paths], `${pairs.join("\n")}\n`)) : new Map());
+      push = { rows, treeOf, changes: diffOf(PLAIN), broken: diffOf(PAIRING, DOC_PATHS) };
     }
     const none = { wrote: new Map(), gone: new Set() };
     const at = new Map(push.rows.length ? [[push.rows[0][0], new Map([[doc, true]])]] : []);
@@ -529,12 +533,11 @@ function writerOf(root, landing) {
           if (!at.has(parent)) at.set(parent, new Map());
           const paths = at.get(parent);
           paths.set(next, paths.get(next) || there);
-          // Without -B the diff may give the doc another source (its own path, when it took in a longer doc): the walk
-          // follows that one too.
-          const plain = (push.plain.get(`${push.treeOf.get(parent)} ${tree}`) || none).wrote;
-          if (present && plain.has(file) && (plain.get(file) ?? file) !== next) {
-            const other = plain.get(file) ?? file;
-            paths.set(other, paths.get(other) || plain.get(file) !== null);
+          // With -B the diff may give the doc another source (a doc moved over it): the walk follows that one too.
+          const broken = (push.broken.get(`${push.treeOf.get(parent)} ${tree}`) || none).wrote;
+          if (present && broken.has(file) && (broken.get(file) ?? file) !== next) {
+            const other = broken.get(file) ?? file;
+            paths.set(other, paths.get(other) || broken.get(file) !== null);
           }
         }
         if (wrote) history.push({ sha, file });
