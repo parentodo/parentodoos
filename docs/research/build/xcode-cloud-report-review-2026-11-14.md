@@ -131,7 +131,7 @@ executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
 
 ### P3-2. iPhone 18 Pro 한 대는 코드가 강제하지 않는다
 
-최종 11행과 142행은 "iPhone 18 Pro 시뮬레이터 한 대"를 현재 조건처럼 적는다. 저장소를 보면 `scripts/build/local-build.sh:250-254`은 UDID 형식만 검사하고, `scripts/build/build-slot.sh:201-221`은 사용 가능한 iPhone 중 아무거나 고르며, `scripts/build/sim-guard.sh:30,158`는 동시에 2대까지 부팅을 허용한다. 원본 파이프라인 보고서도 이 제약이 운영 절차로만 지켜진다고 적었다. 최종 보고서가 요구사항을 서술하는 것은 맞지만, 코드가 보장한다고 읽히지 않게 "운영 절차"라고 밝히거나 device type 가드를 추가해야 한다.
+최종 11행과 142행은 "iPhone 18 Pro 시뮬레이터 한 대"를 현재 조건처럼 적는다. 저장소를 보면 `scripts/build/local-build.sh:250-254`은 UDID 형식만 검사하고, `scripts/build/sim-pool.sh`의 `choose_simulator`는 사용 가능한 iPhone 중 아무거나 고르며, `scripts/build/sim-guard.sh:30,158`는 동시에 2대까지 부팅을 허용한다. 원본 파이프라인 보고서도 이 제약이 운영 절차로만 지켜진다고 적었다. 최종 보고서가 요구사항을 서술하는 것은 맞지만, 코드가 보장한다고 읽히지 않게 "운영 절차"라고 밝히거나 device type 가드를 추가해야 한다.
 
 ### P3-3. "녹화 파일"의 범위
 
@@ -171,7 +171,7 @@ executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
 | 테스트 액션은 테스트용 빌드를 수행하므로 별도 Build 액션이 필수는 아니다. | 최종 147 | Apple "Configuring your Xcode Cloud workflow's actions": "Adding a test action builds your app or framework for testing. You don't need to add a build action to run your tests." |
 | 자동 서명이 요구되고, 공유 scheme과 archive 액션이 필요하다. | 최종 159 | Apple "Setting up your project to use Xcode Cloud": "Allow Xcode to manage signing for you." / "Use shared schemes." / "Enable the archive action for the scheme that builds your app or framework." |
 | 테스트 destination은 workflow 환경에 종속된다. | 최종 230 | 같은 actions 문서: "Available destinations depend on the workflow's environment setting." |
-| 저장소 근거 R3-R6의 줄 범위가 실제 내용과 맞는다. | 최종 264-267 | `emulator-lib.sh:78-94` 포트·상태, `scripts/build/build-slot.sh:228-296` owner·derived, `release-verify.sh:18-61` 브랜치·시뮬레이터·게이트, `scripts/review/review-receipt.sh:19-20,77-93,225-245` 영수증·보고서·실행 수. |
+| 저장소 근거 R3-R6의 줄 범위가 실제 내용과 맞는다. | 최종 264-267 | `emulator-lib.sh:78-94` 포트·상태, `scripts/build/build-slot.sh`의 `slot_is_live`·`choose_derived_data` owner·derived, `release-verify.sh:18-61` 브랜치·시뮬레이터·게이트, `scripts/review/review-receipt.sh:19-20,77-93,225-245` 영수증·보고서·실행 수. |
 | 세 레인 작업 트리가 같은 기준 커밋에서 시작했다. | 최종 269 | `xcloud-research`, `xcloud-build`, `xcloud-api`의 `git rev-parse HEAD`가 모두 `6d284639e0e5a4099f3b0fd254b780473da2b00c`다. |
 
 ## 4. 원본 레인의 알려진 오류 처리
