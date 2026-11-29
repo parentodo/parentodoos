@@ -17,28 +17,36 @@ const picked = (...changed) => deps.select(changed, REAL, TESTS, REAL);
 // The tests below name fixture paths as the recorded list has them and read none of those files, so the fixtures are
 // no input of this file (preflight-doctor.test.js asks that for every path a script test reads from the checkout).
 const FIXTURES = ["parentodo-ios", "ParentodoTests", "Fixtures"].join("/") + "/";
+// The one line a commit prints for the graph replays it leaves to the merge gate, before their names.
+const SKIP = "FUNCTIONS: graph replays left to the merge gate, which runs every test (node scripts/verify/functions-test-deps.js --check): ";
 
 // --- the recorded list of this repo ---
 
 test("a changed functions/src module selects the tests that load it, the formal replays among them, and no other", () => {
   const plan = picked("functions/src/lifecycle-dates.js");
   assert.equal(plan.kind, "some");
-  for (const name of ["lifecycle.test.js", "shift-parity-vectors.test.js", "formal-trace-replay.test.js", "formal-state-graph-replay.test.js", "formal-anchor-graph-replay.test.js", "check-functions.test.js"]) {
+  for (const name of ["lifecycle.test.js", "shift-parity-vectors.test.js", "formal-trace-replay.test.js", "check-functions.test.js"]) {
     assert.ok(plan.tests.includes(T(name)), name + " loads lifecycle-dates.js and was not selected: " + plan.reason);
   }
+  // The graph replays load it too; they are left to the merge gate, and the plan says so.
+  assert.deepEqual(plan.deferred, [T("formal-anchor-graph-replay.test.js"), T("formal-state-graph-replay.test.js"), T("formal-sync-graph-replay.test.js")]);
+  assert.ok(!plan.tests.some(deps.isGraphReplay), plan.reason);
   for (const name of ["telemetry.test.js", "callable-logging.test.js"]) assert.ok(!plan.tests.includes(T(name)), name + " does not load it");
-  assert.match(plan.reason, /^FUNCTIONS: \d+ of \d+ test files selected \(.* reads functions\/src\/lifecycle-dates\.js.*\), \d+ skipped: they read no changed file$/);
+  assert.match(plan.reason, /^FUNCTIONS: \d+ of \d+ test files selected \(.* reads functions\/src\/lifecycle-dates\.js.*\), \d+ skipped: they read no changed file, 3 graph replays left to the merge gate$/);
   assert.ok(!plan.reason.includes("\n"), "one line");
 });
 
 test("a changed replay input selects its replay: the state graph, a trace, an anchor graph, the parity vectors and their generator", () => {
   const fixtures = FIXTURES;
-  assert.deepEqual(picked(fixtures + "FormalStateGraph/graph.json").tests, [T("formal-state-graph-replay.test.js")]);
+  // The graph replays read theirs, and they are left to the merge gate: the commit runs none and prints the skip.
+  const state = picked(fixtures + "FormalStateGraph/graph.json");
+  assert.deepEqual([state.kind, state.tests, state.deferred], ["none", [], [T("formal-state-graph-replay.test.js")]]);
+  assert.equal(state.skip, SKIP + "formal-state-graph-replay.test.js");
   // The replay lists these two folders, so any trace in them, a new one too, selects it.
   for (const dir of ["seed", "tlc"]) assert.deepEqual(picked(fixtures + "FormalTraces/" + dir + "/any-trace.json").tests, [T("formal-trace-replay.test.js")]);
   // The Swift replay alone reads this one; no functions test does.
   assert.equal(picked(fixtures + "FormalTraces/known-failures.json").kind, "none");
-  assert.deepEqual(picked(fixtures + "FormalAnchorGraph/shift/graph.json").tests, [T("formal-anchor-graph-replay.test.js")]);
+  assert.deepEqual(picked(fixtures + "FormalAnchorGraph/shift/graph.json").deferred, [T("formal-anchor-graph-replay.test.js")]);
   assert.deepEqual(picked(fixtures + "ShiftParity/vectors.json").tests, [T("shift-parity-vectors.test.js")]);
   assert.ok(picked("scripts/tools/generate-shift-parity-vectors.js").tests.includes(T("shift-parity-vectors.test.js")));
   // The trace replay reads the text of functions/index.js; no require names it.
@@ -47,7 +55,7 @@ test("a changed replay input selects its replay: the state graph, a trace, an an
 
 test("a change that no functions test reads selects none, and says so in one line", () => {
   const plan = picked("docs/INDEX.md", "parentodo-ios/project.yml", "scripts/verify/run-checks.sh");
-  assert.deepEqual([plan.kind, plan.tests], ["none", []]);
+  assert.deepEqual([plan.kind, plan.tests, plan.deferred, plan.skip], ["none", [], [], null]);
   assert.equal(plan.reason, "FUNCTIONS: no functions test reads a changed file (3 changed), 0 of " + TESTS.length + " run");
 });
 
@@ -100,6 +108,71 @@ test("a change to the list selects the tests whose entries changed", () => {
   assert.equal(picked(deps.MANIFEST).kind, "none", "the list compared with itself changed no entry");
 });
 
+// --- graph replays: the merge gate runs them, a commit or a push prints that it left them ---
+
+test("a graph replay is a unit test whose name ends in -graph-replay.test.js, and the trace replay is not one", () => {
+  assert.deepEqual(TESTS.filter(deps.isGraphReplay), ["formal-anchor-graph-replay", "formal-state-graph-replay", "formal-sync-graph-replay"].map((name) => T(name + ".test.js")));
+  assert.ok(!deps.isGraphReplay(T("formal-trace-replay.test.js")));
+  assert.ok(picked("functions/index.js").tests.includes(T("formal-trace-replay.test.js")), "the trace replay stays selectable");
+});
+
+test("a changed functions/src module runs its readers and leaves the graph replays that read it to the merge gate, in one printed line", () => {
+  const plan = picked("functions/src/custom-todos.js");
+  assert.equal(plan.kind, "some");
+  assert.deepEqual(plan.tests, ["anchor-discovery", "callable-wiring", "check-functions", "client-civil-today", "commit-chain-shift-errors", "custom-todos", "lifecycle", "shift-time-zone", "sync-defect-pins"].map((name) => T(name + ".test.js")), plan.reason);
+  assert.deepEqual(plan.deferred, [T("formal-anchor-graph-replay.test.js"), T("formal-sync-graph-replay.test.js")]);
+  assert.equal(plan.skip, "FUNCTIONS: graph replays left to the merge gate, which runs every test (node scripts/verify/functions-test-deps.js --check): formal-anchor-graph-replay.test.js, formal-sync-graph-replay.test.js");
+  assert.equal(plan.reason, "FUNCTIONS: 9 of " + TESTS.length + " test files selected (anchor-discovery.test.js reads functions/src/custom-todos.js; callable-wiring.test.js reads functions/src/custom-todos.js; check-functions.test.js reads functions/src/custom-todos.js; and 6 more), " + (TESTS.length - 11) + " skipped: they read no changed file, 2 graph replays left to the merge gate");
+});
+
+test("a change only graph replays read runs none and prints the skip line", () => {
+  const plan = picked(FIXTURES + "FormalStateGraph/graph.json", "docs/a.md");
+  assert.deepEqual([plan.kind, plan.tests], ["none", []]);
+  assert.equal(plan.reason, "FUNCTIONS: only graph replays read a changed file (2 changed), 0 of " + TESTS.length + " run");
+  assert.equal(plan.skip, SKIP + "formal-state-graph-replay.test.js");
+});
+
+test("a changed graph replay test file is left to the merge gate too, and printed", () => {
+  // check-functions.test.js lists functions/test/, so it reads every test file and runs.
+  const plan = picked(T("formal-sync-graph-replay.test.js"));
+  assert.deepEqual([plan.kind, plan.tests, plan.deferred], ["some", [T("check-functions.test.js")], [T("formal-sync-graph-replay.test.js")]]);
+  assert.equal(plan.skip, SKIP + "formal-sync-graph-replay.test.js");
+  const both = picked(T("formal-sync-graph-replay.test.js"), T("telemetry.test.js"));
+  assert.deepEqual([both.kind, both.tests, both.deferred], ["some", [T("check-functions.test.js"), T("telemetry.test.js")], [T("formal-sync-graph-replay.test.js")]]);
+});
+
+test("the full set still runs the graph replays: a harness change, a resolution change, an unreadable list at HEAD, a selector error", (t) => {
+  for (const plan of [picked("functions/src/custom-todos.js", "scripts/verify/functions-test-trace.js"), picked("functions/.npmrc"), deps.select([deps.MANIFEST], REAL, TESTS, null)]) {
+    assert.deepEqual([plan.kind, plan.tests], ["full", TESTS], plan.reason);
+    assert.ok(plan.tests.filter(deps.isGraphReplay).length === 3 && !plan.skip && !(plan.deferred || []).length, plan.reason);
+  }
+  const broken = fakeRepo(t, { "functions/test/x-graph-replay.test.js": "", [deps.MANIFEST]: "<<<<<<< HEAD\n" });
+  const error = deps.selectOrFull(["docs/a.md"], broken.dir);
+  assert.deepEqual([error.kind, error.tests, error.skip || null], ["full", [T("x-graph-replay.test.js")], null]);
+});
+
+test("the command line prints the skip line after the reason, answers none when only graph replays are selected, and --check still runs them", (t) => {
+  const [replay, plain] = [T("x-graph-replay.test.js"), T("plain.test.js")];
+  const repo = fakeRepo(t, {
+    [replay]: 'require("node:test")("the replay ran", () => { require("../src/graph.js"); throw new Error("replay boom"); });\n',
+    [plain]: 'require("node:test")("plain", () => { require("../src/plain.js"); });\n',
+    "functions/src/graph.js": "",
+    "functions/src/plain.js": "",
+    [deps.MANIFEST]: [replay + "\t" + replay, replay + "\tfunctions/src/graph.js", plain + "\t" + plain, plain + "\tfunctions/src/plain.js", ""].join("\n"),
+  });
+  const only = repo.run(["--select"], "functions/src/graph.js\0");
+  assert.equal(only.status, 0, only.stderr);
+  assert.equal(only.stdout, "none\n");
+  assert.equal(only.stderr, "FUNCTIONS: only graph replays read a changed file (1 changed), 0 of 2 run\n" + SKIP + "x-graph-replay.test.js\n");
+  const some = repo.run(["--select"], "functions/src/graph.js\0functions/src/plain.js\0");
+  assert.equal(some.stdout, "some\n" + plain + "\n");
+  assert.equal(some.stderr, "FUNCTIONS: 1 of 2 test files selected (plain.test.js reads functions/src/plain.js), 0 skipped: they read no changed file, 1 graph replay left to the merge gate\n" + SKIP + "x-graph-replay.test.js\n");
+  assert.equal(repo.run(["--select"], "functions/src/plain.js\0").stderr, "FUNCTIONS: 1 of 2 test files selected (plain.test.js reads functions/src/plain.js), 1 skipped: they read no changed file\n", "no skip line without a graph replay");
+  const check = repo.run(["--check"]);
+  assert.equal(check.status, 1, check.stdout + check.stderr);
+  assert.match(check.stdout, /^(not ok \d+ - the replay ran|✖ the replay ran)/m);
+});
+
 // --- a change to the list ---
 
 const [A, B, C, GONE] = [T("a.test.js"), T("b.test.js"), T("c.test.js"), T("gone.test.js")];
@@ -137,6 +210,14 @@ test("the list changed with a source file selects the union of both", () => {
   assert.deepEqual([plan.kind, plan.tests], ["some", [A, C]]);
   assert.equal(onList(BASE + C + "\tfunctions/src/b.js\n", [deps.MANIFEST, "functions/src/b.js"]).tests.join(), [B, C].join(), "the staged list decides who reads a changed file");
   assert.deepEqual(onList(BASE, ["Scripts/Verify/Functions-Test-Deps.TXT"], BASE + A + "\tfunctions/src/new.js\n").tests, [A], "compared without case");
+});
+
+test("a list change to a graph replay's entry alone runs none and leaves the replay to the merge gate", () => {
+  const replay = T("x-graph-replay.test.js");
+  const base = BASE + replay + "\t" + replay + "\n";
+  const plan = deps.select([deps.MANIFEST], base + replay + "\tfunctions/src/new.js\n", [A, B, C, replay], base);
+  assert.deepEqual([plan.kind, plan.tests, plan.deferred], ["none", [], [replay]], plan.reason);
+  assert.equal(plan.skip, SKIP + "x-graph-replay.test.js");
 });
 
 test("a list change with no readable list at HEAD selects the full set", () => {
@@ -186,6 +267,21 @@ test("the recorded list names every unit test of today and no test that is gone,
   for (const one of TESTS) assert.ok(entries.get(one).has(one), one + " has no line for itself");
   assert.equal(deps.formatManifest(entries), REAL, "the file is not what --record writes (sorted, one line per pair)");
   assert.deepEqual([...entries].filter(([, paths]) => paths.has("*")).map(([one]) => one), [], "no test of today starts a command the tracer cannot follow");
+});
+
+// diff-risk.js sends a docs or design change to a gate that does not run check 50, so a path that defers a graph replay
+// has to be a full-tier change: the full gate runs check 50 --check, and with it the replay.
+test("every path a graph replay reads is a full-tier change, so the merge gate that runs the replay sees it", () => {
+  const { tierOf } = require("./diff-risk");
+  const outside = [];
+  for (const [one, paths] of deps.parseManifest(REAL)) {
+    if (!deps.isGraphReplay(one)) continue;
+    for (const entry of paths) {
+      const probe = entry === "*" ? "docs/any.md" : entry.endsWith("/") ? entry + "any.json" : entry;
+      if (tierOf(probe).tier !== "full") outside.push(one + " reads " + entry + " (" + tierOf(probe).tier + ")");
+    }
+  }
+  assert.deepEqual(outside, [], "a change to these paths would leave a graph replay to a gate that does not run it");
 });
 
 // --- no silent green ---
