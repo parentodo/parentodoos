@@ -73,3 +73,71 @@ test("verify --report and check-review-receipts refuse the landing when the land
   assert.notEqual(checked.status, 0);
   assert.match(outputOf(checked), /REPORT-COPY: the store copy .* no longer has sha256/);
 });
+
+// Lanes a <- b <- c are stacked docs lanes; only a lands on dev/build, through a merge the hook did not see.
+function landedUnderOthers(t, { a, b, bCopyless = false, cSelf = false }) {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane-a");
+  const aHead = commitFiles(repo, "lane a docs", { "docs/a.md": "# a\n" });
+  if (a === "reject") assert.equal(record(repo, base + ".." + aHead, "REQUEST_CHANGES").status, 0);
+  if (a === "self") assert.equal(recordSelf(repo, base + ".." + aHead).status, 0);
+  if (a === "independent") assert.equal(record(repo, base + ".." + aHead).status, 0);
+  git(repo, "checkout", "-q", "-b", "lane-b");
+  const bHead = commitFiles(repo, "lane b docs", { "docs/b.md": "# b\n" });
+  if (b) assert.equal(record(repo, base + ".." + bHead).status, 0);
+  git(repo, "checkout", "-q", "-b", "lane-c");
+  const cHead = commitFiles(repo, "lane c docs", { "docs/c.md": "# c\n" });
+  if (cSelf) assert.equal(recordSelf(repo, base + ".." + cHead).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge lane a", "lane-a");
+  const landing = git(repo, "rev-parse", "HEAD");
+  if (bCopyless) {
+    landCopiesRule(repo);
+    const { reportSha256, laneReportSha256, ...copyless } = readReceipt(repo, bHead);
+    writeReceipt(repo, bHead, copyless);
+  }
+  return { repo, base, a: aHead, b: bHead, landing };
+}
+
+function assertRangeModeRefuses({ repo, base, landing }, reason) {
+  const hook = run(repo, ["verify-report", landing]);
+  assert.notEqual(hook.status, 0, "the hook's check refuses the landing");
+  assert.match(hook.stderr, reason);
+  const verified = run(repo, ["verify", "--report", "--base", base, landing]);
+  assert.notEqual(verified.status, 0, "verify --report passed a landing that verify-report refuses: " + outputOf(verified));
+  assert.match(verified.stderr, reason);
+  const checked = checkRange(repo, base + ".." + landing);
+  assert.notEqual(checked.status, 0, "check-review-receipts passed a landing that verify-report refuses: " + outputOf(checked));
+  assert.match(outputOf(checked), reason);
+}
+
+const editCopy = (repo, receiptFile) =>
+  fs.appendFileSync(path.join(receiptDir(repo), "reports", JSON.parse(fs.readFileSync(receiptFile, "utf8")).reportSha256 + ".md"), "\nedited after review\n");
+
+test("check-review-receipts refuses a landing whose lane head has an independent REQUEST_CHANGES, though another lane's valid receipt covers it", (t) => {
+  const { repo, base, landing } = landedUnderOthers(t, { a: "reject", b: true });
+  const checked = checkRange(repo, base + ".." + landing);
+  assert.notEqual(checked.status, 0, "a rejected lane head landed and the range check passed: " + outputOf(checked));
+  assert.match(outputOf(checked), /no APPROVE receipt names/);
+  const hook = run(repo, ["verify-report", landing]);
+  assert.notEqual(hook.status, 0);
+  assert.match(hook.stderr, /no APPROVE receipt names/);
+});
+
+test("verify --report refuses a rejected lane head when another lane's covering receipt fails the report rules and a third lane's self receipt passes them", (t) => {
+  assertRangeModeRefuses(landedUnderOthers(t, { a: "reject", b: true, bCopyless: true, cSelf: true }), /no APPROVE receipt names/);
+});
+
+test("verify --report refuses a landing whose own self receipt has an edited report copy, though another lane's valid receipt covers it", (t) => {
+  const lanes = landedUnderOthers(t, { a: "self", b: true });
+  editCopy(lanes.repo, path.join(receiptDir(lanes.repo), lanes.a + ".self.json"));
+  assertRangeModeRefuses(lanes, /REPORT-COPY: the store copy .* no longer has sha256/);
+});
+
+test("verify --report refuses a landing whose own independent receipt has an edited report copy, though another lane's valid independent receipt covers it", (t) => {
+  const lanes = landedUnderOthers(t, { a: "independent", b: true });
+  editCopy(lanes.repo, path.join(receiptDir(lanes.repo), lanes.a + ".json"));
+  assertRangeModeRefuses(lanes, /REPORT-COPY: the store copy .* no longer has sha256/);
+});
