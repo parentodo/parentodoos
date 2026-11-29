@@ -7,6 +7,6 @@
     "reason": "Model last re-synced at 138c2281. Merges 6cd0634e and 3bc59590 each joined covered changes from both sides (chain-shift.js on one, ScheduleShiftService and ScheduleEditViewModel on the other); before the join rule they passed, and the model was not re-run on the joined code."
   },
   "formal-sync-scheduler": {
-    "reason": "Model last re-synced at 6fb1b65f. Merges 6cd0634e, 3bc59590 and b14df71d each joined covered changes from both sides (chain-shift.js and index-todos.js on one, the iOS TodoRepository and lifecycle-shift.js files on the other); before the join rule they passed, and the model was not re-run on the joined code."
+    "reason": "Model last re-synced at 6fb1b65f. Merges 6cd0634e, 3bc59590 and b14df71d each joined covered changes from both sides (chain-shift.js and index-todos.js on one, the iOS TodoRepository and lifecycle-shift.js files on the other), and 4dd6fdf4 joined dev/build's chain-shift.js and index-todos.js with the lane's lib.sh runner fix; before the join rule they passed, and the model was not re-run on the joined code."
   }
 }

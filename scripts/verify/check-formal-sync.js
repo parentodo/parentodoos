@@ -22,12 +22,13 @@ const CHECK_REL = "scripts/verify/checks.d/40-formal-sync.sh";
 // rebase and cherry-pick reset the committer date. A date set by hand (GIT_COMMITTER_DATE) is a deliberate bypass, like
 // --no-verify; this check stops mistakes, not attackers.
 const GUARDED_SINCE = "2026-11-21T08:27:37Z";
-// Merges that joined covered changes from both sides before the join rule existed. They are old lag whatever their date
+// Merges that joined covered changes (code, or code and model) from both sides before the join rule existed. They are old lag whatever their date
 // or tree: a rebase with --committer-date-is-author-date keeps an old date, so no date cutoff can name them.
 const OLD_JOINED = new Set([
   "6cd0634eea4d259b800477533ae5150cd92ebefc",
   "3bc595902b85662c99745828dc6e37062447fa36",
   "b14df71ddef522d881c730ed919e8a139f08f7b8",
+  "4dd6fdf464c9fb94864245bcbf340b4fb281cd10",
 ]);
 const FIX = "Fix: run /maintain-formal-verification-skill for this skill, then set the sync line in its coverage.txt to the current parent commit (git rev-parse HEAD), in the commit that changes the covered file (after a merge: in a new commit, because a re-sync inside a merge is not seen)";
 
@@ -90,20 +91,27 @@ const show = (root, spec) => {
   }
 };
 
-// A commit that changed a covered file AND set the sync line of that skill's coverage.txt to its own parent is a re-sync,
-// not drift: it attests that the model was re-run on the code it builds on. Any other value (an older commit, a longer
-// spelling of the old one, a value moved back in an earlier commit) attests nothing about this code. The sync sha cannot
-// name the commit that holds it, so a merge is never a re-sync of itself.
+// The paths the model is checked against: the covered files plus the skill folder (model, configs, expected results,
+// runner scripts), without coverage.txt and the prose.
+const modelPaths = (files, coverageRel) => {
+  const dir = path.dirname(coverageRel);
+  return [...files, dir, `:(exclude)${coverageRel}`, `:(exclude)${dir}/*.md`];
+};
+
+// A commit that changed a covered file AND set the sync line of that skill's coverage.txt to a commit holding the same
+// covered files and model as its own parent (its parent, or the parent it had before a rebase onto a base that changed
+// none of them), and different from the sync its parent names, is a re-sync, not drift: it attests that the model was re-run on the code it builds on. Any other value
+// (an older commit, a longer spelling of the old one, a value moved back in an earlier commit) attests nothing about
+// this code. The sync sha cannot name the commit that holds it, so a merge is never a re-sync of itself.
 function driftCommits(root, sync, files, coverageRel) {
   const base = syncCommit(root, sync);
   if (!base) return null;
   // --full-history: a side branch that a merge joined is not hidden behind the other parent.
   const lines = git(["log", "--full-history", "--no-merges", "--format=%H %s", `${base}..HEAD`, "--", ...files], root).split("\n").filter(Boolean);
-  // A merge is drift when its covered files and model (the skill's .tla and .cfg files) equal no parent's: it joined
-  // covered changes from more than one side, one side's code with the other's model, or a conflict was edited by hand.
-  // The model was checked against none of these, so a later commit must re-sync to the merge.
-  const skillDir = coverageRel && path.dirname(coverageRel);
-  const joined = coverageRel ? [...files, `${skillDir}/*.tla`, `${skillDir}/*.cfg`] : files;
+  // A merge is drift when its covered files and model equal no parent's: it joined covered changes from more than one
+  // side, one side's code with the other's model, or a conflict was edited by hand. The model was checked against none
+  // of these, so a later commit must re-sync to the merge.
+  const joined = coverageRel ? modelPaths(files, coverageRel) : files;
   for (const m of git(["log", "--full-history", "--merges", "--format=%H%x00%P%x00%s", `${base}..HEAD`, "--", ...files], root).split("\n").filter(Boolean)) {
     const [sha, parentList, subject] = m.split("\0");
     if (parentList.split(" ").every((p) => differs(root, p, sha, joined))) lines.push(`${sha} ${subject}`);
@@ -112,7 +120,10 @@ function driftCommits(root, sync, files, coverageRel) {
   return lines.filter((l) => {
     const sha = l.split(" ")[0];
     const parents = git(["rev-list", "--parents", "-n", "1", sha], root).trim().split(" ").slice(1);
-    return parents.length !== 1 || syncCommit(root, syncAt(show(root, `${sha}:${coverageRel}`))) !== parents[0];
+    if (parents.length !== 1) return true;
+    const at = syncCommit(root, syncAt(show(root, `${sha}:${coverageRel}`)));
+    const before = syncCommit(root, syncAt(show(root, `${parents[0]}:${coverageRel}`)));
+    return !at || at === before || (at !== parents[0] && differs(root, at, parents[0], joined));
   });
 }
 
@@ -191,12 +202,13 @@ function checkStaged(root, staged) {
   const stagedSet = new Set(staged);
   for (const skill of listSkills(root)) {
     const loc = `${SKILLS_DIR}/${skill}/coverage.txt`;
-    const text = show(root, `:${loc}`);
+    // A coverage.txt removed from the index still covers what HEAD's copy lists.
+    const text = show(root, `:${loc}`) ?? show(root, `HEAD:${loc}`);
     if (text === null) continue;
     const { sync, files } = parseCoverage(text);
     const touched = files.filter((f) => stagedSet.has(f));
     const head = commitOf(root, "HEAD");
-    const resynced = stagedSet.has(loc) && Boolean(head) && syncCommit(root, sync) === head;
+    const resynced = Boolean(head) && show(root, `:${loc}`) !== null && syncCommit(root, sync) === head;
     if (touched.length && !resynced) {
       problems.push(
         `FORMAL_SYNC: ${touched[0]} is covered by the ${skill} formal model but the model was not re-synced in this commit (${touched.length} covered file(s) staged) at ${loc}:1. ${FIX}, and stage coverage.txt with this change`,

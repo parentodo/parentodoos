@@ -334,6 +334,58 @@ test("staged: moving a covered file away needs a re-sync", () => {
   assert.match(main(["--staged"], root) === 1 ? "red" : "green", /red/);
 });
 
+// Attack pass adv-formal-sync-3 N2: a rebase onto a base that changed no covered file or model keeps the re-sync true, though its sync is no longer
+// the parent. The commit is forgiven when its sync commit and its parent hold the same covered files and model.
+test("a re-synced commit rebased onto a base with no covered change passes; onto a covered change it fails", () => {
+  for (const covered of [false, true]) {
+    const { root } = fixture();
+    const cov = ".agents/skills/formal-demo/coverage.txt";
+    const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
+    g(root, "checkout", "-q", "-b", "lane");
+    fs.writeFileSync(path.join(root, "src/planner.js"), "lane\n");
+    fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\n`);
+    g(root, "commit", "-qam", "lane edits the planner with re-sync");
+    g(root, "checkout", "-q", main);
+    fs.writeFileSync(path.join(root, covered ? ".agents/skills/formal-demo/Model.tla" : "README.md"), "main\n");
+    g(root, "add", "-A");
+    g(root, "commit", "-qm", "main moves on");
+    g(root, "checkout", "-q", "lane");
+    g(root, "rebase", "-q", main);
+    if (covered) assert.match(checkAll(root)[0] || "", /lane edits the planner/);
+    else assert.deepEqual(checkAll(root), []);
+  }
+});
+
+// N3: the model is more than .tla and .cfg (expected.txt, mutations.txt, the runner scripts); only the prose is not.
+test("a merge that joins one side's code with the other side's model claims is drift; a SKILL.md edit is not model", () => {
+  for (const file of ["expected.txt", "SKILL.md"]) {
+    const { root } = fixture();
+    const cov = ".agents/skills/formal-demo/coverage.txt";
+    const fork = g(root, "rev-parse", "HEAD");
+    const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
+    fs.writeFileSync(path.join(root, "src/planner.js"), "code A\n");
+    fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\n`);
+    g(root, "commit", "-qam", "code A with re-sync");
+    g(root, "checkout", "-q", "-b", "lane", fork);
+    fs.writeFileSync(path.join(root, ".agents/skills/formal-demo", file), "B\n");
+    g(root, "add", "-A");
+    g(root, "commit", "-qm", `${file} B`);
+    g(root, "checkout", "-q", main);
+    g(root, "merge", "-q", "--no-edit", "lane");
+    if (file === "SKILL.md") assert.deepEqual(checkAll(root), []);
+    else assert.match(checkAll(root)[0] || "", /Merge branch 'lane'/);
+  }
+});
+
+// N4: a coverage.txt removed from the index only (git rm --cached) still covers the files HEAD's copy lists.
+test("staged: a covered edit with coverage.txt removed from the index fails", () => {
+  const { root } = fixture();
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+  g(root, "add", "src/planner.js");
+  g(root, "rm", "-q", "--cached", ".agents/skills/formal-demo/coverage.txt");
+  assert.match(checkStaged(root, ["src/planner.js", ".agents/skills/formal-demo/coverage.txt"])[0] || "", /not re-synced/);
+});
+
 test("an entry for a model that no longer lags must be deleted", () => {
   const { root } = fixture();
   baseline(root, { "formal-demo": { reason: "old lag" } });
