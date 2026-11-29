@@ -1040,3 +1040,38 @@ test("--all: a doc moved with git mv -f and rewritten in a later commit is read 
     if (red) assert.match(push.stdout, staleIn("docs/b.md"), label);
   }
 });
+
+// The fork-point reading leaves a number to the landing base only on a doc line the landing base's doc has as it is:
+// a stale line that keeps a number dev/build gave another line passes otherwise, since the landing base reading
+// skips a cited file the push left as dev/build has it (attack on 21061c7e, V1; green at 07fa0805 and e853d6ba too).
+test("--all: a stale number equal to one dev/build renumbered on another line fails", (t) => {
+  const doc = (first, last, lastWords = "and") => `see src/a.js:${first}\n${proseLines.join("\n")}\n${lastWords} src/a.js:${last}\n`;
+  for (const { label, before, last, red } of [
+    { label: "the lane rewords the last line, the merge keeps it stale (V1 pre)", before: true, last: 13, red: true },
+    { label: "the lane puts the old number on the last line after the merge (V1 post)", before: false, last: 13, red: true },
+    { label: "good twin pre, the reworded line follows", before: true, last: 16, red: false },
+    { label: "good twin post", before: false, last: 16, red: false },
+  ]) {
+    const r = repo(t);
+    r.put("docs/a.md", doc(10, 13));
+    r.commit("two right cites land");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    if (before) r.put("docs/a.md", doc(10, 13, "and, reworded,"));
+    else r.put("notes.txt", "lane\n");
+    r.commit("the lane's own commit");
+    r.sh("checkout", "-q", "-b", "next", "dev/build");
+    r.put("src/a.js", `// top 1\n// top 2\n// top 3\n${withHelper(10)}`);
+    r.put("docs/a.md", doc(13, 16));
+    r.commit("dev/build inserts three lines and renumbers the cites");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "lane");
+    spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-commit", "--no-ff", "dev/build"], { cwd: r.dir, env });
+    if (before) r.put("docs/a.md", doc(13, last, "and, reworded,"));
+    r.commit("merge dev/build");
+    if (!before) { r.put("docs/a.md", doc(13, last, "and, put back,")); r.commit("the lane edits the last line"); }
+    const push = r.all();
+    assert.equal(push.status, red ? 1 : 0, `${label}: ${push.stdout}${push.stderr}`);
+    if (red) assert.match(push.stdout, new RegExp(`DOC_LINE_DRIFT: .*src/a\\.js:13.*at docs/a\\.md:12\\.`), label);
+  }
+});
