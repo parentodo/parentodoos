@@ -59,8 +59,8 @@ record_tree() {
 # One entry per pushed commit, "<commit>:<remote ref>:<base>:<local ref>:<range base>:<compared>" (a ref name cannot hold ":").
 # <range base> is set for a lane ref only, and is "-" when its tree cannot be trusted: not in this clone, the checks in
 # the working copy are not the pushed ones, or not in parentodo-checked-trees with the pushed checks. <compared> says
-# whose tree it is ("tip": the commit the remote ref has now, "new": the remote dev/build), with "-missing", "-disk" or
-# "-unchecked" when <range base> is "-".
+# whose tree it is ("tip": the commit the remote ref has now, "new": the remote dev/build, or the trusted ref below),
+# with "-missing", "-disk" or "-unchecked" when <range base> is "-".
 # A commit pushed to several refs is checked once, by the strongest run any of them needs: dev/build (every check plus
 # MERGE-GATE), then every check on the whole tree (main or prod/build, then a lane without a trusted base), then a
 # range. The run gets the winner's remote ref as PARENTODO_PUSH_REF, and verify/lib/landing-base.js reads it, so main
@@ -105,6 +105,15 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     compared="$remote_sha"
     whose=tip
     [[ ! "$remote_sha" =~ ^0+$ ]] || { compared="refs/remotes/$remote/dev/build"; whose=new; }
+    # The remote dev/build lags the local one by every landing since the last deploy, and a push by URL has no
+    # remote-tracking ref at all. A dev/build of this machine whose tree is recorded here is as good a base.
+    if [ "$whose" = new ]; then
+      for trusted in refs/heads/dev/build refs/remotes/local/dev-build; do
+        if git show-ref --verify --quiet "$trusted" && git merge-base --is-ancestor "$trusted" "$commit" 2>/dev/null && checked_tree "$trusted"; then
+          compared="$trusted"; whose="$trusted"; break
+        fi
+      done
+    fi
     range="$(git rev-parse --verify --quiet "$compared^{commit}" || true)"
     if [ -z "$range" ]; then
       range=-; whose="$whose-missing"
@@ -149,6 +158,8 @@ for entry in ${entries[@]+"${entries[@]}"}; do
   IFS=: read -r commit target base local_ref range whose <<<"$entry"
   case "$whose" in
     tip) what="the commit $target has on $remote now" ;;
+    refs/heads/dev/build) what="the local dev/build, for a new ref" ;;
+    refs/remotes/local/dev-build) what="refs/remotes/local/dev-build, the dev/build synced to this machine, for a new ref" ;;
     *) what="$remote/dev/build, for a new ref" ;;
   esac
   if [ -n "$range" ] && [ "$range" != - ]; then
