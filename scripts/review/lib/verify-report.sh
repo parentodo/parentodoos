@@ -8,7 +8,7 @@ merged_heads_into() {
     # One line per merged head; git rev-parse MERGE_HEAD reads only the first.
     while IFS= read -r sha; do [ -z "$sha" ] || heads+=("$sha"); done <"$(git rev-parse --git-path MERGE_HEAD)"
   else
-    # git deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha>=<ref> instead.
+    # git writes no MERGE_HEAD before pre-merge-commit; it exports GITHEAD_<sha>=<ref> instead.
     while IFS= read -r sha; do heads+=("$sha"); done \
       < <(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,64\}\)=.*/\1/p')
   fi
@@ -33,8 +33,6 @@ cmd_verify_report() {
   done
 }
 
-# The lane head a merge on dev/build lands: its merged parent, when the first parent does not have it yet and the
-# merge adds nothing of its own. LANDED_LANE is empty for any other commit.
 landed_lane_head() {
   local parent_list first_parent merged_parent own_paths
   LANDED_LANE=""
@@ -52,7 +50,6 @@ landed_lane_head() {
   fi
 }
 
-# A receipt of any kind and verdict that cmd_verify_report_one reads for this commit.
 names_a_receipt() { [ -f "$RECEIPTS_DIR/$1.json" ] || [ -f "$RECEIPTS_DIR/$1.self.json" ]; }
 
 cmd_verify_report_one() {

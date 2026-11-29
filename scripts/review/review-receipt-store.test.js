@@ -543,8 +543,8 @@ test("a lane that changes the tool records with its own copy from a subdirectory
   git(repo, "checkout", "-q", "-b", "tool-lane");
   fs.appendFileSync(path.join(repo, "scripts", "review", "lib", "report-store.sh"), "# lane rule\n");
   git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-am", "lane changes the tool");
-  const own2 = recordWith(own, sub);
-  assert.equal(own2.status, 0, own2.stderr);
+  const recorded = recordWith(own, sub);
+  assert.equal(recorded.status, 0, recorded.stderr);
   moveDevBuildTool("later dev/build rule");
   git(repo, "checkout", "-q", "tool-lane");
   assert.match(recordWith(own, sub).stderr, /TOOL-STALE: /, "once dev/build moves the tool again, the lane merges it first");

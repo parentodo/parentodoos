@@ -118,7 +118,6 @@ own_content_message() {
     "$1" "$(printf '%s\n' "$2" | sed 's/^/  /')"
 }
 
-# Every receipt rule reads one merged lane per merge, so a merge of several lanes at once has no receipt that covers it.
 octopus_fail() {
   fail "OCTOPUS: $1 has more than two parents, and a receipt covers one merged lane per merge. Fix: undo that merge and merge each lane on its own (git merge --no-ff <lane>), each with its own receipt."
 }
@@ -292,24 +291,20 @@ cmd_verify() {
   local cover="${out##*$'\n'}"
   printf '%s\n' "${out%$'\n'*}"
   [ "$with_report" -eq 1 ] || return 0
-  # verify-report itself judges rev, as in the pre-merge-commit hook, when rev lands a lane head or the store has a
-  # receipt named for rev. A lane head with no receipt file is then a refusal, so deleting a rejection cannot pass it.
-  # The cover of another lane is not judged there: its report says nothing about this landing. A cover that is one of
-  # the named receipts is still judged, because verify-report can choose the other receipt at that head.
-  local name named="" own=""
+  local name report_judges_rev="" cover_is_named=""
   landed_lane_head "$rev_sha"
-  [ -z "$LANDED_LANE" ] || named=1
+  [ -z "$LANDED_LANE" ] || report_judges_rev=1
   for name in "$rev_sha" $LANDED_LANE; do
-    ! names_a_receipt "$name" || named=1
-    ! receipt_named "$cover" "$name" || own=1
+    ! names_a_receipt "$name" || report_judges_rev=1
+    ! receipt_named "$cover" "$name" || cover_is_named=1
   done
-  if [ -z "$named" ] || [ -n "$own" ]; then
+  if [ -z "$report_judges_rev" ] || [ -n "$cover_is_named" ]; then
     local scanned=""
     for file in "${found[@]}"; do [ "$file" != "$cover" ] || scanned=1; done
     [ -n "$scanned" ] || fail "verify chose $cover, which is no receipt file that verify read from $RECEIPTS_DIR"
     receipt_reports "$cover" "$(field headSha "$cover")"
   fi
-  [ -z "$named" ] || cmd_verify_report_one "$rev_sha"
+  [ -z "$report_judges_rev" ] || cmd_verify_report_one "$rev_sha"
 }
 
 verify_with() {
