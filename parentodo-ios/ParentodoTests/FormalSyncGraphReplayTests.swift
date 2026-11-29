@@ -236,6 +236,21 @@ struct FormalSyncGraphReplayTests {
         await driver.tearDown()
     }
 
+    /// A wait that reaches the deadline is a difference even when the holds match in its last samples: a step whose
+    /// code flaps between holds must not pass as settled.
+    @Test("a settle wait that reaches its deadline reports a difference, also when the holds match at the end")
+    func settleDeadlineIsADifference() async throws {
+        let graph = try FormalSyncGraph.shared("ShiftOnly")
+        let initial = try FormalSyncState(line: graph.states[graph.header.initialState])
+        let driver = FormalSyncGraphDriver(graph: graph)
+        try await driver.setUp(initial)
+        #expect(await driver.settle(initial).isEmpty, "the initial state settles")
+        let found = await driver.settle(initial, within: .seconds(0)) // bound-ok: drives the deadline path of settle itself
+        #expect(driver.deadlineHits == 1)
+        #expect(!found.isEmpty, "a wait that reached the deadline returned no difference")
+        await driver.tearDown()
+    }
+
     /// Deactivate is the one graph where a parent leaves, so only its cfg sets LC5g (a departed parent gets the op docs it
     /// wrote); the fake storage's Rules (FormalSyncReplayDevice) apply that get.
     static func landedFix(_ scenario: String) -> [String] {

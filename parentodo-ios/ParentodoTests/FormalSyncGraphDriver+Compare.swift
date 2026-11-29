@@ -14,10 +14,12 @@ extension FormalSyncGraphDriver {
     /// first two minutes; settleWaitsOutASlowHost pins it). Owner order 2026-11-26: wide bounds, never shorter ones.
     static let settleDeadline: Duration = .seconds(60)
 
-    func settle(_ target: FormalSyncState) async -> [String] {
+    func settle(
+        _ target: FormalSyncState, within wait: Duration = FormalSyncGraphDriver.settleDeadline
+    ) async -> [String] {
         let expected = expectedHolds(target)
         let clock = ContinuousClock()
-        let deadline = clock.now + Self.settleDeadline
+        let deadline = clock.now + wait
         var stable = 0
         while true {
             if actualHolds() == expected, !devices.values.contains(where: { isWorking($0) }) {
