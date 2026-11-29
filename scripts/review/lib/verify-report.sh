@@ -3,10 +3,12 @@
 merged_heads_into() {
   local var_name="$1"
   local -a heads=()
-  local merge_head sha
-  if merge_head="$(git rev-parse --verify --quiet MERGE_HEAD)"; then
-    heads+=("$merge_head")
+  local sha
+  if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
+    # One line per merged head; git rev-parse MERGE_HEAD reads only the first.
+    while IFS= read -r sha; do [ -z "$sha" ] || heads+=("$sha"); done <"$(git rev-parse --git-path MERGE_HEAD)"
   else
+    # git deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha>=<ref> instead.
     while IFS= read -r sha; do heads+=("$sha"); done \
       < <(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,64\}\)=.*/\1/p')
   fi

@@ -118,6 +118,18 @@ own_content_message() {
     "$1" "$(printf '%s\n' "$2" | sed 's/^/  /')"
 }
 
+# Every receipt rule reads one merged lane per merge, so a merge of several lanes at once has no receipt that covers it.
+octopus_fail() {
+  fail "OCTOPUS: $1 has more than two parents, and a receipt covers one merged lane per merge. Fix: undo that merge and merge each lane on its own (git merge --no-ff <lane>), each with its own receipt."
+}
+
+octopus_rule() {
+  local octopus
+  octopus="$(git rev-list --min-parents=3 -n 1 "$@")" \
+    || fail "WALK: git cannot walk $* (its error is above), so a merge of more than two parents in it cannot be ruled out. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and check again."
+  [ -z "$octopus" ] || octopus_fail "commit $octopus"
+}
+
 # An independent receipt at this head that is not APPROVE: a lane may not self-approve past it.
 independent_rejection() {
   local file="$RECEIPTS_DIR/$1.json"
@@ -250,7 +262,12 @@ cmd_verify() {
 
   local rev_sha base_sha=""
   rev_sha="$(resolve_commit "$rev")"
-  if [ -n "$base_hint" ]; then base_sha="$(resolve_commit "$base_hint")"; fi
+  if [ -n "$base_hint" ]; then
+    base_sha="$(resolve_commit "$base_hint")"
+    octopus_rule "$rev_sha" "^$base_sha"
+  else
+    octopus_rule --no-walk "$rev_sha"
+  fi
 
   local -a found=() receipts=()
   local file
@@ -275,12 +292,13 @@ cmd_verify() {
   local cover="${out##*$'\n'}"
   printf '%s\n' "${out%$'\n'*}"
   [ "$with_report" -eq 1 ] || return 0
-  # verify-report reads the receipts named for rev or for the lane head it lands. When the store has one, verify-report
-  # itself judges rev, as in the pre-merge-commit hook, and the cover of another lane is not judged: its report says
-  # nothing about this landing. A cover that is one of the named receipts is still judged, because verify-report can
-  # choose the other receipt at that head.
+  # verify-report itself judges rev, as in the pre-merge-commit hook, when rev lands a lane head or the store has a
+  # receipt named for rev. A lane head with no receipt file is then a refusal, so deleting a rejection cannot pass it.
+  # The cover of another lane is not judged there: its report says nothing about this landing. A cover that is one of
+  # the named receipts is still judged, because verify-report can choose the other receipt at that head.
   local name named="" own=""
   landed_lane_head "$rev_sha"
+  [ -z "$LANDED_LANE" ] || named=1
   for name in "$rev_sha" $LANDED_LANE; do
     ! names_a_receipt "$name" || named=1
     ! receipt_named "$cover" "$name" || own=1
@@ -420,16 +438,9 @@ verify_with() {
 
 cmd_verify_merge() {
   local -a merged_heads=()
-  local merge_head
-  if merge_head="$(git rev-parse --verify --quiet MERGE_HEAD)"; then
-    merged_heads+=("$merge_head")
-  else
-    # git deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha>=<ref> instead.
-    local sha
-    while IFS= read -r sha; do merged_heads+=("$sha"); done \
-      < <(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,64\}\)=.*/\1/p')
-  fi
+  merged_heads_into merged_heads
   [ "${#merged_heads[@]}" -gt 0 ] || fail "no merge in progress: MERGE_HEAD and GITHEAD_* are missing"
+  [ "${#merged_heads[@]}" -eq 1 ] || octopus_fail "the merge in progress"
 
   local head_sha merge_base merged tmp=""
   head_sha="$(resolve_commit HEAD)"
