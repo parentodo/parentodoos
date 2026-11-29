@@ -15,7 +15,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { classify, tierOf, afterFor, GATES, RANK } = require("./diff-risk");
-const { changedPaths } = require("./lib/changed-paths");
+const { changedPaths, symlinks } = require("./lib/changed-paths");
 
 const INTEGRATION = "dev/build";
 
@@ -50,9 +50,10 @@ const ON_INTEGRATION_EDIT =
   "run 'git merge dev/build' in the lane, resolve the conflict there, run the gate in the lane, then merge the lane again.";
 
 function verdict(cwd, label, files, tree, also = "") {
-  const { tier, reasons } = classify(files);
+  const { tier, reasons } = classify(files, symlinks(cwd, tree));
   if (tier === "docs" || stamped(cwd, tier, tree)) return null;
-  const reason = reasons.find((r) => tierOf(r.split(": ")[0]).tier === tier) || reasons[0];
+  const shownAt = (r) => (r.match(/ \(read as (.+) through a symlink\)$/) || [, r.split(": ")[0]])[1];
+  const reason = reasons.find((r) => tierOf(shownAt(r)).tier === tier) || reasons[0];
   const where = (reason || files[0] || "MERGE_HEAD").split(":")[0];
   const what = RANK[tier] >= RANK.full ? "changes " + (reason ? reason.split(": ")[1] : "logic") + " (" + where + ")" : "changes only design files";
   return "MERGE-GATE: " + label + " " + what + ", and no " + tier + " gate passed on this exact tree " + tree.slice(0, 12) + " at " + where + ":1. " +
@@ -191,7 +192,7 @@ if (require.main === module) {
     process.exit(violations.length ? 1 : 0);
   } else if (mode === "--plan") {
     const base = arg || INTEGRATION;
-    const { tier, reasons } = classify(paths(cwd, base, "HEAD"));
+    const { tier, reasons } = classify(paths(cwd, base, "HEAD"), symlinks(cwd, "HEAD"));
     console.log("TIER=" + tier);
     for (const reason of reasons.slice(0, 5)) console.log("REASON=" + reason);
     const after = afterFor(tier);

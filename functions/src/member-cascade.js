@@ -87,58 +87,83 @@ async function cascadeMemberHardDelete(databaseId, familyId, memberId, now = new
   return { operationId: operation.operationId, archivedTodoIds: [...completedTodoIds].sort(), clearedSubscriptionIds: [...clearedSubscriptionIds].sort(), state: result.state };
 }
 
+// #116: the purge deletes lifecycleOperations before the family document, so a drive in a family it is purging finds
+// its operation gone; the purge deletes the Todos as well. The purge may run on a later clock than this drive's now.
+async function purgeRemovedOperation(db, familyId, now, error) {
+  if (error?.message !== "operation_not_found") return false;
+  return familyPurgeDue(db, familyId, new Date(Math.max(now.getTime(), Date.now())));
+}
+
 // Claims the operation's chunks until it completes or fails permanently. Safe to call on an operation
 // another run already started: each chunk is a transaction, and finished targets carry a marker.
 async function driveMemberArchiveCascade(databaseId, familyId, memberId, operationId, now, restore = false) {
-  const familyRef = dbFor(databaseId).collection("family").doc(familyId);
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
   let result;
-  do {
-    result = await claimLifecycleOperationChunk(
-      databaseId,
-      familyId,
-      operationId,
-      restore ? "member-restore" : "member-archive",
-      async (transaction, target) => {
-        const id = target.targetId.slice(target.targetId.indexOf(":") + 1);
-        const ref = familyRef.collection("todos").doc(id);
-        const snap = await transaction.get(ref);
-        if (!snap.exists) return 0;
-        const before = dataWithId(snap);
-        if (restore) {
-          const provenance = before.member_archive_provenance;
-          if (before.status !== "archived" || provenance?.member_id !== memberId
-            || !["pending", "done", "skipped"].includes(before.previous_status)) return 0;
+  try {
+    do {
+      result = await claimLifecycleOperationChunk(
+        databaseId,
+        familyId,
+        operationId,
+        restore ? "member-restore" : "member-archive",
+        async (transaction, target) => {
+          const id = target.targetId.slice(target.targetId.indexOf(":") + 1);
+          const ref = familyRef.collection("todos").doc(id);
+          const snap = await transaction.get(ref);
+          if (!snap.exists) return 0;
+          const before = dataWithId(snap);
+          if (restore) {
+            const provenance = before.member_archive_provenance;
+            if (before.status !== "archived" || provenance?.member_id !== memberId
+              || !["pending", "done", "skipped"].includes(before.previous_status)) return 0;
+            const fields = {
+              ...(await restoredWindowFields(transaction, familyRef, before)),
+              status: before.previous_status,
+              archived_at: null,
+              archived_by: null,
+              deleted_at: null,
+              pending_purge_at: null,
+              previous_status: null,
+              member_archive_provenance: null,
+              updated_at: now,
+            };
+            transaction.update(ref, fields);
+            return 1;
+          }
+          if (before.status !== "pending") return 0;
           const fields = {
-            ...(await restoredWindowFields(transaction, familyRef, before)),
-            status: before.previous_status,
-            archived_at: null,
-            archived_by: null,
-            deleted_at: null,
-            pending_purge_at: null,
-            previous_status: null,
-            member_archive_provenance: null,
-            updated_at: now,
+            ...archiveFields("pending", now),
+            member_archive_provenance: { member_id: memberId, operation_id: operationId },
           };
           transaction.update(ref, fields);
           return 1;
-        }
-        if (before.status !== "pending") return 0;
-        const fields = {
-          ...archiveFields("pending", now),
-          member_archive_provenance: { member_id: memberId, operation_id: operationId },
-        };
-        transaction.update(ref, fields);
-        return 1;
-      },
-      now,
-    );
-    await deletionHooks.afterStep("archiveCascadeChunk", { databaseId, familyId, memberId, operationId });
-    if (result.state === "finalizing") {
-      result = await finalizeLifecycleOperation(databaseId, familyId, operationId, async () => {}, now);
-      break;
-    }
-  } while (result.state !== "completed" && result.state !== "failedPermanent");
+        },
+        now,
+      );
+      await deletionHooks.afterStep("archiveCascadeChunk", { databaseId, familyId, memberId, operationId });
+      if (result.state === "finalizing") {
+        result = await finalizeLifecycleOperation(databaseId, familyId, operationId, async () => {}, now);
+        break;
+      }
+    } while (result.state !== "completed" && result.state !== "failedPermanent");
+  } catch (error) {
+    if (!(await purgeRemovedOperation(db, familyId, now, error))) throw error;
+    logger.info("Member cascade operation removed by the family purge", { familyId, memberId, operationId, restore });
+    return { state: "skipped" };
+  }
   return result;
+}
+
+// D3: an archive operation already under this Member's epoch id acts on this archive. Its creator (step 1b, or an
+// earlier delivery of the trigger) read the pending Todos first, so this run's list differs; drive that operation.
+async function existingEpochArchiveOperation(db, familyId, memberId, epoch, retry, error) {
+  if (error?.message !== "operation_identity_mismatch" || epoch == null) throw error;
+  const operationId = archiveCascadeOperationId(familyId, memberId, epoch, retry);
+  const existing = (await db.collection("family").doc(familyId).collection("lifecycleOperations").doc(operationId).get()).data();
+  if (existing?.type !== ARCHIVE_CASCADE_TYPE) throw error;
+  logger.info("Member archive cascade already created", { familyId, memberId, operationId, state: existing.state });
+  return { operationId, adopted: true };
 }
 
 async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Date(), restore = false, { epoch = null, retry = 0 } = {}) {
@@ -160,7 +185,7 @@ async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Da
     {},
     now,
     { subject: restore ? memberId : archiveCascadeSubject(memberId, epoch, retry) },
-  );
+  ).catch((error) => (restore ? Promise.reject(error) : existingEpochArchiveOperation(db, familyId, memberId, epoch, retry, error)));
   if (retry) {
     await db.collection("family").doc(familyId).collection("lifecycleOperations").doc(operation.operationId)
       .update({ last_error_code: "archive_cascade_retry" });
@@ -168,7 +193,7 @@ async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Da
   const result = await driveMemberArchiveCascade(databaseId, familyId, memberId, operation.operationId, now, restore);
   return {
     operationId: operation.operationId,
-    affectedTodoIds: candidates.map((todo) => todo.id).sort(),
+    affectedTodoIds: operation.adopted ? [] : candidates.map((todo) => todo.id).sort(),
     state: result.state,
     restore,
   };
@@ -187,17 +212,11 @@ async function ensureMemberArchiveCascade(databaseId, familyId, memberId, now = 
   const epoch = archivedAt.getTime();
   for (let retry = 0; retry <= MAX_ARCHIVE_CASCADE_RETRIES; retry += 1) {
     const operationId = archiveCascadeOperationId(familyId, memberId, epoch, retry);
-    let operation = await familyRef.collection("lifecycleOperations").doc(operationId).get();
+    const operation = await familyRef.collection("lifecycleOperations").doc(operationId).get();
     if (!operation.exists) {
-      try {
-        const created = await cascadeMemberArchive(databaseId, familyId, memberId, now, false, { epoch, retry });
-        if (created.state === "failedPermanent") continue;
-        return { operationId, state: created.state };
-      } catch (error) {
-        // The archive trigger created the same operation between the read and the create.
-        if (error?.message !== "operation_identity_mismatch") throw error;
-        operation = await familyRef.collection("lifecycleOperations").doc(operationId).get();
-      }
+      const created = await cascadeMemberArchive(databaseId, familyId, memberId, now, false, { epoch, retry });
+      if (created.state === "failedPermanent") continue;
+      return { operationId, state: created.state };
     }
     const state = operation.data()?.state;
     if (state === "failedPermanent") continue;
