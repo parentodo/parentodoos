@@ -136,6 +136,23 @@ struct MemberRestoreRereadTests {
         #expect(kept(store)?.revision == 4)
     }
 
+    @Test("a new session does not carry a failed re-read over to its first restore")
+    @MainActor func resetSessionForgetsUnreadRevision() async throws {
+        let todoRepo = MockTodoRepository()
+        let familyRepo = MockFamilyRepository()
+        let store = makeStore(todoRepo, familyRepo, child: child(revision: 2, archived: false))
+        todoRepo.fetchMembersError = RereadError()
+        try await store.archiveMember(memberId: "child", by: "user-1")
+
+        store.resetSession()
+        store.familyId = "test-fam"
+        store.currentUserId = "user-1"
+        store.members = [child(revision: 3, archived: true), makeMember(id: "parent-1", role: .parent, userId: "user-1")]
+        try await store.restoreMember(memberId: "child", restoreTodos: false)
+
+        #expect(familyRepo.capturedExpectedMemberRevision == 3, "the signed-out session's failed re-read blocked this restore")
+    }
+
     @Test("a family switch during the re-read does not write the old family's Member")
     @MainActor func familySwitchDuringReread() async throws {
         let todoRepo = MockTodoRepository()
