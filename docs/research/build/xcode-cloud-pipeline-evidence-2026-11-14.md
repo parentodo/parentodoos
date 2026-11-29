@@ -32,7 +32,7 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 | Dev/Prod 아카이브와 TestFlight 업로드 | Fastlane `dev`, `release` lane | 이관 가능, 어댑터 필요 | `parentodo-ios/fastlane/Fastfile:40-174` |
 | TestFlight 실기기 스모크 | `devicectl`로 실제 기기 확인 | 다른 러너 또는 로컬 | `scripts/release/testflight-dev-smoke.sh:312-357` |
 | Firebase Functions와 Rules 배포 | `firebase deploy` | 다른 러너 | `scripts/release/tf-deploy.sh:90-94` |
-| Firestore rules suite | 오프셋 300 에뮬레이터와 Node 테스트 | 다른 러너 | `scripts/verify/run-rules-suite.sh:12,113` |
+| Firestore rules suite | 오프셋 300 에뮬레이터와 Node 테스트 | 다른 러너 | `scripts/verify/run-rules-suite.sh:12,114` |
 | Functions 단위 테스트 | `npm test` | 다른 러너 | `scripts/build/local-build.sh:276` |
 | TLA+ 형식 검증 | TLA+ Toolbox jar와 Java 17 | 다른 러너 | `.agents/skills/formal-scheduler/check.sh:16-17` |
 | 리뷰 영수증 게이트 | Git common dir와 로컬 보고서 경로 | 어댑터 필요, 외부 증거 저장소 | `scripts/review/review-receipt.sh:19-20,77-93` |
@@ -248,7 +248,7 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 | 화면 증거 | `record-proof.sh:83-103,137-141` | `recording.mov`, `manifest.txt`, `meta.json`, frames | 클라우드 불가. 로컬 보이는 시뮬레이터 |
 | 접근성 감사 | `accessibility-audit.sh:162-173` | `total_interactive`, `with_identifier`, `missing_identifier`, `coverage_pct`, `missing` | 클라우드 불가. 로컬 부팅 앱 |
 | 형식 검증 | `formal-scheduler/check.sh:45-70` | PASS, distinct states, depth, invariants, `tlc.log` | 별도 러너 |
-| rules, functions 테스트 | `run-rules-suite.sh:113`, `functions/package.json` | 실행 수와 실패 목록 | 별도 러너 |
+| rules, functions 테스트 | `run-rules-suite.sh:114`, `functions/package.json` | 실행 수와 실패 목록 | 별도 러너 |
 
 클라우드 작업이 최소한으로 반환해야 하는 식별자는 `CI_COMMIT`, `CI_BRANCH`, `CI_GIT_REF`, `CI_BUILD_ID`, `CI_BUILD_NUMBER`, `CI_WORKFLOW`, `CI_XCODEBUILD_ACTION`이다. 이 값이 없으면 영수증의 `expected_release_sha`와 현재 커밋을 연결할 수 없다.
 

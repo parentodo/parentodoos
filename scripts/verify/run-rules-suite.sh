@@ -72,6 +72,7 @@ NODE
 # shellcheck source=lib/emulator-lease.sh
 . "$SCRIPT_DIR/lib/emulator-lease.sh"
 LABEL="firestore rules suite"
+command -v lsof >/dev/null || { echo "[$LABEL] cannot lease a port offset: lsof is not on PATH, so its ports cannot be checked." >&2; exit 2; }
 
 # load_ports <offset>: writes that offset's config and reads FIRESTORE_PORT, AUTH_PORT and ALL_PORTS.
 load_ports() {
