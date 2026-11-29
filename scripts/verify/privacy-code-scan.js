@@ -26,7 +26,8 @@
 //     xcodegen PREFLIGHT_XCODEGEN names, else the one on PATH
 //   node scripts/verify/privacy-code-scan.js --built APP  scans APP/Info.plist and every Mach-O file in APP
 //     (local-build.sh, after each app build). With MERGE_GATE=true a missing Info.plist or app binary fails; elsewhere
-//     it is a note. PRIVACY_SCAN_DEVELOPER_DIR replaces xcode-select -p as the Xcode whose test support copies are skipped.
+//     it is a note. PRIVACY_SCAN_DEVELOPER_DIR replaces xcode-select -p as the Xcode whose test support copies are skipped,
+//     outside the merge gate only.
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -399,8 +400,12 @@ function xcodeCopy(developerDir, rel, bytes) {
   return null;
 }
 
+// The merge gate always asks xcode-select, so no environment variable there decides what counts as Xcode's copy.
 function developerDirectory() {
-  if (process.env.PRIVACY_SCAN_DEVELOPER_DIR) return process.env.PRIVACY_SCAN_DEVELOPER_DIR;
+  if (process.env.PRIVACY_SCAN_DEVELOPER_DIR && process.env.MERGE_GATE !== "true") {
+    console.log("privacy-code-scan: PRIVACY_SCAN_DEVELOPER_DIR=" + process.env.PRIVACY_SCAN_DEVELOPER_DIR + " stands in for Xcode");
+    return process.env.PRIVACY_SCAN_DEVELOPER_DIR;
+  }
   try {
     return tool("xcode-select", ["-p"]).trim();
   } catch {
@@ -424,7 +429,8 @@ function scanProduct(app, { developerDir = developerDirectory() } = {}) {
       hits.push("<built>" + file + ": cannot read it (" + (error.code || error.message) + "), so the check cannot tell what it holds");
       continue;
     }
-    if (rel.split(path.sep).some((part) => part.endsWith(".xctest"))) {
+    const parts = rel.split(path.sep);
+    if (parts.length > 2 && parts[0] === "PlugIns" && parts[1].endsWith(".xctest")) {
       skipped.push("<built>" + file + " (a test bundle xcodebuild test puts in the app)");
       continue;
     }
