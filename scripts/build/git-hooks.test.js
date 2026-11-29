@@ -381,10 +381,10 @@ test("pre-push trusts the local dev/build only as an ancestor with a recorded tr
     const { ok, commit, git, repo, runs, pushTo } = aheadOfRemote(t);
     markChecked(repo, git, "dev/build");
     ok("checkout", "-q", "-b", "lane");
-    const lane = commit("scripts/build/build-paths.sh", "#!/usr/bin/env bash\nexit 1\n", "fix(build): break build-paths");
+    const lane = commit("scripts/verify/lib/changed-paths.js", "#!/usr/bin/env bash\nexit 1\n", "fix(build): break build-paths");
     const result = pushTo("origin", "lane");
     assert.equal(result.status, 0, output(result));
-    assert.match(output(result), /every check on the whole tree, because scripts\/build\/build-paths\.sh is part of the check harness/);
+    assert.match(output(result), /every check on the whole tree, because scripts\/verify\/lib\/changed-paths\.js is part of the check harness/);
     assert.deepEqual(runs(), [`--commit ${lane}`]);
   });
 });
@@ -541,14 +541,14 @@ test("post-merge records nothing for a landing from an unrecorded tree or when t
 });
 
 test("post-merge records nothing for a landing that changes the check harness and names the seed command", (t) => {
-  const { runs, recorded, land, ok, repo, before, head } = landing(t, { files: { "scripts/build/build-paths.sh": "#!/usr/bin/env bash\nexit 1\n" } });
+  const { runs, recorded, land, ok, repo, before, head } = landing(t, { files: { "scripts/verify/lib/changed-paths.js": "#!/usr/bin/env bash\nexit 1\n" } });
   fs.appendFileSync(path.join(repo, ".git/info/exclude"), "/report.md\n/lane-*.md\n");
   fs.writeFileSync(path.join(repo, "report.md"), "# review\n");
   const receipt = recordReceipt(repo, `${before}..${head}`);
   assert.equal(receipt.status, 0, receipt.stderr);
   const merged = land();
   assert.doesNotMatch(output(merged), /LANDING-RECEIPT/);
-  assert.match(output(merged), /scripts\/build\/build-paths\.sh is part of the check harness/);
+  assert.match(output(merged), /scripts\/verify\/lib\/changed-paths\.js is part of the check harness/);
   assert.match(output(merged), /git push "\$seed" refs\/heads\/dev\/build:refs\/heads\/seed/);
   assert.deepEqual(runs(), []);
   assert.deepEqual(recorded(), [ok("rev-parse", `${before}^{tree}`)]);
