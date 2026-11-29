@@ -64,9 +64,12 @@
 //   .agents/ (read as the overwritten doc), a copy of a doc that the same commit does not edit (a docs/archive/** doc
 //   copied to a live doc; git finds those only with --find-copies-harder), and a doc deleted in one commit and added at
 //   another path in a later one, when the diff from the landing base does not pair the two (its text changed by more
-//   than half). A reading at an older landing parent leaves a number to the landing base when the landing base's own
-//   doc has the same line with it, because dev/build may have renumbered it; a reworded line that keeps such a number,
-//   which the older doc had on another line, can stay red when right (by hand).
+//   than half). A reading at an older landing parent leaves a number to the landing base when the doc line comes,
+//   through the diff from the landing base's doc, from a line with that number, and not, through the diff from the
+//   older doc, from a line with it there, because dev/build may have renumbered it (lines are matched by position, so a
+//   stale line with the same text as a dev/build line is still judged); a reworded line that keeps such a number can
+//   stay red when right (by hand). The old-cite rule itself still matches a number on any line of the base doc: matched
+//   by position, a reworded or swapped line that keeps a stale number would pass.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
@@ -281,6 +284,36 @@ function eofFindings(tree, cites, base = null) {
   return findings;
 }
 
+// For each line of to (1-based), the line of from it comes from through the diff: the same line when the diff keeps
+// it, the line at the same place in a changed run when it is edited, 0 when it is added. Lines are compared without
+// trailing space. null when the changed middle is too large to diff here (over 4M line pairs).
+function lineMap(from, to) {
+  const a = lines(from).map((line) => line.trimEnd());
+  const b = lines(to).map((line) => line.trimEnd());
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre += 1;
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf += 1;
+  const n = a.length - pre - suf;
+  const m = b.length - pre - suf;
+  if (n * m > 4e6) return null;
+  const lcs = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i -= 1) for (let j = m - 1; j >= 0; j -= 1) lcs[i][j] = a[pre + i] === b[pre + j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  const map = new Array(b.length + 1).fill(0);
+  for (let k = 1; k <= pre; k += 1) map[k] = k;
+  for (let k = 0; k < suf; k += 1) map[b.length - k] = a.length - k;
+  let removed = [];
+  let added = [];
+  const pairRun = () => { added.forEach((j, k) => { if (k < removed.length) map[pre + j + 1] = pre + removed[k] + 1; }); removed = []; added = []; };
+  for (let i = 0, j = 0; i < n || j < m;) {
+    if (i < n && j < m && a[pre + i] === b[pre + j]) { pairRun(); map[pre + j + 1] = pre + i + 1; i += 1; j += 1; }
+    else if (j < m && (i >= n || lcs[i][j + 1] >= lcs[i + 1][j])) { added.push(j); j += 1; }
+    else { removed.push(i); i += 1; }
+  }
+  pairRun();
+  return map;
+}
+
 // Where block (an array of lines) occurs in text, as 1-based start lines.
 function occurrences(text, block) {
   const all = lines(text).map((line) => line.trimEnd());
@@ -326,9 +359,36 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
       const source = from.has(was) ? from.read(was) || "" : "";
       const keys = new Set();
       for (const cite of parseCites(doc, source, baseResolve)) for (const item of cite.items) keys.add(`${cite.file}:${item.a}-${item.b}`);
-      baseDocs.set(doc, { keys, lines: new Set(lines(source)) });
+      baseDocs.set(doc, { keys, lines: new Set(lines(source)), source, atLine: lineKeys(doc, source, baseResolve) });
     }
     return baseDocs.get(doc);
+  };
+  // The cite keys on the line of from that a head doc line comes from through the diff, or null when it comes from
+  // none (or the diff is too large).
+  const lineKeys = (doc, from, resolve) => {
+    let map;
+    let byLine;
+    return (line) => {
+      if (map === undefined) {
+        map = lineMap(from, head.has(doc) ? head.read(doc) || "" : "");
+        byLine = new Map();
+        for (const cite of parseCites(doc, from, resolve)) {
+          if (!byLine.has(cite.line)) byLine.set(cite.line, new Set());
+          for (const item of cite.items) byLine.get(cite.line).add(`${cite.file}:${item.a}-${item.b}`);
+        }
+      }
+      return map && map[line] ? byLine.get(map[line]) || new Set() : null;
+    };
+  };
+  // A reading at an older landing parent leaves a number to the landing base when the doc line comes, through the diff
+  // from the landing base's doc, from a line that has that number there, and does not come, through the diff from
+  // this reading's doc, from a line that has it here: then the number is dev/build's (it may have renumbered it).
+  const vouchedFor = new Map();
+  const vouched = (cite, key) => {
+    const reading = renamed.get(cite.doc);
+    if (!reading || reading.vouchFrom === undefined) return false;
+    if (!vouchedFor.has(cite.doc)) vouchedFor.set(cite.doc, lineKeys(cite.doc, reading.vouchFrom, baseResolve));
+    return Boolean(vouchedFor.get(cite.doc)(cite.line)?.has(key)) && !baseDoc(cite.doc).atLine(cite.line)?.has(key);
   };
   // One item: null (not judged, or right), { note }, { moved } or { fail }. The in-memory re-judge of a Fix passes
   // written = false: a number the Fix writes has no writer yet.
@@ -339,7 +399,7 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
   // failure is by hand, with no Fix.
   const judge = (cite, item, docEdited = editedDocs.has(cite.doc), written = true) => {
     if (only && !only(cite, item)) return null;
-    if (renamed.get(cite.doc)?.vouched?.has(`${cite.text}\0${cite.file}:${item.a}-${item.b}`)) return null;
+    if (vouched(cite, `${cite.file}:${item.a}-${item.b}`)) return null;
     const atWriter = () => {
       const found = written && writer ? writer(cite.doc, cite, item) : null;
       if (!found || found.fail) return found;
@@ -650,17 +710,13 @@ function run(root, mode, rev) {
       const own = at.renamed.has(doc) ? at.renamed.get(doc).file : at.tree.has(doc) ? doc : null;
       const plain = at.plain.has(doc) ? at.plain.get(doc).file : at.tree.has(doc) ? doc : null;
       const readings = plain !== null && plain !== own ? [{ file: plain }] : [];
-      let vouched = null;
       for (const { sha, file } of writer ? writer.landed(doc) : []) {
         if (file === own && sha === at.commit) continue;
         if (!landedTrees.has(sha)) { const tree = openTree(root, sha); landedTrees.set(sha, { tree, resolve: resolver(tree.paths) }); }
-        // In an older landing parent, a number on a doc line that the landing base's own doc has as it is, is
-        // dev/build's (it may have renumbered it since), so that reading leaves it to the reading at the landing base.
-        if (sha !== at.commit && own !== null && !vouched) {
-          if (!at.resolve) at.resolve = resolver(at.tree.paths);
-          vouched = new Set(parseCites(doc, at.tree.read(own) || "", at.resolve).flatMap((cite) => cite.items.map((item) => `${cite.text}\0${cite.file}:${item.a}-${item.b}`)));
-        }
-        readings.push({ file, ...landedTrees.get(sha), vouched: sha !== at.commit ? vouched : null });
+        // In an older landing parent a number may be dev/build's (renumbered since): the reading gets the landing
+        // base's own doc to tell (vouched in driftFindings).
+        const vouchFrom = sha !== at.commit && own !== null ? at.tree.read(own) || "" : undefined;
+        readings.push({ file, ...landedTrees.get(sha), vouchFrom });
       }
       if (own === null && readings.length) at.renamed.set(doc, readings.shift());
       if (readings.length) extra.set(doc, readings);
