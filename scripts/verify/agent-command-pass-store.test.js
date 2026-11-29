@@ -88,3 +88,42 @@ test("a node -e without a store name still reaches the redirect scan: a store wr
   assert.equal(idOf("node -e 1 >> .git/parentodo-checked-trees"), "CHECK-PASS-FORGED");
   assert.equal(idOf("node -e 'require(\"./x\")'"), "allowed");
 });
+
+test("refuses a pass-store write by the >| and <> redirects, with and without an fd digit and a space", () => {
+  for (const command of [
+    "echo x >| .git/parentodo-gate-rows",
+    "echo x >|.git/parentodo-gate-rows",
+    "echo x 1>|.git/parentodo-gate-rows",
+    "echo x 1>| .git/parentodo-gate-rows",
+    "echo x <> .git/parentodo-gate-rows",
+  ]) assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
+});
+
+for (const command of [
+  "echo x <>.git/parentodo-gate-rows",
+  "echo x 1<>.git/parentodo-gate-rows",
+  "echo x 1<> .git/parentodo-checked-trees",
+  "printf x 1<>.git/parentodo-replay-cache/replay-A.0abc",
+]) {
+  test("refuses the <> pass-store write " + JSON.stringify(command), () => assert.equal(idOf(command), "CHECK-PASS-FORGED"));
+}
+
+test("a <> redirect to an ordinary file stays allowed", () => {
+  assert.equal(idOf("exec 3<> /tmp/fifo"), "allowed");
+  assert.equal(idOf("cat 0<>/tmp/x"), "allowed");
+});
+
+for (const command of [
+  "echo x &> .git/parentodo-gate-rows",
+  "printf x &>> .git/parentodo-gate-rows",
+  "node -p 1 >| .git/parentodo-gate-rows",
+  "node -e x &>.git/parentodo-gate-rows",
+  "echo x 2>&1 >|.git/parentodo-checked-trees",
+]) {
+  test("refuses the clobber or both-stream pass-store write " + JSON.stringify(command), () => assert.equal(idOf(command), "CHECK-PASS-FORGED"));
+}
+
+test("a clobber or both-stream redirect to an ordinary file stays allowed", () => {
+  assert.equal(idOf("echo ok &> /tmp/out.log"), "allowed");
+  assert.equal(idOf("git status >| /tmp/s.txt"), "allowed");
+});

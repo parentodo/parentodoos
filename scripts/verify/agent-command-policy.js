@@ -5,11 +5,12 @@
 "use strict";
 
 const { splitCommands, unwrap, firstPositional, unreadCommand } = require("./agent-command-shell");
-const { withDefaults, withWorkBudget, ParseBudget, Unreadable } = require("./agent-command-lex");
+const { withDefaults, withWorkBudget, ParseBudget, Unreadable, arithmeticClose, parenEnd, bracketEnd } = require("./agent-command-lex");
 const {
   refusal, hookSkip, configTrust, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
   forgedPass, runsBuildRunner,
 } = require("./agent-command-rules");
+const frozenReader = require("./agent-command-base/agent-command-policy");
 
 const NODE_VALUE_FLAGS = new Set([
   "-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--input-type", "--title",
@@ -44,22 +45,87 @@ function unreadRefusal(command) {
   );
 }
 
+// NAME=value, NAME+=value, a zsh subscript (NAME[1,-1]=value) and a bare NAME, which an exporter exports with the
+// value that read, typeset -T or a subscript gives it later.
+const setsName = (names) => new RegExp("^(" + names + ")(\\[[^\\]]*\\])?(\\+?=|$)");
 // Environment that overrides git config for one command, core.hooksPath included.
-const GIT_CONFIG_ENV = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)\+?=/;
+const GIT_CONFIG_ENV = setsName("GIT_CONFIG_(COUNT|PARAMETERS|KEY_\\d+|VALUE_\\d+)");
 // Points git at the attributes of another tree, which can hide a rewritten checked-out file from the clean-tree checks.
-const GIT_ATTR_SOURCE_ENV = /^GIT_ATTR_SOURCE\+?=/;
-// Points git at another config file, which can set core.hooksPath or a filter command. Temp-repo runs use /dev/null.
-const GIT_CONFIG_FILE_ENV = /^GIT_CONFIG(?:_GLOBAL|_SYSTEM)?(\+?)=([\s\S]*)$/;
-const namesConfigFile = (word) => {
-  const m = GIT_CONFIG_FILE_ENV.exec(word);
-  return m !== null && (m[1] === "+" || (m[2] !== "" && m[2] !== "/dev/null"));
-};
+const GIT_ATTR_SOURCE_ENV = setsName("GIT_ATTR_SOURCE");
+// Points git at another config file, which can set core.hooksPath or a filter command. Temp-repo runs use /dev/null or
+// nothing; a bare name or a subscript may take any value later.
+const GIT_CONFIG_FILE_ENV = setsName("GIT_CONFIG(_GLOBAL|_SYSTEM)?");
+const namesConfigFile = (word) => GIT_CONFIG_FILE_ENV.test(word) && !/^GIT_CONFIG(_GLOBAL|_SYSTEM)?=(\/dev\/null)?$/.test(word);
 // Points the replay cache, or the nightly status line, at a folder no path rule of checkPassStore knows, where a
 // hand-written stamp or verdict is a pass.
-const REPLAY_CACHE_ENV = /^PARENTODO_(REPLAY_CACHE_DIR|NIGHTLY_LATEST_DIR)=/;
+const REPLAY_CACHE_ENV = setsName("PARENTODO_(REPLAY_CACHE_DIR|NIGHTLY_LATEST_DIR)");
 // Point git, and with it every pass store under the git folder, at another folder.
-const GIT_DIR_ENV = /^GIT_(DIR|COMMON_DIR)=/;
-const EXPORTERS = new Set(["export", "declare", "typeset", "readonly", "local"]);
+const GIT_DIR_ENV = setsName("GIT_(DIR|COMMON_DIR)");
+// Turns on keyword mode in every bash it reaches, as -k does.
+const SHELLOPTS_ENV = setsName("SHELLOPTS");
+const EXPORTERS = new Set(["export", "declare", "typeset", "readonly", "local", "integer", "float"]);
+// Commands that set the variable a word names with no NAME=value word, which allexport (set -a) then exports. Every word
+// of a reader may be a name, because zsh and bash disagree on which reader flags take a value; zsh takes "in" as a loop
+// name too (for in NAME in ...).
+const loopNames = (args) => args.slice(0, args.includes("in") ? args.lastIndexOf("in") : args.length);
+const vFlagNames = (args) => args.flatMap((word, i) => (/^-[A-Za-z]*v/.test(word) ? [word.slice(word.indexOf("v") + 1), args[i + 1] || ""] : []));
+const arithmeticNames = (text) => text.match(/(?<![\w$])[A-Za-z_]\w*/g) || [];
+const NAME_SETTERS = new Map([
+  ...["read", "vared", "getln", "sysread", "getopts", "strftime", "zformat", "zstyle", "pcre_match"].map((name) => [name, (args) => args]),
+  ...["for", "foreach", "select"].map((name) => [name, loopNames]),
+  ["print", vFlagNames],
+  ["printf", vFlagNames],
+  ["let", (args) => args.flatMap(arithmeticNames)],
+]);
+// zsh read takes NAME?prompt.
+const namedBy = (program, args) => (NAME_SETTERS.get(program)?.(args) || []).map((word) => word.replace(/\?.*$/s, ""));
+// Default-assign expansions set their name wherever they stand (a here-string, a redirect target, [[ ]], case). A zsh
+// flag group may hold a paren (${(s:(:)NAME:=v}), so the name is found by its neighbours, and the zsh # and + flags
+// assign too (${#NAME:=v}). Arithmetic bodies may set any name in them, so every name there counts, read or set. The
+// text may be quoted prose: a body without its closer, or one the lexer cannot read, runs to the end of the command
+// that holds it, so an inner ")" does not hide the names after it.
+function bodyEnd(text, at) {
+  try {
+    if (text.startsWith("((", at)) {
+      const arithmetic = arithmeticClose(text, at + 1);
+      return arithmetic === -1 ? parenEnd(text, at + 1, true) : arithmetic;
+    }
+    return text.startsWith("$[", at) ? bracketEnd(text, at + 2) : -1;
+  } catch (error) {
+    if (!(error instanceof Unreadable)) throw error;
+    return text.length;
+  }
+}
+
+// The index of each ";", "&", "|" and newline that ends a command of text, as the lexer reads it, up to a part it
+// cannot read.
+function commandEnds(text) {
+  const seen = { ends: [] };
+  try {
+    parenEnd(text, 0, false, false, seen);
+  } catch (error) {
+    if (!(error instanceof Unreadable)) throw error;
+  }
+  return seen.ends;
+}
+
+function lineMaySetNames(text) {
+  const names = [...text.matchAll(/\$\{[^}]{0,256}?(?<=[{)=~^#+])([A-Za-z_]\w*)(?:\[[^\][]*\])?:{0,2}=/g)].map((m) => m[1]);
+  let ends = null;
+  let next = 0;
+  for (let at = 0; at < text.length; at++) {
+    let end = bodyEnd(text, at);
+    if (end === -1) continue;
+    if (end >= text.length) {
+      ends ??= commandEnds(text);
+      while (next < ends.length && ends[next] <= at) next++;
+      end = next < ends.length ? ends[next] : text.length;
+    }
+    names.push(...arithmeticNames(text.slice(at + 2, end)));
+    at = end;
+  }
+  return names;
+}
 const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
 const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAGER_VALUE_FLAGS]);
 
@@ -75,6 +141,26 @@ function outputRuns(tokens, subs, program, args, inner) {
   return bodies;
 }
 
+function setRefusal(setWords, keyword = false) {
+  const configEnv = setWords.find((word) => GIT_CONFIG_ENV.test(word));
+  if (configEnv) {
+    return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
+  }
+  if (keyword || setWords.some((word) => SHELLOPTS_ENV.test(word))) {
+    return refusal(
+      "SHELL-KEYWORD-ARGS",
+      "keyword mode (bash -k, set -k, -o keyword, SHELLOPTS) moves every NAME=value word after the program into its environment, and the guard does not read words there as environment",
+      "Fix: put the assignments in front of the command (NAME=value cmd) or use env NAME=value cmd, without keyword mode.",
+    );
+  }
+  if (setWords.some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
+  if (setWords.some((word) => GIT_ATTR_SOURCE_ENV.test(word))) return configTrust("'GIT_ATTR_SOURCE' (it reads the attributes of another tree)");
+  const configFile = setWords.find(namesConfigFile);
+  return configFile
+    ? configTrust("'" + configFile.split(/[[+=]/)[0] + "' with a file other than /dev/null (it can set core.hooksPath or a filter command)")
+    : null;
+}
+
 function evaluatorFor(commitRefusal) {
   function runPackage(args, pipedInto, depth, subs) {
     const call = args.findIndex((a) => a === "-c" || a === "--call");
@@ -87,18 +173,12 @@ function evaluatorFor(commitRefusal) {
     return evaluateTokens(rest, pipedInto, depth, subs);
   }
 
-  function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
+  function evaluateTokens(tokens, pipedInto, depth, subs = new Map(), redirects = []) {
     const assigns = [];
-    const { program, args, inner } = unwrap(tokens, assigns);
-    const configEnv = [...assigns, ...(program === "export" ? args : [])].find((word) => GIT_CONFIG_ENV.test(word));
-    if (configEnv) {
-      return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
-    }
-    const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : [])];
-    if (setWords.some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
-    if (setWords.some((word) => GIT_ATTR_SOURCE_ENV.test(word))) return configTrust("'GIT_ATTR_SOURCE' (it reads the attributes of another tree)");
-    const configFile = setWords.find(namesConfigFile);
-    if (configFile) return configTrust("'" + configFile.split(/\+?=/)[0] + "' with a file other than /dev/null (it can set core.hooksPath or a filter command)");
+    const { program, args, inner, keyword } = unwrap(tokens, assigns);
+    const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : []), ...namedBy(program, args)];
+    const setVerdict = setRefusal(setWords, keyword);
+    if (setVerdict) return setVerdict;
     if (assigns.some((word) => GIT_DIR_ENV.test(word)) && runsBuildRunner(program, args)) return forgedPass();
     for (const script of inner) {
       const verdict = judge(script, depth + 1);
@@ -109,7 +189,7 @@ function evaluatorFor(commitRefusal) {
       if (!verdict.allowed) return verdict;
     }
     const command = tokens.join(" ");
-    const forged = program ? checkPassStore(program, args) : null;
+    const forged = program || redirects.length ? checkPassStore(program, [...args, ...redirects]) : null;
     if (forged) return forged;
     switch (program) {
       case "":
@@ -164,23 +244,28 @@ function evaluatorFor(commitRefusal) {
   // No depth limit: the work budget in agent-command-lex.js bounds the nesting.
   function judge(command, depth = 0, runsOutput = false) {
     if (typeof command !== "string") return { allowed: true };
-    for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {
-      const verdict = evaluateTokens(tokens, pipedInto, depth, subs);
+    for (const { tokens, pipedInto, subs, redirects } of splitCommands(command, runsOutput)) {
+      const verdict = evaluateTokens(tokens, pipedInto, depth, subs, redirects);
       if (verdict) return verdict;
     }
-    return (depth === 0 && unreadRefusal(command)) || { allowed: true };
+    return setRefusal(lineMaySetNames(command)) || (depth === 0 && unreadRefusal(command)) || { allowed: true };
   }
 
   function evaluate(command) {
     if (typeof command !== "string") return { allowed: true };
     try {
       return withWorkBudget(command.length, () => {
-        const verdict = judge(command);
-        const defaults = withDefaults(command);
-        return verdict.allowed && defaults !== command ? judge(defaults) : verdict;
+        // The shell drops a backslash-newline before it reads anything else, outside single quotes ("$\<newline>{x:-push}").
+        for (const text of new Set([command, command.replace(/\\\n/g, "")])) {
+          const verdict = judge(text);
+          const defaults = withDefaults(text);
+          const result = verdict.allowed && defaults !== text ? judge(defaults) : verdict;
+          if (!result.allowed) return result;
+        }
+        return { allowed: true };
       });
     } catch (error) {
-      if (error instanceof Unreadable) return refusal("UNREAD-COMMAND", "the guard cannot read " + error.message, UNREAD_FIX);
+      if (error instanceof Unreadable) return refusal("UNREAD-COMMAND", "the guard cannot read " + error.message, [UNREAD_FIX, error.fix].filter(Boolean).join(" "));
       if (!(error instanceof ParseBudget || error instanceof RangeError)) throw error;
       return refusal(
         "PARSE-BUDGET",
@@ -193,13 +278,22 @@ function evaluatorFor(commitRefusal) {
   return evaluate;
 }
 
-function makeEvaluator(commitRefusal) {
+function currentEvaluator(commitRefusal) {
   const evaluateWithoutCommitRefusal = evaluatorFor(null);
   if (!commitRefusal) return evaluateWithoutCommitRefusal;
   const evaluateWithCommitRefusal = evaluatorFor(commitRefusal);
   return function pushRefusalBeforeCommitRefusal(command, depth, runsOutput) {
     const verdict = evaluateWithoutCommitRefusal(command, depth, runsOutput);
     return verdict.allowed ? evaluateWithCommitRefusal(command, depth, runsOutput) : verdict;
+  };
+}
+
+function makeEvaluator(commitRefusal) {
+  const current = currentEvaluator(commitRefusal);
+  const frozen = frozenReader.makeEvaluator(commitRefusal);
+  return function bothReadersAllow(command, depth, runsOutput) {
+    const verdict = current(command, depth, runsOutput);
+    return verdict.allowed ? frozen(command, depth, runsOutput) : verdict;
   };
 }
 

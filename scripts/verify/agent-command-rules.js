@@ -27,11 +27,14 @@ const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "
 const CONFIG_VALUE_OPTIONS = ["--file", "--blob", "--type", "--default", "--comment", "--value"];
 const CONFIG_WRITE_OPTIONS = ["--add", "--replace-all", "--unset", "--unset-all", "--rename-section", "--remove-section", "--edit"];
 const CONFIG_READ_OPTIONS = ["--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "--list"];
-const HOOKS_PATH_KEY = /^core\.hookspath$/i;
-// Keys that make git run a command, read another config or attribute file, or rewrite or hide checked-out bytes.
+// core.hooksPath, and the config files an include reads, which can set it.
+const HOOK_SKIP_CONFIG_KEY = /^(core\.hookspath|include\.path|includeif\..*\.path)$/i;
+const HOOK_SKIP_SECTION = /^(core|(include|includeif)(\..*)?)$/i;
+const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
+// Keys that make git run a command, read another attribute file, or rewrite or hide checked-out bytes.
 // A section name is case-insensitive, a subsection (the <name> part) case-sensitive; ".*" takes any subsection.
-const TRUST_KEY = /^(filter\..*\.(smudge|clean|process|required)|include\.path|includeif\..*\.path|core\.(fsmonitor|attributesfile)|attr\.tree|diff\..*\.textconv)$/i;
-const TRUST_SECTION = /^(filter|include|includeif|attr|diff)(\.|$)/i;
+const TRUST_KEY = /^(filter\..*\.(smudge|clean|process|required)|core\.(fsmonitor|attributesfile)|attr\.tree|diff\..*\.textconv)$/i;
+const TRUST_SECTION = /^(filter|attr|diff)(\.|$)/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
@@ -56,7 +59,7 @@ const EXTRACTORS = new Set(["tar", "bsdtar", "unzip", "cpio", "pax", "ditto"]);
 const BUILD_RUNNERS = new Set(["local-build.sh", "run-merge-gate.sh", "gate-runner.js", "nightly-replays.sh", "nightly-replays-job.sh", "run-checks.sh"]);
 const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs"]);
 const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "sed", "perl", "python", "python3", "ruby"]);
-const REDIRECT = /^(\d*|&)>{1,2}\|?/;
+const REDIRECT = /^((\d*|&)>{1,2}\|?|\d*<>)/;
 
 const RAW_XCODEBUILD_FIX =
   "Fix: run named tests with scripts/build/xcodebuild-test.sh (check, build, test), " +
@@ -198,10 +201,33 @@ function configAction(args) {
   return { action: verb || written.length || positional > 1 ? "write" : "read", words };
 }
 
+// dev/build's reading of a hook-skip write, kept beside configAction so the merge drops none of its refusals: it also
+// refuses a hook-skip key with a second word behind a read option ("git config --get include.path x").
+function writesHookSkipConfig(args) {
+  const words = [];
+  const flags = [];
+  for (let i = 0; i < args.length; i++) {
+    if (!args[i].startsWith("-")) words.push(args[i]);
+    else {
+      flags.push(args[i]);
+      if (GIT_CONFIG_VALUE_FLAGS.has(args[i])) i++;
+    }
+  }
+  const [verb, key] = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(words[0] || "") ? words : ["", ...words];
+  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) {
+    const to = verb ? words[2] : words[1];
+    return /^core$/i.test(key || "") || /^(core|include|includeif\..+)$/i.test(to || "");
+  }
+  if (!HOOK_SKIP_CONFIG_KEY.test(key || "")) return false;
+  if (verb === "set" || verb === "unset") return true;
+  if (verb) return false;
+  return words.length > 1 || flags.some((f) => /^--(unset|unset-all|add|replace-all)$/.test(f));
+}
+
 // The refusal for a "<key>[=<value>]" a git command line sets (-c, --config-env, clone -c), or null. --config-env
 // ends the key at its last "=", -c at its first.
 function configSetting(spelled, key) {
-  if (HOOKS_PATH_KEY.test(key)) return hookSkip("'" + spelled + "'");
+  if (HOOK_SKIP_CONFIG_KEY.test(key)) return hookSkip("'" + spelled + "'");
   return TRUST_KEY.test(key) ? configTrust("'" + spelled + "'") : null;
 }
 
@@ -244,10 +270,10 @@ function skipsHooks(args, at) {
   if (sub !== "config") return null;
   const { action, words } = configAction(rest);
   const hits = (keyRe, sectionRe) => (action === "section" ? words.some((w) => sectionRe.test(w)) : action === "write" && words.some((w) => keyRe.test(w)));
-  if (hits(HOOKS_PATH_KEY, /^core$/i)) {
+  if (writesHookSkipConfig(rest) || hits(HOOK_SKIP_CONFIG_KEY, HOOK_SKIP_SECTION)) {
     return refusal(
       "GIT-HOOK-SKIP",
-      "changing core.hooksPath turns off the git hooks, which are the only checks between a lane and dev/build",
+      "changing core.hooksPath, or an include.path or includeIf.*.path that can set it, turns off the git hooks, which are the only checks between a lane and dev/build",
       "Fix: leave core.hooksPath alone; run scripts/install-git-hooks.sh to set it back. If a check fails, apply its Fix line instead.",
     );
   }

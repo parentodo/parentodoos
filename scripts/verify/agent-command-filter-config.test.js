@@ -2,15 +2,16 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { evaluate } = require("./agent-command-policy.js");
 
-// These keys make git run a command (filter drivers, diff textconv, fsmonitor), read another config or attribute
-// file (include.path, includeIf, core.attributesFile, attr.tree), or rewrite or hide checked-out files, so the
-// clean-tree checks would judge bytes the commit does not hold. Each value is one sample of a key class.
+// These keys make git run a command (filter drivers, diff textconv, fsmonitor), read another attribute file
+// (core.attributesFile, attr.tree), or rewrite or hide checked-out files, so the clean-tree checks would judge bytes the
+// commit does not hold. Each value is one sample of a key class.
 const TRUST_KEYS = [
   "filter.rw.smudge", "filter.rw.clean", "filter.rw.process", "filter.rw.required", "filter..smudge", "Filter.RW.Smudge",
-  "include.path", "INCLUDE.Path", "includeIf.gitdir:/Volumes/.path", "includeif.onbranch:main.PATH",
   "core.fsmonitor", "CORE.fsMonitor", "core.attributesFile", "core.ATTRIBUTESFILE",
   "attr.tree", "Attr.Tree", "diff.x.textconv", "diff..textconv", "DIFF.x.TextConv",
 ];
+// An included config file can set core.hooksPath, so these keep dev/build's GIT-HOOK-SKIP refusal.
+const INCLUDE_KEYS = ["include.path", "INCLUDE.Path", "includeIf.gitdir:/Volumes/.path", "includeif.onbranch:main.PATH"];
 const WRITE_ROUTES = [
   (k) => "git config " + k + " v",
   (k) => "git config --add " + k + " v",
@@ -37,7 +38,8 @@ const WRITE_ROUTES = [
   (k) => "git clone --config=" + k + "=v src dst",
   (k) => "cd ../lane && git config " + k + " v",
 ];
-const TRUST_SECTIONS = ["filter", "filter.rw", "Filter.rw", "include", "includeIf.gitdir:/x/", "diff.x", "attr"];
+const TRUST_SECTIONS = ["filter", "filter.rw", "Filter.rw", "diff.x", "attr"];
+const INCLUDE_SECTIONS = ["include", "Include", "include.x", "includeIf.gitdir:/x/", "includeif"];
 const SECTION_ROUTES = [
   (s) => "git config --remove-section " + s,
   (s) => "git config remove-section " + s,
@@ -47,13 +49,14 @@ const SECTION_ROUTES = [
   (s) => "git config --global --rename-section " + s + " x.y",
 ];
 
-// Every command whose verdict is not a GIT-CONFIG-TRUST refusal with a Fix line, so a red run names them all.
-function notRefused(commands) {
+// Every command whose verdict is not an id refusal with a Fix line, so a red run names them all.
+function notRefused(commands, id = "GIT-CONFIG-TRUST") {
   return commands.filter((command) => {
     const verdict = evaluate(command);
-    return verdict.id !== "GIT-CONFIG-TRUST" || !/Fix: /.test(verdict.message);
+    return verdict.id !== id || !/Fix: /.test(verdict.message) || (id === "GIT-HOOK-SKIP" && !/the git hooks/.test(verdict.message));
   });
 }
+const notHookSkip = (commands) => notRefused(commands, "GIT-HOOK-SKIP");
 
 test("refuses every git config write of a filter driver command, and names the fix", () => {
   assert.deepEqual(notRefused(TRUST_KEYS.filter((key) => /^filter\./i.test(key)).flatMap((key) => WRITE_ROUTES.map((route) => route(key)))), []);
@@ -61,6 +64,11 @@ test("refuses every git config write of a filter driver command, and names the f
 
 test("refuses a git config write of every trust key, by each git config form, -c, --config-env and clone -c", () => {
   assert.deepEqual(notRefused(TRUST_KEYS.flatMap((key) => WRITE_ROUTES.map((route) => route(key)))), []);
+});
+
+test("an include key or section keeps its GIT-HOOK-SKIP refusal on every route", () => {
+  assert.deepEqual(notHookSkip(INCLUDE_KEYS.flatMap((key) => WRITE_ROUTES.map((route) => route(key)))), []);
+  assert.deepEqual(notHookSkip(INCLUDE_SECTIONS.flatMap((section) => SECTION_ROUTES.map((route) => route(section)))), []);
 });
 
 test("refuses renaming or removing a section that holds a trust key", () => {
@@ -73,24 +81,31 @@ test("refuses the option spellings that hide the key from a positional reading",
     "git config --unset-a filter.rw.smudge",
     "git config --remove-sec filter.rw",
     "git config --rename-sec filter.rw x.y",
-    "git config --fil /tmp/x include.path /tmp/evil.cfg",
     "git config -t bool filter.rw.required true",
     "git clone -cfilter.rw.smudge=cat src dst",
-    "git clone -qc include.path=/tmp/evil.cfg src dst",
     "git clone --conf=diff.x.textconv=cat src dst",
+    "git clone -ccore.fsmonitor=/tmp/x src dst",
+  ]), []);
+  assert.deepEqual(notHookSkip([
+    "git config --fil /tmp/x include.path /tmp/evil.cfg",
+    "git --config-env=includeIf.onbranch:a=b.path=X status",
+    "git clone -qc include.path=/tmp/evil.cfg src dst",
     "git clone -cinclude.path=/tmp/evil.cfg src dst",
     "git clone -cincludeIf.gitdir:/x/.path=/tmp/evil.cfg src dst",
-    "git clone -ccore.fsmonitor=/tmp/x src dst",
   ]), []);
 });
 
 test("a read option given as another option's value, or after --, does not make a write a read", () => {
   assert.deepEqual(notRefused([
     "git config --comment --get filter.rw.smudge cat",
-    "git config --comm -l include.path /tmp/evil.cfg",
     "git config --default --list diff.x.textconv cat",
-    "git config -f -l include.path /tmp/evil.cfg",
     "git config -zf --get core.fsmonitor /tmp/x",
+    "git config -- attr.tree HEAD",
+    "git config --add -- diff.x.textconv --get",
+  ]), []);
+  assert.deepEqual(notHookSkip([
+    "git config --comm -l include.path /tmp/evil.cfg",
+    "git config -f -l include.path /tmp/evil.cfg",
     "git config -- include.path /tmp/evil.cfg",
     "git config --add -- include.path --get",
     "git config -- include.path --get",
@@ -109,7 +124,7 @@ test("refuses --attr-source and a config editor, which can set any key", () => {
 });
 
 test("the refusal says why: these keys run a command, read another file, or hide checked-out bytes", () => {
-  assert.match(evaluate("git config include.path /tmp/evil.cfg").message,
+  assert.match(evaluate("git config filter.rw.smudge cat").message,
     /^GIT-CONFIG-TRUST: .*run a command.*another config or attribute file.*rewrite or hide checked-out files.*\. Fix: /);
 });
 
@@ -124,7 +139,7 @@ test("core.hooksPath keeps its GIT-HOOK-SKIP refusal on every route", () => {
   ]) {
     const verdict = evaluate(command);
     assert.equal(verdict.id, "GIT-HOOK-SKIP", command);
-    assert.match(verdict.message, /changing core\.hooksPath turns off the git hooks.*Fix: leave core\.hooksPath alone/, command);
+    assert.match(verdict.message, /changing core\.hooksPath, or an include\.path or includeIf\.\*\.path that can set it, turns off the git hooks.*Fix: leave core\.hooksPath alone/, command);
   }
   for (const command of [
     "git -c core.hooksPath=/dev/null commit -m x",
@@ -158,19 +173,25 @@ test("refuses a GIT_ATTR_SOURCE assignment or export", () => {
     "GIT_ATTR_SOURCE=HEAD bash -c 'git status'",
     "env GIT_ATTR_SOURCE=HEAD scripts/review/review-receipt.sh record --self",
     "GIT_ATTR_SOURCE=HEAD node scripts/verify/gate-runner.js",
+    "export GIT_ATTR_SOURCE",
+    "read GIT_ATTR_SOURCE",
+    ": ${GIT_ATTR_SOURCE:=HEAD}",
   ]), []);
 });
 
+const withPattern = (key) => ["git config --get " + key + " pattern", "git config --local --get-all " + key + " pattern"];
+
 test("a read with a value pattern stays allowed", () => {
-  const refused = TRUST_KEYS.flatMap((key) => [
-    "git config --get " + key + " pattern", "git config --local --get-all " + key + " pattern",
-  ]).filter((command) => !evaluate(command).allowed);
-  assert.deepEqual(refused, []);
+  assert.deepEqual(TRUST_KEYS.flatMap(withPattern).filter((command) => !evaluate(command).allowed), []);
+});
+
+test("a hook-skip key with a value pattern keeps dev/build's GIT-HOOK-SKIP refusal", () => {
+  assert.deepEqual(notHookSkip([...INCLUDE_KEYS, "core.hooksPath"].flatMap(withPattern)), []);
 });
 
 test("reads and other keys stay allowed", () => {
   const refused = [
-    ...TRUST_KEYS.flatMap((key) => [
+    ...[...TRUST_KEYS, ...INCLUDE_KEYS].flatMap((key) => [
       "git config --get " + key, "git config --get-all " + key, "git config get " + key, "git config " + key, "git config -t bool " + key,
     ]),
     "git config --get-regexp '^filter\\.'",
@@ -200,6 +221,9 @@ test("GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and GIT_CONFIG name no config file bu
     "export GIT_CONFIG_GLOBAL=/tmp/x",
     "GIT_CONFIG_GLOBAL+=/dev/null git commit -m x",
     "GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=~/.evil git commit -m x",
+    "export GIT_CONFIG_GLOBAL",
+    "read GIT_CONFIG_SYSTEM",
+    ": ${GIT_CONFIG_GLOBAL:=/tmp/x}",
   ]), []);
   const refused = [
     "GIT_CONFIG_GLOBAL=/dev/null git commit -m x",
