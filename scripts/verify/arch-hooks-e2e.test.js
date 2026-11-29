@@ -1,4 +1,4 @@
-// End-to-end proof that checks.d entries 30, 31 and 32 run from the real git hooks (review swiftrules-r2, should-fix 4).
+// End-to-end proof that checks.d entries 30 and 31 run from the real commit hooks and 32 from the pre-push path (review swiftrules-r2, should-fix 4).
 // Each test makes a real "git commit" in a scratch worktree of HEAD. core.hooksPath is relative, so the worktree
 // runs scripts/build/git-hooks, which call scripts/verify/run-checks.sh. A refused commit leaves HEAD where it was.
 // Checks 31 and 32 run the architecture checker (31's commit stages the baseline, so check 32 runs 11-architecture.sh).
@@ -100,15 +100,22 @@ test("31: a baseline-only commit that raises a count is refused by the pre-commi
   git(["reset", "--hard", "-q", "HEAD"]);
 });
 
+// Checks 11 and 32 are in scripts/verify/check-tiers.txt: the commit hook names them and pre-push runs them. The
+// baseline is a file of the check harness, so the push of this commit runs every check on the whole tree
+// (run-checks.sh --commit); --only keeps this test to the checker and off the functions tests.
 test("32: a baseline-only commit is checked against the sources, a lowered count below the real sites is refused", (t) => {
   if (skipBuilt) return t.skip(skipBuilt);
+  const before = git(["rev-parse", "HEAD"]).stdout.trim();
   editBaseline((entry) => { entry.count -= 1; });
   git(["add", BASELINE]);
   const result = commit("test(e2e): lower a baseline count below the real sites");
-  assert.equal(result.status, 1, result.text);
-  assert.match(result.text, /ARCH_RATCHET_GREW/);
-  assert.match(result.text, /FAILED .*32-arch-baseline-sites\.sh/);
-  git(["reset", "--hard", "-q", "HEAD"]);
+  assert.equal(result.status, 0, result.text);
+  assert.match(result.text, /run-checks: pre-push runs 11-architecture, 32-arch-baseline-sites, .*\(scripts\/verify\/check-tiers\.txt\)/);
+  const pushed = spawnSync(path.join(tree, "scripts/verify/run-checks.sh"), ["--commit", "HEAD", "--only", "11-architecture,32-arch-baseline-sites"], { cwd: tree, encoding: "utf8" });
+  assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+  assert.match(pushed.stderr, /ARCH_RATCHET_GREW/);
+  assert.match(pushed.stderr, /FAILED .*11-architecture\.sh/);
+  git(["reset", "--hard", "-q", before]);
 });
 
 test("a valid baseline-only commit passes every hook", (t) => {

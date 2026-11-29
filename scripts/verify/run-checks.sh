@@ -149,6 +149,22 @@ if [ ! -d "$dir" ]; then
   refuse "RUN-CHECKS: this checkout has no scripts/verify/checks.d folder, so nothing can be verified, at scripts/verify/checks.d. Fix: git checkout -- scripts/verify/checks.d"
 fi
 
+# The checks the commit hook leaves to pre-push: "<check-id><TAB><reason>" lines of check-tiers.txt in the tree under check.
+# A check that is not listed runs at commit, so a new check and a tree without the file lose nothing.
+tiers="scripts/verify/check-tiers.txt"
+push_tier=","
+tier_line=$'^([0-9][0-9]-[a-z0-9-]+)\t[^[:space:]]'
+if [ -f "$root/$tiers" ]; then
+  n=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    case "$line" in ""|"#"*) continue ;; esac
+    [[ "$line" =~ $tier_line ]] || refuse "RUN-CHECKS: a line of check-tiers.txt is not \"<check-id><TAB><reason>\", so the tier of its check cannot be read, at $tiers:$n. Fix: write the id of a check in scripts/verify/checks.d, one tab, then why pre-push runs it and the commit hook does not; start a comment with #."
+    id="${BASH_REMATCH[1]}"
+    [ -f "$dir/$id.sh" ] || refuse "RUN-CHECKS: check-tiers.txt names $id, but $what has no scripts/verify/checks.d/$id.sh, so the list is stale, at $tiers:$n. Fix: delete that line, or name a check that exists (ls scripts/verify/checks.d)."
+    push_tier+="$id,"
+  done <"$root/$tiers"
+fi
 for id in ${only//,/ }; do
   [ -f "$dir/$id.sh" ] || refuse "RUN-CHECKS: --only names $id, but $what has no scripts/verify/checks.d/$id.sh, so it would never run, at scripts/verify/checks.d. Fix: name a check that exists (ls scripts/verify/checks.d), or bring it in with git merge dev/build."
 done
@@ -237,6 +253,7 @@ run_check() {
   failed="$failed $name"
 }
 later=()
+left=()
 shopt -s nullglob dotglob
 for check in "$dir"/*; do
   name="${check##*/}"
@@ -254,6 +271,10 @@ for check in "$dir"/*; do
     continue
   fi
   if [ "$mode" = --commit-msg ] && ! declares "$check" commit-msg; then
+    continue
+  fi
+  if { [ "$mode" = --staged ] || [ "$mode" = --commit-msg ]; } && [ -z "$only" ] && [[ "$push_tier" == *",${name%.sh},"* ]]; then
+    left+=("${name%.sh}")
     continue
   fi
   if [ "$mode" = --range ] && ! declares "$check" push-range; then
@@ -278,6 +299,7 @@ record() {
 record all - ${passed_all[@]+"${passed_all[@]}"}
 record staged "$stamp_base" ${passed_staged[@]+"${passed_staged[@]}"}
 
+[ "$mode" != --staged ] || [ ${#left[@]} -eq 0 ] || echo "run-checks: pre-push runs $(IFS=,; printf '%s' "${left[*]}" | sed 's/,/, /g') ($tiers)"
 if [ -n "$failed" ]; then
   echo "run-checks: FAILED$failed ($ran checks ran, $mode on $what). Nothing was committed or pushed. Apply each Fix above and run the same git command again." >&2
   exit 1
