@@ -38,13 +38,14 @@ cfg_names() {
        blk != "" && NF { print blk, $1 }' "$1"
 }
 
-# sole_property <cfg>: the name, when the cfg checks exactly one name and it is in a PROPERTIES block; else nothing.
+# sole_property <cfg>: the name, when the cfg's one checked block is PROPERTIES and holds one line with one name and
+# nothing else (a comment or a second name there makes it print nothing); else nothing.
 sole_property() {
-  local names
-  names="$(cfg_names "$1")"
   [[ "$(grep -cE '^(INVARIANTS?|PROPERTY|PROPERTIES)([[:space:]]|$)' "$1")" -eq 1 ]] || return 0
-  [[ "$(printf '%s\n' "$names" | grep -c .)" -eq 1 && "$names" == "PROPERTIES "* ]] || return 0
-  echo "${names#PROPERTIES }"
+  awk '/^PROPERTIES[[:space:]]*$/ { on = 1; next }
+       /^[^[:space:]]/ { on = 0 }
+       on && NF { lines++; name = $1; if (NF > 1 || $1 ~ /^(\\\*|\(\*)/) odd = 1 }
+       END { if (lines == 1 && !odd) print name }' "$1"
 }
 
 # stopped_on <name>: true when the last run_tlc stopped on that invariant or property.

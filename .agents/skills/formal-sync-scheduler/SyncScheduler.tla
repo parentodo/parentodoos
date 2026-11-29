@@ -1126,9 +1126,10 @@ RetriesSettle == \A d \in Devices : <>[](~retry[d])
 \* ProbeQuietAfterAll: some run ends quiet with every script step taken and an op applied.
 ProbeQuietAfterAll == ~(Quiet /\ (\A d \in Devices : ~HasStep(d)) /\ \E i \in OpIds : applied[i] = 1)
 \* ProbeQuietAfterDeparture: some run ends quiet after a parent left, with every script step taken and an op ended by
-\* the departure (a permission refusal or the sweep's rejection on the server, or LC5e's end on the device).
+\* the departure (a permission refusal or the sweep's rejection on the server, or LC5e's end on the device). No other
+\* Rules denial is taken, because an active parent's denial also ends as "permission" (OutCode).
 ProbeQuietAfterDeparture ==
-  ~(Quiet /\ used.deact = 1 /\ (\A d \in Devices : ~HasStep(d))
+  ~(Quiet /\ used.deact = 1 /\ used.deny = 0 /\ (\A d \in Devices : ~HasStep(d))
     /\ \E i \in OpIds : srvOps[i].code = "permission" \/ \E d \in Devices : cacheOps[d][i] = "ended")
 ProbeNeverApplied == \A i \in OpIds : applied[i] = 0
 \* CreateEval does not look at the actor. The code also refuses a create whose actor is no longer an active parent

@@ -1,6 +1,6 @@
 // Converts the TLC output of SyncGraph.tla (one landed scenario) into the sync-graph fixtures the Node and Swift
 // replays read, and checks the export before it writes anything. Usage:
-//   node export-sync-graph.js <tlc.log> <out-dir> <jar-sha256>
+//   node export-sync-graph.js <tlc.log> <out-dir> <jar-sha256> landed/<scenario>.cfg
 //
 // Input lines (TLC strings, read with JSON.parse; the rest of the log is ignored):
 //   "H ## <header>"   scenario, FIX, Todos (Rank), devices (uid), scripts, initial rows, fault budgets
