@@ -8,7 +8,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { hookTree } = require("../build/git-hooks.fixture.js");
 const { firstText, fifo, told } = require("../build/lib/test-wait");
-const { asLockOfThisMac, lockTree } = require("../build/lib/lock-fixture");
+const { asLockOfThisMac, scratchLockScripts } = require("../build/lib/lock-fixture");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -341,9 +341,6 @@ test("gate-runner.js --push is refused, with the script that pushes the stamp", 
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
 });
 
-// Premise study, A7: a gate under a lock path of its own holds a lock that nobody else asks. It is a heavy job like any
-// other, so it asks the lock of this Mac after it took its own. The copy of flock-unit.sh in the lane names a scratch
-// file as that lock (lock-fixture.js).
 test("a gate on a lock path of its own runs no row beside the gate that holds the lock of this Mac", async (t) => {
   const l = lane(t, ["touch ../ran"]);
   asLockOfThisMac(path.join(l.repo, "scripts/build/lib/flock-unit.sh"), path.join(l.dir, "this-mac.lock"));
@@ -443,8 +440,7 @@ test("a gate session keeps the lock from a failed run to its rerun, and the reru
   const first = run("--session", "train-c", "--push");
   assert.equal(first.status, 1, first.stdout + first.stderr);
   assert.match(first.stderr, /row failed: test -f \.\.\/fixed/);
-  // The copy for which the lock of this Mac is a free file: as a row of a merge gate the shipped one names that gate.
-  const running = spawnSync("bash", [lockTree(t).gateRunning], { env: l.env, encoding: "utf8" });
+  const running = spawnSync("bash", [scratchLockScripts(t).gateRunning], { env: l.env, encoding: "utf8" });
   assert.equal(running.status, 0, running.stderr);
   assert.equal(running.stdout, holder.pid + "\n", "between the runs gate-running.sh does not name the session holder");
   assert.equal(takeLock(l, "0").status, 2, "the lock is free between the failed run and the rerun");

@@ -5,7 +5,6 @@
 # It refuses while a merge gate (kind gate) or a gate session (kind gate-session, scripts/build/gate-hold.sh) holds the
 # dev/build lock of this Mac (flock-unit.sh): a build or a model check beside a gate takes the CPU and the memory that
 # the rows of the gate need, and they then fail on load. A push holds the same lock (kind push) and refuses nothing.
-# PARENTODO_DEV_LOCK_PATH adds the lock of a test to the question; the lock of this Mac is always asked.
 # Two things start beside a holder. The process table says both, and no variable says either:
 #   - what the holder started: the rows of a gate, and the gate runs and the landing push of a session. The pid in the
 #     holder record (for a session, in the record of its member lock) is an ancestor of the asker.

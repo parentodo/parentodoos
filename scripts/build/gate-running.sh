@@ -3,8 +3,7 @@
 #   scripts/build/gate-running.sh
 #   until scripts/build/gate-running.sh >/dev/null; [ $? -eq 1 ]; do sleep 120; done   # wait; only exit 1 ends it
 # The dev/build lock answers first (lib/flock-unit.sh): run-merge-gate.sh holds it with kind gate for as long as the
-# gate runs, so a held lock of that kind is a gate, and the pid printed is its holder's. The lock of this Mac is always
-# asked; PARENTODO_DEV_LOCK_PATH adds the lock of a test. A push holds the same lock and
+# gate runs, so a held lock of that kind is a gate, and the pid printed is its holder's. A push holds the same lock and
 # is not a gate. A gate session (gate-hold.sh, kind gate-session) holds it from the first gate run of a landing until the
 # landing is done, so the time between a failed run and its rerun counts as a running gate. When the lock names no gate, the process listing is the fallback, for a gate started from a checkout
 # older than the lock.

@@ -9,7 +9,6 @@ const path = require("node:path");
 const { firstPositional } = require("./agent-command-shell");
 const { GIT_VALUE_FLAGS, refusal, writesFile } = require("./agent-command-rules");
 
-// The dev/build lock of this Mac (scripts/build/lib/flock-unit.sh): its file.
 const DEV_LOCK_FILE = /parentodo-dev-build/i;
 // What a glob must not match: the lock and the member lock of a gate session, under both names of /tmp.
 const DEV_LOCK_PATH = "/tmp/parentodo-dev-build.lock";

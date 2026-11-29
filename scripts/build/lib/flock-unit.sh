@@ -9,8 +9,7 @@
 #
 # The file sits in /tmp, not $TMPDIR: agent sessions get different TMPDIRs, and a lock they do not share serializes
 # nothing. PARENTODO_DEV_LOCK_PATH names the lock a test takes; every test that starts a taker sets a path of its own,
-# because a merge gate holds the lock of this Mac while it runs the script tests. The variable never replaces the lock
-# of this Mac in a question: every check that asks "does a gate hold?" asks both (lock_checked).
+# because a merge gate holds the lock of this Mac while it runs the script tests.
 
 # A gate session (scripts/build/gate-hold.sh) holds this lock from the first gate run of a landing until the landing is
 # done, across a failed run and its rerun. The runs and the landing push of that session are not children of the session
@@ -57,7 +56,7 @@ lock_session_here() {
 
 # lock_join_session <label>: the caller becomes a member of that gate session (push-std.sh --session and
 # run-merge-gate.sh --session pass the label), or gets 2 when no such session holds the lock or the caller runs in
-# another worktree than the session's. Without a label it does nothing. No variable names a session.
+# another worktree than the session's. Without a label it does nothing.
 lock_join_session() {
   local label="${1:-}"
   [ -n "$label" ] || return 0
@@ -149,8 +148,7 @@ lock_mine() {
 }
 
 # lock_adopt_member: true when this process holds the main lock, or holds, by an inherited fd, the member lock of the
-# gate session that holds the main lock now; the functions then work on that member lock. It is how pre-push and a
-# push-std.sh started inside a session know the session: the held fd is the proof, and no variable is read.
+# gate session that holds the main lock now; the functions then work on that member lock.
 lock_adopt_member() {
   local record label
   ! lock_mine || return 0

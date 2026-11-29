@@ -11,7 +11,6 @@ const SCRIPTS = path.join(__dirname, "..", "..");
 const LOCK_OF_THIS_MAC = "/tmp/parentodo-dev-build.lock";
 const COPIED = ["build/lib/flock-unit.sh", "build/lib/gate-hold-check.sh", "build/gate-running.sh"];
 
-// Rewrites a copy of flock-unit.sh so that the lock of this Mac is the given file.
 function asLockOfThisMac(unitCopy, lock) {
   const unit = fs.readFileSync(unitCopy, "utf8");
   assert.equal(unit.split(LOCK_OF_THIS_MAC).length, 2, "flock-unit.sh names the lock of this Mac in one place");
@@ -19,7 +18,7 @@ function asLockOfThisMac(unitCopy, lock) {
 }
 
 // t: a test, or node:test itself for a tree that lasts the whole file.
-function lockTree(t) {
+function scratchLockScripts(t) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-lock-tree-")));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const thisMac = path.join(dir, "this-mac.lock");
@@ -32,4 +31,4 @@ function lockTree(t) {
   return { dir, thisMac, lib: at(COPIED[0]), check: at(COPIED[1]), gateRunning: at(COPIED[2]) };
 }
 
-module.exports = { lockTree, asLockOfThisMac };
+module.exports = { scratchLockScripts, asLockOfThisMac };

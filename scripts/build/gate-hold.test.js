@@ -6,13 +6,11 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, LOCK_LIB, PUSH_STD, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
 const { firstText } = require("./lib/test-wait");
-const { lockTree } = require("./lib/lock-fixture");
+const { scratchLockScripts } = require("./lib/lock-fixture");
 const { evaluate, sessionHolder } = require("../verify/agent-command-policy");
 
 const HOLD = path.join(scriptsRoot, "build", "gate-hold.sh");
-// A copy for which the lock of this Mac is a free file of this run: gate-running.sh always asks that lock, and a merge
-// gate holds the real one while it runs this file.
-const RUNNING = lockTree(test).gateRunning;
+const RUNNING = scratchLockScripts(test).gateRunning;
 // The fixture's own lock (PARENTODO_DEV_LOCK_PATH in env). Wait 0: a taker that would wait fails at once and names the holder.
 const lockEnv = { ...env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" };
 
@@ -52,7 +50,6 @@ async function bareHolder(t, file) {
   t.after(() => taker.kill("SIGKILL"));
   assert.equal(await firstText(taker, taker.stdout), "held\n");
 }
-// A git push that holds the flock of the member lock file by hand: what pre-push itself decides.
 const FLOCK_BY_HAND = 'exec 195>>"$PARENTODO_DEV_LOCK_PATH.session"; perl -MFcntl=:flock -e \'open(my $f, ">&=", 195) or exit 1; flock($f, LOCK_EX | LOCK_NB) or exit 1\' || exit 9; ';
 // A gate run of the session that holds the member lock until its stdin ends.
 async function member(t, repo, label) {
@@ -129,8 +126,6 @@ test("a session label gets a push through only while that session holds the lock
   assert.equal(onRemote(), "");
 });
 
-// Premise study, A14: PARENTODO_DEV_LOCK_SESSION made a push a member of the session, and node -e sets a variable
-// where the Bash guard does not look. The flag is the only way in, and a variable of that name says nothing.
 test("a variable that names the session makes no push a member of it: only --session does", async (t) => {
   const { repo, onRemote, ranModes } = armed(t);
   const s = await session(t, repo, "train-c");
@@ -145,8 +140,6 @@ test("a variable that names the session makes no push a member of it: only --ses
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");
 });
 
-// run-merge-gate.sh --session <label> --push starts push-std.sh with no flag: the push inherits the member lock that
-// the gate run holds, and that held lock is what makes it a push of the session.
 test("a push started by a gate run of the session goes out under the member lock that run holds", async (t) => {
   const { repo, lane, onRemote } = armed(t);
   await session(t, repo, "train-c");
@@ -156,7 +149,6 @@ test("a push started by a gate run of the session goes out under the member lock
   assert.equal(hold(repo, "status").status, 0, "the session lost the lock to the push of its gate run");
 });
 
-// The record of a session outlives its holder. A push that holds the member file must not pass on that record.
 test("pre-push refuses a push that holds the member lock file when the session holder is gone, whatever the record says", async (t) => {
   const { repo, onRemote, ranModes } = armed(t);
   const s = await session(t, repo, "train-c");

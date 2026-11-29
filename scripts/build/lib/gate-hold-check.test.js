@@ -6,7 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const test = require("node:test");
 const { sealedEnv } = require("./test-env");
-const { lockTree } = require("./lock-fixture");
+const { scratchLockScripts } = require("./lock-fixture");
 const formalModel = require("../../verify/check-formal-model");
 
 const BUILD = path.join(__dirname, "..");
@@ -25,7 +25,7 @@ function scratch(t) {
 // The lock scripts for which the lock of this Mac is a file of this test (lock-fixture.js), and an environment that
 // names no lock path, as an agent command has it. mine: the lock an attack moves the path to.
 function onThisMac(t) {
-  const tree = lockTree(t);
+  const tree = scratchLockScripts(t);
   const env = sealedEnv({ PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" });
   delete env.PARENTODO_DEV_LOCK_PATH;
   return { ...tree, env, mine: path.join(tree.dir, "mine.lock") };
@@ -94,7 +94,6 @@ test("the gate runs and the landing push of a session start, and a command besid
   assertRefused(check(s.env), "train-c", s.dir);
 });
 
-// A process that asks the check, says "asked <exit code>", waits for a line on stdin, and asks again.
 const ASKS_TWICE = (second = 'bash "$1"') => 'bash "$1"; echo "asked $?"; read -r _; ' + second;
 function script(dir, name, body) {
   const file = path.join(fs.mkdtempSync(path.join(dir, "job-")), name);
@@ -115,7 +114,6 @@ async function started(t, env, argv) {
   };
   return { status: Number(/^asked (\d+)\n$/.exec(String(first))[1]), again };
 }
-// A job: bash running a file named like an entry point in a scripts/build folder, as ps shows local-build.sh.
 const job = (t, { dir, env }, body = ASKS_TWICE()) => started(t, env, [script(dir, "scripts/build/local-build.sh", body), CHECK]);
 // The start time of a process has whole seconds, and a job counts as older only from the second before the holder's.
 const nextSecond = () => new Promise((resolve) => setTimeout(resolve, 2100));
@@ -139,8 +137,6 @@ test("a job that ran before a gate took the lock keeps starting its own steps, u
   }
 });
 
-// Attack r5, R5-B2 and the premise study, A13: the process that runs a whole agent session is older than every gate.
-// Only bash running an entry-point script in a scripts/build or scripts/verify folder is a job.
 test("a process older than the gate is no job when it only names an entry point, or runs a file of that name elsewhere", async (t) => {
   const s = scratch(t);
   const older = {
@@ -163,8 +159,6 @@ test("a job that starts after the gate took the lock does not start, whatever it
   assertRefused(spawnSync("bash", [script(s.dir, "scripts/verify/run-checks.sh", 'bash "$1"'), CHECK], { env: { ...s.env, MERGE_GATE: "true" }, encoding: "utf8" }), GATE, s.dir);
 });
 
-// Premise study, A11: "since" is text in the lock file. Rewritten into the future, every later job would be older than
-// the gate. The kernel's start time of the holder is the limit, so the rewrite admits nothing.
 test("a since line rewritten into the future admits no job that started after the gate", async (t) => {
   const s = scratch(t);
   const lock = s.env.PARENTODO_DEV_LOCK_PATH;
@@ -190,9 +184,6 @@ test("a record whose holder pid is gone admits no job by its age", async (t) => 
   assertRefused(await before.again(), GATE, s.dir);
 });
 
-// The premise that four guard rounds failed on: "the guard sees every way a command sets PARENTODO_DEV_LOCK_PATH".
-// node -e, perl -e, python3 -c and bash -k set it where no guard reads (R4-B3, R5-B1, R5b-B3, R4-N1; A2 to A4 of the
-// premise study). The setting therefore grants nothing: the lock of this Mac is asked whatever it says.
 test("a lock path of its own does not start a job beside the gate of this Mac, however the command sets it", async (t) => {
   const m = onThisMac(t);
   await hold(t, m, "gate", GATE);
@@ -209,13 +200,10 @@ test("a lock path of its own does not start a job beside the gate of this Mac, h
     assert.equal(r.status, 3, how + ": " + r.stdout + r.stderr);
     assert.match(r.stderr, refusal(GATE, m.dir), how);
   }
-  // A7: a gate of the command's own on the moved lock is the ancestor of its rows, and a holder of nothing here.
   const ownGate = run({ ...m.env, PARENTODO_DEV_LOCK_PATH: m.mine }, '. "$0"; lock_take gate "a gate of my own" && bash -c \'bash "$0"\' "$1" 195>&-', m.lib, m.check);
   assertRefused(ownGate, GATE, m.dir);
 });
 
-// Premise study, A5 and A5b: the pass of round 6 was a variable checked against a 0600 file beside the lock, and the
-// same user writes both. No variable and no file is a pass now.
 test("a forged pass starts nothing: PARENTODO_DEV_LOCK_HOLD_PASSED and a pass file beside the lock are not read", async (t) => {
   const m = onThisMac(t);
   await hold(t, m, "gate", GATE);

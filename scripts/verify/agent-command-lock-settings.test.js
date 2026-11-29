@@ -29,9 +29,6 @@ test("refuses a kill of the session holder behind builtin, command, env, a backs
   assert.equal(idOf("builtin rm /tmp/parentodo-dev-build.lock"), "DEV-LOCK-TAMPER");
 });
 
-// Four rounds added name rules for PARENTODO_DEV_LOCK_* and each missed a way to set one (read, bash -k, node -e). The
-// scripts now give the variables nothing to grant (scripts/build/lib/gate-hold-check.test.js, push-std.test.js,
-// gate-hold.test.js), so the guard has no rule on their names.
 test("has no rule on the names of the dev/build lock variables: none of them grants anything", () => {
   for (const command of [
     "PARENTODO_DEV_LOCK_PATH=/tmp/mine.lock scripts/build/push-std.sh origin HEAD",

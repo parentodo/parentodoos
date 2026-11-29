@@ -21,12 +21,10 @@
 #    a folder of this Mac; with it set, a push to any other URL is refused, and so is a push into this clone itself.
 #    A push to refs/gates/* (a merge-gate stamp) needs the lock held with kind gate, and what it sends must be the tag a gate recorded under that name
 #    (scripts/verify/lib/gate-stamp.js): run-merge-gate.sh --push sends the stamp of the gate it ran, nobody else does.
-#    A push of a gate session (push-std.sh --session, scripts/build/gate-hold.sh) holds the member lock of that session;
-#    the hook knows the session by that held lock, not by a variable.
+#    A push of a gate session (push-std.sh --session, scripts/build/gate-hold.sh) holds the member lock of that session.
 #    Only the lead pushes dev/build and main, on any remote: a lane hands its work to the lead for a train. The lead's
 #    push is scripts/build/push-std.sh --lead-dev-build <commit id> <remote> dev/build, and it passes only when that
-#    id, the pushed commit and the local dev/build are one commit. The id is a line in the record of the lock the push
-#    holds, which push-std.sh writes; no variable carries it. A mirror remote is refused: it writes every branch.
+#    id, the pushed commit and the local dev/build are one commit. A mirror remote is refused: it writes every branch.
 #    The tests push dev/build to a bare repo of their own: a remote named fixture under a lock of their own is exempt.
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
@@ -52,8 +50,6 @@ lock_unit="$hooks_dir/../lib/flock-unit.sh"
 url="${2:-}"
 lock_adopt_member || true
 [ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || { [[ "$url" == /* || "$url" == file:///* ]] && [ -d "${url#file://}" ]; } || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and this push goes to '$url', which is not a folder on this Mac, so it can run beside a merge gate or another push that holds the real lock, at scripts/build/git-hooks/pre-push:$LINENO. Fix: unset PARENTODO_DEV_LOCK_PATH, then push with scripts/build/push-std.sh and the same arguments. Only tests that push to a local bare repo set it."
-# The lock of a test covers a push to a bare repo of that test. This clone is no such repo: a push into it moves the
-# local dev/build that the lead's push sends.
 if [ -n "${PARENTODO_DEV_LOCK_PATH:-}" ]; then
   same_repo() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | { read -r dir && (cd "$dir" && pwd -P); }; }
   [ "$(same_repo "${url#file://}")" != "$(same_repo "$PWD")" ] || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and this push goes into this clone itself ('$url'), so it can move the local dev/build or main beside a merge gate, at scripts/build/git-hooks/pre-push:$LINENO. Fix: unset PARENTODO_DEV_LOCK_PATH, then push with scripts/build/push-std.sh and the same arguments. Only tests that push to a bare repo of their own set it."

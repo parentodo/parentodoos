@@ -444,6 +444,5 @@ test("refuses a push to dev/build through push-std.sh unless it carries --lead-d
   assert.equal(idOf("scripts/build/push-std.sh --lead-dev-build " + ID + " origin dev/build:main"), "DEPLOY-HUMAN-ONLY");
   assert.equal(idOf("scripts/build/push-std.sh --lead-dev-build " + ID + " origin HEAD:refs/gates/full/" + TREE), "CHECK-PASS-FORGED");
   assert.equal(idOf("scripts/build/push-std.sh --lead-dev-build " + ID + " --no-verify origin dev/build"), "GIT-HOOK-SKIP");
-  // No variable is the lead's id (pre-push reads it from the lock the push holds), so the command is judged without it.
   assert.equal(idOf("PARENTODO_DEV_LOCK_LEAD_PUSH=" + ID + " scripts/build/push-std.sh origin dev/build"), "LEAD-PUSH-ONLY");
 });

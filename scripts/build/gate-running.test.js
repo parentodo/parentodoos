@@ -5,11 +5,9 @@ const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { once } = require("node:events");
-const { lockTree } = require("./lib/lock-fixture");
+const { scratchLockScripts } = require("./lib/lock-fixture");
 
-// A copy of the helper for which the lock of this Mac is a free file of this run (lock-fixture.js): the helper always
-// asks that lock, and a merge gate holds the real one while it runs this file.
-const { gateRunning: HELPER, lib: LOCK_LIB } = lockTree(test);
+const { gateRunning: HELPER, lib: LOCK_LIB } = scratchLockScripts(test);
 
 // Runs the helper with a ps on PATH that prints the given "pid args" lines, or fails. Like the real ps, the fake lists
 // the helper itself (its parent and that one's parent, since $( ) may fork), unless self is false. awkFails puts an awk
@@ -139,10 +137,8 @@ test("a gate started straight from a parent that does not name it is found after
   assert.equal(old.stdout, "", "the old check now sees the fake gate, so this test no longer pins the exec trap");
 });
 
-// Premise study: the lock path was read from the environment alone, so a command that set it (node -e, bash -k) asked a
-// lock that nobody holds and read "no gate" beside the gate of this Mac.
 test("the gate that holds the lock of this Mac is reported whatever PARENTODO_DEV_LOCK_PATH says", async (t) => {
-  const tree = lockTree(t);
+  const tree = scratchLockScripts(t);
   const noPath = { ...process.env };
   delete noPath.PARENTODO_DEV_LOCK_PATH;
   const gate = spawn("bash", ["-c", '. "$0"; lock_take gate "a gate" && echo held && read -r _', tree.lib], { env: noPath, stdio: ["pipe", "pipe", "inherit"] });

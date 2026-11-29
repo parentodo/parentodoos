@@ -8,8 +8,7 @@
 #     the lead's push of dev/build. pre-push refuses every other push to dev/build or main: a lane hands its work to
 #     the lead. <commit id> is the full id of the local dev/build, written out, and the push must send that commit, so
 #     what lands is the commit the lead looked at. It stops a mistake; it proves nothing about who runs it.
-# No variable gives a push a session or the lead's id: both come from the two flags above, and pre-push reads them from
-# the lock that the push holds. git runs the hooks folder that the config file of this clone names, whatever git config
+# git runs the hooks folder that the config file of this clone names, whatever git config
 # the environment carries (GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM).
 # While a gate or another push holds the lock, it waits and prints the holder. Started by a holder of the lock
 # (run-merge-gate.sh --push), it pushes at once under that lock. git push replaces this script's process, so the lock
