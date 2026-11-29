@@ -198,7 +198,9 @@ script_test_file_timeout_seconds() {
 # from the real checkout. preflight-doctor-digest-inputs.test.js fails when a
 # test names one that is missing here, but it reads only literal paths and
 # path.join calls on a root bound from __dirname. All of Sources is in, because verify-skill-ids.test.js
-# and swiftlint-rules.test.js scan every Sources file.
+# and swiftlint-rules.test.js scan every Sources file. check-test-hygiene.test.js
+# and check-test-no-skip.test.js read ParentodoTests through their checker's
+# --all; checks.d 61 and 60 run the same checkers on that tree at commit.
 SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/
   parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift

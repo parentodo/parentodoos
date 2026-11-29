@@ -29,12 +29,14 @@ function appTreePathsNamed(source) {
 }
 
 function digestFilesUnder(repo, literal) {
-  const absolute = path.join(repo, literal);
-  return fs.statSync(absolute).isDirectory()
-    ? fs.readdirSync(absolute, { recursive: true })
-        .map((entry) => path.join(literal, entry))
-        .filter((entry) => fs.statSync(path.join(repo, entry)).isFile())
-    : [literal];
+  const listed = spawnSync("git", ["ls-files", "-co", "--exclude-standard", "-z", "--", literal], {
+    cwd: repo,
+    encoding: "utf8",
+  });
+  assert.equal(listed.status, 0, listed.stderr);
+  return listed.stdout
+    .split("\0")
+    .filter((entry) => entry && fs.statSync(path.join(repo, entry), { throwIfNoEntry: false })?.isFile());
 }
 
 function scriptTestsDigestInputs(repo) {
