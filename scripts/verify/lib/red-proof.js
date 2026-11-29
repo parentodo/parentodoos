@@ -33,7 +33,7 @@ function withLine(script, line, { atEnd = true } = {}) {
 // Copies what the check prints to a file and changes nothing else: each stream still reaches the test as before.
 const copyLine = (to) => `exec > >(tee -a '${to}') 2> >(tee -a '${to}' >&2)`;
 // A check also says in the shape of a finding that it was called wrongly or could not run. Neither is its verdict.
-const REFUSAL = /: unknown mode |^usage: | could not run |nothing was verified/;
+const REFUSAL = /: unknown mode | could not run |nothing was verified/;
 const isVerdict = ({ id, verdict }) => (line) => line.startsWith(id + ":") && line.includes(" at ") && line.includes("Fix:") && !REFUSAL.test(line) && verdict.test(line);
 const notVerdicts = (check, id) => [
   ["any finding of the check", `${id}: x at f:1. Fix: y.`],

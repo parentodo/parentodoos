@@ -90,7 +90,14 @@ test("a delegated row with no finding ID is named by the parity of the folder an
 
 test("a delegated row with no verdict, or with one that any finding of its check matches, is named by the parity of the folder and the table", () => {
   const row = "74-merge-gate.sh";
-  for (const [verdict, problem] of [[undefined, /^the delegated row of 74-merge-gate\.sh has no verdict/], [/^MERGE-GATE: /, /^the delegated row of 74-merge-gate\.sh has the verdict \/\^MERGE-GATE: \/, which also matches /]]) {
+  const noPattern = /^the delegated row of 74-merge-gate\.sh has a verdict or a cites entry that is no RegExp, or one with the flag g or y/;
+  const cases = [
+    [undefined, /^the delegated row of 74-merge-gate\.sh has no verdict/],
+    [/^MERGE-GATE: /, /^the delegated row of 74-merge-gate\.sh has the verdict \/\^MERGE-GATE: \/, which also matches /],
+    ["no gate passed on this exact tree", noPattern],
+    [/no gate passed on this exact tree/g, noPattern],
+  ];
+  for (const [verdict, problem] of cases) {
     const problems = parity(repo, { ...RED, [row]: { ...RED[row], verdict } });
     assert.equal(problems.length, 1, JSON.stringify(problems));
     assert.match(problems[0].problem, problem);
@@ -141,6 +148,7 @@ for (const [what, entry, problem] of FAKES) {
 const ROW_FAKES = [
   ["74-merge-gate.sh", "a test of 74 that asserts its usage error, which has the shape of a finding", (row) => ({ ...row, name: USAGE_74 })],
   ["43-formal-model.sh", "the test of 43 once it asserts only that the check could not run, which has the shape of a finding", (row) => row],
+  ["43-formal-model.sh", "the could-not-run line of 43 also when the verdict of its row is written to match that line", (row) => ({ ...row, verdict: /^FORMAL_TRACES: .*check-traces-current\.sh could not run \(/ })],
 ];
 for (const [check, what, entryOf] of ROW_FAKES) {
   test(`the proof rejects ${what}`, (t) => {
