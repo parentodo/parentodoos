@@ -51,9 +51,8 @@ struct TodoRepositoryTodoEditIntegrationTests {
         let fixture = try await AuthenticatedFamilyFixture.make(prefix: "todo-edit-past")
         defer { fixture.signOut() }
         let support = try ProjectionFixtureSupport(familyId: fixture.familyId)
-        let todoId = "custom-" + String(
-            UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(40)
-        )
+        let hex = (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
+        let todoId = "custom-" + String(hex.prefix(40))
         let path = "family/\(fixture.familyId)/todos/\(todoId)"
         try await support.patch("todos", todoId, Self.seededCustomTodo(actorMemberId: fixture.parentMemberId))
         func edit(title: String, start: String, end: String) -> TodoDetailsEdit {
