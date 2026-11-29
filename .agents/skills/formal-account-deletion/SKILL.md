@@ -5,7 +5,7 @@ description: "Formally model in-app account deletion (the deleteAccount callable
 
 # Formal Account Deletion
 
-Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 60bbf465** (r1): the four decided cfgs pass, the three reach cfgs are violated as expected, and 14 of 14 mutants are caught (see "TLC results"). r2 adds `RecheckOnlyPurged` and mutant 15; its TLC run is in the lane report. r3 (2026-11-28, sync be471b7b): `restoreMember` now refuses a parent's Member (e7e28d14, merged in b7a92e4a); the model has no `restoreMember` and is unchanged, and `check.sh` on the M4 gives the same seven results and state counts as at 60bbf465.
+Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 60bbf465** (r1): the four decided cfgs pass, the three reach cfgs are violated as expected, and 14 of 14 mutants are caught (see "TLC results"). r2 adds `RecheckOnlyPurged` and mutant 15; its TLC run is in the lane report. r3 (2026-11-28, sync be471b7b): `restoreMember` now refuses a parent's Member (e7e28d14, merged in b7a92e4a); the model has no `restoreMember` and is unchanged, and `check.sh` on the M4 gives the same seven results and state counts as at 60bbf465. r4 (2026-11-28, sync 75bd37f9): the merge of dev/build 70570070 keeps that refusal after the `member_account_deleted` check on both paths, beside the archived-revision operation name (#123); the model is unchanged, and `check.sh` on the M4 again gives the same seven results and state counts.
 
 ## Files
 
