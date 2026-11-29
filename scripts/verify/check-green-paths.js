@@ -139,7 +139,7 @@ function errexitOff(call) {
 
 // Every finding in one file. Pure: source text in, findings out.
 //   { rule, file, line, kind, what, of, silenced }
-//   kind  "exit" | "swallow" | "unread" | "lost" | "count" | "negated" | "errexit-off": a hit, silenced or not;
+//   kind  "exit" | "swallow" | "unread" | "lost" | "count" | "negated" | "fed" | "errexit-off": a hit, silenced or not;
 //         "staged-exit" | "staged-swallow" | "no-errexit": a hit no marker silences;
 //         "orphan" | "no-reason": a marker that silences nothing; "unparsable"
 // rules: the rules that scan this file; problems with the file itself go under the first.
@@ -183,7 +183,7 @@ function findings(file, source, rules) {
   };
 
   // The part around node that runs in a shell of its own, so a variable set in it is gone when it ends: bash runs
-  // every element of a pipeline that way too. A loop fed by a redirect ("done < <(cmd)") is not one.
+  // every element of a pipeline that way too. A loop fed by a redirect ("done < file") is not one.
   const PARTS = { Subshell: "a subshell", CmdSubst: "a command substitution", ProcSubst: "a process substitution" };
   const piped = (up) => up.type === "BinaryCmd" && (up.op === ops.pipe || up.op === ops.pipeAll);
   const partAround = (node) => above(node, (up) => Object.hasOwn(PARTS, up.type) || piped(up) || (up.type === "Stmt" && up.background));
@@ -208,6 +208,15 @@ function findings(file, source, rules) {
       out.push({ rule: "SWALLOWED-RESULT", file, line: tree.stmts.length > 0 ? lineAt(tree.stmts[0].start) : 1, kind: "no-errexit", what: "", of: null, silenced: false });
     }
     visit(tree, (node, up) => {
+      if (node.type === "Stmt") {
+        for (const redir of node.redirs ?? []) {
+          if (redir.op !== ops.redirIn) continue;
+          for (const feed of redir.word.parts.filter((part) => part.type === "ProcSubst")) {
+            const of = resultIn(feed.stmts, ops);
+            if (of !== null) hits.push({ rule: "SWALLOWED-RESULT", node: feed, kind: "fed", what: '"< <(' + of + ' ...)"', of });
+          }
+        }
+      }
       if (node.type === "Stmt" && node.negated) {
         if (up.type === "BinaryCmd" && (up.op === ops.and || up.op === ops.or)) return;
         if ((up.type === "IfClause" || up.type === "WhileClause") && (up.cond || []).includes(node)) return;
@@ -293,7 +302,9 @@ function message(found) {
     case "unread":
       return "SWALLOWED-RESULT: " + found.what + " saves the exit of " + found.of + " in " + found.name + ", and nothing reads " + found.name + " after it, so its failure reads as success, " + at + ". Fix: fail on the saved status (if [ \"$" + found.name + "\" -ne 0 ]; then ...; exit 1; fi), or end the script with exit \"$" + found.name + "\"; when the result decides nothing, " + RAISE + " (rules > SWALLOWED-RESULT).";
     case "lost":
-      return "SWALLOWED-RESULT: " + found.what + " saves the exit of " + found.of + " in " + found.name + " inside " + found.where + ", and a variable set there is gone when that part ends, so its failure reads as success, " + at + ". Fix: keep the assignment in the script's own shell (feed a loop with \"done < <(cmd)\" in place of \"cmd | while\", write { ...; } in place of ( ... )), or read " + found.name + " inside that part and end the part with it; when the result decides nothing, " + RAISE + " (rules > SWALLOWED-RESULT).";
+      return "SWALLOWED-RESULT: " + found.what + " saves the exit of " + found.of + " in " + found.name + " inside " + found.where + ", and a variable set there is gone when that part ends, so its failure reads as success, " + at + ". Fix: keep the assignment in the script's own shell (in place of \"cmd | while\", write the list to a file and stop when that fails, cmd > \"$f\" || exit 1, then feed the loop with done < \"$f\"; write { ...; } in place of ( ... )), or read " + found.name + " inside that part and end the part with it; when the result decides nothing, " + RAISE + " (rules > SWALLOWED-RESULT).";
+    case "fed":
+      return "SWALLOWED-RESULT: " + found.what + " feeds a loop or a command from a process substitution, and bash gives the script no exit of " + found.of + " there (set -e and pipefail never see it), so its failure reads as an empty list, " + at + ". Fix: write the list to a file and stop when that fails (cmd > \"$f\" || exit 1), then read the file (done < \"$f\"); when an empty list is right for every failure, " + RAISE + " (rules > SWALLOWED-RESULT).";
     case "count":
       return "SWALLOWED-RESULT: " + found.what + " turns a failure of " + found.of + " into the number " + found.number + ", so an error reads as a count, " + at + ". Fix: keep the status (n=\"$(cmd)\" || rc=$?) and fail on the values that mean an error (for grep: 2 or more; 1 is \"no match\"); when the number is right for every failure, " + RAISE + " (rules > SWALLOWED-RESULT).";
     case "negated":

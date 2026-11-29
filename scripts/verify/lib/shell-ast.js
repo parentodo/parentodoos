@@ -91,9 +91,9 @@ function literal(word) {
 //   calls           every command with at least one word, in source order
 //   comments        every comment the parser read as a comment
 //   parent(node)    the nearest typed node above a node, null for the file
-//   ops             { or, and, pipe, pipeAll }: the op values of a BinaryCmd
+//   ops             { or, and, pipe, pipeAll }: the op values of a BinaryCmd; redirIn: the op of a "<" Redirect
 function parseShell(source, id) {
-  const { parse, LangVariant, BinCmdOperator } = loadShellParser(id);
+  const { parse, LangVariant, BinCmdOperator, RedirOperator } = loadShellParser(id);
   let tree;
   try {
     tree = parse(source, { keepComments: true, variant: LangVariant.LangBash });
@@ -120,7 +120,7 @@ function parseShell(source, id) {
     if (node.type === "CallExpr" && node.args.length > 0) calls.push(node);
     if (node.type === "Comment") comments.push(node);
   });
-  const ops = { or: BinCmdOperator.OrStmt, and: BinCmdOperator.AndStmt, pipe: BinCmdOperator.Pipe, pipeAll: BinCmdOperator.PipeAll };
+  const ops = { or: BinCmdOperator.OrStmt, and: BinCmdOperator.AndStmt, pipe: BinCmdOperator.Pipe, pipeAll: BinCmdOperator.PipeAll, redirIn: RedirOperator.RdrIn };
   return { ok: true, tree, lineAt, calls, comments, parent: (node) => parents.get(node) ?? null, ops };
 }
 

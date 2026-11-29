@@ -143,7 +143,7 @@ const TEST_WORDS = new Set(["test", "it"]);
 const GROUP_WORDS = new Set(["describe", "suite"]);
 const MODIFIERS = new Set(["only", "skip", "todo"]);
 const OPTION_OFF = new Set(["skip", "todo"]);
-const OPTION_FALSE = new Set(["false", "null", "undefined", "0", ""]);
+const OPTION_FALSE = /^(?:false|null|undefined)$/;
 const STATEMENT_START = new Set([";", "{", "}", "=>"]);
 
 // The static text of the template that starts at tokens[at], each "${...}" as "${}"; { name, last } with last the index of its
@@ -161,6 +161,14 @@ function templateTitle(tokens, at, file) {
   return name;
 }
 
+// Whether the value token after "skip:" or "todo:" leaves the test on: false, null, undefined, a number that starts with 0, or
+// an empty quoted string. A string such as "false" is truthy to node:test, which skips the test.
+function plainlyFalse(value) {
+  if (value?.type === "id") return OPTION_FALSE.test(value.value);
+  if (value?.type === "num") return /^0(?!\w)/.test(value.value);
+  return value?.type === "str" && value.raw === "";
+}
+
 // A second argument { skip: ..., todo: ... } switches the test off unless the value is plainly false (shorthand switches it off).
 function optionsOff(tokens, from, to) {
   if (tokens[from]?.value !== "{") return false;
@@ -170,15 +178,14 @@ function optionsOff(tokens, from, to) {
     if (t.type === "punc" && t.value in OPEN) depth += 1;
     else if (t.type === "punc" && (t.value === ")" || t.value === "]" || t.value === "}")) depth -= 1;
     else if (depth === 1 && (t.type === "id" || t.type === "str") && OPTION_OFF.has(t.value) && [",", "{"].includes(tokens[k - 1].value)) {
-      const value = tokens[k + 2];
-      if (tokens[k + 1].value !== ":" || !OPTION_FALSE.has(value.value)) return true;
+      if (tokens[k + 1].value !== ":" || !plainlyFalse(tokens[k + 2])) return true;
     }
   }
   return false;
 }
 
 // Titles of the active tests of a JavaScript file, in source order, one per call: test("x") / it('x') / test(`x ${y}`), also
-// t.test(...) when it starts a statement (a regex's .test(...) is no test). A test disabled by .skip, .todo or a skip/todo
+// t.test(...) when it starts a statement or a line (a regex's .test(...) is no test). A test disabled by .skip, .todo or a skip/todo
 // option, a describe/suite disabled the same way, and every call inside either are left out. A title is its text as
 // written; a backtick title has each interpolation as "${}", so test(`D7 ${reason} ...`) in a loop is one identity.
 function jsTestTitles(source, file) {
@@ -190,10 +197,12 @@ function jsTestTitles(source, file) {
     const isTest = word.type === "id" && TEST_WORDS.has(word.value);
     if (!isTest && !(word.type === "id" && GROUP_WORDS.has(word.value))) continue;
     if (isTest && tokens[k - 1]?.value === ".") {
-      let start = k - 2;
-      if (tokens[start]?.type !== "id") continue;
-      if (tokens[start - 1]?.value === "await") start -= 1;
-      if (start > 0 && !STATEMENT_START.has(tokens[start - 1].value)) continue;
+      const receiver = k - 2;
+      if (tokens[receiver]?.type !== "id") continue;
+      const start = tokens[receiver - 1]?.value === "await" ? receiver - 1 : receiver;
+      // A statement can end at a line break with no ";", so the first token of a line starts one here too.
+      const startsLine = (at) => tokens[at].line > tokens[at - 1].line;
+      if (start > 0 && !STATEMENT_START.has(tokens[start - 1].value) && !startsLine(start) && !startsLine(receiver)) continue;
     }
     let open = k + 1;
     const modifier = tokens[open]?.value === "." && MODIFIERS.has(tokens[open + 1]?.value) ? tokens[open + 1].value : null;
