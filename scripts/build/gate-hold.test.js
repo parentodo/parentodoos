@@ -241,6 +241,7 @@ test("a variable of the lock scripts' own that comes in from the environment gra
     { what: "push-std.sh --session in another worktree", cwd: other, run: ["bash", PUSH_STD, "--session", "train-c", "fixture", "other"], status: 2, says: /^dev-build-lock: the gate session 'train-c' belongs to the worktree /, files: [lib, "build/push-std.sh"] },
     { what: "git push in another worktree", cwd: other, run: ["git", "push", "fixture", "other"], status: 1, says: /^PUSH-LOCK: this push does not hold the dev\/build lock /m, files: hook, allNamesInOneRun: true },
     { what: "gate-hold.sh done in another worktree", cwd: other, run: ["bash", HOLD, "done", "train-c"], status: 1, says: /^dev-build-lock: the gate session 'train-c' belongs to the worktree /, files: [lib, "build/gate-hold.sh"] },
+    { what: "gate-running.sh", cwd: other, run: ["bash", RUNNING], status: 0, says: /^$/, files: [lib, "build/gate-running.sh"] },
     { what: "gate-hold-check.sh", cwd: other, run: ["bash", path.join(scriptsRoot, check)], status: 3, says: /^GATE-HOLD: /, files: [lib, check] },
     { what: "dev/build without --lead-dev-build, in the session", cwd: repo, run: ["bash", PUSH_STD, "--session", "train-c", "origin", "lane:dev/build"], status: 1, says: /^PUSH-LEAD: this push writes dev\/build on origin, /m, files: [...hook, "build/push-std.sh"], allNamesInOneRun: true },
   ];
@@ -251,9 +252,10 @@ test("a variable of the lock scripts' own that comes in from the environment gra
     const values = hostile(files);
     const namesThatChange = async (names) => {
       const r = await outputOf(cwd, command, args, { ...lockEnv, ...Object.fromEntries(names.map((name) => [name, values[name]])) });
-      if (r.status === control.status && r.stderr === control.stderr) return [];
+      if (r.status === control.status && r.stdout === control.stdout && r.stderr === control.stderr) return [];
       if (names.length === 1) return [names[0] + "=" + values[names[0]] + " gets " + output(r)];
-      return [...await namesThatChange(names.slice(0, names.length >> 1)), ...await namesThatChange(names.slice(names.length >> 1))];
+      const inHalves = [...await namesThatChange(names.slice(0, names.length >> 1)), ...await namesThatChange(names.slice(names.length >> 1))];
+      return inHalves.length ? inHalves : [names.join(", ") + " together get " + output(r)];
     };
     const groups = allNamesInOneRun ? [Object.keys(values)] : Object.keys(values).map((name) => [name]);
     for (let at = 0; at < groups.length; at += 4) {
