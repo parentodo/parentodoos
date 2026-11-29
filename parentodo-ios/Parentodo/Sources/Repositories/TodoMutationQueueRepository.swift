@@ -87,7 +87,7 @@ protocol TodoRepositoryProtocol: Sendable {
     func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig
     func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws
     func createCustomTodos(familyId: String, request: TodoCustomTodoRequest) async throws
-
+    func fetchMembersFromServer(familyId: String) async throws -> [FamilyMemberInfo]
 }
 
 @MainActor

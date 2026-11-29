@@ -50,20 +50,41 @@ extension FamilyDataStore {
 
     func restoreMember(memberId: String, restoreTodos: Bool) async throws {
         guard let familyId else { throw FamilyDataStoreLifecycleError.familyUnavailable }
-        guard let member = members.first(where: { $0.id == memberId }) else {
-            throw FamilyDataStoreLifecycleError.memberUnavailable
+        let member = try await memberForRestore(memberId, familyId: familyId)
+        do {
+            try await familyRepo.restoreMember(
+                familyId: familyId,
+                memberId: memberId,
+                restoreTodos: restoreTodos,
+                expectedMemberRevision: member.revision
+            )
+        } catch {
+            // A refused call or a lost reply can leave the server ahead of the mirror.
+            await refreshMember(memberId, familyId: familyId)
+            throw error
         }
-        try await familyRepo.restoreMember(
-            familyId: familyId,
-            memberId: memberId,
-            restoreTodos: restoreTodos,
-            expectedMemberRevision: member.revision
-        )
         members = members.map {
             $0.id == memberId ? $0.lifecycleCopy(archivedAt: nil, archivedBy: nil) : $0
         }
         await refreshMember(memberId, familyId: familyId)
-        guard restoreTodos, let actorMemberId = try? currentActorMemberId() else { return }
+        // A replayed restore leaves the Member archived on the server, and its Todos with it.
+        guard restoreTodos, members.first(where: { $0.id == memberId })?.isArchived == false else { return }
+        mirrorRestoredTodos(of: memberId)
+    }
+
+    private func memberForRestore(_ memberId: String, familyId: String) async throws -> FamilyMemberInfo {
+        if membersWithUnreadRevision.contains(memberId) {
+            try await readServerMember(memberId, familyId: familyId)
+        }
+        guard !membersWithUnreadRevision.contains(memberId),
+              let member = members.first(where: { $0.id == memberId }) else {
+            throw FamilyDataStoreLifecycleError.memberUnavailable
+        }
+        return member
+    }
+
+    private func mirrorRestoredTodos(of memberId: String) {
+        guard let actorMemberId = try? currentActorMemberId() else { return }
         let restoredAt = Date()
         let service = TodoStatusTransitionService()
         let anchors = restoreAnchorDates(for: todos)
@@ -83,14 +104,22 @@ extension FamilyDataStore {
 
     /// Members have no listener, and the next restore must name the revision the server holds now. A replayed
     /// restore reports an old revision while the Member may be archived again, so the server's copy wins.
+    /// A failed re-read keeps the mirror but marks its revision unread, so the next restore reads it first.
     private func refreshMember(_ memberId: String, familyId: String) async {
         do {
-            let fetched = try await todoRepo.fetchMembers(familyId: familyId)
-            guard self.familyId == familyId, let member = fetched.first(where: { $0.id == memberId }) else { return }
-            members = members.map { $0.id == memberId ? member : $0 }
+            try await readServerMember(memberId, familyId: familyId)
         } catch {
+            membersWithUnreadRevision.insert(memberId)
             CrashLogger.debugLog("[FamilyDataStore] Member refresh error: \(error)")
         }
+    }
+
+    /// The server, not the cache: a cached copy from before the call would undo the restore just shown.
+    private func readServerMember(_ memberId: String, familyId: String) async throws {
+        let fetched = try await todoRepo.fetchMembersFromServer(familyId: familyId)
+        guard self.familyId == familyId, let member = fetched.first(where: { $0.id == memberId }) else { return }
+        members = members.map { $0.id == memberId ? member : $0 }
+        membersWithUnreadRevision.remove(memberId)
     }
 
     func departParent(memberId: String, userId: String) async throws {

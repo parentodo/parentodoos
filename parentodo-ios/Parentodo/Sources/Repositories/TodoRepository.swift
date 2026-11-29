@@ -262,4 +262,10 @@ extension TodoRepository {
         }
         return BriefingConfig(today: today, thisWeek: thisWeek, nextWeek: nextWeek, withinAMonth: withinAMonth)
     }
+
+    func fetchMembersFromServer(familyId: String) async throws -> [FamilyMemberInfo] {
+        let query = db.collection("family").document(familyId).collection("members")
+        let snapshot = try await query.getDocuments(source: .server)
+        return snapshot.documents.compactMap { decodeMember(id: $0.documentID, data: $0.data()) }
+    }
 }

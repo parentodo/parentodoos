@@ -70,7 +70,11 @@
 # fix/ios-restore-revision (#126): fetchMembers in TodoRepository.swift moves its Member mapping into decodeMember and
 # reads the Member's revision. The model has no Member and no fetchMembers, so no model action changes. TLC was not
 # rerun for this change.
-sync 5f8c890b2b58db4e8d6226f4749f33920e5dd473
+# fix/ios-restore-revision round 2 (#126): the TodoRepositoryProtocol gains fetchMembersFromServer (a Member read with
+# source .server, TodoRepository.swift), and FamilyDataStore re-reads a Member from the server after an archive or a
+# restore and before a restore whose last re-read failed. The model has no Member, no fetchMembers and no Member restore,
+# and the protocol change adds a requirement without touching the Todo drain, listeners or toggle. TLC was not rerun.
+sync dfc09bb96188ed891f8f353b92d4d1c06f694457
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
