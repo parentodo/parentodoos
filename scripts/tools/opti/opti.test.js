@@ -279,6 +279,22 @@ describe("opti-run", opts, () => {
     } finally { cleanup(fx); }
   });
 
+  it("--wait reads exit 0 of jobs whose leftover child writes to the log while opti-job writes its ending", async () => {
+    const fx = fixture();
+    try {
+      const names = Array.from({ length: 12 }, (_, i) => `chatty${i}`);
+      for (const name of names) {
+        const { exited } = startJob(fx, name, "chatty");
+        assert.deepEqual(await exited, { code: 0, signal: null });
+      }
+      await until(() => names.every((n) => /tick 3000$/m.test(fs.readFileSync(fx.jobLog(n), "utf8"))), 300_000, "every leftover child is done");
+      for (const name of names) {
+        const r = await optiRun(fx, ["--wait", name]);
+        assert.equal(r.code, 0, `${name}: ${r.stderr}`);
+      }
+    } finally { cleanup(fx); }
+  });
+
   it("--wait reads the exit code of a finished opti-job that its parent has not reaped", async () => {
     const fx = fixture();
     try {

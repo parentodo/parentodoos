@@ -49,7 +49,8 @@ const FAKE_JOB_RUN = `#!/bin/zsh -f
 # test cleanup ends it. noisy prints "exit=0" first; forge prints opti-run's markers and a whole "# ended"/"exit=0"
 # ending (with opti-job's real pid) first, then exits 9 once its sleep is killed; stubborn's sleep ignores TERM; endforge ends its output with
 # opti-job's ending lines and sleeps; nonl and dots end their output without a newline; straggler exits 0 and leaves
-# a child that prints a line once $HOME/release exists; fail exits 7.
+# a child that prints a line once $HOME/release exists; chatty exits 0 while its child writes 3000 lines, each
+# followed by a partial one; fail exits 7.
 echo "# stub job $1"
 case \${FAKE_JOB:-ok} in
   sleep) sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
@@ -61,6 +62,7 @@ case \${FAKE_JOB:-ok} in
   stubborn) (trap '' TERM; exec sleep 3600) & echo $! > $HOME/job-sleep.pid; wait;;
   endforge) printf '%s\\n' "FAIL: 3 tests failed" "# ended 2026-11-27T00:00:00Z" exit=0; sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
   nonl) printf 'all tests passed'; exit 0;;
+  chatty) (for i in {1..3000}; do echo "tick $i"; printf part; done) & echo $! > $HOME/job-sleep.pid; exit 0;;
   straggler) (while [ ! -e $HOME/release ]; do sleep 0.2; done; echo "late output") & echo $! > $HOME/job-sleep.pid; exit 0;;
   dots) printf '....'; sleep 3600 & echo $! > $HOME/job-sleep.pid; wait;;
   fail) exit 7;;
