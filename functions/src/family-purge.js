@@ -40,8 +40,8 @@ async function clearFamilyUserLinks(db, familyId, userIds, now) {
 
 // Marks inviteShortCodes/{code} of each invite with reusable_after (server time plus the quarantine), when the code
 // still points at this family. The document stays, so createFamilyInvite treats the code as taken, a lookup by it
-// gets invite_expired, and purgeExpiredInvites deletes it later. Each update carries the read's updateTime, so a code
-// that another family took in between is not marked; that batch fails and the caller's rerun reads it again.
+// gets invite_expired, and purgeExpiredInvites deletes it later. Each chunk is read and marked in one transaction, so a
+// code that the purge deletes or another family takes meanwhile is read again and skipped, and the caller never fails.
 async function quarantineInviteShortCodes(db, invites, familyId, now) {
   const reusableAfter = new Date(now.getTime() + INVITE_CODE_QUARANTINE_MS);
   const codeRefs = invites
@@ -50,11 +50,12 @@ async function quarantineInviteShortCodes(db, invites, familyId, now) {
     .map((code) => db.collection("inviteShortCodes").doc(code));
   for (let offset = 0; offset < codeRefs.length; offset += PURGE_CHUNK) {
     const refs = codeRefs.slice(offset, offset + PURGE_CHUNK);
-    const snaps = await db.getAll(...refs);
-    const batch = db.batch();
-    const owned = snaps.filter((snap) => snap.exists && snap.data()?.family_id === familyId);
-    owned.forEach((snap) => batch.update(snap.ref, { reusable_after: reusableAfter }, { lastUpdateTime: snap.updateTime }));
-    if (owned.length) await batch.commit();
+    await db.runTransaction(async (transaction) => {
+      const snaps = await transaction.getAll(...refs);
+      snaps
+        .filter((snap) => snap.exists && snap.data()?.family_id === familyId)
+        .forEach((snap) => transaction.update(snap.ref, { reusable_after: reusableAfter }));
+    });
   }
   return codeRefs.length;
 }
