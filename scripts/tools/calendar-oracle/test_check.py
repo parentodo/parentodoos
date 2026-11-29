@@ -12,11 +12,13 @@ not the full regeneration. The real regeneration is the plain --check run.
 import contextlib
 import copy
 import hashlib
+import importlib.machinery
 import importlib.util
 import io
 import json
 import os
 import platform
+import py_compile
 import shutil
 import subprocess
 import sys
@@ -376,18 +378,38 @@ def _():
 
 @case("--check-quick refuses an extension module in the tool folder (loaded without an open of its bytes)")
 def _():
-    lib = os.path.dirname(importlib.util.find_spec("array").origin)
-    so = next(n for n in os.listdir(lib) if n.startswith("array."))
+    origins = [(m, getattr(importlib.util.find_spec(m), "origin", None) or "")
+               for m in ("array", "_csv", "_bisect", "_heapq", "_json", "_struct", "mmap", "cmath", "_queue", "_ctypes")]
+    ext = [(m, o) for m, o in origins if o.endswith(tuple(importlib.machinery.EXTENSION_SUFFIXES))]
+    if not ext:
+        return ("no stdlib extension module on this interpreter is a shared library", origins)
+    name, origin = ext[0]
+    so = os.path.basename(origin)
     d = tempfile.mkdtemp(prefix="calendar-oracle-ext-")
     try:
         tool = scratch_root(d)
-        edit_file(os.path.join(tool, "ops.py"), "import hashlib\n", "import array  # noqa: F401\nimport hashlib\n")
+        edit_file(os.path.join(tool, "ops.py"), "import hashlib\n", "import %s  # noqa: F401\nimport hashlib\n" % name)
         restamp(tool)
-        shutil.copy(os.path.join(lib, so), os.path.join(tool, so))
+        shutil.copy(origin, os.path.join(tool, so))
         code, out, err = run_script(tool, "--check-quick")
     finally:
         shutil.rmtree(d, ignore_errors=True)
     return code == 1 and "calendar-oracle/%s, which no header digest covers" % so in err or (code, out[-300:], err[-400:])
+
+
+@case("a populated __pycache__ beside the generator modules is no uncovered read: --check-quick exits 0")
+def _():
+    d = tempfile.mkdtemp(prefix="calendar-oracle-pyc-")
+    try:
+        tool = scratch_root(d)
+        for name in CLI.GENERATOR_SOURCES:
+            py_compile.compile(os.path.join(tool, name), doraise=True)
+        if not os.listdir(os.path.join(tool, "__pycache__")):
+            return "py_compile wrote no .pyc"
+        code, out, err = run_script(tool, "--check-quick")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return code == 0 and "check: same, 0 differences" in err or (code, out[-300:], err[-400:])
 
 
 @case("--check-quick refuses a directory listing in the repo that no header digest covers")
