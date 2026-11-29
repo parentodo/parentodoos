@@ -211,8 +211,8 @@ const UNION_BY_ENV = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "merge.default",
 
 test("range mode refuses a pull that local merge config makes drop origin's change", (t) => {
   const infoAttributes = (repo, line) => fs.appendFileSync(path.join(repo, ".git/info/attributes"), `${line}\n`);
-  const templateDir = (repo, file, content) => {
-    const dir = `${repo}-template`;
+  const initDir = (repo, file, content) => {
+    const dir = `${repo}-init`;
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), content);
@@ -233,8 +233,8 @@ test("range mode refuses a pull that local merge config makes drop origin's chan
     "merge.default=union in .git/config": ["conflict", (repo) => (git(repo, "config", "merge.default", "union"), {})],
     "merge.default=union from git -c": ["conflict", () => UNION_BY_ENV],
     "merge=union from a GIT_ATTR_SOURCE tree": ["conflict", (repo) => ({ GIT_ATTR_SOURCE: unionAttributesTree(repo) })],
-    "merge=union in GIT_TEMPLATE_DIR info/attributes": ["conflict", (repo) => ({ ...UNION_BY_ENV, GIT_TEMPLATE_DIR: templateDir(repo, "info/attributes", "* merge=union\n") })],
-    "merge.default=union in a GIT_TEMPLATE_DIR config": ["conflict", (repo) => ({ ...UNION_BY_ENV, GIT_TEMPLATE_DIR: templateDir(repo, "config", "[merge]\n\tdefault = union\n") })],
+    "merge=union in GIT_TEMPLATE_DIR info/attributes": ["conflict", (repo) => ({ ...UNION_BY_ENV, GIT_TEMPLATE_DIR: initDir(repo, "info/attributes", "* merge=union\n") })],
+    "merge.default=union in a GIT_TEMPLATE_DIR config": ["conflict", (repo) => ({ ...UNION_BY_ENV, GIT_TEMPLATE_DIR: initDir(repo, "config", "[merge]\n\tdefault = union\n") })],
   };
   const problems = [];
   for (const [how, [pair, configure]] of Object.entries(shapes)) {
