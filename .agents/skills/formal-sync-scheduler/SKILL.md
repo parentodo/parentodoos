@@ -82,7 +82,7 @@ The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert
 | Scenario | Script | Faults (decided and codetoday) | Decided: distinct, s | Codetoday must fail (expected.txt) |
 |---|---|---|---|---|
 | ShiftOnly | d1: chain t1 +1 | offline 1, loss 1, ack 1, day 1 | 5,201, 7 | N3, N7, I16, I17, N2, dead end (I12 holds since Q09 landed) |
-| Deactivate | as ShiftOnly, plus one Deactivate | as ShiftOnly; deact 1 | 16,794 (decided; opti, 79c89057, 4 s), 16,794 (liveness, opti, 79c89057; the halves without LC5e and without LC5s: 16,010 and 15,142, all no error) | N3, N7, I16, I17, N2, I12, with the code's LC5s and LC5g (dead end not listed: a departed device has no listener). Without LC5e the liveness run fails N1: the drain re-sends forever |
+| Deactivate | as ShiftOnly, plus one Deactivate | as ShiftOnly; deact 1 | 16,794 (decided; opti, 79c89057, 4 s), 16,794 (liveness, opti, 79c89057; the halves without LC5e and without LC5s: 16,010 and 15,142, all no error) | N3, N7, I16, I17, N2, I12, dead end, with the code's LC5s and LC5g (the dead-end trace ends on a departed device). Without LC5e the liveness run fails N1: the drain re-sends forever |
 | ToggleOnly | d2: complete t2, revert t2 | offline 1, loss 1, ack 1 | 14,709, 7 | I1, I6, N3, N7, N4, N2, dead end |
 | ToggleDeny (decided only) | as ToggleOnly | no other fault; one Rules denial of an active parent's status write (`MaxOtherDenial` 1, outcome "permissionOther": the device does not end the op, the drain rejects it). TLC passed it on opti at 85369870: decided no error (1,521 distinct, 1 s), probe reached (478 distinct, 1 s) | 1,521 | - |
 | ScopeChange | d1: chain t1 +1; d2: complete t2 | loss 1 | 436,205, 194 | N3, I12, N4, dead end |
@@ -90,7 +90,7 @@ The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert
 | Reorder | t1, t2 start on day 5; d1: chain t1 +1; d2: chain t2 -1 | none | 203,245, 90 | N3, N6, dead end |
 | ScopeChangeFaults (decided only) | as ScopeChange | loss 1, ack 1, day 1 | 1,582,659, 462 | - |
 | MissedShiftFaults (decided only) | as MissedShift | loss 1, ack 1, day 1 | 3,107,463, 314 | - |
-| CreateDenied | d1: create (a Guide), complete t1; another parent may archive the create's child | none | 1,008, 3 | N1 (liveness, #108) |
+| CreateDenied | d1: create (a Guide), complete t1; another parent may archive the create's child | none | 1,008, 3 | N1 and QueueDrainsBut108 (liveness; N1's trace is #108, QueueDrainsBut108's is D4, so N1 fails here for D4 too; #108 alone is pinned by CreateDenied-strict and CreateDenied-live) |
 
 The decided numbers without a commit are from check.sh on opti at 79c89057 (2026-11-29). opti was heavily loaded, so the seconds are not comparable with older runs. Round 2 of the sync join ran check.sh at 0b12c28c (all 74 runs passed; the decided counts are unchanged) and mutations.sh (42 of 42 caught).
 
