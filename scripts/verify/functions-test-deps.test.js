@@ -269,8 +269,6 @@ test("the recorded list names every unit test of today and no test that is gone,
   assert.deepEqual([...entries].filter(([, paths]) => paths.has("*")).map(([one]) => one), [], "no test of today starts a command the tracer cannot follow");
 });
 
-// diff-risk.js sends a docs or design change to a gate that does not run check 50, so a path that defers a graph replay
-// has to select a gate that holds every full-gate row: the full local-build row runs check 50 --all, and with it the replay.
 test("every path a graph replay reads is a full-tier change, so the merge gate that runs the replay sees it", () => {
   const { tierOf, GATES } = require("./diff-risk");
   const outside = [];
