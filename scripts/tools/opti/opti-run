@@ -12,10 +12,7 @@ REPO=${OPTI_RUN_REPO:-/Users/jpark/parentodoos}
 POLL=${OPTI_RUN_POLL:-30}
 START_WAIT=${OPTI_RUN_START_WAIT:-300}
 START_POLL=${OPTI_RUN_START_POLL:-5}
-# Remote zsh lines that set state for job $1: nojob, running or gone (the "# pid=<pid> <lstart>" opti-job wrote is not a
-# live process; lstart rules out a reused pid, and a zombie counts as gone). A log without opti-job's "# version=2" on
-# line 2 comes from an older opti-job: oldlive while an "opti-job <id> <sha>" process runs on opti, oldgone when none
-# does, unknown when pgrep fails.
+# The pid line's lstart rules out a reused pid, and a zombie counts as gone.
 remote_state() {
   printf 'n=%s\nf=~/opti-jobs/%s.log\nx=~/opti-jobs/.%s.exit\n' "$1" "$1" "$1"
   cat <<'EOF'
@@ -35,8 +32,7 @@ if [ -f $f ]; then
 fi
 EOF
 }
-# The --wait read: the state, then the code in opti-job's exit file once the job is gone, then a delimiter and the log,
-# so hc's output cap cuts only the log and nothing the job prints can pass for a marker or a result.
+# hc exec keeps only the start of its output, so the log goes last.
 remote_wait() {
   remote_state "$1"
   cat <<'EOF'
@@ -70,7 +66,8 @@ case ${1:-} in
         echo "opti-run: cannot reach opti (hc exit $hrc: $(tail -1 "$OUT/.$id.hc-err")); still waiting for $id" >&2
         sleep $POLL; continue
       fi
-      state=$(printf '%s\n' "$out" | marker STATE)
+      state=
+      grep -qx OPTI-RUN-LOG-FOLLOWS <<<"$out" && state=$(printf '%s\n' "$out" | marker STATE)
       [ "$state" != nojob ] || { echo "opti-run: no job $id on opti (no ~/opti-jobs/$id.log)" >&2; exit 4; }
       printf '%s\n' "$out" | awk 's { print } $0 == "OPTI-RUN-LOG-FOLLOWS" { s = 1 }' > "$OUT/$id.log"
       case $state in
@@ -113,7 +110,7 @@ case $(hc exec --on opti /bin/zsh -lc "[ -e ~/opti-jobs/$id.log ] && echo OPTI-R
 esac
 echo "id=$id"
 # Without --outlive-parent hc ends the job when the caller's terminal program ends, though opti-run has already returned.
-hc run --bg --no-notify --outlive-parent --on opti --name opti-job-$id /bin/zsh -lc "\$HOME/.local/bin/opti-job $id $full $q" >/dev/null
+hc run --bg --no-notify --outlive-parent --on opti --name opti-job-$id /bin/zsh -lc "\$HOME/.local/bin/opti-job $id $full $q v2" >/dev/null
 hrc=$?; [ $hrc -eq 0 ] || { echo "opti-run: hc run failed (exit $hrc); job $id not started" >&2; exit 3; }
 deadline=$((SECONDS + START_WAIT)) reached=
 while :; do

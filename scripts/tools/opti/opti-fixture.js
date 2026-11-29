@@ -72,9 +72,7 @@ case \${FAKE_JOB:-ok} in
 esac
 `;
 
-// An opti-job installed before the version stamp: header, no stamp, its child in the foreground until
-// $HOME/old-release exists.
-const OLD_JOB = `#!/bin/zsh -f
+const PRE_STAMP_OPTI_JOB = `#!/bin/zsh -f
 exec > $HOME/opti-jobs/$1.log 2>&1
 echo "# opti-job $1 head=$2"
 echo "# cmd: $3"
@@ -99,7 +97,7 @@ function fixture() {
   fs.writeFileSync(path.join(optiBin, "opti-job-run"), FAKE_JOB_RUN, { mode: 0o755 });
   fs.writeFileSync(path.join(opti, ".zshenv"), '[ -z "${FAKE_PGREP_FAIL:-}" ] || pgrep() { return 3; }\n');
   fs.mkdirSync(path.join(opti, "old-bin"));
-  fs.writeFileSync(path.join(opti, "old-bin", "opti-job"), OLD_JOB, { mode: 0o755 });
+  fs.writeFileSync(path.join(opti, "old-bin", "opti-job"), PRE_STAMP_OPTI_JOB, { mode: 0o755 });
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
   git("init", "-q");
   git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", `fixture ${root}`);
@@ -201,21 +199,19 @@ const hasSleepPid = (fx) => {
 const startOldJob = (fx, name) => startJob(fx, name, "", {}, path.join(fx.opti, "old-bin", "opti-job"));
 const installOldJob = (fx) => fs.copyFileSync(path.join(fx.opti, "old-bin", "opti-job"), path.join(fx.optiBin, "opti-job"));
 
-// The job id a start printed (id=<id>).
 function jobId(r) {
   const m = r.stdout.match(/^id=(\S+)$/m);
   assert.ok(m, `the start printed id=<id>: ${r.stdout} ${r.stderr}`);
   return m[1];
 }
 
-// A finished job's log and exit file as opti-job writes them. A pid whose start time differs reads as gone.
-function finishedLog(fx, id, code, { body = "", pid = 1 } = {}) {
+const PID_WITH_ANOTHER_START = 1;
+function finishedLog(fx, id, code, { body = "", pid = PID_WITH_ANOTHER_START } = {}) {
   fs.writeFileSync(fx.jobLog(id), `# opti-job ${id} head=x\n# version=2\n# pid=${pid} Thu Jan  1 00:00:00 1970\n# cmd: true\n${body}# ended 2026-11-27T00:00:00Z\nexit=${code}\n`);
   fs.writeFileSync(exitFile(fx, id), `${code}\n`);
 }
 const exitFile = (fx, id) => path.join(fx.opti, "opti-jobs", `.${id}.exit`);
 
-// A review clone on opti whose origin holds the fixture commit; returns the origin's path.
 function clone(fx) {
   const origin = path.join(fx.root, "origin.git");
   execFileSync("git", ["clone", "-q", "--bare", fx.env.OPTI_RUN_REPO, origin]);

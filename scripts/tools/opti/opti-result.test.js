@@ -1,6 +1,4 @@
 "use strict";
-// opti-run takes a job's result only from the job it started (by id), only from opti-job's exit file, and never from
-// an older opti-job. Runs against the fake hc of opti-fixture.js; nothing reaches opti or the M4.
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
