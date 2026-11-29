@@ -318,12 +318,12 @@ async function convertLines(lines) {
   };
 }
 
-function writeFixtures(graph, outDir, jarSha) {
+function writeFixtures(graph, outDir, jarSha, cfg) {
   const header = {
     version: 1,
     model: "SyncScheduler",
     graph: "SyncGraph.tla",
-    cfg: "landed/" + path.basename(outDir) + ".cfg",
+    cfg,
     scenario: graph.header.scenario,
     constants: JSON.parse(canonical(graph.header)),
     initialState: graph.init,
@@ -339,11 +339,13 @@ function writeFixtures(graph, outDir, jarSha) {
 }
 
 async function main() {
-  const [logPath, outDir, jarSha] = process.argv.slice(2);
-  if (!logPath || !outDir || !/^[0-9a-f]{64}$/.test(jarSha || "")) fail("usage: export-sync-graph.js <tlc.log> <out-dir> <jar-sha256>");
+  const [logPath, outDir, jarSha, cfg] = process.argv.slice(2);
+  if (!logPath || !outDir || !/^[0-9a-f]{64}$/.test(jarSha || "") || !/^landed\/[A-Za-z0-9]+\.cfg$/.test(cfg || "")) {
+    fail("usage: export-sync-graph.js <tlc.log> <out-dir> <jar-sha256> landed/<scenario>.cfg");
+  }
   const lines = readline.createInterface({ input: fs.createReadStream(logPath), crlfDelay: Infinity });
   const graph = await convertLines(lines);
-  writeFixtures(graph, outDir, jarSha);
+  writeFixtures(graph, outDir, jarSha, cfg);
   console.log("EXPORT " + graph.header.scenario + ": " + graph.printed + " edge lines, " + graph.counts.edges + " edges, "
     + graph.counts.states + " states, depth " + graph.counts.maxDepth + "; " + JSON.stringify(graph.counts.outcomes) + " -> " + outDir);
 }

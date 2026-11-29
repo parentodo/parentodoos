@@ -63,6 +63,6 @@ for scenario in "${scenarios[@]}"; do
     exit 1
   fi
   echo "${scenario}: $(grep -E '^[0-9]+ states generated' "$log"), TLC $(( $(date +%s) - start )) s"
-  "$NODE" --max-old-space-size="${NODE_XMX_MB:-8192}" "${SCRIPT_DIR}/export-sync-graph.js" "$log" "${OUT}/${scenario}" "$PINNED_JAR_SHA256"
+  "$NODE" --max-old-space-size="${NODE_XMX_MB:-8192}" "${SCRIPT_DIR}/export-sync-graph.js" "$log" "${OUT}/${scenario}" "$PINNED_JAR_SHA256" "landed/${scenario}.cfg"
   rm -f "$log"
 done
