@@ -23,6 +23,12 @@
 # Merge 3ffddfb4 (dev/build into fix/family-id-tombstone): the tombstone and log changes touch family-purge.js,
 # account-deletion-steps.js and the rules; the dev/build changes touch member-cascade.js and members.js. No covered
 # function is in both, and each side's note above holds for the merged code, so no model action changes.
+# Merge bbc76998 (train 5, dev/build 86291acb into integ/2026-11-27-t5): each covered file equals the side whose note
+# above covers it. account-deletion.js, account-deletion-steps.js and family-purge.js equal 86291acb; members.js equals
+# d31f371c; the other covered files equal both sides. The model files equal 86291acb, except the shared toolchain
+# lookup in check.sh (and, since 5c922e0c, in mutations.sh). Dev's one account-deletion.js change, 79ffc014, passes the
+# step context to deletionHooks.afterStep: a test seam that runs only when a test sets a hook, so no model action
+# changes. TLC has not run the family ID reuse part of the model (SKILL.md, Status); only SANY has parsed it.
 sync f5f7d77f
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
