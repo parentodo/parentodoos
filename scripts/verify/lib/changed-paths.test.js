@@ -68,6 +68,20 @@ test("the command line prints the same list, one per line or NUL-separated, and 
   assert.equal(cli("--from", "NOT-A-REV").status, 2, "a git failure is an error, never an empty list");
 });
 
+// Review round 1 of silent-green-guards: with GIT_NOGLOB_PATHSPECS or GIT_LITERAL_PATHSPECS exported, a pathspec with a
+// "*" named one file, the list came back empty, and checks 41 and 70 skipped --staged where the base judged.
+test("an exported git pathspec switch does not change what a pathspec matches", (t) => {
+  const { root } = repo(t);
+  const list = (name, ...paths) => {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "changed-paths.js"), "--staged", "--", ...paths], { cwd: root, encoding: "utf8", env: { ...env, [name]: "1" } });
+    assert.equal(run.status, 0, name + ": " + run.stderr);
+    return run.stdout;
+  };
+  for (const name of ["GIT_NOGLOB_PATHSPECS", "GIT_LITERAL_PATHSPECS"]) assert.equal(list(name, "*.md", "Sources/*.swift"), "Sources/A.swift\nb.md\nc.md\n", name);
+  assert.equal(list("GIT_GLOB_PATHSPECS", "*.swift"), "Moved/A.swift\nSources/A.swift\n", "a * still crosses folders");
+  assert.equal(list("GIT_ICASE_PATHSPECS", "SOURCES/*.swift", "b.md"), "b.md\n", "case still counts");
+});
+
 // Review r6 of hooks-targeted: a change to scripts/build/build-paths.sh, which checks 11 and 50 run, passed a lane push
 // because no trigger list named it. Everything a check can load is harness, and a harness change runs every check.
 test("isHarness takes every script but the script tests, the hooks, package files, agent settings and functions tooling", () => {

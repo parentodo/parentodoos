@@ -35,3 +35,22 @@ test("a skipped test or group whose title nests a backtick in an interpolation s
 test("a backtick title the scan cannot read fails closed, naming the file and line", () => {
   assert.throws(() => testNames({ "scripts/a.test.js": 'test("ok", () => {});\ntest(`broken ${x' }), /cannot read the backtick test title at scripts\/a\.test\.js:2.*Fix: /);
 });
+
+// Review round 1 of silent-green-guards: the base (8756773e) read a title at the start of a line. The token scan read
+// t.test only after ";", "{", "}" or "=>", so a subtest after a line with no semicolon could be deleted unseen.
+test("a subtest on a new line after a statement with no semicolon is read: deleting it is reported", () => {
+  const outer = (body) => 'test("outer", async (t) => {\n' + body + "});";
+  assert.deepEqual(dropped(outer('  const a = 1\n  await t.test("sub", () => {})\n'), outer("  const a = 1\n")), ["js: sub"]);
+  assert.deepEqual(dropped(outer('  foo()\n  t.test("sub2", () => {})\n'), outer("  foo()\n")), ["js: sub2"]);
+  assert.deepEqual(dropped(outer('  const r = await\n    t.test("sub3", () => {})\n'), outer("")), ["js: sub3"]);
+  const regex = 'const ok = 1\nconst hit = /x/\n  .test("abc")\nconst same = re\n  .test("abc")';
+  assert.deepEqual([...testNames({ "scripts/a.test.js": regex }).keys()], [], "a .test( that starts a line has no receiver there");
+});
+
+// The same review: node:test skips a test whose skip option is the string "false", and the base read it as off.
+test("a skip option that is a non-empty string switches the test off, as the base read it", () => {
+  const plain = 'test("one", () => {});';
+  const option = (value) => 'test("one", { skip: ' + value + " }, () => {});";
+  for (const value of ['"false"', "'false'", '"0"', '"null"', '"undefined"', "``", "0n", "nullish"]) assert.deepEqual(dropped(plain, option(value)), ["js: one"], value);
+  for (const value of ["false", "null", "undefined", "0", "0.5", '""', "''"]) assert.deepEqual(dropped(plain, option(value)), [], value);
+});

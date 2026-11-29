@@ -330,7 +330,8 @@ test("SWALLOWED-RESULT: a status saved inside a pipeline, a subshell or a comman
     "#!/usr/bin/env bash",
     "set -euo pipefail",
     "rc=0",
-    'while IFS= read -r f; do node "$f" || rc=1; done < <(git ls-files)',
+    'git ls-files > "$list" || exit 1',
+    'while IFS= read -r f; do node "$f" || rc=1; done < "$list"',
     'while IFS= read -r f; do node "$f" || rc=1; done <<<"$(git ls-files)"',
     '( st=0; node a.js || st=1; [ "$st" -eq 0 ] ) || rc=1',
     'exit "$rc"',
@@ -338,6 +339,30 @@ test("SWALLOWED-RESULT: a status saved inside a pipeline, a subshell or a comman
   ].join("\n");
   const fine = tree(t, { [D + "40-kept.sh"]: kept }).run();
   assert.equal(fine.status, 0, fine.out);
+});
+
+// Review round 1 of silent-green-guards: 99-z-procsubst.sh printed "judged 0 files" after git failed and ended green,
+// and the Fix of a lost status told the author to write that form.
+test('SWALLOWED-RESULT: "< <(cmd)" gives the script no exit of cmd, and no Fix recommends it', (t) => {
+  const file = D + "99-z-procsubst.sh";
+  const loop = "while IFS= read -r -d '' f; do n=$((n+1)); done < <(git -C /nonexistent ls-files -z)";
+  const check = (...body) => ["#!/usr/bin/env bash", "set -euo pipefail", "n=0", ...body, 'echo "judged $n files"', ""].join("\n");
+  const result = tree(t, { [file]: check(loop, "for i in 1 2; do read -r f; done < <(node list.js)", "read -r first < <(node list.js)") }).run();
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"< <(git ...)" feeds a loop or a command from a process substitution', file + ":4"));
+  assert.match(result.out, /no exit of git there .* at \S+:4\. Fix: write the list to a file and stop when that fails \(cmd > "\$f" \|\| exit 1\), then read the file \(done < "\$f"\)/);
+  assert.deepEqual(lines(result.out, "SWALLOWED-RESULT").map((line) => line.match(/\.sh:(\d+)\. Fix/)[1]), ["4", "5", "6"]);
+
+  const fine = tree(t, { [file]: check("while read -r f; do n=$((n+1)); done < <(printf '%s\\n' a b)", 'git ls-files -z > "$list" || exit 1', "while IFS= read -r -d '' f; do n=$((n+1)); done < \"$list\"") }).run();
+  assert.equal(fine.status, 0, fine.out);
+
+  const marked = check(loop + "  # green-ok: an empty list is the answer when git cannot list");
+  assert.equal(tree(t, { [file]: marked, [COUNTS]: counts({ "SWALLOWED-RESULT": { [file]: { count: 1 } } }) }).run().status, 0);
+  assert.match(tree(t, { [file]: marked }).run().out, finding("SWALLOWED-RESULT", file + ' has 1 "# green-ok" on a SWALLOWED-RESULT hit and ' + COUNTS + " says 0", COUNTS + ":1"));
+
+  const lost = tree(t, { [D + "40-lost.sh"]: '#!/usr/bin/env bash\nset -euo pipefail\nrc=0\ngit ls-files | while IFS= read -r f; do node "$f" || rc=1; done\nexit "$rc"\n' }).run();
+  assert.match(lost.out, /inside a pipeline.* Fix: .*cmd > "\$f" \|\| exit 1, then feed the loop with done < "\$f"/);
+  assert.doesNotMatch(lost.out, /<\(/);
 });
 
 test('SWALLOWED-RESULT: "! cmd" as a statement of its own never stops the script', (t) => {
