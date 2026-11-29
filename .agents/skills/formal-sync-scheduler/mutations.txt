@@ -230,7 +230,7 @@ to: /\ cacheOps' = IF Fixed("LC5e") /\ p = "direct" /\ ~lose /\ res.out \in {"pe
 
 invariant: NoApplyOnRejectedDoc
 cfg: Deactivate-codetoday.cfg
-why: OT undone: commitChainShift ignores a rejected op doc, so a stale-cache re-send applies the shift (D7 r1)
+why: OT undone: commitChainShift ignores a rejected op doc, so a stale-cache re-send applies the shift (D7 r1). Caught on the code's protocol only: on ShiftOnly-decided, Deactivate-decided and the other shift cfgs this mutant holds, and dropping any one other switch from ShiftOnly-decided does not expose it (opti, 2026-11-29)
 file: SyncScheduler.tla
 from: shTerm == isShift /\ Fixed("OT") /\ ~replay
 to: shTerm == FALSE /\ ~replay
@@ -290,3 +290,10 @@ why: a shift's ok on a missing op doc counts as acked in the transaction, so no 
 file: SyncScheduler.tla
 from: doc \in {"queued", "acknowledged"}))
 to: doc \in {"queued", "acknowledged", "absent"}))
+
+invariant: NoApplyOnRejectedDoc
+cfg: ToggleOnly-decided.cfg
+why: decided without QA: the status transaction does not read its op doc, so a re-send after the drain wrote rejected applies (the decided half of NoApplyOnRejectedDoc; it pins QA for status ops, not OT)
+file: ToggleOnly-decided.cfg
+from: "QA", 
+to: 
