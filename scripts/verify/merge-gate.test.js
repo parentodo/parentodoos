@@ -79,6 +79,19 @@ test("policy, server and config never count as design or docs", () => {
   assert.equal(classify(["docs/plans/x.md"]).tier, "docs");
 });
 
+// calendar-oracle.py hashes the doc and the bundled Guides into every CalendarOracle fixture header, and only the full
+// gate's script tests (calendar-oracle.test.js, --check-quick) compare those headers to a fresh rebuild (#130).
+test("a change to a file calendar-oracle.py hashes into the fixture headers gets the full tier (#130)", () => {
+  const source = fs.readFileSync(here("..", "tools", "calendar-oracle", "calendar-oracle.py"), "utf8");
+  const docRel = /^DOC_REL = os\.path\.join\(([^)]*)\)$/m.exec(source);
+  assert.ok(docRel, "calendar-oracle.py has no DOC_REL = os.path.join(...) line");
+  const doc = [...docRel[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).join("/");
+  assert.equal(doc, "docs/policies/domain/schedule-shift-rules.md");
+  for (const file of [doc, "parentodo-ios/Parentodo/Resources/guides/kr_birth_preparation.json"]) {
+    assert.equal(classify([file]).tier, "full", file);
+  }
+});
+
 test("refuses a pushed logic merge with no full gate, and accepts it once the tree is stamped", () => {
   const repo = repoWithLane(["functions/src/index.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");

@@ -180,6 +180,36 @@ def _():
     return code == 1 and "anchored.json header" in out or (code, out[-400:], err[-400:])
 
 
+def old_format_headers(d, names=CLI.GENERATED):
+    for name in names:
+        rewrite(d, name, lambda obj: obj["header"].update(python="3.11.2", tzdata="2026b"))
+
+
+@case("--check-quick: old-format headers (python, tzdata) on all six files exit 1 naming each header")
+def _():
+    code, out, err = run_quick(old_format_headers)
+    named = [n for n in CLI.GENERATED if "DIFF %s header: differs in python, tzdata" % n in out]
+    return code == 1 and named == list(CLI.GENERATED) or (code, named, out[-600:], err[-400:])
+
+
+@case("--check: old-format headers (python, tzdata) on all six files exit 1")
+def _():
+    code, out, err = run_check(old_format_headers)
+    return code == 1 and "DIFF anchored.json header: differs in python, tzdata" in out or (code, out[-600:], err[-400:])
+
+
+@case("--check-quick: a python field left only in anchored.json's header exits 1 naming the field")
+def _():
+    code, out, err = run_quick(lambda d: rewrite(d, "anchored.json", lambda obj: obj["header"].update(python="3.11.2")))
+    return code == 1 and "DIFF anchored.json header: differs in python\n" in out or (code, out[-600:], err[-400:])
+
+
+@case("--check-quick with small.json missing exits 2 naming small.json")
+def _():
+    code, out, err = run_quick(lambda d: os.remove(os.path.join(d, "small.json")))
+    return code == 2 and "small.json" in err or (code, out[-400:], err[-400:])
+
+
 @case("files other tools write (ios-known.json, wire-requests.json, a new one) are not compared: --check exits 0")
 def _():
     def change(d):
