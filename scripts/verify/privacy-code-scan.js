@@ -40,7 +40,8 @@
 //     (local-build.sh, after each app build). With MERGE_GATE=true a missing Info.plist or app binary fails; elsewhere
 //     it is a note. A file is skipped only when its sha256 equals a test support file of the installed Xcode (xcode-select
 //     -p with DEVELOPER_DIR unset, or PRIVACY_SCAN_DEVELOPER_DIR outside the merge gate only). With MERGE_GATE=true a
-//     DEVELOPER_DIR that names another Xcode fails.
+//     DEVELOPER_DIR that names another Xcode fails, and PlugIns/<T>.xctest is skipped, with a SKIP line, only when it is a
+//     real folder and <T> is a unit or UI test target of project.yml (xcodegen dump from PATH).
 //   node scripts/verify/privacy-code-scan.js --shipped APP  the same scan of an archived app before upload
 //     (parentodo-ios/fastlane/privacy_product_check.rb): nothing is skipped, a test bundle in APP fails, and a missing
 //     Info.plist or app binary fails.
@@ -48,6 +49,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
+const { listFiles, isFolder, realPath } = require("./privacy-files.js");
 
 const KEY_TOKENS = [
   "NSUserTrackingUsageDescription",
@@ -65,6 +67,7 @@ const SOURCE_ONLY_TOKENS = ["attConsentStatus", "lastLoginCity", "lastLoginCount
 const BACKGROUND_LOCATION = /UIBackgroundModes[\s\S]{0,400}?(?:["'>\s-])location(?:["'<\s,\]]|$)/i;
 const KEY_REGEX = new RegExp(KEY_TOKENS.join("|"), "i");
 const SOURCE_REGEX = new RegExp([...KEY_TOKENS, ...SOURCE_ONLY_TOKENS].join("|"), "i");
+const IOS_DIR = path.resolve(__dirname, "../../parentodo-ios");
 
 // What xcodegen 2.46.0 puts in a Sources phase, with the headers, prefix headers and module maps those files include.
 // Compared lower-cased, so .S and .s both count.
@@ -78,32 +81,6 @@ const ROOT_SKIP_DIRS = new Set(["build", "DerivedData", ".build", "Pods"]);
 const SKIP_DIRS = new Set(["node_modules", ".git"]);
 const configSkip = (name, rel) => SKIP_DIRS.has(name) || (rel === "" && ROOT_SKIP_DIRS.has(name));
 const SKIP_FILES = /^GoogleService-Info.*\.plist$/;
-
-// skip(name, rel): true leaves the folder name, found in rel, out. A symlinked folder is followed, as Xcode
-// compiles what it holds; seen stops a symlink cycle.
-function listFiles(dir, skip = () => false, rel = "", seen = new Set([fs.realpathSync(dir)])) {
-  const out = [];
-  for (const entry of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
-    const next = path.join(rel, entry.name);
-    const folder = entry.isDirectory() || (entry.isSymbolicLink() && isFolder(path.join(dir, next)));
-    if (!folder) out.push(next);
-    else if (!skip(entry.name, rel)) {
-      const real = fs.realpathSync(path.join(dir, next));
-      if (seen.has(real)) continue;
-      seen.add(real);
-      out.push(...listFiles(dir, skip, next, seen));
-    }
-  }
-  return out;
-}
-
-function isFolder(file) {
-  try {
-    return fs.statSync(file).isDirectory();
-  } catch {
-    return false;
-  }
-}
 
 // project.yml as XcodeGen resolves it, with no environment expansion: type "json" is the spec with every include file
 // merged in, as written; "parsed-json" also resolves targetTemplates and any YAML layout.
@@ -360,10 +337,11 @@ function scanBuilt(plist) {
 
 // Every Info.plist in a built app below its own (each extension's and each framework's), so a usage key there is a hit.
 // One the check cannot read is a hit too.
-function nestedPlistHits(app) {
+function nestedPlistHits(app, testBundles) {
   const hits = [];
   for (const rel of listFiles(app).filter((name) => path.basename(name) === "Info.plist" && name !== "Info.plist")) {
     const plist = path.join(app, rel);
+    if (inTestBundle(testBundles, plist)) continue;
     try {
       hits.push(...scanBuilt(plist).hits);
     } catch (error) {
@@ -417,14 +395,6 @@ function selectedXcode() {
     return tool("xcode-select", ["-p"]).trim();
   } catch {
     return null;
-  }
-}
-
-function realPath(dir) {
-  try {
-    return fs.realpathSync(dir);
-  } catch {
-    return path.resolve(dir);
   }
 }
 
@@ -495,9 +465,28 @@ function developerDirectory() {
   return selectedXcode();
 }
 
+// A test run leaves the test bundles in the app that hosts them. In the merge gate PlugIns/<T>.xctest is left out when
+// <T> is a unit or UI test target of project.yml and the bundle is a real folder; a file is left out only when its real
+// path is inside that folder, so a symlink cannot hide anything else.
+function gateTestBundles(app) {
+  const plugIns = path.join(app, "PlugIns");
+  const present = new Set(isFolder(plugIns) ? fs.readdirSync(plugIns).filter((name) => name.endsWith(".xctest")) : []);
+  if (!present.size) return [];
+  const { spec } = dumpSpec(IOS_DIR, "xcodegen", "parsed-json");
+  return Object.entries(spec.targets || {})
+    .filter(([name, target]) => TEST_TYPES.has(target.type) && present.has(name + ".xctest"))
+    .map(([name, target]) => ({ name, type: target.type, dir: path.join(plugIns, name + ".xctest") }))
+    .filter((bundle) => fs.lstatSync(bundle.dir).isDirectory())
+    .map((bundle) => ({ ...bundle, inside: realPath(bundle.dir) + path.sep }));
+}
+
+function inTestBundle(testBundles, file) {
+  return testBundles.some((bundle) => realPath(file).startsWith(bundle.inside));
+}
+
 // shipped: an archived app on its way to upload. Nothing in it is skipped, since no test run puts files there, and a
 // test bundle in it is itself a failure.
-function scanProduct(app, { shipped = false } = {}) {
+function scanProduct(app, { shipped = false, testBundles = [] } = {}) {
   const executable = path.join(app, path.basename(app, ".app"));
   if (!fs.existsSync(executable)) return { missing: true, executable, machos: 0, skipped: [], allowed: [], hits: [] };
   const hits = [];
@@ -508,6 +497,7 @@ function scanProduct(app, { shipped = false } = {}) {
   if (!isMachO(executable)) hits.push("<built>" + executable + ": the app executable is not a Mach-O file, so the check cannot read it");
   for (const rel of listFiles(app)) {
     const file = path.join(app, rel);
+    if (inTestBundle(testBundles, file)) continue;
     try {
       if (!fs.statSync(file).isFile() || !isMachO(file)) continue;
     } catch (error) {
@@ -546,9 +536,14 @@ function main(args) {
       console.error("privacy-code-scan: FAIL: " + refusal);
       return 1;
     }
+    const testBundles = !shipped && process.env.MERGE_GATE === "true" ? gateTestBundles(args[1]) : [];
+    for (const bundle of testBundles) {
+      console.log("privacy-code-scan: SKIP <built>" + bundle.dir + ": the project.yml test target " + bundle.name + " (" + bundle.type +
+        "), left in the app by its test run; --shipped refuses any .xctest");
+    }
     const plist = path.join(args[1], "Info.plist");
     const built = scanBuilt(plist);
-    const product = scanProduct(args[1], { shipped });
+    const product = scanProduct(args[1], { shipped, testBundles });
     let failed = false;
     for (const [missing, what, where] of [[built.missing, "built Info.plist", plist], [product.missing, "app binary", product.executable]]) {
       if (missing && gate) {
@@ -562,7 +557,7 @@ function main(args) {
     for (const line of product.allowed) {
       console.log("privacy-code-scan: allowed " + line + " (a weak Swift autolink of the CoreLocation overlay with no CoreLocation call, allowed by lead decision 2026-11-28)");
     }
-    const hits = [...built.hits, ...nestedPlistHits(args[1]), ...product.hits];
+    const hits = [...built.hits, ...nestedPlistHits(args[1], testBundles), ...product.hits];
     if (hits.length) {
       console.error("privacy-code-scan: the built app takes on tracking or location use:\n  " + hits.join("\n  ") + "\nFix: " + FIX);
       return 1;
@@ -575,8 +570,7 @@ function main(args) {
     }
     return 0;
   }
-  const iosDir = path.resolve(__dirname, "../../parentodo-ios");
-  const { hits, files } = scan(iosDir, { xcodegen: process.env.PREFLIGHT_XCODEGEN || "xcodegen" });
+  const { hits, files } = scan(IOS_DIR, { xcodegen: process.env.PREFLIGHT_XCODEGEN || "xcodegen" });
   if (hits.length) {
     console.error("privacy-code-scan: tracking or location use found:\n  " + hits.join("\n  ") + "\nFix: " + FIX);
     return 1;
