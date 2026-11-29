@@ -61,7 +61,7 @@ esac
 home="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 [ "$(git rev-parse --show-toplevel 2>/dev/null || true)" = "$home" ] || unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
 cd "$home"
-[ "$mode" != --all ] || [ ! -f scripts/build/lib/gate-hold-check.sh ] || { PARENTODO_DEV_LOCK_HOLD_PASSED="$(bash scripts/build/lib/gate-hold-check.sh --pass $$)" || exit $?; export PARENTODO_DEV_LOCK_HOLD_PASSED; }
+[ "$mode" != --all ] || [ ! -f scripts/build/lib/gate-hold-check.sh ] || bash scripts/build/lib/gate-hold-check.sh || exit $?
 # A red or stale nightly run is loud here too (never fails the run).
 if [ "$mode" != --commit-msg ] && [ -f "$home/scripts/verify/nightly-status.sh" ]; then bash "$home/scripts/verify/nightly-status.sh" >&2 || true; fi
 

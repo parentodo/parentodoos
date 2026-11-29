@@ -8,28 +8,20 @@
 #     the lead's push of dev/build. pre-push refuses every other push to dev/build or main: a lane hands its work to
 #     the lead. <commit id> is the full id of the local dev/build, written out, and the push must send that commit, so
 #     what lands is the commit the lead looked at. It stops a mistake; it proves nothing about who runs it.
+# No variable gives a push a session or the lead's id: both come from the two flags above, and pre-push reads them from
+# the lock that the push holds. git runs the hooks folder that the config file of this clone names, whatever git config
+# the environment carries (GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM).
 # While a gate or another push holds the lock, it waits and prints the holder. Started by a holder of the lock
 # (run-merge-gate.sh --push), it pushes at once under that lock. git push replaces this script's process, so the lock
 # lasts exactly as long as the push, also when the caller of this script is gone (a tool call that timed out).
 set -euo pipefail
 
-# Only --lead-dev-build sets it: a value left in the environment is no override.
-unset PARENTODO_DEV_LOCK_LEAD_PUSH
-refuse_git_config_from_env() {
-  local name
-  for name in $(compgen -e); do
-    case "$name" in
-      GIT_CONFIG_COUNT|GIT_CONFIG_PARAMETERS|GIT_CONFIG_KEY_*|GIT_CONFIG_VALUE_*)
-        echo "push-std: $name is set in the environment, and git reads its config from it, core.hooksPath too, so this push could skip the git hooks, at scripts/build/push-std.sh:$LINENO. Fix: unset $name, then push again." >&2
-        exit 2 ;;
-    esac
-  done
-}
-refuse_git_config_from_env
+session=""
+lead=""
 while :; do
   case "${1:-}" in
-    --session) export PARENTODO_DEV_LOCK_SESSION="${2:?push-std: --session needs the label of the gate session}"; shift 2 ;;
-    --lead-dev-build) export PARENTODO_DEV_LOCK_LEAD_PUSH="${2:?push-std: --lead-dev-build needs the full commit id of the local dev/build}"; shift 2 ;;
+    --session) session="${2:?push-std: --session needs the label of the gate session}"; shift 2 ;;
+    --lead-dev-build) lead="${2:?push-std: --lead-dev-build needs the full commit id of the local dev/build}"; shift 2 ;;
     *) break ;;
   esac
 done
@@ -45,7 +37,22 @@ for arg in "$@"; do
   esac
 done
 
+# These name the repository, the worktree or the config file that git reads, so they pick the hooks folder of the push.
+for name in GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG; do
+  [ -z "${!name+set}" ] || { echo "push-std: $name is set in the environment, and it names the clone or the config file that this push would take its hooks folder from, at scripts/build/push-std.sh:$LINENO. Fix: unset $name, cd into the worktree you push from, then push again." >&2; exit 2; }
+done
+# -c is the last config git reads, so the hooks folder of the push is this one.
+hooks="$(git config --local --get core.hooksPath 2>/dev/null || true)"
+[ -n "$hooks" ] || { echo "push-std: the config file of this clone names no hooks folder (core.hooksPath), so the push would run no check, at scripts/build/push-std.sh:$LINENO. Fix: scripts/install-git-hooks.sh, then push again." >&2; exit 2; }
+
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/flock-unit.sh"
-lock_join_session || exit $?
-lock_mine || lock_take push "git push $*" || exit $?
-exec git push "$@"
+lock_join_session "$session" || exit $?
+[ -n "$session" ] || lock_adopt_member || true
+took=false
+lock_mine || { lock_take push "git push $*" || exit $?; took=true; }
+if [ -n "$lead" ]; then
+  [ "$took" = true ] || { echo "push-std: --lead-dev-build runs under a lock that this push did not take, so the lead's id would go into the record of a gate or another push, at scripts/build/push-std.sh:$LINENO. Fix: run it by itself, not from a gate or a command that holds the lock." >&2; exit 2; }
+  # Into the record of the lock this push took and holds: pre-push reads it from the lock it proved by its fd.
+  printf 'lead=%s\n' "$lead" >> "$(lock_path)"
+fi
+exec git -c core.hooksPath="$hooks" push "$@"

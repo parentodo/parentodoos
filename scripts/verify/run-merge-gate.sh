@@ -15,11 +15,12 @@ set -euo pipefail
 
 base="dev/build"
 push=()
+session=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) base="${2:?--base needs a branch}"; shift 2 ;;
     --push) push=(--push); shift ;;
-    --session) export PARENTODO_DEV_LOCK_SESSION="${2:?--session needs the label of the gate session}"; shift 2 ;;
+    --session) session="${2:?--session needs the label of the gate session}"; shift 2 ;;
     *) echo "run-merge-gate: unknown option '$1'. Fix: use --base <branch>, --push or --session <label>. To get the gate records another Mac pushed, run scripts/verify/fetch-gate-stamps.sh." >&2; exit 2 ;;
   esac
 done
@@ -28,8 +29,11 @@ root="$(git rev-parse --show-toplevel)"
 cd "$root"
 [ -z "$(git status --porcelain)" ] || { echo "run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun." >&2; exit 2; }
 . scripts/build/lib/flock-unit.sh
-lock_join_session || exit 2
+lock_join_session "$session" || exit 2
 lock_take gate "run-merge-gate.sh --base $base" || exit 2
+# Under the lock of a test this gate does not hold the lock of this Mac, and the check asks that one: a second gate
+# takes the same CPU and memory as any other heavy job. 195>&-: the check must not inherit the lock.
+bash scripts/build/lib/gate-hold-check.sh 195>&- || exit $?
 # The rows run for minutes, and the preflight row refuses a tree without the functions dependencies, which a fresh
 # worktree does not have. So install (once per package-lock.json) and link them before any row runs: a missing
 # install then fails here, in the first seconds, with its fix, not after the first rows.

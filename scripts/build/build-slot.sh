@@ -744,7 +744,7 @@ main() {
   [ $# -ge 1 ] || usage_error "missing command"
   local command="$1"
   shift
-  [[ ! "$command" =~ ^(acquire|run)$ ]] || [ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || { PARENTODO_DEV_LOCK_HOLD_PASSED="$(bash "$SCRIPT_DIR/lib"/gate-hold-check.sh --pass $$)" || exit $?; export PARENTODO_DEV_LOCK_HOLD_PASSED; }
+  [[ ! "$command" =~ ^(acquire|run)$ ]] || [ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || bash "$SCRIPT_DIR/lib"/gate-hold-check.sh || exit $?
   case "$command" in
     acquire) cmd_acquire "$@" ;;
     run) cmd_run "$@" ;;

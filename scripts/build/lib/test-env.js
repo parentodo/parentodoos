@@ -64,10 +64,11 @@ const SEALED = [
   "TEST_RUNNER_PARENTODO_ANCHOR_REPLAY",
 ];
 
-// The dev/build lock settings (lib/flock-unit.sh). A child that kept the caller's would read the lock of this Mac, and
-// build-slot.sh, local-build.sh and the other heavy commands refuse to start while a merge gate holds it
-// (lib/gate-hold-check.sh): a test run by hand beside a gate would fail on that. So a child gets a lock path of this
-// test process, which no gate holds; a test that takes a lock names its own in extra.
+// The dev/build lock settings (lib/flock-unit.sh). A child gets a lock path of this test process, which nothing holds,
+// so a child that takes the lock (a push, a gate) never takes the lock of this Mac; a test that takes a lock names its
+// own in extra. The path adds a lock and replaces none: build-slot.sh, local-build.sh and the other heavy commands
+// still ask the lock of this Mac (lib/gate-hold-check.sh), so a test that starts one fails with GATE-HOLD when it is
+// run by hand beside a merge gate. As a row of that gate it starts.
 const SEALED_PREFIX = "PARENTODO_DEV_LOCK";
 const FREE_LOCK = path.join(os.tmpdir(), "parentodo-test-free-lock." + process.pid);
 

@@ -43,7 +43,6 @@ case "$verb" in
     [ -n "$top" ] || { echo "gate-hold: 'start' must run in the worktree of the landing, and $PWD is in no git worktree, at scripts/build/gate-hold.sh:$LINENO. Fix: cd to the land worktree, then run it again." >&2; exit 2; }
     cd "$top"
     lock_take gate-session "$label" || exit 2
-    printf 'since=%s\n' "$(date +%s)" >> "$(lock_path)"
     echo "gate-hold: session '$label' holds $(lock_path) (pid $$). Run the gate with scripts/verify/run-merge-gate.sh --session $label, push the landing with scripts/build/push-std.sh --session $label, and end with scripts/build/gate-hold.sh done $label (or abandon $label)."
     # exec: the holder is this pid, the one in the record, and it starts no process that could keep the lock after it.
     GATE_HOLD_MEMBER_LOCK="$(_lock_member="$label" lock_path)" exec perl "$lib/gate-hold-holder.pl" "$label"
@@ -76,7 +75,7 @@ case "$verb" in
     fi
     field() { sed -n "s/^$1=//p" <<<"$record"; }
     since="$(field since)"
-    # The holder writes its start time after the record; until then the lock is already its own.
+    # A session from a checkout older than the since line of lock_take writes its start time after the record.
     if [ -z "$since" ]; then
       echo "gate-hold: session '$(field label)' is starting: pid $(field pid), cwd $(field cwd) holds $(lock_path)."
       exit 0

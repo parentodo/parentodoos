@@ -22,8 +22,7 @@ function git(cwd, args, input) {
 function write(cwd, ref, commit = "HEAD") {
   const sha = git(cwd, ["rev-parse", "--verify", "--quiet", commit + "^{commit}"]);
   if (!sha) return null;
-  // The session is evidence for a reader of the tag; nothing checks it.
-  const text = [MARK, "ref=" + ref, "session=" + (process.env.PARENTODO_DEV_LOCK_SESSION || "-"), "pid=" + process.pid].join("\n");
+  const text = [MARK, "ref=" + ref, "pid=" + process.pid].join("\n");
   const tag = git(cwd, ["mktag"], "object " + sha + "\ntype commit\ntag gate-record\ntagger merge-gate <merge-gate@parentodo.invalid> " + Math.floor(Date.now() / 1000) + " +0000\n\n" + text + "\n");
   return tag && git(cwd, ["update-ref", ref, tag]) !== null ? tag : null;
 }

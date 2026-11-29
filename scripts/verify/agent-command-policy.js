@@ -12,7 +12,7 @@ const {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
   runsBuildRunner,
 } = require("./agent-command-rules");
-const { DEV_LOCK_PATH, checkDevLock, checkLockSetting, checkLockInternals, checkLeadBranch, checkLeadRefFile, checkHolderKill } = require("./agent-command-lock-rules");
+const { DEV_LOCK_PATH, checkDevLock, checkLockInternals, checkLeadBranch, checkLeadRefFile, checkHolderKill } = require("./agent-command-lock-rules");
 
 const NODE_VALUE_FLAGS = new Set([
   "-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--input-type", "--title",
@@ -73,9 +73,9 @@ function evaluatorFor(commitRefusal) {
     const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : [])];
     if (setWords.some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
     if (assigns.some((word) => GIT_DIR_ENV.test(word)) && runsBuildRunner(program, args)) return forgedPass();
-    const lock = checkLockSetting(tokens.slice(0, tokens.length - args.length), program, args, world) || checkLockInternals(program, args, assigns) || checkDevLock(program, args, assigns) || checkLeadRefFile(program, args);
+    const lock = checkLockInternals(program, args, assigns) || checkDevLock(program, args, assigns) || checkLeadRefFile(program, args);
     if (lock) return lock;
-    const stop = checkHolderKill(program, args, world.session, pgrepIn(args, subs));
+    const stop = [world.session, world.testSession].filter(Boolean).map((session) => checkHolderKill(program, args, session, pgrepIn(args, subs))).find(Boolean);
     if (stop) return stop;
     for (const script of inner) {
       const verdict = evaluate(script, depth + 1, false, world);
@@ -140,7 +140,7 @@ function evaluatorFor(commitRefusal) {
   // runsOutput: the output of command is run as a script (see splitCommands).
   // world: dir (the folder the command starts in) and the readers of NO_WORLD, which stand in for each one not given.
   function evaluate(command, depth = 0, runsOutput = false, world = NO_WORLD) {
-    if (typeof world === "function") throw new TypeError("evaluate: the fourth argument is the world ({ session, git, read, dir }), not a session reader");
+    if (typeof world === "function") throw new TypeError("evaluate: the fourth argument is the world ({ session, testSession, git, dir }), not a session reader");
     if (typeof command !== "string" || depth > 4) return { allowed: true };
     let dir = world.dir;
     for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {
@@ -169,18 +169,13 @@ function sessionHolder(lockPath) {
   const shown = /^\s*(\S+)\s+(.*\S)\s*$/.exec(ps.stdout || "");
   return ps.status === 0 && shown ? { pid: Number(pid[1]), name: shown[1], args: shown[2] } : null;
 }
-const NO_WORLD = { session: () => null, git: () => ({ status: 1, stdout: "" }), read: () => null };
+const NO_WORLD = { session: () => null, git: () => ({ status: 1, stdout: "" }) };
 const liveWorld = (dir) => ({
   dir,
-  session: () => sessionHolder(process.env.PARENTODO_DEV_LOCK_PATH || DEV_LOCK_PATH),
+  session: () => sessionHolder(DEV_LOCK_PATH),
+  // PARENTODO_DEV_LOCK_PATH adds the session of a test. A kill is judged against both holders, so neither hides the other.
+  testSession: () => (process.env.PARENTODO_DEV_LOCK_PATH ? sessionHolder(process.env.PARENTODO_DEV_LOCK_PATH) : null),
   git: (at, args) => spawnSync("git", args, { cwd: at, encoding: "utf8" }),
-  read: (file) => {
-    try {
-      return fs.readFileSync(file, "utf8");
-    } catch {
-      return null;
-    }
-  },
 });
 
 function makeEvaluator(commitRefusal) {

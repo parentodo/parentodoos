@@ -319,97 +319,97 @@
     "from": "js: a job that passed keeps starting its own steps after a gate took the lock",
     "to": "js: a job that ran before a gate took the lock keeps starting its own steps, under MERGE_GATE=true and in another zone too",
     "reason": "The pass is gone; the same jobs (running, another zone, exec into build-slot.sh with nested steps) now start their later steps because an entry point above them is older than the holder, and a MERGE_GATE=true job joins them.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/build/lib/gate-hold-check.test.js",
     "from": "js: a pass counts only for the entry point that asked for it, not for another process above the asker",
     "to": "js: a process older than the gate is no job when it only names an entry point, or runs a file of that name elsewhere",
     "reason": "Same attack (R5-B2: the process that runs a whole agent session starts everything beside a gate), judged without a pass: only bash running an entry-point script in scripts/build or scripts/verify is a job.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/build/lib/gate-hold-check.test.js",
     "from": "js: only the pass that the check gave a job lets its steps start beside a gate",
     "to": "js: a forged pass starts nothing: PARENTODO_DEV_LOCK_HOLD_PASSED and a pass file beside the lock are not read",
     "reason": "The test still proves that a pass value set by hand and a forged pass file start nothing beside a gate; no pass exists any more, so the case of the genuine pass is gone.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/build/lib/gate-hold-check.test.js",
     "from": "js: a pass does not count for another process that got the process id of the job",
     "removed": true,
     "reason": "Round 8 of fix/fast-path-lock removes the gate-hold pass (pass_holds, mint_pass, --pass, the .hold.<pid> files): the same user writes the variable and the pass file, so it proved nothing. This test pinned the pass file against a reused pid (mutant M61).",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/build/lib/gate-hold-check.test.js",
     "from": "js: every entry point exports the pass it got, so that its own steps start beside a later gate",
     "removed": true,
     "reason": "Round 8 of fix/fast-path-lock removes the gate-hold pass (pass_holds, mint_pass, --pass, the .hold.<pid> files): the same user writes the variable and the pass file, so it proved nothing. The entry points export nothing; their later steps start by the age of the entry-point process.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/build/lib/gate-hold-check.test.js",
     "from": "js: under MERGE_GATE=true a job's pass does not count beside a gate, and a row of the gate still starts",
     "removed": true,
     "reason": "Round 8 of fix/fast-path-lock removes the gate-hold pass (pass_holds, mint_pass, --pass, the .hold.<pid> files): the same user writes the variable and the pass file, so it proved nothing. A MERGE_GATE=true job that ran before the gate now keeps its steps (R5-N2), and the row case moved into the rows test.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/build/lib/flock-unit.test.js",
     "from": "js: lock_holder prints pid, kind, label and cwd while the lock is held, and nothing once the holder is gone",
     "to": "js: lock_holder prints pid, kind, label, cwd and start time while the lock is held, and nothing once the holder is gone",
     "reason": "lock_take writes a since line for every kind; the test proves the same record and its end, plus that line.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/build/gate-hold.test.js",
     "from": "js: pre-push refuses a member push when the session holder is gone, whatever the record says",
     "to": "js: pre-push refuses a push that holds the member lock file when the session holder is gone, whatever the record says",
     "reason": "The push no longer names the session by PARENTODO_DEV_LOCK_SESSION, which nothing reads; the test still proves that a held member lock file and a stale record get no push through.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/build/gate-hold.test.js",
     "from": "js: pre-push does not hand the session to the checks it runs",
     "removed": true,
     "reason": "Round 8 of fix/fast-path-lock removes PARENTODO_DEV_LOCK_SESSION: the session is a flag and the held member lock, so pre-push has no variable to keep from its checks.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/build/push-std.test.js",
     "from": "js: push-std.sh refuses a git config that comes in its environment, before it takes the lock",
     "to": "js: git config in the environment of push-std.sh does not move the hooks folder: every push runs the hooks the clone names",
     "reason": "Same attack (R5-G1: GIT_CONFIG_COUNT with core.hooksPath in the environment); push-std.sh now pins the hooks folder of the clone with git -c instead of refusing a list of names, and the test proves the hook runs under each variable.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/verify/agent-command-lock.test.js",
     "from": "js: refuses a command that sets PARENTODO_DEV_LOCK_*",
     "removed": true,
     "reason": "Round 8 of fix/fast-path-lock removes the guard rule on PARENTODO_DEV_LOCK_* and PARENTODO_GATE_* names (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/verify/agent-command-lock-settings.test.js",
     "from": "js: refuses every way a command gives itself a dev/build lock or gate setting",
     "removed": true,
     "reason": "Round 8 of fix/fast-path-lock removes the guard rule on PARENTODO_DEV_LOCK_* and PARENTODO_GATE_* names (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/verify/agent-command-lock-settings.test.js",
     "from": "js: refuses to source a file that sets a dev/build lock or gate setting",
     "removed": true,
     "reason": "Round 8 of fix/fast-path-lock removes the guard rule on PARENTODO_DEV_LOCK_* and PARENTODO_GATE_* names (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   },
   {
     "file": "scripts/verify/agent-command-lock-settings.test.js",
     "from": "js: does not judge a sourced file that it cannot read: a missing file, a path in a variable, another folder",
     "removed": true,
     "reason": "Round 8 of fix/fast-path-lock removes the guard rule on PARENTODO_DEV_LOCK_* and PARENTODO_GATE_* names (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts. The guard reads no sourced file any more.",
-    "commit": "0000000"
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
   }
 ]

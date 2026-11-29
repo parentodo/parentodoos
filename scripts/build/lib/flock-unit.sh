@@ -4,20 +4,27 @@
 # It is a kernel flock on one machine-wide file, held on fd 195 of the taker. The processes the taker starts inherit
 # that fd, so the lock lasts while any of them lives (a git push that outlives the tool call that started it), and the
 # kernel drops it when the last one exits, after a normal exit, a failure or a SIGKILL alike.
-# The text of the file is the holder record: pid, kind, label and cwd of the taker. The record outlives its holder, so
-# only the flock says whether the lock is held; lock_holder asks the flock first.
+# The text of the file is the holder record: pid, kind, label, cwd and start time (since) of the taker. The record
+# outlives its holder, so only the flock says whether the lock is held; lock_holder asks the flock first.
 #
 # The file sits in /tmp, not $TMPDIR: agent sessions get different TMPDIRs, and a lock they do not share serializes
-# nothing. PARENTODO_DEV_LOCK_PATH moves it for tests; every test that starts a taker sets a path of its own, because a
-# merge gate holds the real lock while it runs the script tests.
+# nothing. PARENTODO_DEV_LOCK_PATH names the lock a test takes; every test that starts a taker sets a path of its own,
+# because a merge gate holds the lock of this Mac while it runs the script tests. The variable never replaces the lock
+# of this Mac in a question: every check that asks "does a gate hold?" asks both (lock_checked).
 
 # A gate session (scripts/build/gate-hold.sh) holds this lock from the first gate run of a landing until the landing is
 # done, across a failed run and its rerun. The runs and the landing push of that session are not children of the session
 # holder, so they cannot inherit its lock. They take the member lock instead, a second file beside the first, and
 # pre-push accepts a held member lock only while the session holds the main one. Everything outside the session waits
-# for the main lock as before. _lock_member (the session label, set by lock_join_session) makes the functions below
-# work on the member lock.
-lock_path() { printf '%s%s\n' "${PARENTODO_DEV_LOCK_PATH:-/tmp/parentodo-dev-build.lock}" "${_lock_member:+.session}"; }
+# for the main lock as before. _lock_member (the session label, set by lock_join_session or lock_adopt_member) makes
+# the functions below work on the member lock.
+DEV_LOCK_OF_THIS_MAC="/tmp/parentodo-dev-build.lock"
+lock_path() { printf '%s%s\n' "${PARENTODO_DEV_LOCK_PATH:-$DEV_LOCK_OF_THIS_MAC}" "${_lock_member:+.session}"; }
+# lock_checked: one line per lock a check asks. A check refuses when the holder of any of them refuses.
+lock_checked() {
+  printf '%s\n' "$DEV_LOCK_OF_THIS_MAC"
+  [ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || [ "$PARENTODO_DEV_LOCK_PATH" = "$DEV_LOCK_OF_THIS_MAC" ] || printf '%s\n' "$PARENTODO_DEV_LOCK_PATH"
+}
 
 # lock_session <label>: true while a gate session with this label holds the main lock and its holder process lives.
 # The record alone is no proof: it outlives a holder that crashed.
@@ -48,11 +55,11 @@ lock_session_here() {
   return 1
 }
 
-# lock_join_session: with PARENTODO_DEV_LOCK_SESSION set (push-std.sh --session and run-merge-gate.sh --session export
-# it), the caller becomes a member of that gate session, or gets 2 when no such session holds the lock or the caller
-# runs in another worktree than the session's.
+# lock_join_session <label>: the caller becomes a member of that gate session (push-std.sh --session and
+# run-merge-gate.sh --session pass the label), or gets 2 when no such session holds the lock or the caller runs in
+# another worktree than the session's. Without a label it does nothing. No variable names a session.
 lock_join_session() {
-  local label="${PARENTODO_DEV_LOCK_SESSION:-}"
+  local label="${1:-}"
   [ -n "$label" ] || return 0
   if ! lock_session "$label"; then
     echo "dev-build-lock: no gate session '$label' holds $(lock_path). Fix: run it without --session, or start the session first: scripts/build/gate-hold.sh start $label (scripts/build/gate-hold.sh status shows who holds the lock)." >&2
@@ -91,7 +98,7 @@ lock_take() {
     echo "dev-build-lock: '$label' got its turn in the gate session '$_lock_member', but that session has ended. Fix: run it again without --session; it then waits for the lock like any other push or gate." >&2
     return 2
   fi
-  printf 'pid=%s\nkind=%s\nlabel=%s\ncwd=%s\n' "$$" "$kind" "$label" "$PWD" > "$lock"
+  printf 'pid=%s\nkind=%s\nlabel=%s\ncwd=%s\nsince=%s\n' "$$" "$kind" "$label" "$PWD" "$(date +%s)" > "$lock"
 }
 
 # Waits for the flock on fd 195. Exit 0: held, and the path still names that file. 1: the wait ran out. 3: held, but the
@@ -141,11 +148,26 @@ lock_mine() {
     exit(flock($mine, LOCK_EX | LOCK_NB) ? 0 : 1);' "$(lock_path)" 2>/dev/null
 }
 
+# lock_adopt_member: true when this process holds the main lock, or holds, by an inherited fd, the member lock of the
+# gate session that holds the main lock now; the functions then work on that member lock. It is how pre-push and a
+# push-std.sh started inside a session know the session: the held fd is the proof, and no variable is read.
+lock_adopt_member() {
+  local record label
+  ! lock_mine || return 0
+  record="$(_lock_member='' lock_holder)" || return 1
+  grep -qx 'kind=gate-session' <<<"$record" || return 1
+  label="$(sed -n 's/^label=//p' <<<"$record")"
+  _lock_member="$label" lock_mine && lock_session "$label" || return 1
+  lock_session_here "$label" "run it in that worktree." || return 1
+  _lock_member="$label"
+}
+
 # lock_holder: prints the holder record and returns 0 while the lock is held, returns 1 when it is free, 2 when the
 # answer is unknown. The probe is a shared lock, so two probes at once never read each other as a holder.
-lock_holder() {
-  local lock
-  lock="$(lock_path)"
+# lock_holder_at <lock file>: the same for the lock file it names.
+lock_holder() { lock_holder_at "$(lock_path)"; }
+lock_holder_at() {
+  local lock="$1"
   [ -e "$lock" ] || return 1
   perl -MFcntl=:flock -e '
     open(my $f, "<", $ARGV[0]) or exit 2;
