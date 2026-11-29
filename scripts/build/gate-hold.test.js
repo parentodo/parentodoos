@@ -35,7 +35,6 @@ async function session(t, repo, label, startEnv = lockEnv) {
   let said = await firstText(holder, holder.stdout);
   holder.stdout.on("data", (chunk) => { said += chunk; });
   assert.match(said, new RegExp("^gate-hold: session '" + label + "' holds \\S+ \\(pid " + holder.pid + "\\)\\. Run the gate with scripts/verify/run-merge-gate\\.sh --session " + label + ", "));
-  // Resolves once the holder has said a line that matches; rejects when it ends first.
   const heard = (line) => new Promise((resolve, reject) => {
     const check = () => { if (line.test(said)) resolve(said); };
     holder.stdout.on("data", check);
@@ -51,7 +50,6 @@ async function bareHolder(t, file) {
   assert.equal(await firstText(taker, taker.stdout), "held\n");
 }
 const FLOCK_BY_HAND = 'exec 195>>"$PARENTODO_DEV_LOCK_PATH.session"; perl -MFcntl=:flock -e \'open(my $f, ">&=", 195) or exit 1; flock($f, LOCK_EX | LOCK_NB) or exit 1\' || exit 9; ';
-// A gate run of the session that holds the member lock until its stdin ends.
 async function member(t, repo, label) {
   const run = spawn("bash", ["-c", '. "$0"; lock_join_session "$1" && lock_take gate "a gate run" && echo held && read -r _', LOCK_LIB, label], { cwd: repo, env: lockEnv, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => run.kill("SIGKILL"));
@@ -60,8 +58,7 @@ async function member(t, repo, label) {
   return { end: () => { run.stdin.end(); return ended; } };
 }
 
-// Train C, 2026-11-27: between the failed run 1 and run 2 no process held the lock, gate-running.sh said "no gate", and
-// lanes pushed and started xcodebuild. A session holds the lock while no gate run is alive.
+// A session holds the lock while no gate run is alive.
 test("a gate session holds the lock with no gate run alive: gate-running.sh reports it and a push waits for it", async (t) => {
   const { repo, onRemote, ranModes } = armed(t);
   const s = await session(t, repo, "train-c");
@@ -161,7 +158,7 @@ test("pre-push refuses a push that holds the member lock file when the session h
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");
 });
 
-// Round 3 attack, M21: the record of the dead session is still in the file, and the flock is held by somebody else.
+// The record of the dead session is still in the file, and the flock is held by somebody else.
 test("the label of a dead session gets no push through while another taker holds the lock and has written no record", async (t) => {
   const { repo, onRemote, ranModes } = armed(t);
   const s = await session(t, repo, "train-c");
@@ -174,8 +171,6 @@ test("the label of a dead session gets no push through while another taker holds
   assert.deepEqual(ranModes(), []);
 });
 
-// Round 3 attack, R3-B1: the label is in the record and in what every waiter prints, and the docs name the flag. A lane
-// that reused it from its own worktree pushed, merged and ran a gate inside the landing's session.
 test("a session takes members only from the worktree that started it", async (t) => {
   const { repo, ok, onRemote, ranModes } = armed(t);
   const other = path.join(path.dirname(repo), "other");
@@ -280,7 +275,7 @@ test("start records the top folder of its worktree, and refuses outside one", as
   assert.match(status.stdout, new RegExp("^gate-hold: session 'train-c' holds \\S+: pid \\d+, cwd " + repo + ", held for "));
 });
 
-// Round 3 attack, R3-N1: a stopped background task or an ended land session sent TERM or HUP, the holder died, and the
+// A stopped background task or an ended land session sent TERM or HUP, the holder died, and the
 // lock was free for every push while the gate run of the session still went.
 test("a stop signal releases the session only when no gate run or push of it runs", async (t) => {
   const { repo, onRemote } = armed(t);
@@ -394,7 +389,6 @@ test("status reports a hold older than the warning age and frees nothing", async
   assert.equal(hold(repo, "status").status, 0);
 });
 
-// Round 3 attack, nit: between the record and its start time status failed on the missing number and exited 1.
 test("status says a session is starting while its record has no start time yet", async (t) => {
   const { repo } = armed(t);
   const file = lockEnv.PARENTODO_DEV_LOCK_PATH;

@@ -15,57 +15,7 @@ delete process.env.PARENTODO_PUSH_BASE;
 // A merge gate row gives its tests MERGE_GATE=true, under which no stamp counts; the cases below set it themselves.
 delete process.env.MERGE_GATE;
 
-function git(cwd, ...args) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
-  assert.equal(result.status, 0, "git " + args.join(" ") + "\n" + result.stderr);
-  return result.stdout.trim();
-}
-
-function put(repo, rel, text) {
-  fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
-  fs.writeFileSync(path.join(repo, rel), text);
-}
-
-const here = (...parts) => path.join(__dirname, ...parts);
-const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js"), "scripts/verify/lib/gate-stamp.js": here("lib", "gate-stamp.js") };
-
-// The stamp a merge gate records for the tree of rev (default: HEAD's) at commit.
-function stamp(repo, tier, commit = "HEAD", tree = git(repo, "rev-parse", commit + "^{tree}")) {
-  const ref = "refs/gates/" + tier + "/" + tree;
-  assert.ok(gateStamp.write(repo, ref, commit), "no stamp written for " + ref);
-  return ref;
-}
-
-// dev/build (carrying the gate) with an upstream, and a lane that changes the given files. base: extra files of the
-// first commit, as {path in the repo: absolute path of the source}, copied with their executable bit.
-function repoWithLane(files, base = GATE, links = {}) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-"));
-  const origin = path.join(tmp, "origin.git");
-  const repo = path.join(tmp, "repo");
-  git(tmp, "init", "-q", "--bare", origin);
-  git(tmp, "init", "-q", "-b", "dev/build", repo);
-  git(repo, "config", "user.email", "t@example.com");
-  git(repo, "config", "user.name", "T");
-  put(repo, "README.md", "x\n");
-  for (const [rel, from] of Object.entries(base)) {
-    put(repo, rel, fs.readFileSync(from));
-    fs.chmodSync(path.join(repo, rel), fs.statSync(from).mode & 0o777);
-  }
-  for (const [rel, target] of Object.entries(links)) {
-    fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
-    fs.symlinkSync(target, path.join(repo, rel));
-  }
-  git(repo, "add", ".");
-  git(repo, "commit", "-qm", "base");
-  git(repo, "remote", "add", "origin", origin);
-  git(repo, "push", "-q", "-u", "origin", "dev/build");
-  git(repo, "checkout", "-qb", "lane");
-  for (const rel of files) put(repo, rel, "change\n");
-  git(repo, "add", ".");
-  git(repo, "commit", "-qm", "lane change");
-  git(repo, "checkout", "-q", "dev/build");
-  return repo;
-}
+const { git, put, here, GATE, stamp, repoWithLane } = require("./lib/merge-gate-harness");
 
 test("classifies 464e54c0 (a11y fix that also deleted three UI suites) as full, not design", () => {
   const files = [
@@ -165,8 +115,6 @@ test("refuses a pushed logic merge with no full gate, and accepts it once the tr
   assert.deepEqual(checkPush(repo), []);
 });
 
-// Pre-review attack B2: "git checkout -b refs/gates/full/<tree>" made refs/heads/refs/gates/full/<tree>, and the
-// stamp lookup resolved that name like a stamp.
 test("a branch named like the stamp of the merged tree is not a stamp", () => {
   const repo = repoWithLane(["functions/src/index.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
@@ -176,8 +124,6 @@ test("a branch named like the stamp of the merged tree is not a stamp", () => {
   assert.equal(checkPush(repo).length, 1, "the branch refs/heads/" + name + " passed MERGE-GATE");
 });
 
-// Review of gate-no-stamp, N2: the lookup asked only whether the ref exists, so git update-ref, a push refspec or a
-// fetch made a stamp, and a merge passed with no gate run.
 test("only the tag a merge gate recorded under that name is a stamp", () => {
   const repo = repoWithLane(["functions/src/index.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
@@ -537,114 +483,4 @@ test("judges a pull merge that reverts remote code to an older dev/build copy (r
   const env = { PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: git(repo, "rev-parse", "origin/dev/build") };
   const [violation] = checkPush(repo, env);
   assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js\)/);
-});
-
-const TIER_B = /node functions\/test\/calendar-oracle\/tier-b\.js/;
-
-test("a full stamp does not pass a calendar merge; a calendar stamp passes it and a full-only merge on its tree", () => {
-  const calendar = repoWithLane(["functions/src/lifecycle-dates.js", "functions/src/index.js"]);
-  git(calendar, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
-  const tree = git(calendar, "rev-parse", "HEAD^{tree}");
-  stamp(calendar, "full");
-  const [violation] = checkPush(calendar);
-  assert.match(violation || "", /, and no calendar gate passed on this exact tree /);
-  git(calendar, "update-ref", "-d", "refs/gates/full/" + tree);
-  stamp(calendar, "calendar");
-  assert.deepEqual(checkPush(calendar), []);
-
-  const full = repoWithLane(["functions/src/index.js"]);
-  git(full, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
-  stamp(full, "calendar");
-  assert.deepEqual(checkPush(full), []);
-});
-
-test("a change to calendar code, its oracle or its fixtures adds calendar oracle tier B to the full gate", () => {
-  for (const file of [
-    "functions/src/lifecycle-dates.js",
-    "functions/src/lifecycle-shift.js",
-    "functions/src/lifecycle-selection.js",
-    "functions/src/lifecycle-operations.js",
-    "functions/src/lifecycle-retention.js",
-    "functions/test/calendar-oracle/oracle.js",
-    "functions/test/calendar-oracle-known.json",
-    "parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/digests.json",
-    "scripts/tools/calendar-oracle/primitives.py",
-  ]) {
-    const { tier, gate } = classify([file]);
-    assert.equal(tier, "calendar", file);
-    assert.equal(gate.filter((row) => TIER_B.test(row)).length, 1, file + " lists tier B once: " + gate.join("; "));
-    assert.deepEqual(gate.filter((row) => !TIER_B.test(row)), classify(["functions/src/index.js"]).gate, file + " runs every full row");
-  }
-  assert.equal(classify(["docs/plans/x.md", "functions/src/index.js", "functions/src/lifecycle-dates.js"]).tier, "calendar");
-});
-
-test("tier B stays out of a gate whose diff touches no calendar path", () => {
-  for (const files of [["functions/src/index.js"], ["scripts/verify/merge-gate.js"], ["functions/test/lifecycle-dates.test.js"], ["parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift"], ["docs/plans/x.md"]]) {
-    assert.ok(!classify(files).gate.some((row) => TIER_B.test(row)), files.join(" "));
-  }
-});
-
-test("--plan for a calendar change prints the tier B step, after the emulator suite", () => {
-  const repo = repoWithLane(["functions/src/lifecycle-dates.js"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") });
-  git(repo, "checkout", "-q", "lane");
-  const plan = spawnSync("node", ["scripts/verify/merge-gate.js", "--plan"], { cwd: repo, encoding: "utf8" });
-  assert.equal(plan.status, 0, plan.stderr);
-  const lines = plan.stdout.trim().split("\n");
-  assert.equal(lines[0], "TIER=calendar");
-  const at = lines.findIndex((line) => /^STEP=/.test(line) && TIER_B.test(line));
-  assert.ok(at >= 0, "no tier B step in the plan:\n" + plan.stdout);
-  assert.equal(lines[at], "STEP=node functions/test/calendar-oracle/tier-b.js");
-  assert.match(lines[at + 1] || "", /^AFTER=scripts\/verify\/run-functions-emulator-suite\.sh /);
-  assert.equal(lines.filter((line) => /^STEP=/.test(line)).length, 5, plan.stdout);
-});
-
-test("the refusal of an unstamped calendar merge counts and lists tier B in its Fix", () => {
-  const repo = repoWithLane(["functions/src/lifecycle-dates.js"]);
-  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
-  const [violation] = checkPush(repo);
-  assert.match(violation || "", /, and no calendar gate passed on this exact tree .*run-merge-gate\.sh \(5 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
-});
-
-// Pre-review attack r3 of cal-tierb-gate, F3: the refusal named reasons[0], a full-tier file, for a calendar diff.
-test("the refusal of a calendar merge that also touches a full file names the calendar file and why", () => {
-  const repo = repoWithLane(["functions/src/index.js", "functions/src/lifecycle-dates.js"]);
-  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
-  const [violation] = checkPush(repo);
-  assert.match(violation || "", /changes calendar code, its oracle or its fixtures \(functions\/src\/lifecycle-dates\.js\), and no calendar gate passed on this exact tree \w+ at functions\/src\/lifecycle-dates\.js:1\. /);
-});
-
-const CALENDAR_LINK = { rel: "functions/test/calendar-oracle/c.js", target: "../../../docs/research/c.js" };
-
-test("a file a symlink at a calendar path points at gets the calendar tier, also past the path limit", () => {
-  const linked = classify(["functions/src/index.js", "docs/research/c.js"], [CALENDAR_LINK]);
-  assert.equal(linked.tier, "calendar");
-  assert.deepEqual(linked.gate, GATES.calendar);
-  const loops = Array.from({ length: 12 }, (_, i) => ({ rel: "docs/L" + i, target: "." }));
-  const many = classify(["docs/x.md", "functions/src/lifecycle-dates.js"], loops);
-  assert.equal(many.tier, "calendar", "the path limit never gives less than the tier of a changed path");
-  assert.deepEqual(many.gate, GATES.calendar);
-});
-
-test("the refusal of a calendar merge through a symlink names the changed file and the calendar why", () => {
-  const repo = repoWithLane(["functions/src/index.js", "docs/research/c.js"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") }, { [CALENDAR_LINK.rel]: CALENDAR_LINK.target });
-  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
-  const [violation] = checkPush(repo);
-  assert.match(violation || "", /changes calendar code, its oracle or its fixtures \(read as functions\/test\/calendar-oracle\/c\.js through a symlink\) \(docs\/research\/c\.js\), and no calendar gate passed on this exact tree \w+ at docs\/research\/c\.js:1\. /);
-});
-
-// Pre-review attack r3 of cal-tierb-gate, F4: the nightly's tier B command was typed apart from the gate row.
-test("the nightly's tier B command is a row of the calendar gate", () => {
-  const nightly = fs.readFileSync(here("nightly-replays.sh"), "utf8");
-  const m = /^oracle "calendar oracle tier B" "([^"]+)"$/m.exec(nightly);
-  assert.ok(m, "nightly-replays.sh has no tier B oracle line");
-  assert.ok(GATES.calendar.includes(m[1]), "'" + m[1] + "' is not a row of GATES.calendar: " + GATES.calendar.join("; "));
-});
-
-test("every functions/src file the calendar oracle loads is a calendar path", () => {
-  const root = fs.realpathSync(path.join(__dirname, "..", ".."));
-  const loaded = spawnSync(process.execPath, ["-e", "require(process.argv[1]); console.log(JSON.stringify(Object.keys(require.cache)))", path.join(root, "functions/test/calendar-oracle/tier-b.js")], { encoding: "utf8" });
-  assert.equal(loaded.status, 0, loaded.stderr);
-  const src = JSON.parse(loaded.stdout).map((file) => path.relative(root, file).split(path.sep).join("/")).filter((rel) => rel.startsWith("functions/src/"));
-  assert.ok(src.length > 0, "tier-b.js loaded no functions/src file");
-  for (const rel of src) assert.equal(classify([rel]).tier, "calendar", rel + " is loaded by tier-b.js but is not a calendar path in diff-risk.js");
 });

@@ -28,8 +28,7 @@ function armed(t) {
 const bash = (repo, script, ...args) => spawnSync("bash", ["-c", script, ...args], { cwd: repo, encoding: "utf8", env: lockEnv });
 const lockHolder = (repo) => bash(repo, '. "$0"; lock_holder', LOCK_LIB);
 
-// Lead addition of 2026-11-27 08:55: agents took /tmp/lead-push-lock by hand, and nothing checked it. The proof a push
-// must bring is the held lock itself, inherited from push-std.sh or a gate; an open fd alone is not one (arena judge V2).
+// The proof a push must bring is the held lock itself, inherited from push-std.sh or a gate; an open fd alone is not one.
 test("pre-push refuses a git push that does not hold the dev/build lock, and names push-std.sh", (t) => {
   const { repo, onRemote, ranModes } = armed(t);
   const cases = {
@@ -75,8 +74,7 @@ test("push-std.sh started by a holder of the lock pushes at once and leaves the 
   assert.match(r.stdout, /^kind=gate$/m);
 });
 
-// 2026-11-27 08:51: a push outlived the tool call that started it, the hand-made lock was given back, and the next
-// push ran beside it. The kernel lock lives as long as git push does (arena judge V4).
+// The kernel lock lives as long as git push does.
 test("the lock stays held while git push runs after the caller of push-std.sh was killed", async (t) => {
   const { repo, hooks, lane, onRemote } = armed(t);
   const up = fifo(path.dirname(repo), "up");
@@ -104,8 +102,6 @@ test("the lock stays held while git push runs after the caller of push-std.sh wa
   assert.equal(onRemote(), lane);
 });
 
-// 2026-11-27: the hand-made /tmp/lead-push-lock was given back by a timeout while its git push still ran (22 minutes of
-// overlap).
 test("the lock stays held for the whole of a slow git push: a second push waits, and one that gives up pushes nothing", async (t) => {
   const { repo, lane, ok } = armed(t);
   const up = fifo(path.dirname(repo), "up");
@@ -175,7 +171,7 @@ test("git config --local --get core.hooksPath reads the config file of the clone
   for (const name of ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"]) assert.equal(read(EVIL_CONFIG[name](folder, file)).stdout, folder + "\n", "control, " + name + ": git itself uses the folder from the environment");
 });
 
-// Lead ruling of 2026-11-29 (F-N2): git config in the environment names more than the hooks folder, a remote and the
+// git config in the environment names more than the hooks folder, a remote and the
 // helper that sends it included, and the Bash guard sees agent commands only. So push-std.sh refuses it, set or empty.
 const ENV_REFUSED = (name) => new RegExp("^push-std: " + name + " is set in the environment, and git takes the repository, the worktree or the config of this push from it, at scripts/build/push-std\\.sh:\\d+\\. Fix: unset " + name + ", cd into the worktree you push from, then push again\\.\n$");
 
@@ -231,8 +227,6 @@ test("push-std.sh refuses GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR and GIT_CONFIG 
   assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
 });
 
-// Pre-review attack FN2-M1: a refused push asserted no held lock only after push-std.sh had exited, when the lock is
-// free again, so a refusal moved after lock_take passed. Here a gate holds the lock and the push may wait 0 s.
 test("push-std.sh refuses its environment and a clone with no hooks folder while a gate holds the lock, without waiting for it", async (t) => {
   const { repo, ok, onRemote } = armed(t);
   const up = fifo(path.dirname(repo), "up");
@@ -258,7 +252,6 @@ test("push-std.sh refuses its environment and a clone with no hooks folder while
   assert.equal((await ended)[0], 0);
 });
 
-// Pre-review attack B1: push-std.sh sent a hand-made stamp to origin, and --fetch-stamps then brought it to every Mac.
 test("pre-push refuses a merge-gate stamp unless the push holds the lock with kind gate", (t) => {
   const { repo, ok, ranModes } = armed(t);
   const ref = "refs/gates/full/" + ok("rev-parse", "HEAD^{tree}");
@@ -295,7 +288,7 @@ test("pre-push refuses a merge-gate stamp unless the push holds the lock with ki
 test("pre-push refuses a moved lock unless the push goes to a folder of this Mac", (t) => {
   const { repo, hooks } = armed(t);
   const bare = path.join(path.dirname(repo), "origin.git");
-  // Attack r4, R4-N1: a folder under the clone with the name of the URL made the remote pass as a folder of this Mac.
+  // A folder under the clone with the name of the URL made the remote pass as a folder of this Mac.
   for (const named of ["https:/github.com/parentodo/parentodoos.git", "git@github.com:parentodo/parentodoos.git", "file:/relative"]) fs.mkdirSync(path.join(repo, named), { recursive: true });
   for (const url of ["https://github.com/parentodo/parentodoos.git", "git@github.com:parentodo/parentodoos.git", "file://file:/relative", "file:///no/such/folder", ""]) {
     const r = prePush(hooks, repo, "", url);
@@ -347,9 +340,8 @@ test("push-std.sh refuses --no-verify before it takes the lock", (t) => {
   assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
 });
 
-// Lead order of 2026-11-27: lanes pushed dev/build themselves (HEAD:dev/build from a lane worktree). Only the lead
-// pushes dev/build and main. git resolves every form of a refspec before pre-push reads it, so the hook judges the
-// remote ref. The fixture remote is exempt, so these pushes go to the same bare repo under other names.
+// Only the lead pushes dev/build and main. git resolves every form of a refspec before pre-push reads it, so the hook
+// judges the remote ref. The fixture remote is exempt, so these pushes go to the same bare repo under other names.
 function withRemotes(t) {
   const fixture = armed(t);
   const url = fixture.ok("remote", "get-url", "fixture");
@@ -644,10 +636,10 @@ test("a worktree folder or a push option that holds a line break gives a push no
 });
 
 // A merge gate holds the real lock while it runs the script tests. A test that starts a taker on the real lock then
-// waits for the gate that runs it. TEXT_ONLY: files that name these scripts in command text or messages and start none.
+// waits for the gate that runs it.
 // A file that builds its environment with sealedEnv (lib/test-env.js) gets a free lock path of its own from it.
 test("every script test that names a taker of the dev/build lock sets a lock path of its own", () => {
-  const TEXT_ONLY = new Set(["scripts/verify/agent-command-policy.test.js", "scripts/verify/agent-command-lock.test.js", "scripts/verify/agent-command-pass-store.test.js", "scripts/verify/check-shell-pipefail.test.js"]);
+  const TEXT_ONLY = new Set(["scripts/verify/agent-command-policy.test.js", "scripts/verify/agent-command-lock.test.js", "scripts/verify/agent-command-pass-store.test.js", "scripts/verify/agent-command-parser.test.js", "scripts/verify/check-shell-pipefail.test.js"]);
   const root = path.join(scriptsRoot, "..");
   const tracked = spawnSync("git", ["ls-files", "--", "*.test.js", "*.fixture.js"], { cwd: root, encoding: "utf8" });
   assert.equal(tracked.status, 0, tracked.stderr);

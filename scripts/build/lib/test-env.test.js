@@ -44,7 +44,7 @@ test("sealedEnv drops every sealed switch, keeps context, lets extra set any of 
   assert.equal(process.env.PARENTODO_RENDER_NO_SKIP, "1", "sealedEnv changed the caller's own environment");
 });
 
-// Pre-review attack FN2-N2: push-std.sh refuses every GIT_CONFIG_* name, so a caller's GIT_CONFIG_NOSYSTEM=1 turned the
+// push-std.sh refuses every GIT_CONFIG_* name, so a caller's GIT_CONFIG_NOSYSTEM=1 turned the
 // --push row of run-merge-gate.test.js red.
 test("sealedEnv drops every git config variable of the caller and lets extra set one", (t) => {
   const saved = { ...process.env };

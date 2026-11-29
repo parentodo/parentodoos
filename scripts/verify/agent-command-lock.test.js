@@ -6,7 +6,6 @@ const { evaluate } = require("./agent-command-policy");
 const idOf = (command) => (evaluate(command).allowed ? "allowed" : evaluate(command).id);
 const TREE = "f56e2fce5fa20000000000000000000000000000";
 
-// Pre-review attack of fix/fast-path-lock, B1: push-std.sh is the sanctioned push, and it sent a hand-made stamp to origin.
 test("refuses a merge-gate stamp pushed through push-std.sh", () => {
   for (const command of [
     "scripts/build/push-std.sh origin HEAD:refs/gates/full/" + TREE,
@@ -18,7 +17,7 @@ test("refuses a merge-gate stamp pushed through push-std.sh", () => {
   assert.equal(idOf("scripts/build/push-std.sh -u origin fix/fast-path-lock"), "allowed");
 });
 
-// B2: a branch named refs/gates/... resolved as a stamp, and the volumes here do not tell refs/Gates from refs/gates.
+// A branch named refs/gates/... resolved as a stamp, and the volumes here do not tell refs/Gates from refs/gates.
 test("refuses a branch named like a stamp and a stamp written under another letter case", () => {
   for (const command of [
     "git checkout -b refs/gates/full/" + TREE,
@@ -38,7 +37,7 @@ test("refuses a branch named like a stamp and a stamp written under another lett
   }
 });
 
-// B3: after an unlink the holder keeps a lock on a file no path names, and the next taker gets a new file at once.
+// After an unlink the holder keeps a lock on a file no path names, and the next taker gets a new file at once.
 // The file text is the holder record pre-push reads the kind from, so a write to it is refused too.
 test("refuses a command that removes, moves or rewrites the dev/build lock file", () => {
   for (const command of [
@@ -61,7 +60,7 @@ test("refuses a command that removes, moves or rewrites the dev/build lock file"
   }
 });
 
-// Round 3 attack, R3-B3: a list of removers always lacks one (grm deleted the file of a held lock). The rule lists the
+// A list of removers always lacks one (grm deleted the file of a held lock). The rule lists the
 // programs that only read; every other program that names the file is refused.
 test("refuses every program that names the dev/build lock file, except the ones that only read it", () => {
   const lock = "/tmp/parentodo-dev-build.lock";
@@ -136,7 +135,7 @@ test("refuses a glob that reaches the dev/build lock file through dot parts, dou
   }
 });
 
-// The rule judges every program now, so a word that is no path of the lock folder must not read as a glob of it.
+// The rule judges every program, so a word that is no path of the lock folder must not read as a glob of it.
 test("allows words with glob characters that cannot be a path of the dev/build lock file", () => {
   for (const command of [
     "grep -E '(a|b)' f",
@@ -161,7 +160,6 @@ test("allows words with glob characters that cannot be a path of the dev/build l
   }
 });
 
-// Review of gate-no-stamp, N2: the ways to make a refs/gates ref or a stamp tag that the guard did not see.
 test("refuses the other ways to write a merge-gate stamp: packed-refs, fast-import, a tag object, a refspec that covers refs/gates", () => {
   for (const command of [
     "echo 'abc refs/gates/t0/" + TREE + "/" + TREE + "' >> .git/packed-refs",
@@ -214,7 +212,7 @@ test("refuses the other ways to write a merge-gate stamp: packed-refs, fast-impo
   }
 });
 
-// R3-N1: the holder of a gate session is one perl process, and the guard let "pkill -f" and "kill <pid>" stop it.
+// The holder of a gate session is one perl process, and the guard let "pkill -f" and "kill <pid>" stop it.
 test("refuses kill, pkill and killall that can stop the holder of a gate session", () => {
   const holder = { pid: 4242, name: "perl", args: "perl /Volumes/Build/Worktrees/land/scripts/build/lib/gate-hold-holder.pl train-c" };
   const verdict = (command, session = () => holder) => evaluate(command, 0, false, { session });
@@ -279,7 +277,7 @@ test("refuses kill, pkill and killall that can stop the holder of a gate session
   assert.equal(evaluate("kill 4242").allowed, true, "evaluate without a session reader looked for a holder");
 });
 
-// N2 of the same attack: these send commits without pre-push, so without the lock, the receipts and the checks.
+// These send commits without pre-push, so without the lock, the receipts and the checks.
 test("refuses the git commands that push without the pre-push hook", () => {
   for (const command of [
     "git send-pack ../origin.git HEAD:refs/heads/dev/build",
@@ -298,7 +296,7 @@ test("refuses the git commands that push without the pre-push hook", () => {
   }
 });
 
-// Round 2 attack, R2-B1: the main checkout's pre-push on disk is older than the lock, so there a raw push runs beside a gate
+// The main checkout's pre-push on disk is older than the lock, so there a raw push runs beside a gate
 // and no hook refuses it. push-std.sh is the one push an agent runs.
 test("refuses a raw git push and names push-std.sh", () => {
   for (const command of [
@@ -354,7 +352,7 @@ test("refuses a raw git push and names push-std.sh", () => {
   assert.equal(idOf("scripts/build/push-std.sh --session train-c origin HEAD:refs/gates/full/" + TREE), "CHECK-PASS-FORGED");
 });
 
-// R2-B2: node resolves merge-gate without its extension, and that run wrote a stamp.
+// node resolves merge-gate without its extension, and that run wrote a stamp.
 test("refuses the pass writers named without .js", () => {
   for (const command of [
     "node scripts/verify/merge-gate --record full",
@@ -376,7 +374,7 @@ test("refuses the pass writers named without .js", () => {
   }
 });
 
-// Round 2 attack, N6: a glob that the shell expands to the lock file removes it like its name does.
+// A glob that the shell expands to the lock file removes it like its name does.
 test("refuses a file writer whose glob can match the dev/build lock file", () => {
   for (const command of [
     "rm -f /tmp/*.lock",
@@ -414,8 +412,8 @@ test("refuses a file writer whose glob can match the dev/build lock file", () =>
   }
 });
 
-// Lead order of 2026-11-27: lanes pushed dev/build themselves. Only the lead pushes it, with the id of the commit it
-// gated written out, so the push cannot send another commit than the one the lead looked at.
+// Only the lead pushes it, with the id of the commit it gated written out, so the push cannot send another commit than
+// the one the lead looked at.
 test("refuses a push to dev/build through push-std.sh unless it carries --lead-dev-build and a full commit id", () => {
   const ID = "a".repeat(40);
   for (const command of [

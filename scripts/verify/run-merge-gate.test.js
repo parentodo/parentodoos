@@ -332,7 +332,7 @@ test("gate-runner.js run directly on a dirty tree refuses and runs nothing", (t)
   assert.equal(stamp(l.repo), "");
 });
 
-// The stamp push once came from gate-runner.js, which cannot hand the lock to git: Node passes no inherited fd to a child.
+// Node passes no inherited fd to a child.
 test("gate-runner.js --push is refused, with the script that pushes the stamp", (t) => {
   const l = lane(t, ["touch ran"]);
   const r = spawnSync("node", ["scripts/verify/gate-runner.js", "--base", "dev/build", "--push"], { cwd: l.repo, env: l.env, encoding: "utf8" });
@@ -366,7 +366,7 @@ function heldGate(t, l, extra = {}) {
 const WAITING_ROW = "echo up > ../up; read -r _ < ../go";
 const takeLock = (l, wait) => spawnSync("bash", ["-c", '. scripts/build/lib/flock-unit.sh; lock_take push "the next push"'], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: wait }, encoding: "utf8" });
 
-// Lead decision of 2026-11-27 08:50: one gate at a time on a Mac, by a lock and not by a habit.
+// One gate at a time on a Mac, by a lock and not by a habit.
 test("a second gate waits for the first one, names it, and runs once the first has ended", async (t) => {
   const first = lane(t, [WAITING_ROW]);
   const second = lane(t, ["touch ../ran"]);
@@ -418,7 +418,6 @@ test("--push sends the stamp through pre-push while the gate still holds the loc
   assert.equal(takeLock(l, "0").status, 0, "the lock is still held after the gate ended");
 });
 
-// Train C, 2026-11-27: run 1 failed, and until run 2 started the lock was free and gate-running.sh said "no gate".
 test("a gate session keeps the lock from a failed run to its rerun, and the rerun sends its stamp inside it", async (t) => {
   const l = lane(t, ["test -f ../fixed"]);
   const origin = path.join(l.dir, "origin.git");

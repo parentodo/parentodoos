@@ -5,7 +5,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-// The first text the child writes to the stream.
 function firstText(child, stream) {
   return new Promise((resolve, reject) => {
     stream.once("data", (chunk) => resolve(String(chunk)));

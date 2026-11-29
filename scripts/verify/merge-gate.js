@@ -31,7 +31,6 @@ function git(cwd, args, allowFail = false, env = process.env) {
 
 const paths = (cwd, a, b) => changedPaths({ root: cwd, from: a + "..." + b });
 
-// The ref a gate of tier records for tree.
 const gateRef = (tier, tree) => "refs/gates/" + tier + "/" + tree;
 
 // The stamp refs that cover tier for tree, each with what it is (lib/gate-stamp.js): only "stamp" counts. A merge gate
