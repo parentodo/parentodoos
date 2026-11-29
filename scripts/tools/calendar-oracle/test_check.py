@@ -228,9 +228,9 @@ def scratch_root(d):
     return os.path.join(d, "scripts", "tools", "calendar-oracle")
 
 
-def run_script(tool, *args):
+def run_script(tool, *args, env=None):
     r = subprocess.run([sys.executable, "-I", os.path.join(tool, "calendar-oracle.py"), *args],
-                       capture_output=True, text=True, timeout=600)
+                       capture_output=True, text=True, timeout=600, env=dict(os.environ, **(env or {})))
     return r.returncode, r.stdout, r.stderr
 
 
@@ -359,6 +359,82 @@ def _():
                 data = fh.read()
         h.update(("%s %s\n" % (name, hashlib.sha256(data).hexdigest())).encode())
     return CLI.generator_sources_sha256() == h.hexdigest() or (CLI.generator_sources_sha256(), h.hexdigest())
+
+
+def restamp(tool):
+    """Rewrite generator_sources_sha256 in the scratch fixture headers to the scratch tree's digest:
+    the header-only change that regenerating after a row-neutral code landing writes."""
+    probe = ("import importlib.util, sys\n"
+             "s = importlib.util.spec_from_file_location('cli', sys.argv[1])\n"
+             "m = importlib.util.module_from_spec(s)\n"
+             "s.loader.exec_module(m)\n"
+             "print(m.generator_sources_sha256())\n")
+    r = subprocess.run([sys.executable, "-I", "-c", probe, os.path.join(tool, "calendar-oracle.py")],
+                       capture_output=True, text=True, timeout=600, check=True)
+    out_dir = os.path.join(tool, "..", "..", "..", CLI.OUT_REL)
+    for name in CLI.GENERATED:
+        rewrite(out_dir, name, lambda obj: obj["header"].update(generator_sources_sha256=r.stdout.strip()))
+
+
+def edit_file(path, old, new):
+    with open(path, encoding="utf-8") as fh:
+        src = fh.read()
+    if src.count(old) != 1:
+        raise AssertionError("%s no longer has the anchor %r" % (os.path.basename(path), old))
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(src.replace(old, new))
+
+
+CORE_CYCLE_LINE = 'CORE_CYCLE = [s for s in FULL if "2020-01-01" <= s <= "2047-12-31"]'
+
+
+@case("an environment variable a generator module reads cannot change the rows: --rows with it set is the committed chunk")
+def _():
+    d = tempfile.mkdtemp(prefix="calendar-oracle-env-")
+    try:
+        tool = scratch_root(d)
+        edit_file(os.path.join(tool, "ops.py"), CORE_CYCLE_LINE,
+                  'CORE_CYCLE = [s for s in FULL if os.environ.get("ORACLE_ANCHOR_FIRST", "2020-01-01") <= s <= "2047-12-31"]')
+        restamp(tool)
+        code, _o, err = run_script(tool, "--rows", "O8", "r00|2020s|m1", env={"ORACLE_ANCHOR_FIRST": "2021-01-01"})
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return code == 0 and "same as the committed" in err or (code, err[-400:])
+
+
+@case("--check-quick refuses a data file the generator reads that no header digest covers (anchors.json through load_dir)")
+def _():
+    d = tempfile.mkdtemp(prefix="calendar-oracle-data-")
+    try:
+        tool = scratch_root(d)
+        data = os.path.join(tool, "anchors.json")
+        with open(data, "w", encoding="utf-8") as fh:
+            fh.write('{"first": "2020-01-01"}\n')
+        edit_file(os.path.join(tool, "calendar-oracle.py"), "    rules_list = ops.bundle_rules(ROOT)\n",
+                  "    rules_list = ops.bundle_rules(ROOT)\n"
+                  "    first = load_dir(HERE, (\"anchors.json\",))[\"anchors.json\"][\"first\"]\n"
+                  "    ops.CORE_CYCLE[:] = [s for s in ops.CORE_CYCLE if s >= first]\n")
+        restamp(tool)
+        with open(data, "w", encoding="utf-8") as fh:
+            fh.write('{"first": "2021-01-01"}\n')
+        code, out, err = run_script(tool, "--check-quick")
+        rows = run_script(tool, "--rows", "O8", "r00|2020s|m1")[2] if code == 0 else ""
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return code == 1 and "anchors.json" in err or (code, out[-300:], err[-400:], rows[-200:])
+
+
+@case("--check-quick refuses a package that shadows a generator module (ops/__init__.py beside ops.py)")
+def _():
+    d = tempfile.mkdtemp(prefix="calendar-oracle-shadow-")
+    try:
+        tool = scratch_root(d)
+        os.makedirs(os.path.join(tool, "ops"))
+        shutil.copy(os.path.join(tool, "ops.py"), os.path.join(tool, "ops", "__init__.py"))
+        code, out, err = run_script(tool, "--check-quick")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return code == 1 and os.path.join("ops", "__init__.py") in err or (code, out[-300:], err[-400:])
 
 
 @case("files other tools write (ios-known.json, wire-requests.json, a new one) are not compared: --check exits 0")
