@@ -103,23 +103,45 @@ test("built product: an executable that is not a Mach-O file is a failure, never
   assertHit(checkProduct(t, appFixture(t, { Parentodo: Buffer.from("#!/bin/sh\n") })), /Parentodo\.app\/Parentodo: .*not a Mach-O/);
 });
 
-test("built product: a test bundle xcodebuild test puts in the app is skipped and named", (t) => {
+test("built product: a test bundle in PlugIns is read like any other file, never skipped by its name", (t) => {
   const result = checkProduct(t, appFixture(t, { "PlugIns/ParentodoTests.xctest/ParentodoTests": "loc-link.dylib" }));
-  assert.equal(result.status, 0, result.out);
-  assert.match(result.stdout, /skipped .*PlugIns\/ParentodoTests\.xctest\/ParentodoTests/);
+  assertHit(result, /PlugIns\/ParentodoTests\.xctest\/ParentodoTests: otool -L/);
+  assert.doesNotMatch(result.stdout, /skipped/);
 });
 
-test("built product: a file identical to Xcode's own test support copy is skipped; a changed copy is a hit", (t) => {
+function xcodeWithCopy(t, fixture) {
   const developerDir = tempDir(t, "privacy-xcode-");
-  const xcodeCopy = path.join(developerDir, "Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework/XCTestCore");
-  fs.mkdirSync(path.dirname(xcodeCopy), { recursive: true });
-  fs.copyFileSync(path.join(BINARIES, "loc-link.dylib"), xcodeCopy);
+  const copy = path.join(developerDir, "Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework/XCTestCore");
+  fs.mkdirSync(path.dirname(copy), { recursive: true });
+  fs.copyFileSync(path.join(BINARIES, fixture), copy);
+  return { developerDir, copy };
+}
+
+function oneByteChanged(name) {
+  const bytes = Buffer.from(binary(name));
+  bytes[bytes.length - 1] ^= 0xff;
+  return bytes;
+}
+
+test("built product: a file identical to Xcode's own test support copy is skipped; a changed copy is a hit", (t) => {
+  const { developerDir, copy } = xcodeWithCopy(t, "loc-link.dylib");
+  const sha256 = require("node:crypto").createHash("sha256").update(binary("loc-link.dylib")).digest("hex");
   const same = checkProduct(t, appFixture(t, { "Frameworks/XCTestCore.framework/XCTestCore": "loc-link.dylib" }), { PRIVACY_SCAN_DEVELOPER_DIR: developerDir });
   assert.equal(same.status, 0, same.out);
   assert.match(same.stdout, /skipped .*Frameworks\/XCTestCore\.framework\/XCTestCore/);
-  assert.ok(same.stdout.includes(xcodeCopy), same.out);
-  const changed = appFixture(t, { "Frameworks/XCTestCore.framework/XCTestCore": Buffer.concat([binary("loc-link.dylib"), Buffer.from("x")]) });
+  assert.ok(same.stdout.includes("sha256 " + sha256 + " of Xcode's " + copy), same.out);
+  const changed = appFixture(t, { "Frameworks/XCTestCore.framework/XCTestCore": oneByteChanged("loc-link.dylib") });
   assertHit(checkProduct(t, changed, { PRIVACY_SCAN_DEVELOPER_DIR: developerDir }), /Frameworks\/XCTestCore\.framework\/XCTestCore: otool -L/);
+});
+
+test("built product: inside a test bundle only Xcode's exact bytes are skipped; a one-byte-modified copy is a hit", (t) => {
+  const { developerDir } = xcodeWithCopy(t, "loc-link.dylib");
+  const rel = "PlugIns/ParentodoTests.xctest/Frameworks/XCTestCore.framework/XCTestCore";
+  const same = checkProduct(t, appFixture(t, { [rel]: "loc-link.dylib" }), { PRIVACY_SCAN_DEVELOPER_DIR: developerDir });
+  assert.equal(same.status, 0, same.out);
+  assert.match(same.stdout, /skipped \S+XCTestCore \(sha256 [0-9a-f]{64} of Xcode's /);
+  assertHit(checkProduct(t, appFixture(t, { [rel]: oneByteChanged("loc-link.dylib") }), { PRIVACY_SCAN_DEVELOPER_DIR: developerDir }),
+    /ParentodoTests\.xctest\/Frameworks\/XCTestCore\.framework\/XCTestCore: otool -L/);
 });
 
 test("built product: in the merge gate a missing app binary fails, and outside it that is a note", (t) => {
@@ -167,7 +189,7 @@ test("built product: a strong link of libswiftCoreLocation is a hit; only the we
     /Parentodo\.debug\.dylib: otool -L: \/usr\/lib\/swift\/libswiftCoreLocation\.dylib \(compatibility version [\d.]+, current version [\d.]+\)$/m);
 });
 
-test("built product: only a test bundle directly in PlugIns is skipped, not a .xctest folder anywhere else", (t) => {
+test("built product: a .xctest folder anywhere in the app is read", (t) => {
   assertHit(checkProduct(t, appFixture(t, { "Frameworks/Hidden.xctest/Hidden": "loc-link.dylib" })), /Frameworks\/Hidden\.xctest\/Hidden: otool -L/);
   assertHit(checkProduct(t, appFixture(t, { "PlugIns/Widget.appex/PlugIns/Inner.xctest/Inner": "loc-link.dylib" })), /Inner\.xctest\/Inner: otool -L/);
 });

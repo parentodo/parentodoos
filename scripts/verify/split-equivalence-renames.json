@@ -432,5 +432,19 @@
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
     "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "scripts/verify/privacy-product.test.js",
+    "from": "js: built product: a test bundle xcodebuild test puts in the app is skipped and named",
+    "to": "js: built product: a test bundle in PlugIns is read like any other file, never skipped by its name",
+    "reason": "Lead decision r9 (2026-11-28): a test-support file is skipped only when its sha256 equals a file of the installed Xcode, never by its name, so a PlugIns .xctest bundle is now read and the old name says the opposite.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/privacy-product.test.js",
+    "from": "js: built product: only a test bundle directly in PlugIns is skipped, not a .xctest folder anywhere else",
+    "to": "js: built product: a .xctest folder anywhere in the app is read",
+    "reason": "Lead decision r9 (2026-11-28): a test-support file is skipped only when its sha256 equals a file of the installed Xcode, never by its name, so a PlugIns .xctest bundle is now read and the old name says the opposite.",
+    "commit": "0000000"
   }
 ]
