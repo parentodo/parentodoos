@@ -279,7 +279,7 @@ Orca 레인마다 사소한 수정 때마다 빌드를 요청하면 쿼터를 �
 |---|---|---|
 | R1 | `.gitignore:105`, `parentodo-ios/project.yml` | 생성 프로젝트 제외와 XcodeGen 설정 |
 | R2 | `scripts/build/lib/test-passes.sh` at 996e3026, lines 38-48,225-237,255-330,354-466 | 세 테스트 pass, emulator 초기화, 실행 수, coverage 산출물 |
-| R3 | `scripts/dev/emulator-lib.sh:78-94`, `scripts/build/build-slot.sh:228-295` | localhost 포트·프로세스·슬롯 상태 |
+| R3 | `scripts/dev/emulator-lib.sh:78-94`, `scripts/build/build-slot.sh`의 `leased_slots`~`choose_derived_data` | localhost 포트·프로세스·슬롯 상태 |
 | R4 | `parentodo-ios/fastlane/Fastfile:40-107,115-174` | plist, match, 서명, 아카이브, 업로드 |
 | R5 | `scripts/release/release-verify.sh:18-61` | 브랜치·HEAD·시뮬레이터·릴리스 게이트 |
 | R6 | `scripts/review/review-receipt.sh` 의 `RECEIPTS_DIR`, `cmd_record`, `scripts/review/lib/verify-report.sh` 의 `receipt_reports` | 리뷰 영수증과 보고서 경로·실행 수 |
