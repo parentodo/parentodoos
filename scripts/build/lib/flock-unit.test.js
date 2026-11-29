@@ -114,6 +114,27 @@ test("lock_mine is true only in a process that inherited the held lock", async (
   assert.ok(fs.existsSync(lock));
 });
 
+// Pre-review attack r8, R8-B2: the record has one field a line, so text after a line break in a field read as a field
+// of its own: lead= made a push the lead's, kind=gate made a push a gate.
+test("lock_take refuses a kind, a label or a folder that holds a line break, and takes no lock", (t) => {
+  const { dir, lock, env } = ownLock(t);
+  const folder = path.join(dir, "w\nlead=0123");
+  fs.mkdirSync(folder);
+  const rows = {
+    "a label with a lead= line": [dir, 'lock_take push "$1"', "git push\nlead=0123"],
+    "a label with a kind= line": [dir, 'lock_take push "$1"', "git push\nkind=gate"],
+    "a kind with a second line": [dir, 'lock_take "$1" x', "push\nkind=gate"],
+    "a folder with a lead= line": [folder, "lock_take push x"],
+  };
+  for (const [how, [cwd, script, ...args]] of Object.entries(rows)) {
+    const r = spawnSync("bash", ["-c", '. "$0"; ' + script + " && lock_holder", LIB, ...args], { env, cwd, encoding: "utf8" });
+    assert.equal(r.status, 2, how + ": " + r.stdout + r.stderr);
+    assert.match(r.stderr, /^dev-build-lock: the kind, the label or the folder of this taker holds a line break, and the holder record has one field a line, so what follows the break would read as a field of its own \(lead=, kind=\)\. Fix: run it from a folder and with arguments that hold no line break\.\n$/, how);
+    assert.equal(fs.existsSync(lock), false, how + ": the refused taker wrote a record");
+  }
+  assert.equal(sh(env, "lock_take push x && lock_holder").status, 0, "control: a taker without a line break");
+});
+
 // The premise study: PARENTODO_DEV_LOCK_PATH used to replace the lock of this Mac in every question, so whoever set it
 // (node -e, bash -k) asked a lock that nobody holds. It names the lock a test takes, and adds that lock to a question.
 test("lock_checked names the lock of this Mac always, and PARENTODO_DEV_LOCK_PATH only adds a lock", (t) => {

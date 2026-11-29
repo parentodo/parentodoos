@@ -361,6 +361,7 @@ test("pre-push refuses an unstamped lane pushed as HEAD:dev/build from a worktre
     ...GATE_TOOLING,
     "scripts/build/git-hooks/pre-push": here("..", "build", "git-hooks", "pre-push"),
     "scripts/build/lib/flock-unit.sh": here("..", "build", "lib", "flock-unit.sh"),
+    "scripts/build/lib/gate-hold-check.sh": here("..", "build", "lib", "gate-hold-check.sh"),
     "scripts/review/check-review-receipts.sh": stub,
   });
   git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");

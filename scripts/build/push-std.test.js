@@ -6,6 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, LOCK_LIB, PUSH_STD, prePush, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
 const { fifo, firstText, nudge, told } = require("./lib/test-wait");
+const { asLockOfThisMac } = require("./lib/lock-fixture");
 const gateStamp = require("../verify/lib/gate-stamp");
 
 // A merge gate row gives its tests MERGE_GATE=true, under which pre-push counts no stamp.
@@ -329,7 +330,7 @@ test("pre-push refuses a push to dev/build or main on every remote, in every for
 // never opens the lock file of this Mac.
 function stubHeldLock(hooks, record) {
   fs.writeFileSync(record, "pid=1\nkind=push\n");
-  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), 'lock_path() { echo "$STUB_LOCK"; }\nlock_adopt_member() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\n');
+  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), 'lock_path() { echo "$STUB_LOCK"; }\nlock_checked() { :; }\nlock_adopt_member() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\n');
 }
 
 test("a remote named fixture takes dev/build without the lead only under a lock path of the test's own", (t) => {
@@ -394,6 +395,128 @@ test("push-std.sh --lead-dev-build sends dev/build only when its commit id is th
   const main = lead(landed, "origin", "dev/build:main");
   assert.equal(main.status, 0, output(main));
   assert.equal(tip("main"), landed);
+});
+
+// The armed clone beside copies of push-std.sh and the lock unit for which the lock of this Mac is a file of the test
+// (lib/lock-fixture.js). hold takes that lock as a process that is no ancestor of the push.
+function onThisMac(t) {
+  const fixture = armed(t);
+  const dir = path.dirname(fixture.repo);
+  const lib = path.join(fixture.hooks, "../lib/flock-unit.sh");
+  asLockOfThisMac(lib, path.join(dir, "this-mac.lock"));
+  const pushStd = path.join(fixture.hooks, "../push-std.sh");
+  fs.copyFileSync(PUSH_STD, pushStd);
+  const noPath = { ...lockEnv };
+  delete noPath.PARENTODO_DEV_LOCK_PATH;
+  const hold = async (kind) => {
+    const holder = spawn("bash", ["-c", '. "$0"; lock_take "$1" "the $1 of this Mac" && echo held && read -r _', lib, kind], { cwd: dir, env: noPath, stdio: ["pipe", "pipe", "inherit"] });
+    t.after(() => holder.kill("SIGKILL"));
+    assert.equal(await firstText(holder, holder.stdout), "held\n");
+    const gone = once(holder, "exit");
+    return () => { holder.stdin.end(); return gone; };
+  };
+  const tip = (branch) => fixture.ok("ls-remote", "fixture", "refs/heads/" + branch).split(/\s/)[0];
+  return { ...fixture, lib, pushStd, noPath, hold, tip };
+}
+
+// Pre-review attack r8, R8-B1: under PARENTODO_DEV_LOCK_PATH pre-push asked only the moved lock, so a push ran beside
+// the gate that held the lock of this Mac. The path adds a lock for a push too.
+test("a push under a lock path of its own does not run beside the gate or the gate session that holds the lock of this Mac", async (t) => {
+  const m = onThisMac(t);
+  const push = (branch) => spawnSync("bash", [m.pushStd, "fixture", "lane:refs/heads/" + branch], { cwd: m.repo, encoding: "utf8", env: lockEnv });
+  for (const kind of ["gate", "gate-session"]) {
+    const release = await m.hold(kind);
+    const r = push("beside-" + kind);
+    assert.equal(r.status, 1, kind + ": " + output(r));
+    assert.match(r.stderr, /^PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev\/build lock to \S+, and a merge gate that did not start this push holds the lock of this Mac, so the push would run beside that gate, at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: wait until scripts\/build\/gate-running\.sh exits 1, then push again\./m, kind);
+    assert.match(r.stderr, new RegExp("^GATE-HOLD: a merge gate session the " + kind + " of this Mac holds the M4 ", "m"), kind);
+    assert.equal(m.tip("beside-" + kind), "", kind);
+    await release();
+  }
+  assert.deepEqual(m.ranModes(), [], "a refused push ran the checks");
+  const release = await m.hold("push");
+  const besidePush = push("beside-push");
+  assert.equal(besidePush.status, 0, "another push holds the lock of this Mac: " + output(besidePush));
+  await release();
+  const gap = push("gap");
+  assert.equal(gap.status, 0, "nobody holds the lock of this Mac: " + output(gap));
+  const row = spawnSync("bash", ["-c", '. "$0"; lock_take gate "the gate of this Mac" && PARENTODO_DEV_LOCK_PATH="$2" bash "$1" fixture lane:refs/heads/row', m.lib, m.pushStd, lockEnv.PARENTODO_DEV_LOCK_PATH], { cwd: m.repo, encoding: "utf8", env: m.noPath });
+  assert.equal(row.status, 0, "a row of the gate that holds the lock of this Mac: " + output(row));
+  assert.deepEqual([m.tip("beside-push"), m.tip("gap"), m.tip("row")], [m.lane, m.lane, m.lane]);
+});
+
+// Pre-review attack r8, R8-B1: git runs the receive side as a shell command before it runs pre-push, and --receive-pack,
+// --exec or remote.<name>.receivepack choose that command. The push then goes where the command sends it, not to the
+// URL pre-push judges. git takes every unique prefix of an option, with "=" or with the value as the next argument.
+const RECEIVER_FLAGS = (command) => [["--receive-pack=" + command], ["--receive-pack", command], ["--rece=" + command], ["--exec=" + command], ["--exec", command], ["--e=" + command], ["--ex", command]];
+
+test("push-std.sh refuses --receive-pack and --exec in every spelling, before git runs the command they name", (t) => {
+  const { repo, onRemote } = armed(t);
+  const marker = path.join(path.dirname(repo), "marker");
+  for (const flags of RECEIVER_FLAGS("touch '" + marker + "'; exit 1 #")) {
+    const r = spawnSync("bash", [PUSH_STD, ...flags, "fixture", "lane"], { cwd: repo, encoding: "utf8", env: lockEnv });
+    assert.equal(r.status, 2, flags[0] + ": " + output(r));
+    assert.match(r.stderr, /^push-std: --(rece\S*|e|ex|exec) names the command that receives this push, so the push goes where that command sends it and not to the remote that pre-push judges, at scripts\/build\/push-std\.sh:\d+\. Fix: push without --\S+: scripts\/build\/push-std\.sh -u origin HEAD\n$/, flags[0]);
+    assert.equal(fs.existsSync(marker), false, flags[0] + ": git ran the command");
+  }
+  assert.equal(onRemote(), "");
+  assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
+});
+
+test("pre-push refuses a push whose git process or remote names the command that receives it", (t) => {
+  const { repo, hooks, lane, ok, onRemote, ranModes } = armed(t);
+  const dir = path.dirname(repo);
+  const origin = path.join(dir, "origin.git");
+  ok("branch", "victim");
+  ok("config", "core.hooksPath", hooks);
+  for (const name of ["decoy", "landing"]) spawnSync("git", ["clone", "-q", "--bare", origin, path.join(dir, name + ".git")], { encoding: "utf8", env });
+  ok("remote", "add", "decoy", path.join(dir, "decoy.git"));
+  const into = (folder) => "git-receive-pack '" + folder + "' #";
+  const REFUSED = /^PUSH-RECEIVER: this push names the command that receives it \((--\S+ in the command line of git push|remote\.\S+\.receivepack in the git config)\), so it goes where that command sends it, whatever remote this hook judges and whatever lock it holds, at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: /m;
+  const byHand = (args, extra = {}) => spawnSync("bash", ["-c", '. "$0"; lock_take push "a lock taken by hand" && git "$@"', LOCK_LIB, ...args], { cwd: repo, encoding: "utf8", env: { ...lockEnv, ...extra } });
+  const refused = (how, r) => {
+    assert.equal(r.status, 1, how + ": " + output(r));
+    assert.match(r.stderr, REFUSED, how);
+  };
+  for (const flags of RECEIVER_FLAGS(into(origin))) refused(flags[0] + " to the remote behind another URL", byHand(["push", ...flags, "decoy", "lane"]));
+  refused("into this clone itself", byHand(["push", "--receive-pack=" + into(repo), "decoy", ":refs/heads/victim"]));
+  // The remote named fixture is exempt from the lead rule under a lock path of the test's own.
+  ok("remote", "set-url", "fixture", path.join(dir, "decoy.git"));
+  refused("dev/build through the remote named fixture", byHand(["push", "--receive-pack=" + into(path.join(dir, "landing.git")), "fixture", "lane:refs/heads/dev/build"]));
+  ok("remote", "set-url", "fixture", origin);
+  refused("git -c remote.decoy.receivepack", byHand(["-c", "remote.decoy.receivepack=" + into(origin), "push", "decoy", "lane"]));
+  refused("remote.decoy.receivepack in the environment", spawnSync("bash", [PUSH_STD, "decoy", "lane"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "remote.decoy.receivepack", GIT_CONFIG_VALUE_0: into(origin) } }));
+  ok("config", "alias.sneak", 'push --receive-pack="' + into(origin) + '"');
+  refused("an alias that holds the option", byHand(["sneak", "decoy", "lane"]));
+  ok("config", "remote.decoy.receivepack", into(origin));
+  refused("remote.decoy.receivepack in the config of the clone", spawnSync("bash", [PUSH_STD, "decoy", "lane"], { cwd: repo, encoding: "utf8", env: lockEnv }));
+  ok("config", "--unset", "remote.decoy.receivepack");
+  assert.equal(onRemote(), "", "the lane got to the remote behind the decoy URL");
+  assert.equal(ok("rev-parse", "victim"), ok("rev-parse", "dev/build"), "the push deleted a branch of this clone");
+  assert.equal(spawnSync("git", ["rev-parse", "dev/build"], { cwd: path.join(dir, "landing.git"), encoding: "utf8", env }).stdout.trim(), ok("rev-parse", "dev/build"), "dev/build moved");
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+  const plain = byHand(["push", "decoy", "lane"]);
+  assert.equal(plain.status, 0, "control, a push that names no receive side: " + output(plain));
+  assert.equal(spawnSync("git", ["rev-parse", "lane"], { cwd: path.join(dir, "decoy.git"), encoding: "utf8", env }).stdout.trim(), lane);
+});
+
+// Pre-review attack r8, R8-B2: the lock record has one field a line, and the folder of the taker went into it as it was.
+// A worktree folder named "w<line break>lead=<id>" gave the push the lead's id without --lead-dev-build.
+test("a worktree folder or a push option that holds a line break gives a push no lead= line", (t) => {
+  const { repo, ok, commit, tip } = withRemotes(t);
+  ok("checkout", "-q", "dev/build");
+  const before = ok("rev-parse", "HEAD");
+  const landed = commit("docs/landed.md", "landed\n", "docs: landed");
+  const lock = path.join(path.dirname(repo), "own.lock");
+  const wt = path.join(path.dirname(repo), "w\nlead=" + landed);
+  ok("worktree", "add", "-q", "--detach", wt, "HEAD");
+  const push = (cwd, ...args) => spawnSync("bash", [PUSH_STD, ...args, "origin", "HEAD:refs/heads/dev/build"], { cwd, encoding: "utf8", env: { ...lockEnv, PARENTODO_DEV_LOCK_PATH: lock } });
+  for (const [how, r] of Object.entries({ "from the folder": push(wt), "with the push option": push(repo, "-o", "x\nlead=" + landed) })) {
+    assert.equal(r.status, 2, how + ": " + output(r));
+    assert.match(r.stderr, /^dev-build-lock: the kind, the label or the folder of this taker holds a line break, /, how);
+    assert.equal(fs.existsSync(lock), false, how + ": the refused taker wrote a record");
+  }
+  assert.equal(tip("dev/build"), before);
 });
 
 // A merge gate holds the real lock while it runs the script tests. A test that starts a taker on the real lock then

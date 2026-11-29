@@ -50,11 +50,11 @@ function linkBody(dest, body) {
   fs.symlinkSync(bodyFile(body), dest);
 }
 const linkScript = (dest, file) => linkBody(dest, fs.readFileSync(path.join(scriptsRoot, file), "utf8"));
-// The hooks, and beside them the lock unit pre-push sources.
+// The hooks, and beside them the lock unit pre-push sources and the gate check it runs.
 function linkHooks(dir) {
   for (const hook of fs.readdirSync(path.join(scriptsRoot, "build", "git-hooks"))) linkScript(path.join(dir, hook), path.join("build", "git-hooks", hook));
   fs.mkdirSync(path.join(dir, "..", "lib"), { recursive: true });
-  fs.copyFileSync(LOCK_LIB, path.join(dir, "..", "lib", "flock-unit.sh"));
+  for (const file of ["flock-unit.sh", "gate-hold-check.sh"]) fs.copyFileSync(path.join(scriptsRoot, "build", "lib", file), path.join(dir, "..", "lib", file));
 }
 
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
