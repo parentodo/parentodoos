@@ -274,12 +274,12 @@ test("a process the pre-push checks leave behind does not hold the lock after th
   const runner = path.join(hooks, "../../verify/run-checks.sh");
   fs.rmSync(runner);
   fs.writeFileSync(runner, "#!/usr/bin/env bash\nsleep 600 </dev/null >/dev/null 2>&1 &\necho $! > " + JSON.stringify(pidFile) + "\n", { mode: 0o755 });
-  const left = () => Number(fs.readFileSync(pidFile, "utf8"));
-  t.after(() => process.kill(left(), "SIGKILL"));
   const r = bash(repo, '"$0" fixture lane', PUSH_STD);
+  const leftPid = Number(fs.readFileSync(pidFile, "utf8"));
+  t.after(() => process.kill(leftPid, "SIGKILL"));
   assert.equal(r.status, 0, output(r));
   assert.equal(onRemote(), lane);
-  assert.doesNotThrow(() => process.kill(left(), 0), "the process the checks left behind is gone, so it proves nothing");
+  assert.doesNotThrow(() => process.kill(leftPid, 0), "the process the checks left behind is gone, so it proves nothing");
   assert.equal(lockHolder(repo).status, 1, "a process the checks left behind holds the lock after the push");
 });
 
