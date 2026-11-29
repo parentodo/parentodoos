@@ -23,9 +23,18 @@ enum SilentFailureRules {
     }
 
     static func checkMemberReference(_ node: MemberAccessExprSyntax, context: TraversalContext) {
-        let member = node.declName.baseName.text
         let base = node.base?.as(DeclReferenceExprSyntax.self)?.baseName.text
+        checkMember(node.declName.baseName.text, base: base, at: node, context: context)
+    }
 
+    /// `\.windowEnd` is a key-path component, not a member access. It has no base, so only rules without a base name see it.
+    static func checkKeyPathComponent(_ node: KeyPathPropertyComponentSyntax, context: TraversalContext) {
+        checkMember(node.declName.baseName.text, base: nil, at: node, context: context)
+    }
+
+    private static func checkMember(
+        _ member: String, base: String?, at node: some SyntaxProtocol, context: TraversalContext
+    ) {
         for rule in context.rules {
             guard case let .forbidMemberReference(baseName, memberName, allowedPathPrefixes, text) = rule,
                   member == memberName,

@@ -140,10 +140,9 @@ extension LayerConfig {
                 message: "ViewModels/ must not import Firebase. ViewModels call Repositories (protocols), not Firebase directly.",
                 fix: """
                 Remove the Firebase import. \
-                (1) Define a protocol in Sources/Repositories/ (e.g. TodoRepositoryProtocol). \
-                (2) Implement it with Firestore in FirestoreTodoRepository. \
-                (3) Inject the protocol: init(repository: TodoRepositoryProtocol). \
-                This enables unit testing with a MockTodoRepository.
+                Put the Firestore call in a Repository in Sources/Repositories/ and reach it from a Store service \
+                or a FamilyDataStore intent method; the ViewModel calls that method (UI_NO_REPOSITORY bans \
+                repository references in ViewModels). Unit tests inject a mock repository into the service.
                 """
             ),
             .requireAnnotationOnClass(
@@ -167,7 +166,7 @@ extension LayerConfig {
                 message: "ViewModel file contains 'var body: some View'. A SwiftUI View was placed in the ViewModel layer.",
                 fix: """
                 Move the View struct to Sources/Views/ in a file named *View.swift. \
-                ViewModels are @Observable classes with state and business logic — they never have 'var body'. \
+                ViewModels are @Observable classes that hold screen state only; business logic lives in Store/ and Models/. They never have 'var body'. \
                 Rule: if a type has 'var body: some View', it belongs in Sources/Views/.
                 """
             ),
@@ -187,10 +186,9 @@ extension LayerConfig {
                 message: "ViewModels/ must not directly instantiate concrete Repository types. Inject the repository protocol via init instead.",
                 fix: """
                 Remove 'XxxRepository()' from this ViewModel. \
-                Steps: (1) Define a protocol in Sources/Repositories/ (e.g. TodoRepositoryProtocol). \
-                (2) Accept the protocol in init: init(todoRepo: TodoRepositoryProtocol). \
-                (3) At the DI root (Sources/App/), inject the real implementation: TodoRepository(). \
-                This enables unit testing with MockTodoRepository without hitting Firestore.
+                Call a Store service or a FamilyDataStore intent method instead; UI_NO_REPOSITORY bans repository \
+                types and names in ViewModels. Repositories are built only at the DI root (Sources/App/ParentodoApp.swift) \
+                and used inside Store/.
                 """
             ),
             .forbidTypeDowncast(

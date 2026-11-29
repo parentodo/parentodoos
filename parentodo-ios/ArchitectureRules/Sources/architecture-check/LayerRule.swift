@@ -176,8 +176,96 @@ enum LayerRule {
     case forbidInitializerLabel(typeName: String, label: String, allowedFiles: [String], text: RuleText)
 
     /// `<baseName>.<memberName>` (any base when `baseName` is nil) is allowed only in files
-    /// whose Sources-relative path starts with one of `allowedPathPrefixes`.
+    /// whose Sources-relative path starts with one of `allowedPathPrefixes`. With a nil `baseName` a key-path
+    /// property component (`\.windowEnd`, `\Todo.windowEnd`) also counts.
     case forbidMemberReference(baseName: String?, memberName: String, allowedPathPrefixes: [String], text: RuleText)
+
+    /// A type name from `typeNames` used as a type or as an expression head, outside `allowedPathPrefixes`
+    /// (Sources-relative prefixes). A name ending in "*" matches by prefix (`GuideAnchor*`), any other exactly.
+    /// A site is one IdentifierTypeSyntax name, one MemberTypeSyntax name, or one DeclReferenceExprSyntax
+    /// baseName, so `ScheduleResolver.resolve(...)`, `GuideLoader()` and `let x: [GuideItem]` count once each.
+    /// Declaring a type with that name is not a reference.
+    case forbidTypeReference(typeNames: [String], allowedPathPrefixes: [String], text: RuleText)
+
+    /// A site is one DeclReferenceExprSyntax whose baseName is in `names`, in any position: bare, base of a
+    /// member access (`familyRepository.departParent(...)`), or member name (`store.todoRepo`,
+    /// `session.graph.userRepository.checkOnboarded(uid:)`). Binding/pattern names, argument labels and
+    /// parameter names are not sites.
+    case forbidIdentifier(names: [String], allowedPathPrefixes: [String], text: RuleText)
+
+    /// A call whose callee name (the last name component) is `name` and, when `argumentLabel` is not nil,
+    /// whose first labeled argument carries that label: `component(.year, from: d)` has label "from" and
+    /// `date(byAdding: .day, ...)` has "byAdding". A nil label matches any call with that name.
+    case forbidLabeledCall(name: String, argumentLabel: String?, allowedPathPrefixes: [String], text: RuleText)
+
+    /// `extension <of>` outside `allowedPathPrefixes`: the extended type's last dotted component with generic arguments
+    /// dropped equals `of` (`Parentodo.FamilyDataStore`), or the extension's generic where clause names `of`
+    /// (`extension P where Self: FamilyDataStore`).
+    case forbidExtension(of: String, allowedPathPrefixes: [String], text: RuleText)
+
+    /// In a file whose Sources-relative path starts with one of `inPathPrefixes`: a struct, class, enum, actor or
+    /// extension whose inheritance clause is or contains `View` (`View & Equatable`, `SwiftUI.View`), and a function
+    /// property or subscript whose type is or contains `View` or `AnyView` (`some View`, `any View`, `[any View]`). Members
+    /// of a type that is already a site are not counted again.
+    case forbidViewDeclaration(inPathPrefixes: [String], text: RuleText)
+
+    /// `typealias <name> = <target>` where the target's last dotted component (generic arguments, `?`, `some`/`any`
+    /// and protocol compositions looked through) is in `targetNames`. Applies in every folder: an alias renames an
+    /// engine type, so a path rule that names the type would miss the alias. A trailing "*" matches by prefix.
+    case forbidTypeAlias(targetNames: [String], text: RuleText)
+
+    /// A protocol whose inheritance clause or `where Self:` clause names `View` (backticks and `SwiftUI.` looked through), in
+    /// every folder: a type conforming to such a protocol is a View that no rule keyed on the name `View` can see.
+    case forbidViewRefiningProtocol(text: RuleText)
+
+    /// The engine paths are the files that may not hold a UI type; every other path is a UI path, so a new folder is one
+    /// the day it appears. A UI type is a struct, class, enum, actor, protocol or typealias whose name ends in one of
+    /// `nameSuffixes`, that is declared on a UI path, or that is built on a UI type: its inheritance clause names one
+    /// (`View` included), its protocol `where` clause does, or its typealias target does anywhere inside it. The checker
+    /// finds the set over every file, to a fixpoint, before it checks any file. On an engine path, declaring a UI type and an
+    /// `extension` whose extended type, inheritance clause or `where` clause names one are sites. A path ending in ".swift"
+    /// names one file.
+    ///
+    /// App/ is not a UI folder: a file under `appFolder` is a UI path only when it is one of `appUIFiles`. A type declared
+    /// there is a UI type by its name, or because it is built on `uiConformances` or on another UI type. These names seed the
+    /// set wherever the type that adopts them is declared.
+    ///
+    /// A type declared in one of `assemblyFiles` (the file of the @main App) is a UI type there by its name or by what it adopts other than `App`; an extension of it from an engine path is still a site.
+    ///
+    /// An extension of a protocol that a UI type adopts, in its declaration or in an extension, is also a site on an engine
+    /// path when it declares a member: the member is then a member of the UI type.
+    case forbidUITypeOutsideUI(
+        enginePaths: [String], nameSuffixes: [String], appFolder: String, appUIFiles: [String], uiConformances: [String],
+        assemblyFiles: [String], text: RuleText
+    )
+
+    /// `<callee>(...).<member>` (`DateComponents(calendar: c, year: y).date`) outside `allowedPathPrefixes`; `X.init(...)` counts as `X(...)`.
+    case forbidMemberOnCallResult(callee: String, member: String, allowedPathPrefixes: [String], text: RuleText)
+
+    /// A call to a type whose name starts with an uppercase letter and ends in `suffix` (`FamilyOnboardingService(repository: r)`,
+    /// `FooService.init()`) outside `allowedPathPrefixes`.
+    case forbidConstructionBySuffix(suffix: String, allowedPathPrefixes: [String], text: RuleText)
+
+    /// On every path outside `enginePaths`: a string interpolation, `String(describing:)` or `String(reflecting:)` of an
+    /// error-named identifier or member (`error`, `err`, a name ending in `Error`), and a reason, suggestion or
+    /// `debugDescription` member read on one.
+    case forbidRawErrorForms(enginePaths: [String], text: RuleText)
+
+    /// An extension of `Error`, `LocalizedError`, `NSError` or `CustomNSError`, or one with a where clause naming them, that
+    /// has a member reading `localizedDescription`, outside `allowedPathPrefixes`.
+    case forbidErrorExtensionLaundering(allowedPathPrefixes: [String], text: RuleText)
+
+    /// On `enginePaths` outside `allowedPathPrefixes`: a function or initializer with a parameter typed as an error (`Error`,
+    /// `any Error`, `some Error`, `NSError`, `LocalizedError`, optional or not) that reads that parameter's `localizedDescription`.
+    case forbidErrorParameterLaundering(enginePaths: [String], allowedPathPrefixes: [String], text: RuleText)
+
+    /// A struct, class, enum, actor or extension that conforms to `View`, in a file outside `allowedPathPrefixes` that is not
+    /// one of the `exceptions`.
+    case forbidViewOutsideViews(allowedPathPrefixes: [String], exceptions: [AllowedViewFile], text: RuleText)
+
+    /// On every path outside `enginePaths`: a `catch` with no statements, and a `Task` closure with a `try` that is not inside
+    /// a do/catch of that closure.
+    case forbidSwallowedError(enginePaths: [String], emptyCatch: RuleText, uncaughtTry: RuleText)
 
     /// `try?` around a call whose name is in `calleeNames` (encode, decode, write) drops the error.
     case forbidSilentTry(calleeNames: [String], text: RuleText)

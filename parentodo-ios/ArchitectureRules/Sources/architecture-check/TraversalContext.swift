@@ -21,6 +21,8 @@ final class TraversalContext {
     let relativePath: String
     let rules: [LayerRule]
     let converter: SourceLocationConverter
+    /// The UI types of the whole tree and the protocols a UI type adopts, collected before any file is checked.
+    let uiTypes: UIBoundaryRules.UITypeSets
 
     private(set) var violations: [Violation] = []
 
@@ -31,11 +33,18 @@ final class TraversalContext {
     /// One frame per enclosing closure, innermost last.
     var closures: [ClosureFrame] = []
 
-    init(filePath: String, relativePath: String, rules: [LayerRule], converter: SourceLocationConverter) {
+    /// The names bound to an error in a function, initializer, closure or accessor, by what binds them.
+    var errorBindings: [SyntaxIdentifier: Set<String>] = [:]
+
+    init(
+        filePath: String, relativePath: String, rules: [LayerRule], converter: SourceLocationConverter,
+        uiTypes: UIBoundaryRules.UITypeSets = UIBoundaryRules.UITypeSets()
+    ) {
         self.filePath = filePath
         self.relativePath = relativePath
         self.rules = rules
         self.converter = converter
+        self.uiTypes = uiTypes
     }
 
     func location(of node: some SyntaxProtocol) -> SourceLocation {

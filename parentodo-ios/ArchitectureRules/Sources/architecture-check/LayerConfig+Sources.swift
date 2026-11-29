@@ -13,6 +13,8 @@ extension LayerConfig {
         "NO_AMBIENT_CALENDAR", "NO_RAW_NOW", "NO_NOW_FALLBACK", "ONE_GREGORIAN_FACTORY",
         "NO_TRY_OPTIONAL_CODEC", "VIEW_NO_SWALLOWED_ASYNC_ERROR", "NO_RAW_ERROR_TEXT",
         "CONCURRENCY_ESCAPE_HATCH",
+        "UI_NO_GUIDE_STATE", "UI_NO_DOMAIN_CALC", "UI_NO_REPOSITORY", "UI_NO_STORE_EXTENSION",
+        "UI_NO_SERVICE_CONSTRUCTION", "UI_NO_RAW_ERROR_FORMS", "UI_NO_SWALLOWED_ERROR", "NO_ERROR_TEXT_LAUNDERING",
     ]
 
     /// The only file that may read the device clock and calendar.
@@ -120,7 +122,7 @@ extension LayerConfig {
                     fix: "Write the id as lowercase words and digits joined by '-', for example \"setting-member-archive\". Interpolated values such as \"todo-row-\\(id)\" are fine."
                 )
             ),
-        ]
+        ] + uiBoundaryRules
     )
 
     /// Shown-to-parent error text; applied to Views/ and ViewModels/.

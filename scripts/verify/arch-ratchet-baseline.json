@@ -185,6 +185,12 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
       }
     },
+    "NO_ERROR_TEXT_LAUNDERING": {
+      "Store/FamilyDataStoreMutationOwnership.swift": {
+        "count": 2,
+        "reason": "An engine function that takes an error and reads its localizedDescription, so system error text reaches the UI through it. Steps S3b-2 and S3c of the Guide park plan map the error to a localized message in the error type or a Store service; the entry is removed in S3d."
+      }
+    },
     "NO_NOW_FALLBACK": {
       "Models/ScheduleResolver+Resolution.swift": {
         "count": 1,
@@ -459,6 +465,259 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
       }
     },
+    "UI_NO_DOMAIN_CALC": {
+      "App/BackgroundTaskRegistrar.swift": {
+        "count": 1,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "App/CaptureExactTodoToolIntent.swift": {
+        "count": 5,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/HomeNotificationViewModel.swift": {
+        "count": 2,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/NewEditViewModel+DateSelection.swift": {
+        "count": 12,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/NewEditViewModel+Presentation.swift": {
+        "count": 4,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/NewEditViewModel+Saving.swift": {
+        "count": 5,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/NewEditViewModel.swift": {
+        "count": 2,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/OnboardingFlowViewModel.swift": {
+        "count": 2,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/ScheduleEditViewModel+Execution.swift": {
+        "count": 12,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/ScheduleEditViewModel+Feasibility.swift": {
+        "count": 9,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/ScheduleEditViewModel+Presentation.swift": {
+        "count": 11,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/ScheduleEditViewModel+Selection.swift": {
+        "count": 1,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/ScheduleEditViewModel.swift": {
+        "count": 1,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Contents/GuideChildSelectionView.swift": {
+        "count": 3,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Contents/GuideDetailView.swift": {
+        "count": 3,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Main/ArchivedTodosView.swift": {
+        "count": 2,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Main/TodoCompletionDateSheet.swift": {
+        "count": 1,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Main/TodoItemRowFigma.swift": {
+        "count": 2,
+        "reason": "Schedule calculators, date arithmetic and window reads in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4 and 3.4b) move them into Store and Models display models and delete the old screens; the entry shrinks with each and is removed in S5."
+      }
+    },
+    "UI_NO_GUIDE_STATE": {
+      "App/ParentodoApp.swift": {
+        "count": 2,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/NewEditViewModel+Presentation.swift": {
+        "count": 5,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/NewEditViewModel+Saving.swift": {
+        "count": 1,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/NewEditViewModel+SubjectSelection.swift": {
+        "count": 3,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/NewEditViewModel.swift": {
+        "count": 1,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/OnboardingFlowViewModel.swift": {
+        "count": 3,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/ScheduleEditViewModel+Presentation.swift": {
+        "count": 5,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/SettingViewModel+GuidePresentation.swift": {
+        "count": 4,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "ViewModels/SettingViewModel.swift": {
+        "count": 2,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Contents/GuideDetailView.swift": {
+        "count": 4,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Filter/FilterView.swift": {
+        "count": 2,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Main/HomeView+Alerts.swift": {
+        "count": 2,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Main/HomeView+Notifications.swift": {
+        "count": 1,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Main/HomeViewComponents.swift": {
+        "count": 1,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/NewEdit/NewEditFormSections.swift": {
+        "count": 1,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Onboarding/OnboardingFlowView.swift": {
+        "count": 1,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Onboarding/TodoSetSelectionView.swift": {
+        "count": 12,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Setting/SettingSections.swift": {
+        "count": 2,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Setting/SettingView+Rows.swift": {
+        "count": 2,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Setting/SettingView+Sections.swift": {
+        "count": 2,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Shared/GuideTodoTitlePreview.swift": {
+        "count": 5,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      },
+      "Views/Shared/SharedComponents.swift": {
+        "count": 2,
+        "reason": "Guide types and Guide state names read in the UI layer. Steps S2 to S5 of the Guide park plan (design 3.4) move this logic into GuideService, Store and Models and delete the old Guide screens; the entry shrinks with each and is removed in S5."
+      }
+    },
+    "UI_NO_RAW_ERROR_FORMS": {
+      "App/BackgroundTaskRegistrar.swift": {
+        "count": 1,
+        "reason": "Errors printed as system text (an interpolated error, String(describing:), a reason or suggestion member) or an Error extension that reads localizedDescription. Steps S3b-2 and S3c of the Guide park plan map each error to a localized message in the error type or a Store service; the entry shrinks with each and is removed in S3d."
+      },
+      "ViewModels/NewEditViewModel+Saving.swift": {
+        "count": 1,
+        "reason": "Errors printed as system text (an interpolated error, String(describing:), a reason or suggestion member) or an Error extension that reads localizedDescription. Steps S3b-2 and S3c of the Guide park plan map each error to a localized message in the error type or a Store service; the entry shrinks with each and is removed in S3d."
+      },
+      "Views/Auth/LoginView.swift": {
+        "count": 1,
+        "reason": "Errors printed as system text (an interpolated error, String(describing:), a reason or suggestion member) or an Error extension that reads localizedDescription. Steps S3b-2 and S3c of the Guide park plan map each error to a localized message in the error type or a Store service; the entry shrinks with each and is removed in S3d."
+      },
+      "Views/Contents/GuideDetailView.swift": {
+        "count": 1,
+        "reason": "Errors printed as system text (an interpolated error, String(describing:), a reason or suggestion member) or an Error extension that reads localizedDescription. Steps S3b-2 and S3c of the Guide park plan map each error to a localized message in the error type or a Store service; the entry shrinks with each and is removed in S3d."
+      }
+    },
+    "UI_NO_REPOSITORY": {
+      "App/RootView.swift": {
+        "count": 12,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "ViewModels/InviteCodeEntryViewModel.swift": {
+        "count": 5,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "ViewModels/LoginViewModel.swift": {
+        "count": 6,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "ViewModels/OnboardingFlowViewModel.swift": {
+        "count": 13,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "ViewModels/SettingViewModel.swift": {
+        "count": 22,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "Views/Auth/ATTPromptView.swift": {
+        "count": 2,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "Views/Auth/LoginView.swift": {
+        "count": 1,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "Views/Main/MainTabView.swift": {
+        "count": 15,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "Views/Onboarding/InviteCodeEntryView.swift": {
+        "count": 5,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "Views/Onboarding/OnboardingFlowView.swift": {
+        "count": 5,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "Views/Setting/SettingView+Header.swift": {
+        "count": 4,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      },
+      "Views/Setting/SettingView.swift": {
+        "count": 18,
+        "reason": "Repository types and names held or called in the UI layer. Steps S3b-2, S3c and S3d of the Guide park plan (design 3.4c) move these into Store services; the entry is removed in S3d."
+      }
+    },
+    "UI_NO_SERVICE_CONSTRUCTION": {
+      "ViewModels/LoginViewModel.swift": {
+        "count": 1,
+        "reason": "Services built in the UI layer. Step S3b-2 of the Guide park plan (design 3.4c) moves the construction into the App/ParentodoApp.swift assembly or Store/ and passes the Service in; the entry is removed with it."
+      },
+      "ViewModels/TodoLifecycleViewModel.swift": {
+        "count": 1,
+        "reason": "Services built in the UI layer. Step S3b-2 of the Guide park plan (design 3.4c) moves the construction into the App/ParentodoApp.swift assembly or Store/ and passes the Service in; the entry is removed with it."
+      },
+      "Views/Setting/SettingView+Header.swift": {
+        "count": 1,
+        "reason": "Services built in the UI layer. Step S3b-2 of the Guide park plan (design 3.4c) moves the construction into the App/ParentodoApp.swift assembly or Store/ and passes the Service in; the entry is removed with it."
+      }
+    },
+    "UI_NO_STORE_EXTENSION": {
+      "App/CaptureFuzzyTodoIntent.swift": {
+        "count": 1,
+        "reason": "App Intent file declares an extension of FamilyDataStore. Step S3b-1 of the Guide park plan moves it into Store/ and removes this entry."
+      }
+    },
+    "UI_NO_SWALLOWED_ERROR": {},
     "VIEW_NO_SWALLOWED_ASYNC_ERROR": {
       "Views/Auth/ATTPromptView.swift": {
         "count": 1,

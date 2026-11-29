@@ -36,6 +36,7 @@ const ALLOW = [
   { file: /^scripts\/verify\/hook-checks\.test\.js$/, re: /\btargetTemplates\b/, reason: "XcodeGen's targetTemplates key, written into the project.yml fixtures of this test" },
   { file: /^scripts\/review\/(lib\/report-rules\.sh|review-receipt-identity\.test\.js)$/, re: /template placeholder/, reason: "a review report that still holds the unfilled report form; the word is about the report, not a Guide" },
   { file: /^parentodo-ios\/Parentodo\/Sources\/Models\/Calendar\+Gregorian\.swift$/, re: /templates/, reason: "comment about DateFormatter date-format templates" },
+  { file: /^scripts\/verify\/arch-ratchet-baseline\.json$/, re: /"Views\/Onboarding\/TodoSetSelectionView\.swift"/, reason: "the architecture baseline keys the real path of a file whose rename glossary-baseline.json already tracks" },
 ];
 
 function isAllowed(rel, line) {

@@ -27,6 +27,7 @@ struct ArchitectureChecker {
     func run() -> [Violation] {
         var all: [Violation] = []
         var sourceReadFailures: [String: Violation] = [:]
+        let uiTypes = collectUITypes()
 
         for layer in LayerConfig.all {
             let layerDir = layer.subdirectory.isEmpty ? sourcesDir : "\(sourcesDir)/\(layer.subdirectory)"
@@ -38,7 +39,7 @@ struct ArchitectureChecker {
             }
 
             for filePath in findSwiftFiles(in: layerDir) {
-                let result = checkFile(filePath, layer: layer)
+                let result = checkFile(filePath, layer: layer, uiTypes: uiTypes)
                 all += result.violations
 
                 if let sourceReadFailure = result.sourceReadFailure {
@@ -57,7 +58,37 @@ struct ArchitectureChecker {
     // MARK: - Per-file analysis
     // =========================================================================
 
-    private func checkFile(_ filePath: String, layer: LayerConfig) -> FileCheckResult {
+    /// The UI types of the whole tree, computed before any file is checked. A file is on a UI path unless the
+    /// `forbidUITypeOutsideUI` rule lists it as an engine path.
+    private func collectUITypes() -> UIBoundaryRules.UITypeSets {
+        let rule = LayerConfig.all.flatMap(\.rules).lazy.compactMap { rule -> UITypeRule? in
+            guard case let .forbidUITypeOutsideUI(enginePaths, suffixes, appFolder, appUIFiles, conformances, _, _) = rule else { return nil }
+            return UITypeRule(
+                enginePaths: enginePaths, suffixes: suffixes, appFolder: appFolder, appUIFiles: appUIFiles, conformances: conformances
+            )
+        }.first
+        guard let rule else { return UIBoundaryRules.UITypeSets() }
+
+        var declarations: [UIBoundaryRules.TypeDeclaration] = []
+        for filePath in findSwiftFiles(in: sourcesDir) {
+            guard let source = try? String(contentsOfFile: filePath, encoding: .utf8) else { continue }
+            let inUIPath = UIBoundaryRules.isUIPath(
+                relativePath(of: filePath), enginePaths: rule.enginePaths, appFolder: rule.appFolder, appUIFiles: rule.appUIFiles
+            )
+            declarations += UIBoundaryRules.typeDeclarations(in: Parser.parse(source: source), inUIPath: inUIPath)
+        }
+        return UIBoundaryRules.uiTypes(of: declarations, suffixes: rule.suffixes, conformances: rule.conformances)
+    }
+
+    private struct UITypeRule {
+        let enginePaths: [String]
+        let suffixes: [String]
+        let appFolder: String
+        let appUIFiles: [String]
+        let conformances: [String]
+    }
+
+    private func checkFile(_ filePath: String, layer: LayerConfig, uiTypes: UIBoundaryRules.UITypeSets) -> FileCheckResult {
         var violations: [Violation] = []
 
         // --- Filename convention check (no AST needed) ---
@@ -99,7 +130,8 @@ struct ArchitectureChecker {
             filePath: filePath,
             relativePath: relativePath(of: filePath),
             rules: layer.rules,
-            converter: converter
+            converter: converter,
+            uiTypes: uiTypes
         )
         visitor.walk(tree)
         violations += visitor.violations
