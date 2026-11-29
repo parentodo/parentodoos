@@ -41,18 +41,19 @@
 //   because the name still resolves.
 // - A renamed or copied doc is read in the base at its old path when git diff -M -C pairs the two (50% similar or more,
 //   whatever diff.renameLimit says; -C also pairs a doc moved away from a path a new stub then takes), and in --all also
-//   when the walk below reaches the doc's old path on the landing side (renamed in one commit, rewritten in a later one).
-//   An old cite of a renamed doc is judged at the base and at the commit of the push that wrote the doc, because the base
-//   may hold another doc at the old path; where only that commit finds the text moved (the code moved with the rename and
-//   back later), it stays red by hand, with no Fix. The writer of a number the push wrote is looked up back through the
-//   doc's paths in every commit and every merge parent of the push (any path, also outside docs/), so written, then
-//   renamed with or after the code move, fails. A copy inherits its source's earlier numbers, and a doc added at a path
-//   that an older doc left (by a delete or a rename away) is read as that doc, as a restored doc is, so either can stay
-//   red when right, with the by-hand message or with a Fix that would make the right number wrong (check the cite before
-//   applying it). Not paired, so a cite in the doc counts as written: a doc renamed and rewritten by more than half in
-//   one commit, two docs that swap paths (both paths stay), a copy of a doc that the same commit does not edit (a
-//   docs/archive/** doc copied to a live doc; git finds those only with --find-copies-harder), and a doc deleted in one
-//   commit and added at another path in a later one.
+//   when the walk below reaches the doc's old path on the landing side (renamed in one commit, rewritten in a later one);
+//   it is then read in the landing parent it came from, whatever dev/build has since put at that path. An old cite of a
+//   renamed doc is judged at the base and at the commit of the push that wrote the doc, because the base may hold another
+//   doc at the old path; where only that commit finds the text moved (the code moved with the rename and back later), it
+//   stays red by hand, with no Fix. The writer of a number the push wrote is looked up back through the doc's paths in
+//   every commit and every merge parent of the push (any path, also outside docs/), so written, then renamed with or
+//   after the code move, fails. A copy inherits its source's earlier numbers, and a doc added at a path that an older doc
+//   left (by a delete or a rename away) is read as that doc, as a restored doc is, so either can stay red when right,
+//   with the by-hand message or with a Fix that would make the right number wrong (check the cite before applying it).
+//   Not paired, so a cite in the doc counts as written: a doc renamed and rewritten by more than half in one commit, two
+//   docs that swap paths (both paths stay), a copy of a doc that the same commit does not edit (a docs/archive/** doc
+//   copied to a live doc; git finds those only with --find-copies-harder), and a doc deleted in one commit and added at
+//   another path in a later one.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
@@ -299,9 +300,8 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
   const baseDocs = new Map();
   const baseDoc = (doc) => {
     if (!baseDocs.has(doc)) {
-      const was = renamed.get(doc) || doc;
-      if (base.has(was)) base.load([was]);
-      const source = base.has(was) ? base.read(was) || "" : "";
+      const { file: was, tree: from = base } = renamed.get(doc) || { file: doc };
+      const source = from.has(was) ? from.read(was) || "" : "";
       const keys = new Set();
       for (const cite of parseCites(doc, source, baseResolve)) for (const item of cite.items) keys.add(`${cite.file}:${item.a}-${item.b}`);
       baseDocs.set(doc, { keys, lines: new Set(lines(source)) });
@@ -327,7 +327,7 @@ function driftFindings(base, head, changed, cites, only = null, writer = null, r
     if (fromBase || !docEdited || !renamed.has(cite.doc)) return fromBase;
     const fromWriter = atWriter();
     if (!fromWriter || !fromWriter.moved) return fromWriter;
-    return { fail: `DOC_LINE_DRIFT: ${cite.doc} cites as ${cite.cited}:${item.raw} the text at that line for the base doc ${renamed.get(cite.doc)}, but not for the commit of this push that wrote ${cite.doc}, at ${cite.doc}:${cite.line}. No safe automatic fix: read the cite and point it at the text it means (by symbol if you can).` };
+    return { fail: `DOC_LINE_DRIFT: ${cite.doc} cites as ${cite.cited}:${item.raw} the text at that line for the base doc ${renamed.get(cite.doc).file}, but not for the commit of this push that wrote ${cite.doc}, at ${cite.doc}:${cite.line}. No safe automatic fix: read the cite and point it at the text it means (by symbol if you can).` };
   };
   // The judgement of one item against the cited file as it was in one tree.
   const verdict = (cite, item, from, fromFile) => {
@@ -415,12 +415,12 @@ function changedPaths(root, args) {
 // stub) then takes. -l0 lifts diff.renameLimit, which would switch pairing off with a note on stderr only.
 const PAIRING = ["-z", "-M", "-C", "-l0", "--raw", "--diff-filter=RC"];
 
-// The cite docs a diff renames or copies, as a map from the new path to the old one. git diff --raw (-z: ":modes shas
+// The cite docs a diff renames or copies, as a map from the new path to { file: the old path }. git diff --raw (-z: ":modes shas
 // R082\0old\0new\0"), because a list of changed paths (changedPaths) drops the pair.
 function docRenames(root, args) {
   const fields = git(root, ["diff", ...PAIRING, ...args]).toString("utf8").split("\0");
   const renamed = new Map();
-  for (let i = 0; i + 2 < fields.length; i += 3) if (isCiteDoc(fields[i + 2])) renamed.set(fields[i + 2], fields[i + 1]);
+  for (let i = 0; i + 2 < fields.length; i += 3) if (isCiteDoc(fields[i + 2])) renamed.set(fields[i + 2], { file: fields[i + 1] });
   return renamed;
 }
 
@@ -590,13 +590,16 @@ function run(root, mode, rev) {
     // A number the push wrote is judged against the first commit of the push that holds it (a later commit or a merge
     // may move its code).
     if (hasHead) writer = writerOf(root, found.commits.length ? found.commits : parents);
-    // dev/build may have edited the doc at that path, or put another doc there; a renamed doc's old cites are judged at
-    // their writer too (driftFindings), so either way the pairing cannot pass a stale cite.
+    // The doc is read in the landing parent the push took it from: dev/build may since have edited the doc at that
+    // path, replaced it with another doc, or deleted it.
+    const landedTrees = new Map();
     for (const at of writer ? bases : []) {
       for (const doc of [...head.paths.keys()].filter(isCiteDoc)) {
         if (at.tree.has(doc) || at.renamed.has(doc)) continue;
-        const was = writer.landed(doc).find(({ file }) => at.tree.has(file));
-        if (was) at.renamed.set(doc, was.file);
+        const [was] = writer.landed(doc).filter(({ file }) => file !== doc);
+        if (!was) continue;
+        if (!landedTrees.has(was.sha)) landedTrees.set(was.sha, openTree(root, was.sha));
+        at.renamed.set(doc, { file: was.file, tree: landedTrees.get(was.sha) });
       }
     }
   } else {
