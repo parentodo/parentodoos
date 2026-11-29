@@ -23,7 +23,10 @@
 # Merge 3ffddfb4 (dev/build into fix/family-id-tombstone): the tombstone and log changes touch family-purge.js,
 # account-deletion-steps.js and the rules; the dev/build changes touch member-cascade.js and members.js. No covered
 # function is in both, and each side's note above holds for the merged code, so no model action changes.
-sync 3ffddfb4
+# Merge f1a417d2 (dev/build 86291acb into the invite lane): both sides change purgeFamily. The merged order is the
+# tombstone (tomb), the user links, the short code quarantine, then the deletes; the tombstone lane's order with its
+# short code delete replaced by the quarantine. The model holds no short code, so no model action changes.
+sync f1a417d2
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js
