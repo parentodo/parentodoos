@@ -120,6 +120,6 @@ if (require.main === module) {
   }
   const { tier, reasons, gate } = classify(paths);
   console.log("DIFF-RISK tier=" + tier + " files=" + paths.length);
-  for (const reason of reasons.slice(0, 10)) console.log("  needs the full gate: " + reason);
+  for (const reason of reasons.slice(0, 10)) console.log("  needs the " + tier + " gate: " + reason);
   for (const step of gate) console.log("  gate: " + step);
 }

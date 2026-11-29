@@ -35,7 +35,7 @@ const TOP_WINDOW = 20;
 // pattern the line must contain. Each entry must still match a hit.
 const PREFLIGHT_SKIPS = /record \w+ info true false "skipped: (no firestore config|gcloud missing|unreadable config|no functions package|no generated project|not a git checkout|no guard|no xcrun|no checker|source plist missing|no token source|no merge base|no project\.yml)" none/;
 const ALLOW = [
-  { file: "functions/src/lifecycle-operations.js", scope: "operationManifest", match: /counters: \{ targets: rows\.length, completed: 0, skipped: 0, /, reason: "skipped is a field of the operation's counters object; no stamp, pass or cache is read" },
+  { file: "functions/src/lifecycle-operations.js", scope: "operationManifest", line: "return { operationId, type, state: OPERATION_STATES.PREPARED, revision, payloadHash, cursor: 0, targetCount: rows.length, manifestDigest: digest(rows), createdAt: createdAt || null, updatedAt: createdAt || null, lease: null, attempt: 0, failure: null, counters: { targets: rows.length, completed: 0, skipped: 0, effects: 0, markers: 0, writes: 1, manifestDigest: digest(rows) } };", reason: "skipped is a field of the operation's counters object; no stamp, pass or cache is read" },
   { file: "scripts/build/lib/input-digest.sh", scope: "input_stamp_path", lines: [
     "input_stamp_path() {",
   ], reason: "prints a stamp path; each caller reads it under its own MERGE_GATE branch" },
