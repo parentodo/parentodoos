@@ -75,8 +75,8 @@ const namedBy = (program, args) => (NAME_SETTERS.get(program)?.(args) || []).map
 // Default-assign expansions set their name wherever they stand (a here-string, a redirect target, [[ ]], case). A zsh
 // flag group may hold a paren (${(s:(:)NAME:=v}), so the name is found by its neighbours, and the zsh # and + flags
 // assign too (${#NAME:=v}). Arithmetic bodies may set any name in them, so every name there counts, read or set. The
-// text may be quoted prose: a body without its closer, or one the lexer cannot read, runs to the end of the text, so
-// an inner ")" does not hide the names after it.
+// text may be quoted prose: a body without its closer, or one the lexer cannot read, runs to the end of the command
+// that holds it, so an inner ")" does not hide the names after it.
 function bodyEnd(text, at) {
   try {
     if (text.startsWith("((", at)) {
@@ -90,11 +90,30 @@ function bodyEnd(text, at) {
   }
 }
 
+// The index of each ";", "&", "|" and newline that ends a command of text, as the lexer reads it, up to a part it
+// cannot read.
+function commandEnds(text) {
+  const seen = { ends: [] };
+  try {
+    parenEnd(text, 0, false, false, seen);
+  } catch (error) {
+    if (!(error instanceof Unreadable)) throw error;
+  }
+  return seen.ends;
+}
+
 function lineMaySetNames(text) {
   const names = [...text.matchAll(/\$\{[^}]{0,256}?(?<=[{)=~^#+])([A-Za-z_]\w*)(?:\[[^\][]*\])?:{0,2}=/g)].map((m) => m[1]);
+  let ends = null;
+  let next = 0;
   for (let at = 0; at < text.length; at++) {
-    const end = bodyEnd(text, at);
+    let end = bodyEnd(text, at);
     if (end === -1) continue;
+    if (end >= text.length) {
+      ends ??= commandEnds(text);
+      while (next < ends.length && ends[next] <= at) next++;
+      end = next < ends.length ? ends[next] : text.length;
+    }
     names.push(...arithmeticNames(text.slice(at + 2, end)));
     at = end;
   }
@@ -234,7 +253,7 @@ function evaluatorFor(commitRefusal) {
         return { allowed: true };
       });
     } catch (error) {
-      if (error instanceof Unreadable) return refusal("UNREAD-COMMAND", "the guard cannot read " + error.message, UNREAD_FIX);
+      if (error instanceof Unreadable) return refusal("UNREAD-COMMAND", "the guard cannot read " + error.message, [UNREAD_FIX, error.fix].filter(Boolean).join(" "));
       if (!(error instanceof ParseBudget || error instanceof RangeError)) throw error;
       return refusal(
         "PARSE-BUDGET",

@@ -7,8 +7,15 @@
 class ParseBudget extends Error {}
 // A word whose expansion the guard cannot read (a brace past its word budget, a substitution inside braces) refuses
 // its line whatever the line names.
-class Unreadable extends Error {}
+class Unreadable extends Error {
+  constructor(message, fix = "") {
+    super(message);
+    this.fix = fix;
+  }
+}
 let workLeft = Infinity;
+// Off while the parser reads prose that a shell may never run (see readingProse).
+let closesRequired = true;
 function charge(n) {
   workLeft -= n;
   if (workLeft < 0) throw new ParseBudget("the parse budget is spent");
@@ -20,6 +27,21 @@ function withWorkBudget(size, read) {
     return read();
   } finally {
     workLeft = saved;
+  }
+}
+
+// A quote or expansion that does not close makes the rest of the text one word, which the shell may end sooner, so it
+// is unreadable. A heredoc that only an hc or ssh elsewhere on the line may read is most often prose, which reads on.
+function unclosed(what) {
+  if (closesRequired) throw new Unreadable(what + " that does not close");
+}
+function readingProse(read) {
+  const saved = closesRequired;
+  closesRequired = false;
+  try {
+    return read();
+  } finally {
+    closesRequired = saved;
   }
 }
 
@@ -122,6 +144,18 @@ function expansion(line, k, quoted, visit) {
     visit(line[k + 1] === "\n" ? "" : line[k + 1] || "");
     return k + 1;
   }
+  // $$ is the PID parameter, so a "{" or "(" after it is text: "$${" is the PID and "{". In double quotes bash finds
+  // the end of the quote as if the second "$" opened an expansion.
+  if (line[k] === "$" && line[k + 1] === "$") {
+    if (quoted && (line[k + 2] === "(" || line[k + 2] === "{")) {
+      throw new Unreadable(
+        "a $$" + line[k + 2] + " in double quotes, which zsh and bash end at different quotes",
+        "Put text that holds $$( or $${ in single quotes, or give a commit message as a heredoc (git commit -F - <<'EOF').",
+      );
+    }
+    visit("$$");
+    return k + 1;
+  }
   if (line[k] === "$" && line[k + 1] === "(") {
     const end = closingParen(line, k + 2);
     visit(line.slice(k, end + 1), line.slice(k + 2, end));
@@ -150,12 +184,16 @@ function dquoteEnd(line, from, visit = noop) {
     if (line[k] === '"') return k;
     const end = expansion(line, k, true, visit);
     if (end === -1) visit(line[k]);
-    else k = end;
+    else {
+      if (end >= line.length && line[k] !== "\\") unclosed("a " + line.slice(k, k + 2) + " in double quotes");
+      k = end;
+    }
   }
   return line.length;
 }
 
-// The index of the "}" that closes a "${" whose text starts at from; zsh and bash count the braces nested in it.
+// The index of the "}" that closes a "${" whose text starts at from. In double quotes bash and zsh close it at the first
+// plain "}". Outside them zsh counts the braces nested in it and bash does not, so a nested pair is unreadable.
 function paramEnd(line, from, quoted, visit = noop) {
   let depth = 1;
   for (let k = from; k < line.length; k++) {
@@ -165,36 +203,48 @@ function paramEnd(line, from, quoted, visit = noop) {
       k = dquoteEnd(line, k + 1, visit);
       continue;
     }
-    // In double quotes a "'" in "${...}" is a plain character.
-    if (c === "'" && !quoted) {
+    if (c === "'") {
       const end = line.indexOf("'", k + 1);
       const stop = end === -1 ? line.length : end;
-      visit(line.slice(k + 1, stop));
-      k = stop;
-      continue;
+      if (!quoted) {
+        visit(line.slice(k + 1, stop));
+        k = stop;
+        continue;
+      }
+      // In double quotes zsh reads a "'" in "${...}" as text and bash as a quote.
+      if (end !== -1 && /[}"]/.test(line.slice(k + 1, end))) throw new Unreadable("a ' in a \"${...}\", which zsh and bash end at different braces");
     }
     const end = expansion(line, k, quoted, visit);
     if (end !== -1) {
       k = end;
       continue;
     }
-    if (c === "{") depth++;
-    else if (c === "}" && --depth === 0) return k;
+    if (c === "}") {
+      if (depth === 1) return k;
+      throw new Unreadable("a { in a ${...} outside double quotes, which zsh and bash end at different braces");
+    }
+    if (c === "{" && !quoted) depth++;
     visit(c);
   }
   return line.length;
 }
 
-// The index of the "]" that closes a zsh "$[" arithmetic whose text starts at from.
+// The index of the "]" that closes a zsh "$[" arithmetic whose text starts at from. zsh finds it without reading quotes,
+// so a quoted "]" is unreadable.
 function bracketEnd(line, from) {
   let depth = 1;
   for (let k = from; k < line.length; k++) {
     charge(1);
     const end = expansion(line, k, false, noop);
     if (end !== -1) k = end;
-    else if (line[k] === "[") depth++;
+    else if ((line[k] === "'" || line[k] === '"') && line.indexOf(line[k], k + 1) !== -1) {
+      const close = line.indexOf(line[k], k + 1);
+      if (/[[\]]/.test(line.slice(k + 1, close))) throw new Unreadable("a bracket in quotes in a $[ ], which zsh counts");
+      k = close;
+    } else if (line[k] === "[") depth++;
     else if (line[k] === "]" && --depth === 0) return k;
   }
+  unclosed("a $[");
   return line.length;
 }
 
@@ -213,10 +263,31 @@ function closingParen(line, start) {
 }
 
 // The index of the last ")" of a "$((" whose second "(" is at start, or -1 when it is not arithmetic: zsh and bash read
-// it as arithmetic only when that "(" closes right before the last ")", so "$((a);(b))" runs two subshells.
+// it as arithmetic only when that "(" closes right before the last ")", so "$((a);(b))" runs two subshells. zsh finds
+// that ")" counting the parens in quotes too, so "$((echo ')'; x; echo '('))" runs x. When the quote-aware and the
+// paren-count readings disagree the body is commands, and it must end where the arithmetic reading ends.
 function arithmeticClose(line, start) {
   const inner = parenEnd(line, start + 1, true);
-  return line[inner + 1] === ")" ? inner + 1 : -1;
+  const aware = line[inner + 1] === ")" ? inner + 1 : -1;
+  const counted = countedParenEnd(line, start + 1);
+  const blind = line[counted + 1] === ")" ? counted + 1 : -1;
+  if (aware === blind) return aware;
+  const asCommands = parenEnd(line, start, false);
+  if ([aware, blind].some((end) => end !== -1 && end !== asCommands)) {
+    throw new Unreadable("a $(( whose end zsh finds by counting parens in quotes too");
+  }
+  return -1;
+}
+
+// The index of the ")" that closes a "(" whose text starts at from, counting every paren, quoted or escaped.
+function countedParenEnd(line, from) {
+  let depth = 1;
+  for (let k = from; k < line.length; k++) {
+    charge(1);
+    if (line[k] === "(") depth++;
+    else if (line[k] === ")" && --depth === 0) return k;
+  }
+  return line.length;
 }
 
 // Whether the word at "at" starts a command: only blanks stand between it and the text start or an operator.
@@ -262,6 +333,7 @@ function parenEnd(line, start, arithmetic, subshellComments = false, seen = {}) 
     if (c === "$" && line[k + 1] === "[") { k = bracketEnd(line, k + 2); continue; }
     if (c === "$" && (line[k + 1] === "(" || line[k + 1] === "{")) { k = expansion(line, k, false, noop); continue; }
     if (c === "(" && line[k + 1] === "(" && !arithmetic && commentStarts(line, k, start)) { k = closingParen(line, k + 1); continue; }
+    if (seen.ends && depth === 1 && /[;&|\n]/.test(c)) seen.ends.push(k);
     if (c === "(") depth++;
     if (c === ")" && --depth === 0) return k;
   }
@@ -357,6 +429,6 @@ function withDefaults(line) {
 }
 
 module.exports = {
-  ParseBudget, Unreadable, charge, withWorkBudget, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, arithmeticClose, parenEnd,
+  ParseBudget, Unreadable, charge, withWorkBudget, unclosed, readingProse, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, arithmeticClose, parenEnd,
   commentStarts, dquoteEnd, bracketEnd, bracesExpand, expandBraces, withDefaults,
 };

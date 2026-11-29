@@ -3,7 +3,7 @@
 "use strict";
 
 const {
-  Unreadable, charge, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, arithmeticClose, commentStarts, dquoteEnd, bracketEnd,
+  Unreadable, charge, unclosed, readingProse, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, arithmeticClose, commentStarts, dquoteEnd, bracketEnd,
   bracesExpand, expandBraces,
 } = require("./agent-command-lex");
 
@@ -105,6 +105,8 @@ function splitCommands(line, runsOutput = false) {
   let redirectNext = "";
   let redirects = [];
   let inArray = false;
+  // A "#" in the open array made the lines after it be read again as commands, which covers the comment reading.
+  let arrayCommentRead = false;
   let flagParen = false;
   // Open "${" (zsh counts the braces nested in it), inside which a "#" is text, not a comment.
   let paramDepth = 0;
@@ -156,10 +158,12 @@ function splitCommands(line, runsOutput = false) {
     pipedInto = nextPiped;
   };
   // A $( ) or backtick whose body is body: its commands run, and its text stays in the word it is part of.
-  // An arithmetic "$(( ))" body is not commands; only the substitutions in it run.
+  // An arithmetic "$(( ))" body is not commands; only the substitutions in it run. zsh reads a body that holds a
+  // bracket, quote or backslash as commands when it cannot read it as arithmetic, so such a body is read both ways.
   const substitute = (body, raw) => {
     const arithmetic = raw.startsWith("$((") && arithmeticClose(raw, 2) === raw.length - 1;
-    for (const text of arithmetic ? substitutions(body) : [body]) commands.push(...splitCommands(text, runsOutput));
+    const texts = !arithmetic ? [body] : /[[\]'"\\]/.test(body) ? [body, ...substitutions(body)] : substitutions(body);
+    for (const text of texts) commands.push(...splitCommands(text, runsOutput));
     currentSubs.push(body);
     current += raw;
     hasToken = true;
@@ -200,6 +204,7 @@ function splitCommands(line, runsOutput = false) {
       if (nl !== -1 && /['"`\\$(){}<>]/.test(line.slice(i, nl))) {
         charge(line.length - nl);
         commands.push(...splitCommands(line.slice(nl + 1), runsOutput));
+        if (inArray && !paramDepth) arrayCommentRead = true;
       }
     }
     if (c === "\\" && i + 1 < line.length) {
@@ -237,12 +242,14 @@ function splitCommands(line, runsOutput = false) {
     }
     if (c === '"') {
       i = dquoteEnd(line, i + 1, (text, body) => (body === undefined ? (current += text) : substitute(body, text)));
+      if (i >= line.length) unclosed("a double quote");
       hasToken = true;
       quoted = true;
       continue;
     }
     if (c === "(" && hasToken && !inArray && isArrayStart(current)) {
       inArray = true;
+      arrayCommentRead = false;
       current += c;
       continue;
     }
@@ -303,7 +310,10 @@ function splitCommands(line, runsOutput = false) {
         for (const [n, body] of found.bodies.entries()) {
           // A body read as a script is judged as one; what the outer shell expands in it (unquoted delimiter) runs first.
           const expanded = body.quoted ? [] : substitutions(body.text);
-          if (toShell) commands.push(...splitCommands(body.text).map((command) => (owned[n] ? command : { ...command, speculative: true })));
+          if (toShell) {
+            const read = () => splitCommands(body.text);
+            commands.push(...(owned[n] ? read() : readingProse(read).map((command) => ({ ...command, speculative: true }))));
+          }
           for (const text of expanded) commands.push(...splitCommands(text, toShell || runsOutput));
         }
         i = found.next - 1;
@@ -350,6 +360,14 @@ function splitCommands(line, runsOutput = false) {
       flushCommand(false);
       continue;
     }
+    // A here-string word may start with "{", "}" or "(", which the shell reads as text, not as a group or subshell. zsh
+    // reads "(...)" there as one word, which a shell that reads the here-string runs, so its body is read as commands.
+    if (hereStringNext && !hasToken && (c === "{" || c === "}" || c === "(")) {
+      if (c === "(") commands.push(...splitCommands(line.slice(i + 1, closingParen(line, i + 1)), runsOutput));
+      current += c;
+      hasToken = true;
+      continue;
+    }
     if (c === "(" && !hasToken && line[i + 1] === "(") arithmeticEnd = Math.max(arithmeticEnd, closingParen(line, i + 1));
     if (c === "|" && line[i + 1] === "|") { flushCommand(false); i++; continue; }
     if (c === "&" && line[i + 1] === "&") { flushCommand(false); i++; continue; }
@@ -372,6 +390,8 @@ function splitCommands(line, runsOutput = false) {
     current += c;
     hasToken = true;
   }
+  // An array that does not close makes the rest of the text its words; bash may read the opener as text (in "${<a=(}").
+  if (inArray && !arrayCommentRead) unclosed("an array (");
   flushToken();
   const owners = [...commands.slice(lineStart).map((command) => command.tokens), tokens];
   flushCommand(false);
