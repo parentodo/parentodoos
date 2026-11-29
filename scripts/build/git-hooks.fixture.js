@@ -51,7 +51,7 @@ const linkScript = (dest, file) => linkBody(dest, fs.readFileSync(path.join(scri
 function linkHooks(dir) {
   for (const hook of fs.readdirSync(path.join(scriptsRoot, "build", "git-hooks"))) linkScript(path.join(dir, hook), path.join("build", "git-hooks", hook));
   fs.mkdirSync(path.join(dir, "..", "lib"), { recursive: true });
-  for (const file of ["clean-env.sh", "clean-env.allow"]) fs.copyFileSync(path.join(scriptsRoot, "build", "lib", file), path.join(dir, "..", "lib", file));
+  for (const file of ["clean-env.sh", "clean-env.allow", "check-inputs.sh"]) fs.copyFileSync(path.join(scriptsRoot, "build", "lib", file), path.join(dir, "..", "lib", file));
 }
 
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about

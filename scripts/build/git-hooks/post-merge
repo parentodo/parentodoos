@@ -7,6 +7,8 @@ hooks_dir="$(CDPATH= cd -- "${0%/*}" && pwd)"
 # shellcheck source=scripts/build/lib/clean-env.sh
 . "$hooks_dir/../lib/clean-env.sh"
 clean_env hook "$0" "$@"
+# shellcheck source=scripts/build/lib/check-inputs.sh
+. "$hooks_dir/../lib/check-inputs.sh"
 
 case "$(git symbolic-ref --quiet --short HEAD || true)" in dev/build|main|prod/build) ;; *) exit 0 ;; esac
 before="$(git rev-parse --verify --quiet 'ORIG_HEAD^{commit}' || true)"
@@ -34,7 +36,7 @@ not_recorded() {
   printf 'post-merge: the tree of dev/build at %s is not recorded as checked, because %s, so the next new lane ref runs every check on the whole tree. Fix: from a clean checkout of dev/build, push it to a scratch repository, so pre-push runs every check on its tree and records it: seed="$(mktemp -d)/seed.git" && git init -q --bare "$seed" && git push "$seed" refs/heads/dev/build:refs/heads/seed\n' "${head:0:12}" "$1" >&2
   exit 1
 }
-git diff --quiet HEAD -- scripts/verify scripts/build/git-hooks 2>/dev/null || not_recorded "scripts/verify or scripts/build/git-hooks in the working copy differ from HEAD"
+same_checks HEAD || not_recorded "$check_inputs_named in the working copy differ from HEAD"
 harness="$(node "$hooks_dir/../../verify/lib/changed-paths.js" --from "$before" --to "$head" --harness)" || not_recorded "the changed files could not be listed"
 [ -z "$harness" ] || not_recorded "${harness%%$'\n'*} is part of the check harness"
 # A lane ref with no remote commit, as a first lane push hands the checks. The landing checks

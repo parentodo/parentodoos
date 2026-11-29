@@ -358,6 +358,7 @@ test("no script a git hook or the CLAUDE.md fallback runs starts a bash without 
   const files = [
     ...["build/git-hooks", "review", "review/lib", "verify/checks.d"].flatMap((dir) => fs.readdirSync(path.join(scriptsRoot, dir)).map((f) => path.join(dir, f))),
     "build/lib/clean-env.sh",
+    "build/lib/check-inputs.sh",
     "verify/run-checks.sh",
   ].filter((f) => fs.statSync(path.join(scriptsRoot, f)).isFile() && !/\.(js|txt)$|README$/.test(f));
   const plain = files.flatMap((f) => fs.readFileSync(path.join(scriptsRoot, f), "utf8").split("\n")

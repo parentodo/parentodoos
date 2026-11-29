@@ -229,6 +229,7 @@ const GATE_TOOLING = {
   "scripts/verify/checks.d/74-merge-gate.sh": here("checks.d", "74-merge-gate.sh"),
   "scripts/build/lib/clean-env.sh": here("..", "build", "lib", "clean-env.sh"),
   "scripts/build/lib/clean-env.allow": here("..", "build", "lib", "clean-env.allow"),
+  "scripts/build/lib/check-inputs.sh": here("..", "build", "lib", "check-inputs.sh"),
 };
 
 test("a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push path, in its detached snapshot", () => {
