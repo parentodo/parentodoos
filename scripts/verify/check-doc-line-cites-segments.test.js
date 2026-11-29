@@ -7,7 +7,8 @@ const test = require("node:test");
 
 // DOC_LINE_DRIFT on a dev/build push over several train segments (c14 class A0, 0075bc54..86291acb): a cite that a
 // train re-pointed on a gated train tip (refs/gates/<tier>/<tree> on the first-parent line) whose gate ran every check
-// (the row "scripts/verify/run-checks.sh --all" in GATES[tier] of diff-risk.js at that commit) is judged from that tip,
+// (the row "scripts/verify/run-checks.sh --all" in GATES[tier] of diff-risk.js at that commit), against a landing base
+// it records (refs/gates/base/<tier>/<tree>) that is the previous such tip or the range base, is judged from that tip,
 // not from the first commit of the range that held its number, or from the stale remote base that had it with an
 // older meaning.
 const SCRIPT = path.join(__dirname, "check-doc-line-cites.js");
@@ -35,16 +36,22 @@ function repo(t, baseDoc, rows = ALL_ROWS) {
   put("docs/a.md", baseDoc);
   const base = commit("the remote dev/build");
   sh("update-ref", "refs/remotes/origin/dev/build", base);
-  const stamp = () => sh("update-ref", `refs/gates/full/${sh("rev-parse", "HEAD^{tree}")}`, "HEAD");
+  // The full gate's stamp of HEAD's tree, and the landing base its checks judged against (none: an old stamp).
+  const stamp = (gateBase) => {
+    const tree = sh("rev-parse", "HEAD^{tree}");
+    sh("update-ref", `refs/gates/full/${tree}`, "HEAD");
+    if (gateBase) sh("update-ref", `refs/gates/base/full/${tree}`, gateBase);
+  };
   const push = () => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: dir, encoding: "utf8",
     env: { ...env, PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: base }, stdio: ["ignore", "pipe", "pipe", "pipe"] });
   const byHand = () => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
-  return { dir, sh, put, commit, stamp, push, byHand };
+  return { dir, sh, put, commit, stamp, push, byHand, base };
 }
 
 // Train 1 moves the code (src/a.js:10 now holds line10), and its tip re-points the doc line without a new number.
 // With mergeLane the train lands as a --no-ff merge of a lane, the re-point inside the lane.
-function trainOne(r, { first, repoint, mergeLane, stamped }) {
+function trainOne(r, { first, repoint, mergeLane, stamped, gateBase = true }) {
+  const from = r.sh("rev-parse", "HEAD");
   if (mergeLane) r.sh("checkout", "-q", "-b", "lane");
   if (first) { r.put("docs/a.md", "see src/a.js:10 (line7)\n"); r.commit("the cite is right here: line7 is at 10"); }
   r.put("src/a.js", code(10));
@@ -52,7 +59,7 @@ function trainOne(r, { first, repoint, mergeLane, stamped }) {
   r.put("docs/a.md", repoint);
   r.commit("re-point the cite against the moved code");
   if (mergeLane) { r.sh("checkout", "-q", "dev/build"); r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "-m", "train 1", "lane"); }
-  if (stamped) r.stamp();
+  if (stamped) r.stamp(gateBase ? from : null);
 }
 
 test("a dev/build push: a cite re-pointed on a train tip whose gate ran every check passes (first write in range, base key)", (t) => {
@@ -62,9 +69,9 @@ test("a dev/build push: a cite re-pointed on a train tip whose gate ran every ch
     { label: "base key: the remote base doc had the number with another meaning", baseDoc: "see src/a.js:10 (line7)\n", first: false },
     { label: "base key, the train lands as a merge", baseDoc: "see src/a.js:10 (line7)\n", first: false, mergeLane: true },
   ]) {
-    for (const [stamp, red] of [["every check", false], ["a gate without the all-checks row", true], ["no stamp", true]]) {
+    for (const [stamp, red] of [["every check", false], ["every check, but no recorded landing base", true], ["a gate without the all-checks row", true], ["no stamp", true]]) {
       const r = repo(t, baseDoc, stamp === "a gate without the all-checks row" ? WITHOUT_ALL_CHECKS : ALL_ROWS);
-      trainOne(r, { first, repoint: "see src/a.js:10 (line10)\n", mergeLane, stamped: stamp !== "no stamp" });
+      trainOne(r, { first, repoint: "see src/a.js:10 (line10)\n", mergeLane, stamped: stamp !== "no stamp", gateBase: stamp !== "every check, but no recorded landing base" });
       r.put("notes.txt", "train 2\n");
       r.commit("train 2");
       const out = r.push();
@@ -78,7 +85,7 @@ test("a dev/build push: a cite stale at a train tip whose gate did not run every
     const r = repo(t, "see src/a.js:10 (line7)\n", WITHOUT_ALL_CHECKS);
     r.put("src/a.js", code(10));
     r.commit("train 1 moves the code and keeps the stale cite");
-    if (stamped) r.stamp();
+    if (stamped) r.stamp(r.base);
     r.put("notes.txt", "train 2\n");
     r.commit("train 2");
     const out = r.push();
@@ -106,7 +113,7 @@ test("a dev/build push: of two tips whose gates ran every check, the newer one i
   const r = repo(t, "x\n");
   r.put("notes.txt", "train 1\n");
   r.commit("train 1");
-  r.stamp();
+  r.stamp(r.base);
   trainOne(r, { first: true, repoint: "see src/a.js:10 (line10)\n", stamped: true });
   r.put("notes.txt", "train 3\n");
   r.commit("train 3");
@@ -125,7 +132,7 @@ test("a dev/build push: a stale cite in an unstamped dev/build commit below a st
     r.commit("X on dev/build moves the code and leaves the cite stale, with no gate");
     r.put("notes.txt", "lane T\n");
     r.commit("T, gated with every check against the local dev/build X");
-    if (stamped) r.stamp();
+    if (stamped) r.stamp(r.sh("rev-parse", "HEAD^"));
     const out = r.push();
     assert.equal(out.status, 1, `stamped ${stamped}: ${out.stdout}${out.stderr}`);
     assert.match(out.stdout, /DOC_LINE_DRIFT: .*src\/a\.js:10.*at docs\/a\.md:1[.:]/);
@@ -137,7 +144,7 @@ test("a lane: a stamped lane commit that does not hold the landing base is not a
   r.sh("checkout", "-q", "-b", "lane");
   r.put("notes.txt", "lane\n");
   r.commit("L1, gated with every check");
-  r.stamp();
+  r.stamp(r.base);
   r.sh("checkout", "-q", "dev/build");
   r.put("src/a.js", code(10));
   r.commit("D2: dev/build moves the code and leaves its own cite stale");
@@ -156,7 +163,7 @@ test("a dev/build push: diff-risk.js cannot end or steer the check (F3)", (t) =>
     r.put("scripts/verify/diff-risk.js", source);
     r.put("src/a.js", code(10));
     r.commit("the code moves and the cite stays stale");
-    if (stamped) r.stamp();
+    if (stamped) r.stamp(r.base);
     r.put("notes.txt", "next\n");
     r.commit("next");
     const out = r.push();
@@ -170,7 +177,7 @@ test("--all with no landing base: a stamped HEAD does not stand in for HEAD^ (F4
   r.sh("branch", "-q", "-m", "dev/build", "solo");
   r.put("src/a.js", code(10));
   r.commit("the code moves and the cite stays stale");
-  r.stamp();
+  r.stamp(r.sh("rev-parse", "HEAD^"));
   const out = r.byHand();
   assert.equal(out.status, 1, out.stdout + out.stderr);
 });
