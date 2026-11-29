@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { spawn } = require("node:child_process");
 
 const SCRIPTS = path.join(__dirname, "..", "..");
 const LOCK_OF_THIS_MAC = "/tmp/parentodo-dev-build.lock";
@@ -31,4 +32,49 @@ function scratchLockScripts(t) {
   return { dir, thisMac, lib: at(COPIED[0]), check: at(COPIED[1]), gateRunning: at(COPIED[2]) };
 }
 
-module.exports = { scratchLockScripts, asLockOfThisMac };
+// Every shell script that sources flock-unit.sh, and that file. gate-hold.test.js checks the list against the tree.
+const LOCK_SCRIPTS = ["build/lib/flock-unit.sh", "build/lib/gate-hold-check.sh", "build/gate-running.sh", "build/gate-hold.sh", "build/push-std.sh", "build/git-hooks/pre-push", "verify/run-merge-gate.sh"];
+// The names in capitals that those scripts read and do not own: what a caller may set, and what bash, git or perl sets.
+// Every other name they read is their own, and a value of it that comes in from the environment must change nothing.
+const LOCK_INPUTS = new Set([
+  "PARENTODO_DEV_LOCK_PATH", "PARENTODO_DEV_LOCK_WAIT_SECONDS", "PARENTODO_DEV_LOCK_POLL_SECONDS", "PARENTODO_GATE_HOLD_WARN_HOURS", "PARENTODO_CHECK_ROOT",
+  "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CONFIG", "GIT_EXEC_PATH", "TMPDIR", "PATH",
+  "PWD", "PPID", "LINENO", "BASH_SOURCE", "IFS", "LC_ALL", "TZ", "ARGV", "SIG", "ENV",
+]);
+const LOCK_OWN_CAPITALS = ["DEV_LOCK_OF_THIS_MAC", "ENTRY_POINT", "GATE_HOLD_MEMBER_LOCK", "PARENTODO_PUSH_REF", "PARENTODO_PUSH_BASE"];
+
+// lockScriptNames(files): the variable names those lock scripts read or set that are their own (own), and the names in
+// capitals that no list above holds (unlisted), which a test refuses until somebody says whose they are.
+function lockScriptNames(files = LOCK_SCRIPTS) {
+  const named = new Set();
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(SCRIPTS, file), "utf8");
+    for (const [, name] of text.matchAll(/\$\{?[#!]?([A-Za-z_][A-Za-z0-9_]*)/g)) named.add(name);
+    for (const [, name] of text.matchAll(/(?:^|[\s;(&|])([A-Za-z_][A-Za-z0-9_]*)=/gm)) named.add(name);
+    for (const [, sum] of text.matchAll(/\$\(\((.*?)\)\)/g)) for (const [name] of sum.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) named.add(name);
+  }
+  named.delete("_");
+  const unlisted = [...named].filter((name) => /^[A-Z0-9_]+$/.test(name) && !LOCK_INPUTS.has(name) && !LOCK_OWN_CAPITALS.includes(name));
+  const own = [...named].filter((name) => !LOCK_INPUTS.has(name) && !unlisted.includes(name)).sort();
+  return { own, unlisted };
+}
+
+// An environment that sets each name to the value that would grant the most if a script read it from there: the label
+// of the running gate session, unless another value fits the name better. free: a lock file that nobody holds.
+function hostileValues(names, { label, free, commit }) {
+  const granting = { took: "true", lock_kind: "gate", lead: commit, lead_id: commit, ENTRY_POINT: ".", DEV_LOCK_OF_THIS_MAC: free, GATE_HOLD_MEMBER_LOCK: free, lock: free };
+  return Object.fromEntries(names.map((name) => [name, granting[name] ?? label]));
+}
+
+// The exit status and the output of a command, for runs that go on side by side.
+function ran(cwd, command, args, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    const said = { stdout: "", stderr: "" };
+    for (const stream of ["stdout", "stderr"]) child[stream].on("data", (chunk) => { said[stream] += chunk; });
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, ...said }));
+  });
+}
+
+module.exports = { scratchLockScripts, asLockOfThisMac, LOCK_SCRIPTS, lockScriptNames, hostileValues, ran };

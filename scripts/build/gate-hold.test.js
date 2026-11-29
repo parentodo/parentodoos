@@ -6,7 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, LOCK_LIB, PUSH_STD, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
 const { firstText } = require("./lib/test-wait");
-const { scratchLockScripts } = require("./lib/lock-fixture");
+const { scratchLockScripts, LOCK_SCRIPTS, lockScriptNames, hostileValues, ran } = require("./lib/lock-fixture");
 const { evaluate, sessionHolder } = require("../verify/agent-command-policy");
 
 const HOLD = path.join(scriptsRoot, "build", "gate-hold.sh");
@@ -28,8 +28,8 @@ const hold = (repo, ...args) => spawnSync("bash", [HOLD, ...args], { cwd: repo, 
 const lockFree = (repo) => bash(repo, '. "$0"; lock_holder', LOCK_LIB).status === 1;
 
 // gate-hold.sh start as the land lane runs it: a process that stays. It has said "holds" once the lock is its own.
-async function session(t, repo, label) {
-  const holder = spawn("bash", [HOLD, "start", label], { cwd: repo, env: lockEnv, stdio: ["ignore", "pipe", "inherit"] });
+async function session(t, repo, label, startEnv = lockEnv) {
+  const holder = spawn("bash", [HOLD, "start", label], { cwd: repo, env: startEnv, stdio: ["ignore", "pipe", "inherit"] });
   t.after(() => holder.kill("SIGKILL"));
   const ended = once(holder, "exit");
   let said = await firstText(holder, holder.stdout);
@@ -213,6 +213,70 @@ test("a session takes members only from the worktree that started it", async (t)
   fs.symlinkSync(repo, link);
   const done = hold(link, "done", "train-c");
   assert.equal(done.status, 0, output(done));
+});
+
+test("LOCK_SCRIPTS names every shell script that reads flock-unit.sh", () => {
+  const root = path.join(scriptsRoot, "..");
+  const tracked = spawnSync("git", ["ls-files", "--", "scripts"], { cwd: root, encoding: "utf8" });
+  assert.equal(tracked.status, 0, tracked.stderr);
+  const readers = tracked.stdout.split("\n").filter((file) => file && !/\.(js|json|md|pl)$/.test(file) && fs.existsSync(path.join(root, file)))
+    .filter((file) => file.endsWith("/flock-unit.sh") || fs.readFileSync(path.join(root, file), "utf8").includes("flock-unit.sh"));
+  assert.deepEqual(readers.sort(), LOCK_SCRIPTS.map((file) => "scripts/" + file).sort());
+});
+
+// Attack r10, R10-B1: flock-unit.sh read _lock_member from the environment, so "export _lock_member=<label>" made a
+// push and a gate from any worktree members of a running session. The names come from the scripts, so a variable a
+// later change reads before it sets it is tried here too.
+test("a variable of the lock scripts' own that comes in from the environment grants nothing and stops nothing", async (t) => {
+  const { repo, ok, lane, onRemote, ranModes } = armed(t);
+  const dir = path.dirname(repo);
+  ok("remote", "add", "origin", ok("remote", "get-url", "fixture"));
+  const other = path.join(dir, "other");
+  ok("worktree", "add", "-q", "-b", "other", other);
+  assert.deepEqual(lockScriptNames().unlisted, [], "a lock script reads these names in capitals, and lock-fixture.js does not say whether they are its own or an input");
+  const hostile = (files) => hostileValues(lockScriptNames(files).own, { label: "train-c", free: path.join(dir, "free.lock"), commit: lane });
+  const s = await session(t, repo, "train-c", { ...lockEnv, ...hostile() });
+  const lib = "build/lib/flock-unit.sh";
+  const check = "build/lib/gate-hold-check.sh";
+  const hook = [lib, check, "build/git-hooks/pre-push"];
+  // What a command outside the session gets, and the scripts it runs. Each name is tried by itself where the command
+  // stops before git push; the two that run pre-push get every name at once, and a run that differs is halved.
+  const outcome = (r) => [r.status, r.stderr];
+  const REFUSED = [
+    { what: "push-std.sh in another worktree", cwd: other, run: ["bash", PUSH_STD, "fixture", "other"], status: 2, says: /gave up after 0s: \S+ is still held by pid \d+ \(kind gate-session, label train-c, /, files: [lib, "build/push-std.sh"] },
+    { what: "push-std.sh --session in another worktree", cwd: other, run: ["bash", PUSH_STD, "--session", "train-c", "fixture", "other"], status: 2, says: /^dev-build-lock: the gate session 'train-c' belongs to the worktree /, files: [lib, "build/push-std.sh"] },
+    { what: "git push in another worktree", cwd: other, run: ["git", "push", "fixture", "other"], status: 1, says: /^PUSH-LOCK: this push does not hold the dev\/build lock /m, files: hook, together: true },
+    { what: "gate-hold.sh done in another worktree", cwd: other, run: ["bash", HOLD, "done", "train-c"], status: 1, says: /^dev-build-lock: the gate session 'train-c' belongs to the worktree /, files: [lib, "build/gate-hold.sh"] },
+    { what: "gate-hold-check.sh", cwd: other, run: ["bash", path.join(scriptsRoot, check)], status: 3, says: /^GATE-HOLD: /, files: [lib, check] },
+    { what: "dev/build without --lead-dev-build, in the session", cwd: repo, run: ["bash", PUSH_STD, "--session", "train-c", "origin", "lane:dev/build"], status: 1, says: /^PUSH-LEAD: this push writes dev\/build on origin, /m, files: [...hook, "build/push-std.sh"], together: true },
+  ];
+  for (const { what, cwd, run: [command, ...args], status, says, files, wait = "0", together = false } of REFUSED) {
+    const runEnv = { ...lockEnv, PARENTODO_DEV_LOCK_WAIT_SECONDS: wait };
+    const control = await ran(cwd, command, args, runEnv);
+    assert.equal(control.status, status, what + ": " + output(control));
+    assert.match(control.stderr, says, what);
+    const values = hostile(files);
+    // The names of the group whose values change what the command gets, found by halving the group.
+    const changing = async (names) => {
+      const r = await ran(cwd, command, args, { ...runEnv, ...Object.fromEntries(names.map((name) => [name, values[name]])) });
+      if (JSON.stringify(outcome(r)) === JSON.stringify(outcome(control))) return [];
+      if (names.length === 1) return [names[0] + "=" + values[names[0]] + " gets " + output(r)];
+      return [...await changing(names.slice(0, names.length >> 1)), ...await changing(names.slice(names.length >> 1))];
+    };
+    const groups = together ? [Object.keys(values)] : Object.keys(values).map((name) => [name]);
+    for (let at = 0; at < groups.length; at += 4) {
+      const changed = (await Promise.all(groups.slice(at, at + 4).map(changing))).flat();
+      assert.deepEqual(changed, [], what + ": a name in the environment changes what the command gets");
+    }
+  }
+  assert.deepEqual([onRemote("refs/heads/other"), onRemote("refs/heads/dev/build")], ["", ok("rev-parse", "dev/build")]);
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+  const landing = await ran(repo, "bash", [PUSH_STD, "--session", "train-c", "fixture", "lane"], { ...lockEnv, ...hostile() });
+  assert.equal(landing.status, 0, "the landing push of the session, with every name set: " + output(landing));
+  assert.equal(onRemote(), lane);
+  const done = await ran(repo, "bash", [HOLD, "done", "train-c"], { ...lockEnv, ...hostile() });
+  assert.equal(done.status, 0, output(done));
+  await s.ended;
 });
 
 test("start records the top folder of its worktree, and refuses outside one", async (t) => {

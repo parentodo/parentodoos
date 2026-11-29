@@ -8,7 +8,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { hookTree } = require("../build/git-hooks.fixture.js");
 const { firstText, fifo, told } = require("../build/lib/test-wait");
-const { asLockOfThisMac, scratchLockScripts } = require("../build/lib/lock-fixture");
+const { asLockOfThisMac, scratchLockScripts, lockScriptNames, hostileValues, ran } = require("../build/lib/lock-fixture");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -457,6 +457,32 @@ test("a gate session keeps the lock from a failed run to its rerun, and the reru
   const done = spawnSync("bash", [path.join(build, "gate-hold.sh"), "done", "train-c"], { cwd: l.repo, env: l.env, encoding: "utf8" });
   assert.equal(done.status, 0, done.stdout + done.stderr);
   assert.equal(takeLock(l, "0").status, 0, "done left the lock held");
+});
+
+// Attack r10, R10-B1: with "export _lock_member=<label>" a gate in another worktree took the member lock of the session
+// and ran its rows inside it.
+test("a variable of the lock scripts' own in the environment makes no gate in another worktree a run of the session", async (t) => {
+  const l = lane(t, ["touch ../ran"]);
+  const holder = spawn("bash", [path.join(__dirname, "../build/gate-hold.sh"), "start", "train-c"], { cwd: l.repo, env: l.env, stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => holder.kill("SIGKILL"));
+  await firstText(holder, holder.stdout);
+  const other = path.join(l.dir, "other");
+  git(l.repo, "worktree", "add", "-q", "-b", "other", other);
+  const runEnv = { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" };
+  const outside = () => ran(other, "bash", ["scripts/verify/run-merge-gate.sh"], runEnv);
+  const control = await outside();
+  assert.equal(control.status, 2, control.stdout + control.stderr);
+  assert.match(control.stderr, new RegExp("gave up after 0s: \\S+ is still held by pid " + holder.pid + " \\(kind gate-session, label train-c, "));
+  const names = lockScriptNames(["build/lib/flock-unit.sh", "build/lib/gate-hold-check.sh", "verify/run-merge-gate.sh"]).own;
+  const tried = Object.entries(hostileValues(names, { label: "train-c", free: path.join(l.dir, "free.lock"), commit: git(l.repo, "rev-parse", "HEAD") }));
+  for (let at = 0; at < tried.length; at += 4) {
+    await Promise.all(tried.slice(at, at + 4).map(async ([name, value]) => {
+      const r = await ran(other, "bash", ["scripts/verify/run-merge-gate.sh"], { ...runEnv, [name]: value });
+      assert.deepEqual([r.status, r.stderr], [control.status, control.stderr], "with " + name + "=" + value + " in the environment: " + r.stdout);
+    }));
+  }
+  assert.equal(fs.existsSync(path.join(l.dir, "ran")), false, "a gate in another worktree ran a row inside the session");
+  assert.equal(stamp(l.repo), "");
 });
 
 // run-merge-gate.sh closes the lock fd for the dependency step (195>&-): what npm leaves behind must not keep the lock.

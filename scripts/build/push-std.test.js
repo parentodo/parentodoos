@@ -493,6 +493,84 @@ test("pre-push refuses a push whose git process or remote names the command that
   assert.equal(spawnSync("git", ["rev-parse", "lane"], { cwd: path.join(dir, "decoy.git"), encoding: "utf8", env }).stdout.trim(), lane);
 });
 
+// Attack r10, R10-N2: a ps that shows nothing (a sandbox that hides the process table) must refuse, not pass.
+test("pre-push refuses a push when ps shows no command line for the git push that runs it", (t) => {
+  const { repo, onRemote, ranModes } = armed(t);
+  const bin = path.join(path.dirname(repo), "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "ps"), '#!/bin/sh\ncase "$*" in *args=*) exit 0 ;; esac\nexec /bin/ps "$@"\n', { mode: 0o755 });
+  const r = spawnSync("bash", ["-c", '. "$0"; lock_take push "a lock taken by hand" && git push fixture lane', LOCK_LIB], { cwd: repo, encoding: "utf8", env: { ...lockEnv, PATH: bin + path.delimiter + process.env.PATH } });
+  assert.equal(r.status, 1, output(r));
+  assert.match(r.stderr, /^PUSH-RECEIVER: ps shows no command line for pid \d+, the git push that runs this hook, so the hook cannot see whether the push names the command that receives it, at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: check that ps works here, then push again\.$/m);
+  assert.equal(onRemote(), "");
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+});
+
+// Attack r10, R10-B2: git takes its programs from the folder GIT_EXEC_PATH names and puts that folder first in the PATH
+// of everything it starts. Measured on git 2.50.1: a folder that links git's own programs and holds a git-receive-pack
+// of its own sends a local push to another repository; one that holds a bash of its own runs that in place of pre-push.
+const GIT_OWN_PROGRAMS = (() => {
+  const plain = { ...env };
+  delete plain.GIT_EXEC_PATH;
+  return spawnSync("git", ["--exec-path"], { encoding: "utf8", env: plain }).stdout.trim();
+})();
+// A folder that links every program of git's own and holds the given ones in their place.
+function programFolder(dir, name, own) {
+  const folder = path.join(dir, name);
+  fs.mkdirSync(folder);
+  for (const program of fs.readdirSync(GIT_OWN_PROGRAMS)) if (!(program in own)) fs.symlinkSync(path.join(GIT_OWN_PROGRAMS, program), path.join(folder, program));
+  for (const [program, body] of Object.entries(own)) fs.writeFileSync(path.join(folder, program), body(folder), { mode: 0o755 });
+  return folder;
+}
+function redirected(t) {
+  const fixture = armed(t);
+  const dir = path.dirname(fixture.repo);
+  const landing = path.join(dir, "landing.git");
+  spawnSync("git", ["clone", "-q", "--bare", path.join(dir, "origin.git"), landing], { encoding: "utf8", env });
+  const intoLanding = () => "#!/bin/bash\nexec '" + GIT_OWN_PROGRAMS + "/git-receive-pack' '" + landing + "'\n";
+  const folders = {
+    "a git-receive-pack of its own": programFolder(dir, "receiver", { "git-receive-pack": intoLanding }),
+    "a git of its own that names the folder as git's": programFolder(dir, "liar", { "git-receive-pack": intoLanding, git: (folder) => "#!/bin/bash\n[ \"$1\" != --exec-path ] || { echo '" + folder + "'; exit 0; }\nexec '" + GIT_OWN_PROGRAMS + "/git' \"$@\"\n" }),
+    "a bash of its own": programFolder(dir, "no-hook", { bash: () => "#!/bin/sh\nexit 0\n" }),
+  };
+  const landed = () => spawnSync("git", ["for-each-ref", "--format=%(refname)", "refs/heads/lane"], { cwd: landing, encoding: "utf8", env }).stdout;
+  return { ...fixture, dir, folders, landed };
+}
+
+test("push-std.sh refuses a GIT_EXEC_PATH that is not the folder of git's own programs, before it takes the lock", (t) => {
+  const { repo, dir, folders, landed, lane, ok, onRemote, ranModes } = redirected(t);
+  const push = (folder, ...args) => spawnSync("bash", [PUSH_STD, ...args], { cwd: repo, encoding: "utf8", env: { ...lockEnv, GIT_EXEC_PATH: folder } });
+  for (const [what, folder] of Object.entries(folders)) {
+    const r = push(folder, "fixture", "lane");
+    assert.equal(r.status, 2, what + ": " + output(r));
+    assert.match(r.stderr, /^push-std: GIT_EXEC_PATH names \S+, and git's own programs are in \S+, so this push would run the git-receive-pack, the git and the bash of that folder, and with them a receive side and hooks that are not this clone's, at scripts\/build\/push-std\.sh:\d+\. Fix: unset GIT_EXEC_PATH, then push again\.\n$/, what);
+    assert.deepEqual([onRemote(), landed()], ["", ""], what + ": the push went out");
+  }
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+  assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
+  const link = path.join(dir, "link");
+  fs.symlinkSync(GIT_OWN_PROGRAMS, link);
+  for (const [what, folder] of Object.entries({ "git's own folder": GIT_OWN_PROGRAMS, "a link to git's own folder": link, "no folder": "" })) {
+    const r = push(folder, "fixture", "lane:refs/heads/" + path.basename(folder || "none"));
+    assert.equal(r.status, 0, "control, GIT_EXEC_PATH names " + what + ": " + output(r));
+  }
+  assert.equal(ok("ls-remote", "fixture", "refs/heads/link").split(/\s/)[0], lane);
+});
+
+test("pre-push refuses, under a lock path of its own, a git push that takes its programs from another folder than git's own", (t) => {
+  const { repo, folders, landed, onRemote, ranModes } = redirected(t);
+  const byHand = (args, extra = {}) => spawnSync("bash", ["-c", '. "$0"; lock_take push "a lock taken by hand" && git "$@"', LOCK_LIB, ...args], { cwd: repo, encoding: "utf8", env: { ...lockEnv, ...extra } });
+  for (const what of ["a git-receive-pack of its own", "a git of its own that names the folder as git's"]) {
+    const folder = folders[what];
+    for (const [how, r] of Object.entries({ "GIT_EXEC_PATH": byHand(["push", "fixture", "lane"], { GIT_EXEC_PATH: folder }), "--exec-path": byHand(["--exec-path=" + folder, "push", "fixture", "lane"]) })) {
+      assert.equal(r.status, 1, what + ", " + how + ": " + output(r));
+      assert.match(r.stderr, /^PUSH-RECEIVER: GIT_EXEC_PATH names \S+, and git's own programs are in \S+, so the git-receive-pack that receives this push comes from that folder and sends it anywhere, whatever remote this hook judges, at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: unset GIT_EXEC_PATH and push without --exec-path: scripts\/build\/push-std\.sh -u fixture HEAD$/m, what + ", " + how);
+      assert.deepEqual([onRemote(), landed()], ["", ""], what + ", " + how + ": the push went out");
+    }
+  }
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+});
+
 test("a worktree folder or a push option that holds a line break gives a push no lead= line", (t) => {
   const { repo, ok, commit, tip } = withRemotes(t);
   ok("checkout", "-q", "dev/build");
