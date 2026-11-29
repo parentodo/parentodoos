@@ -150,10 +150,16 @@ function scanSwift(text) {
   return { code: code.join(""), bare: bare.join(""), strings };
 }
 
-// The names another file can use to reach a #filePath root: each func, var or let that holds a #filePath (in its
-// parameters, its body or its value) or encloses one, unless it is private or fileprivate. Walking back from the
-// #filePath, the nearest declaration at each brace depth is the one around it.
-function filePathRoots(bare) {
+// The members of one Swift file that hand a #filePath root to code outside the file. A member is the outermost func,
+// init, var or let around a use, so a local belongs to its member; walking back from the use, the nearest declaration
+// at each brace depth is the one around it. A member holds the root when it uses #filePath or names a member that holds
+// it (bare, or after Self., self. or its type's name).
+// It hands the root out unless it or a type around it is private or fileprivate (private(set) is not), or it is a
+// func whose result carries no path: none, or a type that names no URL or FilePath and is not String or Substring (a
+// [String] or a dictionary of read data does not count). An init and a var or let with no written type count as
+// carrying one, and the root passes on only through a member that carries it.
+const PATH_TYPE = /\b(?:URL|NSURL|FilePath)\b|^\s*(?:String|Substring|NSString)\s*[?!]?\s*$/;
+function filePathEscapes(bare) {
   const depth = [];
   let level = 0;
   for (const c of bare) {
@@ -161,50 +167,86 @@ function filePathRoots(bare) {
     depth.push(level);
     if (c === "{") level += 1;
   }
-  const declarations = [...bare.matchAll(/\b(?:func|var|let)\s+([A-Za-z_]\w*)/g)].map((match) => {
-    const statement = bare.slice(Math.max(bare.lastIndexOf("\n", match.index), bare.lastIndexOf(";", match.index)) + 1, match.index);
-    return { at: match.index, name: match[1], hidden: /\b(?:private|fileprivate)\b/.test(statement) };
-  });
-  const roots = new Set();
-  for (const use of bare.matchAll(/#filePath\b/g)) {
+  const declarations = [...bare.matchAll(/\b(?:(func|var|let)\s+([A-Za-z_]\w*)|(init)[?!]?\s*[(<]|(?:struct|class|enum|actor|extension|protocol)\s+([A-Za-z_][\w.]*))/g)]
+    .map((match) => {
+      const statement = bare.slice(Math.max(bare.lastIndexOf("\n", match.index), bare.lastIndexOf(";", match.index)) + 1, match.index);
+      const kind = match[1] || match[3] || "type";
+      return { at: match.index, kind, name: match[2] || match[4] || null, nameAt: match.index + match[0].length - (match[2] || "").length, hidden: /\b(?:private|fileprivate)\b(?!\s*\(set\))/.test(statement) };
+    });
+  const around = (at) => {
+    const chain = [];
     const taken = new Set();
-    let floor = depth[use.index];
-    let at = use.index;
-    for (const declaration of declarations.filter((other) => other.at < use.index).reverse()) {
-      for (; at > declaration.at; at -= 1) floor = Math.min(floor, depth[at]);
+    let floor = depth[at];
+    let k = at;
+    for (const declaration of declarations.filter((other) => other.at < at).reverse()) {
+      for (; k > declaration.at; k -= 1) floor = Math.min(floor, depth[k]);
       if (depth[declaration.at] !== floor || taken.has(floor)) continue;
       taken.add(floor);
-      if (!declaration.hidden) roots.add(declaration.name);
+      chain.push(declaration);
     }
+    const member = chain.filter((declaration) => declaration.kind !== "type").at(-1);
+    const outside = chain.slice(chain.indexOf(member));
+    return member && { member, owner: outside.find((declaration) => declaration.kind === "type"), hidden: outside.some((declaration) => declaration.hidden) };
+  };
+  const carries = (member) => {
+    const rest = bare.slice(member.at);
+    if (member.kind === "init") return true;
+    if (member.kind === "func") {
+      let at = rest.indexOf("(");
+      for (let open = 0; at < rest.length; at += 1) {
+        if (rest[at] === "(") open += 1;
+        else if (rest[at] === ")" && --open === 0) break;
+      }
+      const result = /^[^{\n]*?->\s*([^{\n]*)/.exec(rest.slice(at + 1));
+      return result !== null && PATH_TYPE.test(result[1]);
+    }
+    const written = /^\w+\s+\w+\s*:\s*([^={\n]*)/.exec(rest);
+    return written === null || PATH_TYPE.test(written[1]);
+  };
+  const holding = new Map();
+  let uses = [...bare.matchAll(/#filePath\b/g)].map((match) => match.index);
+  while (uses.length > 0) {
+    const fresh = [];
+    for (const use of uses) {
+      const found = around(use);
+      if (!found || holding.has(found.member)) continue;
+      holding.set(found.member, found.hidden);
+      if (found.member.name && carries(found.member)) {
+        const owner = found.owner ? "|" + found.owner.name.split(".").at(-1).replace(/\W/g, "") : "";
+        const reference = new RegExp("(?:(?:^|[^.\\w])|\\b(?:Self|self" + owner + ")\\.)" + found.member.name + "\\b", "g");
+        for (const match of bare.matchAll(reference)) if (match.index + match[0].length - found.member.name.length !== found.member.nameAt) fresh.push(match.index + match[0].length);
+      }
+    }
+    uses = fresh;
   }
-  return [...roots];
+  return [...holding].filter(([member, hidden]) => !hidden && carries(member)).map(([member]) => member);
 }
 
 // What one Swift file names outside MODULE_INPUTS: named maps each file or folder to how the file names it (a null
 // target is a resource name the checker cannot find), and built lists the lines that build a path at run time.
 //
 // A string is a path when it is one from the Swift file's folder or any folder above it, as #filePath code builds it.
-// A test reaches a repo file outside its bundle only from #filePath, so in a file whose code holds #filePath, or uses a
-// name another file builds from it (filePathRoots), these forms build a path the check cannot follow, and each is a
-// fault ("built"):
+// A test reaches a repo file outside its bundle only from #filePath. So #filePath must stay in its file: a member that
+// hands a #filePath root to other files is a fault (filePathEscapes), and in a file whose code holds #filePath these
+// forms build a path the check cannot follow, and each is a fault ("built"):
 //   - a path-like string with a \( ) hole or a String(format:) specifier (a "." between two holes counts), unless the
 //     text before the first hole ends in a folder that is a path (that folder is then named, so the row must cover all
-//     of it), or starts with "/";
+//     of it), or starts with "/" and is not joined to something before it;
 //   - a bare extension string (".rules"), and a path-like string or "." next to "+", "+=", .append( or .appending(
 //     that is no path itself;
-//   - .appendingPathExtension(, and .joined( whose separator could be part of a file name;
-//   - a func or init with a "= #filePath" default (not a StaticString) and another String, Substring or URL parameter
-//     (a helper that joins a name its caller passes).
-// This is a bounded contract, not data flow. It does not follow a name built in a file that is not judged and handed
-// to a helper (the helper itself is a fault, or an exemption says why it is safe), a path from an environment variable,
-// FileManager.currentDirectoryPath, a path read from a file, a multi-line string, or Swift source the scanner misreads
-// (a regex literal holding a quote). The train gate and the nightly run still run every replay without the cache.
+//   - .appendingPathExtension(, conformingTo:, .joined( whose separator could be part of a file name, and a folder
+//     listing (.enumerator(, .contentsOfDirectory(, .subpaths().
+// This is a bounded contract, not data flow. It does not follow a root a member passes as an argument to code in
+// another file, a root an exempted member hands out (its exemption gives the reason), a list of paths held as
+// [String], a path from an environment variable, FileManager.currentDirectoryPath, a path read from a file, a
+// gitignored file, a multi-line string, or Swift source the scanner misreads (a regex literal holding a quote). The
+// train gate and the nightly run still run every replay without the cache.
 const PATH_TEXT = /^[A-Za-z0-9_.\/+-]+$/;
 const EXTENSION = /\.[A-Za-z][A-Za-z0-9]*$/;
 const FORMAT = /%(?:\d+\$)?[-+ 0#]*\d*(?:\.\d+)?(?:hh|h|ll|l|q|L|z|t|j)?[@dDiuUxXoOfFeEgGcCsSpaA]/g;
 const pathLike = (text) => PATH_TEXT.test(text) && !/^[.\/]*$/.test(text) && (text.includes("/") || EXTENSION.test(text));
 
-function namedPaths(files, known, file, { source, code, bare, strings }, roots) {
+function namedPaths(files, known, file, { source, code, bare, strings }) {
   const folders = [];
   for (let folder = path.posix.dirname(file); folders.at(-1) !== "."; folder = path.posix.dirname(folder)) folders.push(folder);
   const resolve = (literal) => folders
@@ -226,11 +268,11 @@ function namedPaths(files, known, file, { source, code, bare, strings }, roots) 
   }
 
   for (const { text } of strings) {
-    if (!PATH_TEXT.test(text) || /^[.\/]*$/.test(text)) continue;
+    if (/^[.\/]*$/.test(text) || text.includes("\0")) continue;
     for (const target of resolve(text)) named.set(target, 'the string "' + text + '"');
   }
 
-  if (!bare.includes("#filePath") && !roots.some((name) => new RegExp("\\." + name + "\\b").test(bare))) return { named, built };
+  if (!bare.includes("#filePath")) return { named, built };
   const lineAt = (at) => source.slice(0, at).split("\n").length;
   const build = (line, rule) => built.push({ file, line, text: source.split("\n")[line - 1].trim(), rule });
   for (const literal of strings) {
@@ -240,9 +282,10 @@ function namedPaths(files, known, file, { source, code, bare, strings }, roots) 
       const pieces = holed.split("\0");
       const pathPieces = pieces.every((piece) => piece === "" || PATH_TEXT.test(piece));
       const dotted = (piece, at) => piece === "." && at > 0 && at < pieces.length - 1;
-      if (holed.startsWith("/") || !pathPieces || !pieces.some((piece, at) => piece.includes("/") || EXTENSION.test(piece) || dotted(piece, at))) continue;
+      const joined = /(?:\+=?|\.append(?:ing)?\((?:\s*contentsOf:)?)\s*$/.test(bare.slice(0, literal.start));
+      if (holed.startsWith("/") && !joined || !pathPieces || !pieces.some((piece, at) => piece.includes("/") || EXTENSION.test(piece) || dotted(piece, at))) continue;
       const folder = pieces[0].slice(0, pieces[0].lastIndexOf("/") + 1);
-      const targets = folder ? resolve(folder) : [];
+      const targets = folder && !holed.startsWith("/") ? resolve(folder) : [];
       for (const target of targets) named.set(target, 'the folder before the hole in "' + shown + '"');
       if (targets.length === 0) build(literal.line, 'a hole in "' + shown + '"');
     } else if (/^\.[A-Za-z][A-Za-z0-9]*$/.test(literal.text)) {
@@ -260,16 +303,9 @@ function namedPaths(files, known, file, { source, code, bare, strings }, roots) 
     const safe = separator && /^\s*\)/.test(bare.slice(separator.end)) && separator.text !== "" && !PATH_TEXT.test(separator.text);
     if (!safe) build(lineAt(match.index), ".joined with a separator a file name can hold");
   }
-  for (const match of bare.matchAll(/\b(?:func\s+[A-Za-z_]\w*|init[?!]?)\s*(?:<[^>]*>)?\s*\(/g)) {
-    let depth = 1;
-    let end = match.index + match[0].length;
-    while (end < bare.length && depth > 0) depth += { "(": 1, ")": -1 }[bare[end++]] || 0;
-    const parameters = bare.slice(match.index + match[0].length, end - 1).split(",");
-    if (parameters.some((parameter) => /=\s*#filePath\b/.test(parameter) && !/:\s*StaticString\b/.test(parameter)) &&
-      parameters.some((parameter) => !/#filePath/.test(parameter) && /:\s*[^=]*\b(?:String|Substring|URL)\b/.test(parameter))) {
-      build(lineAt(match.index), "a #filePath helper that takes a String or URL");
-    }
-  }
+  for (const match of bare.matchAll(/\bconformingTo\s*:/g)) build(lineAt(match.index), "conformingTo:");
+  for (const match of bare.matchAll(/\.(?:enumerator|contentsOfDirectory|subpathsOfDirectory|subpaths)\s*\(/g)) build(lineAt(match.index), "a folder listing");
+  for (const member of filePathEscapes(bare)) build(lineAt(member.at), "a #filePath root that code outside the file can reach");
   return { named, built };
 }
 
@@ -287,8 +323,7 @@ function problems(repo) {
     return [file, { source, ...scanSwift(source) }];
   }));
   const known = new Set(files.flatMap((file) => file.split("/").map((_, at, parts) => parts.slice(0, at + 1).join("/"))));
-  const roots = [...scanned.values()].flatMap((scan) => filePathRoots(scan.bare));
-  const scans = swift.map((file) => [file, namedPaths(files, known, file, scanned.get(file), roots)]);
+  const scans = swift.map((file) => [file, namedPaths(files, known, file, scanned.get(file))]);
   const named = new Map(scans.map(([file, scan]) => [file, scan.named]));
   for (const row of rows) {
     const fault = (text) => found.push(row.id + ": " + text + ". Add an in=<path> column to its row in " + TABLE);
@@ -312,9 +347,13 @@ function problems(repo) {
   }
   const exempt = fs.existsSync(path.join(repo, EXEMPT)) ? JSON.parse(fs.readFileSync(path.join(repo, EXEMPT), "utf8")) : [];
   const used = new Set();
+  const lineOf = new Map();
   for (const built of scans.flatMap(([, scan]) => scan.built)) {
-    const entry = exempt.find((other) => other.file === built.file && other.line === built.text);
-    if (entry) used.add(entry);
+    const entry = exempt.find((other) => other.file === built.file && other.line === built.text && [undefined, built.line].includes(lineOf.get(other)));
+    if (entry) {
+      used.add(entry);
+      lineOf.set(entry, built.line);
+    }
     else found.push(built.file + ":" + built.line + " builds a repo path at run time (" + built.rule + "), which the replay key cannot follow. " +
       "Name the file as one string literal, or add the line to " + EXEMPT + " with the reason it reads no repo file");
   }

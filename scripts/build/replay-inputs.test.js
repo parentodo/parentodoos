@@ -39,7 +39,7 @@ const FILES = {
     '    let table = Bundle.main.url(forResource: "Table", withExtension: "json")',
     '    let graph = Bundle(for: GraphDriver.self).url(forResource: "Fixtures", withExtension: nil)?.appendingPathComponent("Graph")',
     '    let ja = Bundle.main.path(forResource: "Guides", ofType: nil)',
-    '    let twin = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../functions/src/shift.js")',
+    '    private let twin = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../functions/src/shift.js")',
     "}",
     "",
   ].join("\n"),
@@ -84,6 +84,8 @@ test("a suite that starts reading a file outside its row is reported, however it
   for (const [why, extra, wanted] of [
     ["a path relative to the Swift file", { ...fresh("functions/src/anchors.js"), [driver]: FILES[driver] + 'let other = URL(fileURLWithPath: #filePath).appendingPathComponent("../../functions/src/anchors.js")\n' }, "functions/src/anchors.js"],
     ["a path relative to the repo", { ...fresh("docs/policies/shift.md"), [driver]: FILES[driver] + 'let rules = "docs/policies/shift.md"\n' }, "docs/policies/shift.md"],
+    ["a path with a space", { ...fresh("docs/release notes.md"), [driver]: FILES[driver] + 'let notes = "docs/release notes.md"\n' }, "docs/release notes.md"],
+    ["a path with Korean letters", { ...fresh("docs/정책.md"), [driver]: FILES[driver] + 'let policy = "docs/정책.md"\n' }, "docs/정책.md"],
     ["a path relative to parentodo-ios", { ...fresh("parentodo-ios/fastlane/Fastfile"), [driver]: FILES[driver] + 'let lane = "fastlane/Fastfile"\n' }, "parentodo-ios/fastlane/Fastfile"],
     // The suite does not run OtherTests, but Swift links it into the same binary: the key covers what the module names.
     ["a path in another file of the test module", { ...fresh("docs/policies/shift.md"), [other]: FILES[other] + 'let rules = "docs/policies/shift.md"\n' }, "docs/policies/shift.md"],
@@ -172,6 +174,10 @@ const RUN_TIME_FORMS = [
   ["an extension held in a constant", 'static let ext = ".rules"'],
   ["String.append", 'name.append(".rules")'],
   ["String.append(contentsOf:)", 'name.append(contentsOf: "/rules.json")'],
+  // Attack pass on 5d00a62d.
+  ["appendingPathComponent(_:conformingTo:)", 'let f = dir.appendingPathComponent("guide-window-fixture", conformingTo: .json)'],
+  ['a "/" string after +', 'let f = URL(fileURLWithPath: dir.path + "/\\(Self.stem).rules")'],
+  ["a folder listing", 'let all = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)'],
 ];
 
 test("a path a #filePath file builds at run time is a fault, whatever form builds it", (t) => {
@@ -185,11 +191,11 @@ test("a path a #filePath file builds at run time is a fault, whatever form build
 });
 
 test("the fixed folder before a hole is a path the row must cover", (t) => {
-  const line = 'let f = URL(fileURLWithPath: #filePath).appendingPathComponent("../../functions/test/\\(name).json")\n';
+  const line = 'private let f = URL(fileURLWithPath: #filePath).appendingPathComponent("../../functions/test/\\(name).json")\n';
   const extra = { "functions/test/a.json": "{}\n", [DRIVER]: FILES[DRIVER] + line };
   assert.match(problems(makeRepo(t, { extra })).join("\n"), /GraphDriver\.swift names functions\/test \(.*\), which the row does not cover/);
   assert.deepEqual(problems(makeRepo(t, { extra, inputs: [...ROW_INPUTS, "functions/test"] })), []);
-  const inModule = 'let f = URL(fileURLWithPath: #filePath).appendingPathComponent("Fixtures/Graph/\\(name).json")\n';
+  const inModule = 'private let f = URL(fileURLWithPath: #filePath).appendingPathComponent("Fixtures/Graph/\\(name).json")\n';
   assert.deepEqual(problems(makeRepo(t, { extra: { [DRIVER]: FILES[DRIVER] + inModule } })), []);
 });
 
@@ -204,7 +210,10 @@ test("run-time strings that are no repo path, or sit in a file without #filePath
     ["an absolute path", DRIVER, 'let tmp = URL(fileURLWithPath: "/tmp/parentodo-\\(UUID().uuidString)/Sources")'],
     ["a message", DRIVER, 'let why = "searched \\(dirs.count) folders: \\(dirs.joined(separator: ", "))"'],
     ["a hex digest", DRIVER, 'let hex = bytes.map { String(format: "%02x", $0) }.joined(separator: "\\n")'],
-    ["a #filePath helper with no name parameter", DRIVER, 'func root(from testFile: String = #filePath, depth: Int) -> URL { URL(fileURLWithPath: testFile) }'],
+    ["a private #filePath helper", DRIVER, 'private func root(from testFile: String = #filePath, depth: Int) -> URL { URL(fileURLWithPath: testFile) }'],
+    ["a #filePath helper in a private type", DRIVER, 'private enum Root {\n    static func url(from testFile: String = #filePath) -> URL { URL(fileURLWithPath: testFile) }\n}'],
+    ["a test whose #filePath root stays local", DRIVER, 'func readsTwin() throws {\n    let root = URL(fileURLWithPath: #filePath)\n    _ = try Data(contentsOf: root.appendingPathComponent("../../functions/src/shift.js"))\n}'],
+    ["a helper that returns what it read, not the path", DRIVER, 'enum Twin {\n    static func text(from testFile: String = #filePath) throws -> Data { try Data(contentsOf: URL(fileURLWithPath: testFile)) }\n    static let copy = try? text()\n}'],
     ["an XCTest-style helper whose #filePath is a StaticString", DRIVER, 'func expectRows(_ rows: [Int], _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {}'],
   ]) {
     const found = problems(makeRepo(t, { extra: { [file]: FILES[file] + line + "\n" } }));
@@ -212,22 +221,27 @@ test("run-time strings that are no repo path, or sit in a file without #filePath
   }
 });
 
-// Attack pass on d22611be, finding S6: the root leaves the #filePath file and the caller builds the path.
-test("a file that uses a #filePath root from another file is judged like a #filePath file", (t) => {
-  const other = TESTS + "/OtherTests.swift";
-  for (const [why, root, use] of [
-    ["a stored root", "", 'let f = GraphDriver().twin.appendingPathComponent("\\(Self.stem).rules")'],
-    ["a root helper over two lines", 'enum RepoRoot {\n    static func url(\n        from testFile: String = #filePath\n    ) -> URL { URL(fileURLWithPath: testFile) }\n}\n',
-      'let f = RepoRoot.url().appendingPathComponent("guide").appendingPathExtension("json")'],
-    ["a stored root whose value holds a closure", "extension GraphDriver {\n    static let base = [1].map {\n        let unused = $0; return unused\n    }.isEmpty ? nil : URL(fileURLWithPath: #filePath)\n}\n",
-      'let f = GraphDriver.base!.appendingPathComponent("\\(Self.stem).rules")'],
-    ["a root that follows another declaration on its line", "extension GraphDriver {\n    static let seed = 1; static let here = URL(fileURLWithPath: #filePath)\n}\n",
-      'let f = GraphDriver.here.appendingPathComponent("\\(Self.stem).rules")'],
+// Attack passes on d22611be (S6) and 5d00a62d (S1-S6): a #filePath root that leaves its file lets another file build
+// the path where no rule looks, so the member that hands it out is the fault.
+test("a #filePath root that code outside its file can reach is a fault", (t) => {
+  const missed = [];
+  for (const [why, root] of [
+    ["a stored root", "extension GraphDriver {\n    static let here = URL(fileURLWithPath: #filePath) // root\n}\n"],
+    ["a global root func", "func repoRoot(_ file: String = #filePath) -> URL { // root\n    URL(fileURLWithPath: file)\n}\n"],
+    ["a root over two lines", "enum RepoRoot {\n    static func url( // root\n        from testFile: String = #filePath\n    ) -> URL { URL(fileURLWithPath: testFile) }\n}\n"],
+    ["a computed root on XCTestCase", "extension XCTestCase {\n    var iosRoot: URL { // root\n        URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n    }\n}\n"],
+    ["a private base behind an accessor", "enum RepoRoot {\n    private static let base = URL(fileURLWithPath: #filePath)\n    static var url: URL { base } // root\n}\n"],
+    ["a private(set) root", "final class RepoRoot {\n    private(set) var url = URL(fileURLWithPath: #filePath) // root\n}\n"],
+    ["an init that stores the root", "struct RepoRoot {\n    let url: URL\n    init(file: String = #filePath) { url = URL(fileURLWithPath: file) } // root\n}\n"],
+    ["a stored root whose value holds a closure", "extension GraphDriver {\n    static let base = [1].map { // root\n        let unused = $0; return unused\n    }.isEmpty ? nil : URL(fileURLWithPath: #filePath)\n}\n"],
+    ["a root that follows another declaration on its line", "extension GraphDriver {\n    static let seed = 1; static let here = URL(fileURLWithPath: #filePath) // root\n}\n"],
   ]) {
-    const extra = { [DRIVER]: FILES[DRIVER] + root, [other]: FILES[other] + use + "\n" };
-    const line = FILES[other].split("\n").length;
-    assert.match(problems(makeRepo(t, { extra })).join("\n"), new RegExp(other + ":" + line + " builds a repo path at run time"), why);
+    const line = DRIVER_NEXT_LINE + root.split("\n").findIndex((text) => text.endsWith("// root"));
+    const wanted = DRIVER + ":" + line + " builds a repo path at run time (a #filePath root that code outside the file can reach)";
+    const found = problems(makeRepo(t, { extra: { [DRIVER]: FILES[DRIVER] + root } })).filter((fault) => fault.includes("a #filePath root"));
+    if (found.length !== 1 || !found[0].startsWith(wanted)) missed.push(why + ": " + (found.join(" | ") || "no fault"));
   }
+  assert.deepEqual(missed, []);
 });
 
 // Attack pass on d22611be, finding S7: Swift block comments nest, and a quote inside one must not start a string.
@@ -243,6 +257,9 @@ test("the exemption file silences the line it names, and an entry that silences 
   const entry = { file: DRIVER, line, reason: "a dump write under a temp folder, not a repo read" };
   const extra = { [DRIVER]: FILES[DRIVER] + "    " + line + "\n", [EXEMPT]: JSON.stringify([entry]) };
   assert.deepEqual(problems(makeRepo(t, { extra })), []);
+  const twice = problems(makeRepo(t, { extra: { ...extra, [DRIVER]: FILES[DRIVER] + "    " + line + "\n    " + line + "\n" } }));
+  assert.equal(twice.length, 1, "one entry silences one line: " + twice.join("\n"));
+  assert.match(twice[0], new RegExp("^" + DRIVER + ":" + (DRIVER_NEXT_LINE + 1) + " builds a repo path at run time"));
   const stale = problems(makeRepo(t, { extra: { ...extra, [DRIVER]: FILES[DRIVER] } }));
   assert.equal(stale.length, 1, stale.join("\n"));
   assert.match(stale[0], /^scripts\/build\/replay-not-repo-paths\.json: the entry for parentodo-ios\/ParentodoTests\/GraphDriver\.swift ".*" silences no fault/);
