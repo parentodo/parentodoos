@@ -125,7 +125,7 @@ def tz_guard(committed_header):
     want = committed_header.get("tz_offsets")
     release = "this host's tz database %s" % tz_release()
     if not want or "zones" not in want:
-        return "%s: the fixtures record no tz_offsets table; regenerate them with this generator" % release
+        return "%s: small.json is missing or its header records no tz_offsets table; regenerate the fixtures with this generator" % release
     if want.get("range") != TZ_RANGE:
         return "%s: the fixtures' tz_offsets range %s is not this generator's %s" % (release, want.get("range"), TZ_RANGE)
     for zone, lines in sorted(want["zones"].items()):
@@ -328,6 +328,8 @@ def diff_files(old, new):
                 for i, (x, y) in enumerate(zip(a[key], b[key])):
                     if x != y:
                         out.append("%s %s[%d]: %s -> %s" % (name, key, i, json.dumps(x)[:160], json.dumps(y)[:160]))
+            elif isinstance(a.get(key), dict) and isinstance(b.get(key), dict):
+                out.append("%s %s: differs in %s" % (name, key, ", ".join(k for k in sorted(set(a[key]) | set(b[key])) if a[key].get(k) != b[key].get(k))))
             else:
                 out.append("%s %s: differs" % (name, key))
     return out

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Classifies a diff by risk so the merge gate scales with it. Nobody is stopped from editing
 // any path; the tier only decides which gate must pass before the change merges.
-//   docs    docs/** outside the policy folders: no build gate (receipt rules still apply)
+//   docs    docs/** outside the policy folders and the fixture inputs: no build gate (receipt rules still apply)
 //   design  only screens, design system, tokens, strings, assets, render tests, Figma notes
 //   full    anything else (logic, server, rules, config, scripts, policy)
 // CLI:
@@ -21,6 +21,9 @@ const DESIGN = [
   [/^docs\/figma-(sync|screenshot)\//, "Figma notes and screenshots"],
 ];
 const POLICY_DOCS = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$/;
+// calendar-oracle.py hashes this doc into every CalendarOracle fixture header; the full gate's script tests compare those
+// headers to a fresh rebuild (calendar-oracle.test.js, --check-quick), so an edit of it alone needs that gate (#130).
+const FIXTURE_INPUT_DOCS = /^docs\/policies\/domain\/schedule-shift-rules\.md$/;
 const RANK = { docs: 0, design: 1, full: 2 };
 
 // --gate adds the merge-gate=only replay row FormalAnchorGraphReplayRest (the anchor graph shards the unit pass leaves
@@ -72,6 +75,7 @@ function afterFor(tier, gates = GATES, after = AFTER) {
 
 function tierOf(file) {
   if (POLICY_DOCS.test(file)) return { tier: "full", why: "policy or agent configuration" };
+  if (FIXTURE_INPUT_DOCS.test(file)) return { tier: "full", why: "CalendarOracle fixture input (hashed into the fixture headers)" };
   const design = DESIGN.find(([pattern]) => pattern.test(file));
   if (design) return { tier: "design", why: design[1] };
   if (file.startsWith("docs/")) return { tier: "docs", why: "documentation" };
