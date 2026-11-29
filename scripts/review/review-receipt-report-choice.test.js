@@ -209,6 +209,18 @@ test("check-review-receipts refuses a lane landed with a two-parent merge when t
   assert.ok(outputOf(checked).includes("OCTOPUS: commit " + octopus), outputOf(checked));
 });
 
+test("the pre-merge-commit hook refuses a lane that holds a merge of more than two parents", (t) => {
+  const { repo, octopus } = laneWithOctopus(t);
+  git(repo, "checkout", "-q", "-b", "lane-d", "dev/build");
+  commitFiles(repo, "lane d docs", { "docs/d.md": "# d\n" });
+  const before = git(repo, "rev-parse", "HEAD");
+  git(repo, "config", "core.hooksPath", hooksPath);
+  const merged = sh(repo, "merge", "--no-ff", "-m", "merge lane c", "lane-c");
+  assert.notEqual(merged.status, 0, "the hook passed a lane that holds an octopus merge: " + outputOf(merged));
+  assert.ok(outputOf(merged).includes("OCTOPUS: commit " + octopus), outputOf(merged));
+  assert.equal(git(repo, "rev-parse", "HEAD"), before, "no merge commit was made");
+});
+
 // Lanes a and z have valid independent receipts; lane c merges both at once, with the hooks on.
 function twoReceiptedLanes(t) {
   const repo = makeRepo(t);
