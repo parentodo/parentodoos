@@ -357,7 +357,7 @@ test('SWALLOWED-RESULT: "< <(cmd)" gives the script no exit of cmd, and no Fix r
   const result = tree(t, { [file]: check(loop, "for i in 1 2; do read -r f; done < <(node list.js)", "read -r first < <(node list.js)") }).run();
   assert.equal(result.status, 1, result.out);
   assert.match(result.out, finding("SWALLOWED-RESULT", '"< <(git ...)" feeds a loop or a command from a process substitution', file + ":4"));
-  assert.match(result.out, /no exit of git there .* at \S+:4\. Fix: write the list to a file and stop when that fails \(cmd > "\$f" \|\| exit 1\), then read the file \(done < "\$f"\)/);
+  assert.match(result.out, /no exit of git there .* at \S+:4\. Fix: write the list to a file and stop when that fails \(cmd > "\$f" \|\| exit 1\), then read the file \(done < "\$f"\) right after that write, because \/bin\/bash 3\.2 goes on when a loop cannot open its file/);
   assert.deepEqual(lines(result.out, "SWALLOWED-RESULT").map((line) => line.match(/\.sh:(\d+)\. Fix/)[1]), ["4", "5", "6"]);
 
   const fine = tree(t, { [file]: check("while read -r f; do n=$((n+1)); done < <(printf '%s\\n' a b)", 'git ls-files -z > "$list" || exit 1', "while IFS= read -r -d '' f; do n=$((n+1)); done < \"$list\"") }).run();
@@ -368,7 +368,7 @@ test('SWALLOWED-RESULT: "< <(cmd)" gives the script no exit of cmd, and no Fix r
   assert.match(tree(t, { [file]: marked }).run().out, finding("SWALLOWED-RESULT", file + ' has 1 "# green-ok" on a SWALLOWED-RESULT hit and ' + COUNTS + " says 0", COUNTS + ":1"));
 
   const lost = tree(t, { [D + "40-lost.sh"]: '#!/usr/bin/env bash\nset -euo pipefail\nrc=0\ngit ls-files | while IFS= read -r f; do node "$f" || rc=1; done\nexit "$rc"\n' }).run();
-  assert.match(lost.out, /inside a pipeline.* Fix: .*cmd > "\$f" \|\| exit 1, then feed the loop with done < "\$f"/);
+  assert.match(lost.out, /inside a pipeline.* Fix: .*cmd > "\$f" \|\| exit 1, then feed the loop with done < "\$f" right after that write/);
   assert.doesNotMatch(lost.out, /<\(/);
 });
 

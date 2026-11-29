@@ -150,9 +150,12 @@ Contract for one check
   which throws it away again). Fail on the saved status: one that is saved and never read afterwards fails too, and so does
   one saved inside a subshell, a pipeline element ("cmd | while ...; do x || rc=1; done"), a command or process
   substitution or a background job and not read inside it, because the variable is gone when that part ends (write the
-  list to a file first, cmd > "$f" || exit 1, and feed the loop with done < "$f"). "< <(cmd)" on a loop or a command
+  list to a file first, cmd > "$f" || exit 1, and feed the loop with done < "$f" right after that write: the "|| exit 1"
+  is what stops the script, because /bin/bash 3.2 goes on under set -e when a loop cannot open the file it reads, so
+  "done < /missing/f" runs no round and the script ends green). "< <(cmd)" on a loop or a command
   fails too: bash gives the script no exit of cmd there, neither set -e nor pipefail sees it, and a listing that
-  failed reads as an empty one (a print or a test inside "<( )" passes). "! cmd" as a statement of its own fails: set -e never stops on it, so write
+  failed reads as an empty one (a print or a test inside "<( )" is not flagged, which is right only while it runs no
+  command: "< <(echo \"$(cmd)\")" loses the exit of cmd and passes, see the forms below). "! cmd" as a statement of its own fails: set -e never stops on it, so write
   "if ! cmd; then ...; exit 1; fi". "set +e" (or "set +o errexit") fails, and a check here whose first command is not
   "set -e" ("set -euo pipefail", "set -o errexit") fails with no marker to silence it. A test, a print or a cleanup on
   the left passes, which covers the descriptor 3 line below; a print on the right passes only inside a command
@@ -183,6 +186,12 @@ Contract for one check
     function, write "cmd || return 1" after each command whose failure counts;
   - a process substitution that is an argument ("diff <(cmd) x"), and a command substitution in a here-string or a
     test ("done <<<\"$(cmd)\"", "[ -n \"$(cmd)\" ]"): the exit of cmd is lost there as it is in "< <(cmd)";
+  - every feed but a plain "< <(cmd)", which is the one form the rule reads: "done <> <(cmd)", "echo x > >(cmd)", a
+    here-document whose body runs "$(cmd)", and a print that wraps a command substitution ("< <(echo \"$(cmd)\")");
+  - "for f in $(cmd)": when cmd fails, the loop runs no round and the script goes on;
+  - a redirect that fails on a loop or a block ("done < \"$f\"" with no file at $f): /bin/bash 3.2 prints the error,
+    skips the loop and goes on, also under set -e. Read a file only right after the write that stops on failure
+    (cmd > "$f" || exit 1);
   - "continue", "break" or "exec" before the failing exit of a block ("|| { continue; exit 1; }"), which leaves the
     block before that exit runs;
   - a call before the failing exit to a function that exits 0 ("ok() { exit 0; }; cmd || { ok; exit 1; }");
