@@ -152,3 +152,17 @@ test("PATH and HOME of a row and a hook come from this Mac, whatever the caller 
     assert.ok(got.PATH.split(":").every((dir) => path.isAbsolute(dir) && !dir.startsWith("/fake")), scope + ": " + got.PATH);
   }
 });
+
+test("the env names an attacker slips through are dropped in row, hook and runner; HOME is the passwd home; git's work tree and index reach a hook only", (t) => {
+  const attack = { "BASH_FUNC_x%%": "() { :; }", SHELLOPTS: "xtrace", NODE_PATH: "/x/node", GIT_CONFIG: "/x/config", GIT_EXEC_PATH: "/x/git", DYLD_INSERT_LIBRARIES: "/x/lib.dylib", HOME: "/fake/home" };
+  const gitOwn = { GIT_WORK_TREE: "/x/tree", GIT_INDEX_FILE: "/x/index" };
+  for (const scope of ["row", "hook", "runner"]) {
+    const got = cleanEnv({ ...attack, ...gitOwn }, scope);
+    for (const name of Object.keys(attack).filter((n) => n !== "HOME")) assert.equal(name in got, false, scope + " passes " + name);
+    assert.equal(got.HOME, os.userInfo().homedir, scope + ": HOME");
+    for (const [name, value] of Object.entries(gitOwn)) assert.equal(got[name], scope === "hook" ? value : undefined, scope + ": " + name);
+  }
+  const viaBash = bashCleanEnv(t, { ...attack, ...gitOwn }, "row");
+  assert.deepEqual(Object.keys(viaBash).filter((n) => n in attack && n !== "HOME" || n in gitOwn), [], "clean-env.sh row passes an attack name");
+  assert.equal(viaBash.HOME, os.userInfo().homedir, "clean-env.sh row: HOME");
+});
