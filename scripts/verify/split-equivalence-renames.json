@@ -641,13 +641,13 @@
     "from": "js: a higher-rank stamp covers a design change, and a docs change needs none",
     "to": "js: a higher-rank stamp covers a design change; a docs change needs the t0 gate",
     "reason": "D2: a docs landing needs the t0 gate, so the docs half of this test now proves a t0 refusal and then a t0 stamp landing, instead of landing with no stamp.",
-    "commit": "0000000"
+    "commit": "be524750e24bf5d41b9d77cf99b197b2a7ba31bd"
   },
   {
     "file": "scripts/verify/land-ff.test.js",
     "from": "js: takes tier names and ranks from diff-risk.js, also a tier the script has never heard of",
     "to": "js: takes the gate from the base's tier tool, also one the path's own rule does not give",
     "reason": "The gate now comes from the base risk-tier.js, not diff-risk.js RANK; the test proves the base tool decides the gate and that a full stamp does not cover a calendar gate.",
-    "commit": "0000000"
+    "commit": "be524750e24bf5d41b9d77cf99b197b2a7ba31bd"
   }
 ]
