@@ -32,6 +32,15 @@
 # the checkout cannot make a pass. PARENTODO_GATE_NO_CACHE=1 runs every check and records nothing. MERGE_GATE=true,
 # which gate-runner.js gives every merge gate row, reads no pass, since a pass is a ref its own user can write, and
 # still records the passes of its tree checks.
+# --staged during a merge of trusted dev/build (MERGE_HEAD is one commit on the first-parent line of refs/heads/dev/build,
+# origin/dev/build or local/dev-build, so a tip it held, not a lane commit a landing reached) judges only what the merge
+# adds beyond both parents: the base is the automatic merge of the two, with HEAD's side for each conflicted path, since
+# what dev/build brought was judged where it landed. A pass then keys on that base tree, so it never stands for the same
+# tree over HEAD. Any other merge is judged over HEAD.
+# This scope does not see any rule break the automatic merge itself creates in lane-side files (a lane doc's cite of a
+# line dev/build moved, a clean rename that makes a lane test skip), nor dev/build content a conflict resolution drops,
+# and the trusted refs are writable by the local user. The push run (--range) and the merge gate judge the merged commit
+# in full, so they are the backstop.
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
@@ -122,6 +131,40 @@ scratch="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-checks.XXXXXX")"
 scratch="$(cd "$scratch" && pwd -P)"
 mkdir "$scratch/out"
 
+# Prints the base commit of a --staged run during a merge of trusted dev/build (see the top of this file), or fails and
+# the base stays HEAD. Both parents, so ancestry questions about HEAD hold for either side.
+merge_scope() {
+  local ours="$1" file other ref rc=0 tree path root
+  file="$(git rev-parse --git-path MERGE_HEAD)" && [ -f "$file" ] || return 1
+  other="$(cat "$file")" && [[ "$other" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] && git cat-file -e "$other^{commit}" 2>/dev/null || return 1
+  # Trust a commit on dev/build's first-parent line, a tip it held; a lane commit is only reachable through a landing.
+  for ref in refs/heads/dev/build refs/remotes/origin/dev/build refs/remotes/local/dev-build; do
+    git show-ref --verify --quiet "$ref" && git rev-list --first-parent "$ref" >"$scratch/first-parent" 2>/dev/null &&
+      grep -qxF -- "$other" "$scratch/first-parent" && break
+    ref=""
+  done
+  [ -n "$ref" ] || return 1
+  git merge-tree --write-tree -z --name-only --no-messages "$ours" "$other" >"$scratch/merge-tree" || rc=$?
+  [ "$rc" -le 1 ] || return 1
+  {
+    IFS= read -r -d '' tree || return 1
+    if [ "$rc" -eq 0 ]; then printf '%s\n' "$tree"; else
+      GIT_INDEX_FILE="$scratch/merge-index" git read-tree "$tree" || return 1
+      while IFS= read -r -d '' path; do
+        # A file/directory conflict moves HEAD's file to "<path>~<ours>" and leaves dev/build's directory there; restore
+        # HEAD's file at that root and clear the directory, so the base is HEAD's side and the resolution is judged.
+        root="${path%"~$ours"}"
+        GIT_INDEX_FILE="$scratch/merge-index" git --literal-pathspecs ls-files -z -- "$path" "$root" |
+          GIT_INDEX_FILE="$scratch/merge-index" git update-index -z --force-remove --stdin || return 1
+        git --literal-pathspecs ls-tree -r -z "$ours" -- "$root" | GIT_INDEX_FILE="$scratch/merge-index" git update-index -z --index-info || return 1
+      done
+      GIT_INDEX_FILE="$scratch/merge-index" git write-tree
+    fi
+  } <"$scratch/merge-tree" >"$scratch/merge-base-tree" || return 1
+  GIT_AUTHOR_NAME=run-checks GIT_AUTHOR_EMAIL=run-checks@localhost GIT_COMMITTER_NAME=run-checks GIT_COMMITTER_EMAIL=run-checks@localhost \
+    git commit-tree "$(cat "$scratch/merge-base-tree")" -p "$ours" -p "$other" -m "merge base" </dev/null
+}
+
 if [ "$mode" != --all ]; then
   if [ "$mode" = --commit ]; then
     head="$(git rev-parse --verify --quiet "$2^{commit}")" || refuse "RUN-CHECKS: $2 is not a commit in this clone, so its content cannot be checked, at scripts/verify/run-checks.sh:1. Fix: git fetch, then run the same git command again."
@@ -157,10 +200,14 @@ if [ "$mode" != --all ]; then
     [ ! -f "$index" ] || cp "$index" "$scratch/index"
     tree="$(GIT_INDEX_FILE="$scratch/index" git write-tree)" || refuse "RUN-CHECKS: the staged content cannot be read (git write-tree failed, see the line above), at scripts/verify/run-checks.sh:1. Fix: run git status, finish or abort the merge or rebase it names, then commit again."
     head="$(git rev-parse --verify --quiet 'HEAD^{commit}' || true)"
+    what="the staged content"
+    if [ "$mode" = --staged ] && [ -n "$head" ] && merged="$(merge_scope "$head")"; then
+      head="$merged"
+      what="the staged content beyond its merge of dev/build"
+    fi
     # A repo with no commit yet: every staged file is new, so the base is an empty commit.
     [ -n "$head" ] || head="$(GIT_AUTHOR_NAME=run-checks GIT_AUTHOR_EMAIL=run-checks@localhost GIT_COMMITTER_NAME=run-checks GIT_COMMITTER_EMAIL=run-checks@localhost \
       git commit-tree "$(git mktree </dev/null)" -m "empty base" </dev/null)"
-    what="the staged content"
     if [ "$mode" = --commit-msg ]; then
       args=(--commit-msg "$message")
     else
