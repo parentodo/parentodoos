@@ -1,0 +1,114 @@
+// check_firebase_project (checks.sh) reads `firebase use`. Under gate load that read can print 'login?' (a transient
+// auth/config miss), and the switch that follows can fail the same way. The check must retry a bounded number of times
+// before it refuses, and a persistent failure must still refuse.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+const { sealedEnv } = require("../../build/lib/test-env");
+
+// checks-firebase.sh arrives with the fix; before it, the check lives in checks.sh.
+const checkSources = [path.join(__dirname, "checks.sh"), path.join(__dirname, "checks-firebase.sh")];
+
+// The read and the switch each count their own calls, so 'the first call' is the first read, not the first line
+// behind the two parses the old code ran.
+const FLAKY = `
+state="$FAKE_FIREBASE_STATE"
+if [ "\${1:-}" = use ] && [ "$#" -eq 1 ]; then
+  n=$(( $(cat "$state/read" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$state/read"
+  if [ "$n" -eq 1 ]; then printf '%s\\n' 'login?'; else printf '%s\\n' 'parentodo-4e4c6 (current)'; fi
+elif [ "\${1:-}" = use ]; then
+  n=$(( $(cat "$state/switch" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$state/switch"
+  if [ "$n" -eq 1 ]; then printf '%s\\n' 'login?' >&2; exit 1; fi
+  printf '%s\\n' 'parentodo-4e4c6 (current)'
+fi
+`;
+
+const ALWAYS_FAILS = `
+if [ "\${1:-}" = use ]; then printf '%s\\n' 'login?'; [ "$#" -gt 1 ] && exit 1; fi
+`;
+
+const SWITCH_FLAKY = `
+if [ "\${1:-}" = use ] && [ "$#" -eq 1 ]; then printf '%s\\n' 'login?'; fi
+if [ "\${1:-}" = use ] && [ "$#" -gt 1 ]; then
+  n=$(( $(cat "$FAKE_FIREBASE_STATE/switch" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$FAKE_FIREBASE_STATE/switch"
+  if [ "$n" -eq 1 ]; then printf '%s\\n' 'login?' >&2; exit 1; fi
+  printf '%s\\n' 'parentodo-4e4c6 (current)'
+fi
+`;
+
+function runCheck(t, { firebaseBody, noFix = false, withCli = true }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-firebase-retry-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const binDir = path.join(root, "bin");
+  const stateDir = path.join(root, "state");
+  fs.mkdirSync(binDir);
+  fs.mkdirSync(stateDir);
+  if (withCli) fs.writeFileSync(path.join(binDir, "firebase"), `#!/bin/bash\n${firebaseBody}\n`, { mode: 0o755 });
+
+  const script = [
+    "set -uo pipefail",
+    "REFUSALS=()",
+    "refused=0",
+    'info() { :; }; ok() { echo "ok: $*"; }; warn() { echo "warn: $*"; }; err() { echo "err: $*"; }; say() { :; }',
+    'record() { echo "record: $*"; if [ "$2" = refuse ] && [ "$3" = false ]; then refused=1; fi; }',
+    `REPO_TOPLEVEL="${root}"`,
+    "EXPECTED_FIREBASE_PROJECT=parentodo-4e4c6",
+    `NO_FIX=${noFix ? "true" : "false"}`,
+    `source "${checkSources[0]}"`,
+    `if [ -f "${checkSources[1]}" ]; then source "${checkSources[1]}"; fi`,
+    "check_firebase_project",
+    'echo "SURVIVED refused=$refused"',
+    '[ "$refused" = 1 ] && exit 2 || exit 0',
+  ].join("\n");
+
+  const env = sealedEnv({
+    PATH: withCli ? `${binDir}${path.delimiter}/bin${path.delimiter}/usr/bin` : binDir,
+    FAKE_FIREBASE_STATE: stateDir,
+    // A real transient is seconds apart; a test that waits for it is a test no one runs.
+    PREFLIGHT_FIREBASE_ATTEMPTS: "3",
+    PREFLIGHT_FIREBASE_RETRY_DELAY: "0",
+  });
+  const result = spawnSync("/bin/bash", ["-c", script], { encoding: "utf8", timeout: 300000, env });
+  const switchCalls = fs.existsSync(path.join(stateDir, "switch")) ? Number(fs.readFileSync(path.join(stateDir, "switch"), "utf8")) : 0;
+  return { result, switchCalls };
+}
+
+test("a transient 'login?' on the read recovers on the next attempt and the check passes", (t) => {
+  const { result, switchCalls } = runCheck(t, { firebaseBody: FLAKY });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /record: firebase_project refuse true false firebase project=parentodo-4e4c6/, result.stdout);
+  assert.doesNotMatch(result.stdout, /SURVIVED refused=1/, result.stdout);
+  assert.equal(switchCalls, 0, "the recovered read did not need a switch");
+});
+
+test("a failed switch retries and a later switch fixes the project", (t) => {
+  const { result, switchCalls } = runCheck(t, { firebaseBody: SWITCH_FLAKY });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /record: firebase_project refuse true true switched firebase to parentodo-4e4c6/, result.stdout);
+  assert.equal(switchCalls, 2, "the switch ran once, failed, and recovered on the next attempt");
+});
+
+test("a persistent failure still refuses and the message names the attempts", (t) => {
+  const { result } = runCheck(t, { firebaseBody: ALWAYS_FAILS });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stdout, /SURVIVED refused=1/, result.stdout);
+  assert.match(result.stdout, /record: firebase_project refuse false false .*after 3 attempts/, result.stdout);
+});
+
+test("a missing firebase CLI warns without refusing", (t) => {
+  const { result } = runCheck(t, { withCli: false });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /record: firebase_project warn false false firebase CLI missing manual/, result.stdout);
+  assert.match(result.stdout, /SURVIVED refused=0/, result.stdout);
+});
+
+test("--no-fix refuses a failing read without switching the project", (t) => {
+  const { result, switchCalls } = runCheck(t, { firebaseBody: ALWAYS_FAILS, noFix: true });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stdout, /SURVIVED refused=1/, result.stdout);
+  assert.match(result.stdout, /rerun without --no-fix/, result.stdout);
+  assert.equal(switchCalls, 0, "--no-fix must not run the switch");
+});
