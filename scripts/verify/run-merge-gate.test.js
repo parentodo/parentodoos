@@ -338,7 +338,7 @@ test("--fetch-stamps fetches the stamps on origin and runs no row", (t) => {
   const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
   git(l.repo, "push", "-q", "origin", "HEAD:" + ref);
   assert.equal(stamp(l.repo), "");
-  const old = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--fetch-stamps"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  const old = spawnSync("scripts/verify/run-merge-gate.sh", ["--fetch-stamps"], { cwd: l.repo, env: l.env, encoding: "utf8" });
   assert.equal(old.status, 2, old.stdout + old.stderr);
   assert.match(old.stderr, /run scripts\/verify\/fetch-gate-stamps\.sh\.$/m);
   const inGate = spawnSync("bash", ["scripts/verify/fetch-gate-stamps.sh"], { cwd: l.repo, env: { ...l.env, MERGE_GATE: "true" }, encoding: "utf8" });
@@ -402,7 +402,7 @@ test("a gate on a lock path of its own runs no row beside the gate that holds th
 
 // A gate whose one row says "up" through a FIFO and then waits for a word on another, started in a process group of its own.
 function heldGate(t, l, extra = {}) {
-  const gate = spawn("bash", ["scripts/verify/run-merge-gate.sh"], { cwd: l.repo, env: { ...l.env, ...extra }, stdio: ["ignore", "ignore", "pipe"], detached: true });
+  const gate = spawn("scripts/verify/run-merge-gate.sh", [], { cwd: l.repo, env: { ...l.env, ...extra }, stdio: ["ignore", "ignore", "pipe"], detached: true });
   t.after(() => { try { process.kill(-gate.pid, "SIGKILL"); } catch {} });
   return gate;
 }
@@ -451,7 +451,7 @@ test("--push sends the stamp through pre-push while the gate still holds the loc
   fs.rmSync(runner);
   fs.writeFileSync(runner, '#!/usr/bin/env bash\ncat "$PARENTODO_DEV_LOCK_PATH" > "$(dirname "$PARENTODO_DEV_LOCK_PATH")/holder-at-push"\n', { mode: 0o755 });
   git(l.repo, "config", "core.hooksPath", hooks);
-  const r = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--push"], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" }, encoding: "utf8" });
+  const r = spawnSync("scripts/verify/run-merge-gate.sh", ["--push"], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
   assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", ref));
@@ -471,11 +471,11 @@ test("a gate session keeps the lock from a failed run to its rerun, and the reru
   const holder = spawn("bash", [path.join(build, "gate-hold.sh"), "start", "train-c"], { cwd: l.repo, env: l.env, stdio: ["ignore", "pipe", "inherit"] });
   t.after(() => holder.kill("SIGKILL"));
   await firstText(holder, holder.stdout);
-  const run = (...args) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", ...args], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
+  const run = (...args) => spawnSync("scripts/verify/run-merge-gate.sh", [...args], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
   // Another lane, in its own worktree, that reuses the label: its gate is no run of this session.
   const other = path.join(l.dir, "other");
   git(l.repo, "worktree", "add", "-q", "-b", "other", other);
-  const foreign = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--session", "train-c", "--push"], { cwd: other, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
+  const foreign = spawnSync("scripts/verify/run-merge-gate.sh", ["--session", "train-c", "--push"], { cwd: other, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
   assert.equal(foreign.status, 2, foreign.stdout + foreign.stderr);
   assert.match(foreign.stderr, new RegExp("^dev-build-lock: the gate session 'train-c' belongs to the worktree \\S+/repo, and this command runs in \\S+/other\\. "));
   assert.doesNotMatch(foreign.stdout, /\[gate\]/, "a row ran");

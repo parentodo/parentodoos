@@ -371,11 +371,11 @@ test("pre-push refuses a push to dev/build or main on every remote, in every for
   assert.deepEqual(ranModes(), committed, "a refused push ran the checks");
 });
 
-// A lock library that says the push holds the lock whose record is $STUB_LOCK, so a hook run with no lock path of its own
-// never opens the lock file of this Mac.
+// A lock library that says the push holds the lock whose record this file names, so a hook run with no lock path of its own
+// never opens the lock file of this Mac. The record is written into the stub because clean_env drops a caller's names.
 function stubHeldLock(hooks, record) {
   fs.writeFileSync(record, "pid=1\nkind=push\n");
-  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), 'lock_path() { echo "$STUB_LOCK"; }\nlock_checked() { :; }\nlock_adopt_member() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\ngit_programs_moved() { return 1; }\n');
+  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), "lock_path() { echo '" + record + "'; }\nlock_checked() { :; }\nlock_adopt_member() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\ngit_programs_moved() { return 1; }\n");
 }
 
 test("a remote named fixture takes dev/build without the lead only under a lock path of the test's own", (t) => {
@@ -385,7 +385,7 @@ test("a remote named fixture takes dev/build without the lead only under a lock 
   const url = ok("remote", "get-url", "fixture");
   const input = "refs/heads/lane " + lane + " refs/heads/dev/build " + ok("ls-remote", "fixture", "refs/heads/dev/build").split(/\s/)[0] + "\n";
   const hook = (lockPath) => {
-    const hookEnv = { ...env, STUB_LOCK: record, PARENTODO_DEV_LOCK_PATH: lockPath };
+    const hookEnv = { ...env, PARENTODO_DEV_LOCK_PATH: lockPath };
     if (!lockPath) delete hookEnv.PARENTODO_DEV_LOCK_PATH;
     return spawnSync("bash", [path.join(hooks, "pre-push"), "fixture", url], { cwd: repo, encoding: "utf8", env: hookEnv, input });
   };
@@ -539,10 +539,13 @@ test("pre-push refuses a push whose git process or remote names the command that
 });
 
 test("pre-push refuses a push when ps shows no command line for the git push that runs it", (t) => {
-  const { repo, onRemote, ranModes } = armed(t);
+  const { repo, hooks, onRemote, ranModes } = armed(t);
   const bin = path.join(path.dirname(repo), "bin");
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, "ps"), '#!/bin/sh\ncase "$*" in *args=*) exit 0 ;; esac\nexec /bin/ps "$@"\n', { mode: 0o755 });
+  // clean_env gives a hook this Mac's PATH, built from the table's path lines: name the fake ps there.
+  const allow = path.join(hooks, "..", "lib", "clean-env.allow");
+  fs.writeFileSync(allow, fs.readFileSync(allow, "utf8").replace(/^(?=\/\S*\s+path\s)/m, bin + " path the fake ps of this test\n"));
   const r = spawnSync("bash", ["-c", '. "$0"; lock_take push "a lock taken by hand" && git push fixture lane', LOCK_LIB], { cwd: repo, encoding: "utf8", env: { ...lockEnv, PATH: bin + path.delimiter + process.env.PATH } });
   assert.equal(r.status, 1, output(r));
   assert.match(r.stderr, /^PUSH-RECEIVER: ps shows no command line for pid \d+, the git push that runs this hook, so the hook cannot see whether the push names the command that receives it, at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: check that ps works here, then push again\.$/m);

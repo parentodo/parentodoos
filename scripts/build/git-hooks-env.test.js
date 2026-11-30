@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { scriptsRoot, hookTree, env, repoWithRemote, output, markChecked } = require("./git-hooks.fixture.js");
+const { scriptsRoot, LOCK_LIB, hookTree, env, repoWithRemote, output, markChecked } = require("./git-hooks.fixture.js");
 const { allowed, cleanEnv } = require("./lib/clean-env");
 const { PROBE, assertFenced } = require("./cloud-credentials.fixture");
 
@@ -82,9 +82,9 @@ test("a caller's shell startup, shell option, exported function and tool switche
   const switches = SWITCHES(repo);
   const committed = gitWith(repo, ["commit", "-q", "-m", "docs: a"], { ...switches, PARENTODO_FIGMA_NODE: "1:2" });
   assert.equal(committed.status, 0, output(committed));
-  const names = cleanLeaf(path.join(seen, "env--staged.bin"), "pre-commit's run-checks.sh", switches);
+  const names = cleanLeaf(path.join(seen, "env--staged.bin"), "pre-commit's run-checks.sh", switches, ["PARENTODO_HOOK"]);
   for (const name of ["GIT_INDEX_FILE", "PARENTODO_FIGMA_NODE"]) assert.ok(names.includes(name), name + " did not reach run-checks.sh");
-  cleanLeaf(path.join(seen, "env--commit-msg.bin"), "commit-msg's run-checks.sh", switches);
+  cleanLeaf(path.join(seen, "env--commit-msg.bin"), "commit-msg's run-checks.sh", switches, ["PARENTODO_HOOK"]);
   noStartupRan(repo);
 });
 
@@ -98,9 +98,10 @@ test("a caller's switches never reach what pre-push runs", (t) => {
   ok("config", "core.hooksPath", tree.hooks);
   // git starts its transport with sh -c, which these two break before pre-push starts.
   const { SHELLOPTS, ["BASH_FUNC_git%%"]: fn, ...switches } = SWITCHES(repo);
-  const pushed = gitWith(repo, ["push", "-q", "origin", "lane"], switches);
+  // pre-push takes no push that holds no lock, so the shell that starts it takes one, with -p like every entry point.
+  const pushed = spawnSync("/bin/bash", ["-p", "-c", '. "$0"; lock_take push "a push of this test" && git "$@"', LOCK_LIB, "push", "-q", "fixture", "lane"], { cwd: repo, encoding: "utf8", env: { ...env, ...switches, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" } });
   assert.equal(pushed.status, 0, output(pushed));
-  cleanLeaf(seen, "pre-push's run-checks.sh", switches, ["PARENTODO_PUSH_REF", "PARENTODO_PUSH_BASE"]);
+  cleanLeaf(seen, "pre-push's run-checks.sh", switches, ["PARENTODO_HOOK", "PARENTODO_HOOK_WAIT", "PARENTODO_PUSH_REF", "PARENTODO_PUSH_BASE"]);
   noStartupRan(repo);
 });
 
@@ -164,7 +165,7 @@ test("what pre-commit runs finds no Google credentials, neither in ~/.config/gcl
 test("pre-push trusts no tree while the clean-env table in the working copy differs from the pushed commit", (t) => {
   const { hooks } = hookTree(t);
   const { repo, git, ok, commit } = repoWithRemote(t);
-  const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "origin", "lane");
+  const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "fixture", "lane");
   ok("checkout", "-q", "-b", "lane");
   commit("scripts/build/lib/clean-env.allow", "PATH all x\n", "feat(build): a table");
   markChecked(repo, git, "lane");

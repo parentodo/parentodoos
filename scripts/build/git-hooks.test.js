@@ -326,7 +326,7 @@ test("pre-push trusts no tree while the working copy's check-slot script differs
   fs.appendFileSync(slots, "# a local edit\n");
   const result = pushLane();
   assert.equal(result.status, 0, output(result));
-  assert.match(output(result), /because scripts\/verify, scripts\/build\/git-hooks or scripts\/build\/lib\/hook-slots\.sh in your working copy differ/);
+  assert.match(output(result), /because scripts\/verify, scripts\/build\/git-hooks, scripts\/build\/lib\/clean-env\.sh, scripts\/build\/lib\/clean-env\.allow, scripts\/build\/lib\/check-inputs\.sh or scripts\/build\/lib\/hook-slots\.sh in your working copy differ/);
   assert.equal(ranModes().at(-1), `--commit ${b}`);
   assert.equal(fs.readFileSync(record, "utf8"), before);
 });
@@ -696,11 +696,12 @@ test("pre-push holds a check slot for its checks: a second run waits, names the 
   t.after(() => fs.rmSync(slots, { recursive: true, force: true }));
   const ran = path.join(slots, "ran.txt");
   const hold = path.join(slots, "release");
-  fs.writeFileSync(path.join(wt, "scripts/verify/checks.d/20-hold.sh"), '#!/usr/bin/env bash\necho "$PARENTODO_PUSH_REF" >> "$RAN"\n[ -z "$HOLD" ] || until [ -e "$HOLD" ]; do sleep 0.1; done\n', { mode: 0o755 });
+  // The row reads its control from paths written into it, because clean_env drops a caller's own names from the hook.
+  fs.writeFileSync(path.join(wt, "scripts/verify/checks.d/20-hold.sh"), '#!/usr/bin/env bash\n[ -n "$PARENTODO_PUSH_REF" ] || exit 0\necho "$PARENTODO_PUSH_REF" >> "' + ran + '"\n[ "$PARENTODO_PUSH_REF" != refs/heads/lane ] || until [ -e "' + hold + '" ]; do sleep 0.1; done\n', { mode: 0o755 });
   inWt("add", "-A");
-  const committed = spawnSync("git", ["commit", "-q", "-m", "feat: hold"], { cwd: wt, encoding: "utf8", env: { ...env, RAN: path.join(slots, "commit.txt") } });
+  const committed = spawnSync("git", ["commit", "-q", "-m", "feat: hold"], { cwd: wt, encoding: "utf8", env });
   assert.equal(committed.status, 0, output(committed));
-  const pushEnv = { ...env, PARENTODO_HOOK_SLOTS_LONG: "1", PARENTODO_HOOK_SLOT_DIR: path.join(slots, "pool"), RAN: ran };
+  const pushEnv = { ...env, PARENTODO_HOOK_SLOTS_LONG: "1", PARENTODO_HOOK_SLOT_DIR: path.join(slots, "pool") };
   const head = inWt("rev-parse", "HEAD").stdout.trim();
   const remote = path.join(repo, "..", "origin.git");
   const start = (ref, extra) => {
