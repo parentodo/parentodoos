@@ -69,7 +69,7 @@
 # action changes. TLC at ec4a78d6 on the M4: check.sh PASS on the five decided cfgs (distinct states single 67442,
 # race 1205687, twodb 1192517, liveness 18360, liveness-forged 20948) and XFAIL on the three reach cfgs;
 # mutations.sh judged 20 of 20, each caught by its named check, through the shared toolchain from a temp copy.
-sync ec4a78d6918a5a89f809089936f0e5b2a9c295f5
+sync cf9859c5864551a69a6a4ef4508a73637c5f95e8
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js

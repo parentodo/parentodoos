@@ -179,7 +179,7 @@
 # No covered file changed after 5a765e6d, so the sync line moves to 07b16775.
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
-sync 07b167752e6d9f22c6a269217e5b06e5289b9896
+sync cf9859c5864551a69a6a4ef4508a73637c5f95e8
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

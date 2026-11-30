@@ -42,6 +42,13 @@
     "commit": "0bc47124ec3fd782b5a83882bcf9ad5bf74b33af"
   },
   {
+    "file": "functions/test/sync-defect-pins.test.js",
+    "from": "js: D7 ${} leaves the callable as internal",
+    "to": "js: D7 ${} reaches the device as permission-denied",
+    "reason": "51f9b7116 maps commitChainShift member refusals to permission-denied (D7), so the device now sees permission-denied instead of internal; the pin still checks the D7 membership refusal.",
+    "commit": "51f9b7116a4abe8a26b3bad3348a9cf6058936a8"
+  },
+  {
     "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
     "from": "allNonEmpty",
     "removed": true,
