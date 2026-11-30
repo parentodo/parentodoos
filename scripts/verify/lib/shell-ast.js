@@ -21,8 +21,9 @@ function untrustedFiles(modules) {
 
 const parserFix = (cache) => "Fix: re-run npm ci for the shell parser: delete " + cache + " and run the same command again (the lint installs it once, which needs the network).";
 
-// id: the rule ID that prefixes a parser install error ("SHELL-EARLY-EXIT", "GREEN-PATH").
-function loadShellParser(id) {
+// id: the rule ID that prefixes a parser install error ("SHELL-EARLY-EXIT", "GREEN-PATH"); the default is the rule
+// that first loaded the parser, so a caller that names none (lib/pin-walk.js) still prints a rule and not "undefined".
+function loadShellParser(id = "SHELL-EARLY-EXIT") {
   if (shellParser !== null) return shellParser;
   const lock = path.join(PARSER_DIR, "package-lock.json");
   const key = require("node:crypto").createHash("sha256")

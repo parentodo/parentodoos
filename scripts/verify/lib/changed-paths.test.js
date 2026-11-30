@@ -101,8 +101,8 @@ test("an exported git pathspec switch does not change what a pathspec matches", 
 
 // Review r6 of hooks-targeted: a change to the code that picks how the checks run cannot be judged by a targeted run.
 // The imac pre-push of feat/guide-unsubscribe-script (343a161a) ran every functions test for one operator tool.
-test("isHarness takes only the runner, the lister, the pass store, the selection helper, the hooks, their installer and the package files", () => {
-  for (const rel of ["scripts/verify/run-checks.sh", "scripts/verify/lib/changed-paths.js", "scripts/verify/check-stamps.js", "scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/build/git-hooks/pre-push",
+test("isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files", () => {
+  for (const rel of ["scripts/verify/run-checks.sh", "scripts/verify/lib/changed-paths.js", "scripts/verify/check-stamps.js", "scripts/build/git-hooks/pre-push",
     ".githooks/pre-commit", "scripts/install-git-hooks.sh", "scripts/build/install-git-hooks.sh", "package.json", "package-lock.json", "scripts/package.json", "scripts/tools/package.json"]) {
     assert.ok(isHarness(rel), rel);
   }
@@ -111,6 +111,11 @@ test("isHarness takes only the runner, the lister, the pass store, the selection
     ".claude/settings.json", "functions/src/index.js", "functions/package.json", "docs/a.md", "README.md"]) {
     assert.ok(!isHarness(rel), rel);
   }
+});
+
+// The staged-selection helper decides which files every selecting check judges, so a change to it is harness too.
+test("isHarness takes the staged-selection helper the selecting checks load", () => {
+  for (const rel of ["scripts/verify/lib/select.js", "scripts/verify/lib/select.sh"]) assert.ok(isHarness(rel), rel);
 });
 
 const JUDGED = {

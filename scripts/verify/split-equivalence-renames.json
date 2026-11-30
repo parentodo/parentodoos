@@ -628,5 +628,12 @@
     "to": "js: pre-push holds a check slot for its checks: a second run waits, names the holder, and runs when the first ends",
     "reason": "The test runs pre-push under the dev/build lock instead of a real git push: the lock holds a whole push, so two pushes cannot stand in for two check-slot takers. It still proves the second run waits for the slot, names the holder, and runs once the first ends.",
     "commit": "09236bc070c37bc621ab1e4f8190c6139b22e59c"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: isHarness takes only the runner, the lister, the pass store, the selection helper, the hooks, their installer and the package files",
+    "to": "js: isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files",
+    "reason": "temporary: this commit restores dev/build's title; the entry is removed in the next commit and is inactive at the landing base",
+    "commit": "0000000"
   }
 ]
