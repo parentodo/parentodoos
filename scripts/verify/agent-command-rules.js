@@ -24,16 +24,21 @@ const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token",
 const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
 const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message", "--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup"]);
 const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
-const HOOKS_PATH_KEY = /^core\.hookspath$/i;
+const HOOK_SKIP_CONFIG_KEY = /^(core\.hookspath|include\.path|includeif\..*\.path)$/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
-// The pass stores: refs/parentodo-checks (check-stamps.js), and in <git dir> the files parentodo-gate-rows,
+// The pass stores: refs/parentodo-checks (check-stamps.js); in <git dir> the files parentodo-gate-rows,
 // parentodo-checked-trees, parentodo-replay-cache (lib/replay-cache.sh) and the parentodo-render-suites.<group>.stamp
-// files (lib/render-skip.sh), and the nightly verdict last-verdict.txt (scripts/build/nightly-replays-job.sh), where a
-// PASS written by hand would hide a real FAIL from nightly-status.sh. The runners write them from their own processes
-// after a check or suite passed; a shell command that writes them forges a pass.
-const PASS_STORE = /parentodo-(checks|gate-rows|checked-trees|replay-cache)(?![A-Za-z0-9_-])|parentodo-render-suites\.[^/\s]*stamp|(^|[/'"=])last-verdict\.txt(?![A-Za-z0-9_.-])/;
+// files (lib/render-skip.sh); the nightly verdict last-verdict.txt (scripts/build/nightly-replays-job.sh), where a
+// PASS written by hand would hide a real FAIL from nightly-status.sh; and the merge-gate stamps refs/gates
+// (merge-gate.js) with the first line of the tag a stamp ref points at (parentodo-gate-record, lib/gate-stamp.js). The
+// runners write them from their own processes after a check, a suite or a gate passed; a shell command that writes them
+// forges a pass. A fetch writes refs too, so stamps from another Mac come in through fetch-gate-stamps.sh.
+// Any letter case: the volumes here are case-insensitive, so refs/Gates/x is the loose file of refs/gates/x.
+const PASS_STORE = /(parentodo-(checks|gate-rows|checked-trees|gate-record|replay-cache)|refs\/gates)(?![A-Za-z0-9_-])|parentodo-render-suites\.[^/\s]*stamp|(^|[/'"=])last-verdict\.txt(?![A-Za-z0-9_.-])/i;
+// <git dir>/packed-refs holds every ref as a line, the stamps too.
+const PACKED_REFS = /packed-refs/i;
 // A stamp, coverage report or writer log of lib/replay-cache.sh by its own name, so a write after a cd into the folder
 // (where the path names no store) is still seen.
 const STAMP_NAME = /(^|\/)replay-[A-Za-z0-9_]+\.([0-9a-f]+|[A-Za-z0-9_]+\.(coverage\.json|log))$/;
@@ -47,9 +52,14 @@ const GIT_DIR_ROOT = /(^|\/)\.git\/*(\.\/*)?$/;
 const EXTRACTORS = new Set(["tar", "bsdtar", "unzip", "cpio", "pax", "ditto"]);
 // Running one of these with GIT_DIR or GIT_COMMON_DIR set would point its pass stores at another folder.
 const BUILD_RUNNERS = new Set(["local-build.sh", "run-merge-gate.sh", "gate-runner.js", "nightly-replays.sh", "nightly-replays-job.sh", "run-checks.sh"]);
-const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs"]);
-const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "sed", "perl", "python", "python3", "ruby"]);
-const REDIRECT = /^(\d*|&)>{1,2}\|?/;
+// checkout, switch and worktree make a branch: "git rev-parse refs/gates/x" also finds refs/heads/refs/gates/x.
+// config and remote: a fetch refspec written there makes the stamp at the next plain "git fetch".
+const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs", "checkout", "switch", "worktree", "config", "remote"]);
+const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "unlink", "sed", "perl", "python", "python3", "ruby"]);
+// Senders and receivers of a push that run no pre-push hook.
+const HOOKLESS_PUSH = /^(send-pack|receive-pack|remote-[a-z0-9+-]+)$/;
+const PUSH_WORD = /(^|[^A-Za-z0-9.-])(push|send-pack)($|[^A-Za-z0-9.-])/;
+const REDIRECT = /^((\d*|&)>{1,2}\|?|\d*<>)/;
 
 const RAW_XCODEBUILD_FIX =
   "Fix: run named tests with scripts/build/xcodebuild-test.sh (check, build, test), " +
@@ -145,8 +155,7 @@ const hookSkip = (what) =>
 // git accepts any unambiguous prefix of a long option; "--no-ve" would also match --no-verbose.
 const isNoVerify = (arg) => arg.length >= "--no-ver".length && "--no-verify".startsWith(arg);
 
-// git config writes to core.hooksPath: "git config core.hooksPath x", --unset, --add, set/unset, remove-section core.
-function writesHooksPath(args) {
+function writesHookSkipConfig(args) {
   const words = [];
   const flags = [];
   for (let i = 0; i < args.length; i++) {
@@ -157,8 +166,11 @@ function writesHooksPath(args) {
     }
   }
   const [verb, key] = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(words[0] || "") ? words : ["", ...words];
-  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) return /^core$/i.test(key || words[0] || "");
-  if (!HOOKS_PATH_KEY.test(key || "")) return false;
+  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) {
+    const to = verb ? words[2] : words[1];
+    return /^core$/i.test(key || "") || /^(core|include|includeif\..+)$/i.test(to || "");
+  }
+  if (!HOOK_SKIP_CONFIG_KEY.test(key || "")) return false;
   if (verb === "set" || verb === "unset") return true;
   if (verb) return false;
   return words.length > 1 || flags.some((f) => /^--(unset|unset-all|add|replace-all)$/.test(f));
@@ -168,7 +180,9 @@ function writesHooksPath(args) {
 function skipsHooks(args, at) {
   for (let i = 0; i < at; i++) {
     const value = args[i] === "-c" || args[i] === "--config-env" ? args[i + 1] || "" : args[i].replace(/^--config-env=/, "");
-    if (HOOKS_PATH_KEY.test(value.split("=")[0]) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
+    // git splits -c at the first "=" and --config-env at the last ("includeIf.onbranch:a=b.path=V").
+    const key = args[i] === "-c" ? value.split("=")[0] : value.slice(0, value.lastIndexOf("="));
+    if (HOOK_SKIP_CONFIG_KEY.test(key) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
       return hookSkip("'git " + args[i].split("=")[0] + " " + value + "'");
     }
   }
@@ -186,15 +200,49 @@ function skipsHooks(args, at) {
       }
     }
   }
-  if (sub === "config" && writesHooksPath(rest)) {
+  if (sub === "config" && writesHookSkipConfig(rest)) {
     return refusal(
       "GIT-HOOK-SKIP",
-      "changing core.hooksPath turns off the git hooks, which are the only checks between a lane and dev/build",
+      "changing core.hooksPath, or an include.path or includeIf.*.path that can set it, turns off the git hooks, which are the only checks between a lane and dev/build",
       "Fix: leave core.hooksPath alone; run scripts/install-git-hooks.sh to set it back. If a check fails, apply its Fix line instead.",
     );
   }
   return null;
 }
+
+const rawPush = (what) => refusal(
+  "RAW-GIT-PUSH",
+  what + " holds no dev/build lock, so it can run beside a merge gate or another push, and a checkout whose pre-push hook is older than the lock does not refuse it",
+  "Fix: push with scripts/build/push-std.sh and the same arguments, from inside the worktree (cd <worktree> && scripts/build/push-std.sh -u origin HEAD); it waits for the lock, holds it while git push runs, and prints who holds it while it waits.",
+);
+
+// An alias that pushes: "git -c alias.p=push p", or "git config alias.p push" for a later "git p".
+function aliasesPush(args, at) {
+  for (let i = 0; i < at; i++) {
+    if (args[i] === "-c" && /^alias\./i.test(args[i + 1] || "") && PUSH_WORD.test((args[i + 1] || "").split("=").slice(1).join("="))) return true;
+  }
+  const rest = args.slice(at + 1);
+  const key = rest.findIndex((a) => /^alias\./i.test(a));
+  return args[at] === "config" && key !== -1 && rest.slice(key + 1).some((a) => PUSH_WORD.test(a));
+}
+
+// push-std.sh [--session <label>] [--lead-dev-build <commit id>] <the arguments of git push>
+const pushStdOwn = (args) => {
+  let at = 0;
+  while (args[at] === "--session" || args[at] === "--lead-dev-build") at += 2;
+  return args.slice(0, at);
+};
+const pushStdArgs = (args) => ["push", ...args.slice(pushStdOwn(args).length)];
+// The lead's push of dev/build names the commit in full: "HEAD" or a $(...) would send whatever is there when it runs.
+function leadPush(args) {
+  const own = pushStdOwn(args);
+  const at = own.indexOf("--lead-dev-build");
+  return at !== -1 && /^[0-9a-f]{40}$/.test(own[at + 1] || "");
+}
+// git resolves heads/x and refs/heads/x to the branch x.
+const DEV_BUILD_DST = /^((refs\/)?heads\/)?dev\/build$/;
+const PROD_DST = /^((refs\/)?heads\/)?(main|prod\/build)$/;
+const MIRROR_FLAG = /^--m(i(r(r(or?)?)?)?)?$/;
 
 // While the playbooks are unread only these verbs run: every other one, a user alias and a verb built by the shell
 // included, may make a commit. READ_ONLY_GIT cannot serve as the whole list because it also exempts --no-verify,
@@ -215,18 +263,43 @@ function mayMakeCommit(args, at) {
   return !NO_COMMIT_GIT.has(verb);
 }
 
-function checkGit(args, command, commitRefusal) {
+// viaPushStd: the push of scripts/build/push-std.sh, which holds the lock; every other push is a raw one.
+// lead: that push carries --lead-dev-build and a full commit id.
+// commitRefusal: the PLAYBOOK-NOT-READ message while the playbooks are unread, or null.
+function checkGit(args, command, { commitRefusal = null, viaPushStd = false, lead = false } = {}) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
+  if (HOOKLESS_PUSH.test(args[at] || "")) {
+    return refusal(
+      "GIT-HOOK-SKIP",
+      "'git " + args[at] + "' sends commits without the pre-push hook, so it holds no dev/build lock and no receipt or check judges it",
+      "Fix: push with scripts/build/push-std.sh <remote> <refspec>; it holds the lock and runs the hook.",
+    );
+  }
   if (args[at] === "push") {
     const refspecs = args.slice(at + 1).filter((a) => !a.startsWith("-")).slice(1);
     const hits = refspecs.filter((spec) => {
       const dst = spec.includes(":") ? spec.split(":").pop() : spec.replace(/^\+/, "");
-      return /^(refs\/heads\/)?(main|prod\/build)$/.test(dst);
+      return PROD_DST.test(dst);
     });
     if (hits.length) return refusal("DEPLOY-HUMAN-ONLY", "'git push' to " + hits.join(", ") + " ships to production", HUMAN_FIX(command));
   }
   const skip = skipsHooks(args, at);
-  if (skip || !mayMakeCommit(args, at) || !commitRefusal) return skip;
+  if (skip) return skip;
+  if (args[at] === "push" && !viaPushStd) return rawPush("a raw 'git push'");
+  if (args[at] === "push") {
+    const words = args.slice(at + 1);
+    const mirror = words.find((a) => MIRROR_FLAG.test(a));
+    const toDevBuild = words.filter((a) => !a.startsWith("-")).slice(1).some((spec) => DEV_BUILD_DST.test(spec.includes(":") ? spec.split(":").pop() : spec.replace(/^\+/, "")));
+    if (mirror || (toDevBuild && !lead)) {
+      return refusal(
+        "LEAD-PUSH-ONLY",
+        (mirror ? "'" + mirror + "' writes every branch of the remote, dev/build too" : "this push writes dev/build") + ", and only the lead pushes dev/build: a lane lands through the lead's train",
+        "Fix: push your own branch (scripts/build/push-std.sh -u origin HEAD) and hand the lane to the lead. The lead runs scripts/build/push-std.sh --lead-dev-build <full commit id of the local dev/build, 40 hex digits written out> origin dev/build.",
+      );
+    }
+  }
+  if (aliasesPush(args, at)) return rawPush("a git alias that pushes");
+  if (!mayMakeCommit(args, at) || !commitRefusal) return null;
   return verbatimRefusal("PLAYBOOK-NOT-READ", commitRefusal);
 }
 
@@ -276,8 +349,9 @@ function storeTarget(arg) {
 
 const forgedPass = () => refusal(
   "CHECK-PASS-FORGED",
-  "a check pass written by hand makes a red check print 'already passed' in the hooks and the merge gate; only run-checks.sh and gate-runner.js record a pass, after the check ran green",
-  "Fix: run the check: scripts/verify/run-checks.sh --commit HEAD (or --staged, --all); it records the pass itself. To make a check run again, set PARENTODO_GATE_NO_CACHE=1.",
+  "a check pass or a merge-gate record written by hand makes a red check print 'already passed' and lets an ungated tree land; only run-checks.sh and gate-runner.js record a pass, after the check or the gate ran green",
+  "Fix: run the check: scripts/verify/run-checks.sh --commit HEAD (or --staged, --all); it records the pass itself. To make a check run again, set PARENTODO_GATE_NO_CACHE=1. " +
+    "For a merge-gate record run scripts/verify/run-merge-gate.sh: --push sends its record to origin, and scripts/verify/fetch-gate-stamps.sh gets the records another Mac pushed.",
 );
 
 // A command that writes a check pass store, or null. Reading the store (cat, ls, git for-each-ref) and looking a pass up
@@ -285,27 +359,33 @@ const forgedPass = () => refusal(
 // (n=parentodo-replay; ... .git/$n-cache/x) is beyond it. The runners make such a forgery visible instead: a replay
 // hit names the run, commit and writer log it came from (lib/replay-cache.sh).
 function checkPassStore(program, args) {
-  const name = program.split("/").pop();
+  const name = program.split("/").pop().toLowerCase();
+  if (name === "push-std.sh") return checkPassStore("git", pushStdArgs(args));
   // A cd into a store makes every later write there a bare file name, in this call or the next.
   if (name === "cd" || name === "pushd") return args.some((a) => storeTarget(a)) ? forgedPass() : null;
-  if (name === "check-stamps.js") return args[0] === "record" ? forgedPass() : null;
+  // node and a "#!/usr/bin/env node" file both run without the .js in the name.
+  if (/^check-stamps(\.js)?$/.test(name)) return args[0] === "record" ? forgedPass() : null;
+  if (/^merge-gate(\.js)?$/.test(name)) return args.includes("--record") ? forgedPass() : null;
   if (name === "node") {
     const at = args.findIndex((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a));
     const script = at === -1 ? "" : args[at].includes("=") ? args[at].split("=").slice(1).join("=") : args[at + 1] || "";
-    return /check-stamps/.test(script) || PASS_STORE.test(script) ? forgedPass() : null;
+    const forged = /check-stamps|merge-gate|gate-stamp/.test(script) || inPassStore(script) ? forgedPass() : null;
+    if (forged) return forged;
   }
-  for (let i = 0; i < args.length; i++) {
-    const redirect = REDIRECT.exec(args[i]);
-    if (redirect && storeTarget(args[i].length > redirect[0].length ? args[i].slice(redirect[0].length) : args[i + 1] || "")) return forgedPass();
-  }
+  if (writesFile("", args, writesStore)) return forgedPass();
   if (name === "git") {
     const at = firstPositional(args, GIT_VALUE_FLAGS);
     const rest = args.slice(at + 1);
     if (args[at] === "update-ref" && rest.includes("--stdin")) return forgedPass();
-    return REF_WRITING_GIT.has(args[at]) && rest.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
+    // fast-import writes any ref from its stream; mktag and hash-object -t tag write the tag a stamp ref points at.
+    if (args[at] === "fast-import" || args[at] === "mktag") return forgedPass();
+    if (args[at] === "hash-object" && rest.some((a, i) => a === "-ttag" || (a === "-t" && rest[i + 1] === "tag"))) return forgedPass();
+    // A fetch, pull or push refspec whose target pattern takes in refs/gates without naming it (refs/*:refs/*, x:refs/g*).
+    const patterns = /^(fetch|pull|push)$/.test(args[at]) ? rest.map(targetPrefix).filter((prefix) => prefix !== null) : [];
+    return patterns.some((prefix) => "refs/gates/".startsWith(prefix)) || (REF_WRITING_GIT.has(args[at]) && rest.some((a) => PASS_STORE.test(a))) ? forgedPass() : null;
   }
-  if (EXTRACTORS.has(name)) return args.some((a) => storeTarget(a) || GIT_DIR_ROOT.test(a)) ? forgedPass() : null;
-  return FILE_WRITERS.has(name) && args.some((a) => storeTarget(a) || GIT_DIR_ROOT.test(a)) ? forgedPass() : null;
+  if (EXTRACTORS.has(name)) return args.some((a) => writesStore(a) || GIT_DIR_ROOT.test(a)) ? forgedPass() : null;
+  return writesFile(name, args, (a) => writesStore(a) || GIT_DIR_ROOT.test(a)) ? forgedPass() : null;
 }
 
 // True when a command runs a build or check runner (directly, through bash, node or buildslot).
@@ -313,7 +393,33 @@ function runsBuildRunner(program, args) {
   return [program, ...args.slice(0, 3)].some((word) => BUILD_RUNNERS.has(String(word).split("/").pop()));
 }
 
-function checkScript(name, args, command) {
+const inPassStore = (word) => PASS_STORE.test(word) || PACKED_REFS.test(word);
+// A path a command writes that is a pass store: one storeTarget() finds, or packed-refs.
+const writesStore = (word) => storeTarget(word) || PACKED_REFS.test(word);
+
+// The target of a refspec up to its first *, in lower case, or null when the target is no pattern: refs/*:refs/* gives
+// "refs/", x:refs/g* gives "refs/g".
+function targetPrefix(spec) {
+  const target = spec.includes(":") ? spec.slice(spec.lastIndexOf(":") + 1) : "";
+  const star = target.indexOf("*");
+  return star === -1 ? null : target.slice(0, star).toLowerCase();
+}
+
+// True when a redirect of the command writes a file that hits, or the program is a file writer that names one.
+function writesFile(name, args, hits) {
+  for (let i = 0; i < args.length; i++) {
+    const redirect = REDIRECT.exec(args[i]);
+    if (redirect && hits(args[i].length > redirect[0].length ? args[i].slice(redirect[0].length) : args[i + 1] || "")) return true;
+  }
+  return FILE_WRITERS.has(name) && args.some(hits);
+}
+
+function checkScript(program, args, command) {
+  const name = program.toLowerCase();
+  // push-std.sh runs "git push" with its arguments, so the same push rules judge it.
+  if (name === "push-std.sh") return checkGit(pushStdArgs(args), command, { viaPushStd: true, lead: leadPush(args) });
+  const dashed = /^git-(.+)$/.exec(name);
+  if (dashed && (dashed[1] === "push" || HOOKLESS_PUSH.test(dashed[1]))) return checkGit([dashed[1], ...args], command);
   if (DATA_SCRIPT.test(name) && !/\.test\.js$/.test(name)) {
     const emulator = args.some((a) => a.startsWith("--emulator"));
     if (args.includes("--apply") && !emulator) {
@@ -338,5 +444,5 @@ function checkScript(name, args, command) {
 
 module.exports = {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
-  runsBuildRunner,
+  runsBuildRunner, writesFile, GIT_VALUE_FLAGS,
 };

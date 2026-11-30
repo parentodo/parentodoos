@@ -72,6 +72,7 @@ NODE
 # shellcheck source=lib/emulator-lease.sh
 . "$SCRIPT_DIR/lib/emulator-lease.sh"
 LABEL="firestore rules suite"
+command -v lsof >/dev/null || { echo "[$LABEL] cannot lease a port offset: lsof is not on PATH, so its ports cannot be checked." >&2; exit 2; }
 
 # load_ports <offset>: writes that offset's config and reads FIRESTORE_PORT, AUTH_PORT and ALL_PORTS.
 load_ports() {
@@ -80,16 +81,9 @@ load_ports() {
   . "$WORK_DIR/ports.env"
 }
 
-ports_free() {
-  local port
-  for port in $ALL_PORTS; do
-    if lsof -nP -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then return 1; fi
-  done
-}
-
 if [ "$FIXED_OFFSET" = true ]; then
-  emulator_lease_take "$OFFSET" "$LABEL" || exit 2
   load_ports "$OFFSET"
+  emulator_lease_take "$OFFSET" "$LABEL" $ALL_PORTS || exit 2
 else
   WAIT_SECONDS="${PARENTODO_EMULATOR_LEASE_WAIT_SECONDS:-18000}"
   POLL_SECONDS="${PARENTODO_EMULATOR_LEASE_POLL_SECONDS:-15}" # bound-ok: poll interval between offset checks, limits no work
@@ -99,7 +93,7 @@ else
     for OFFSET in "${RULES_OFFSETS[@]}"; do
       emulator_lease_try "$OFFSET" "$LABEL" || continue
       load_ports "$OFFSET"
-      if ports_free; then leased=true; break; fi
+      if [ -z "$(emulator_lease_listener $ALL_PORTS)" ]; then leased=true; break; fi
       emulator_lease_drop
     done
     [ "$leased" = false ] || break

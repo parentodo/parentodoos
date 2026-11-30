@@ -3,21 +3,17 @@
 // The one way a check, a hook or the gate lists what a change touches. Contract: scripts/verify/checks.d/README
 // A rename or a copy counts as its old path and its new path (git diff --no-renames): a check that triggers on a path
 // has to see the side that left, or a "git mv" out of its folder passes --staged where --all fails (review r5 of
-// hooks-targeted, check 46). The CHANGED_PATHS guard (check-repo-guards.js) fails any other git diff --name-only.
+// hooks-targeted, check 46). --ignore-submodules=none and --no-relative outrank every config source (diff.*, a
+// .gitmodules ignore, git -c), so config never hides a gitlink or a path outside the cwd. The CHANGED_PATHS guard (check-repo-guards.js) fails any other git diff --name-only.
 //   changedPaths({ root, staged, from, to, side, paths })
 //     staged      the index against HEAD (pre-commit, and the pushed range in run-checks.sh --range)
 //     from, to    two commits or a range such as "a...b"; from alone compares the working tree with it
 //     side        "all" (default, deleted paths too), "present" (paths the new side still has, for a check that
 //                 reads them) or "deleted"
 //     paths       git pathspecs that limit the list
-// isHarness(path): whether a path belongs to the check harness, the code that decides how the checks run rather than
-// what they judge. A change to any of it makes a targeted run (run-checks.sh --range, a lane pre-push) unsafe: the
-// checks that would judge the change are the ones it changes, and the per-check trigger lists cannot name every helper
-// (review r6 of hooks-targeted: a broken scripts/build/build-paths.sh passed a lane push). Such a change gets every
-// check with --all on the whole tree. changed-paths.test.js walks the scripts a check names by path (literal,
-// "$(dirname "$0")" and "$root" forms, relative requires) and fails on one outside this list. Inputs a check reads by
-// other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder and its fixtures) are covered by
-// that check's own --staged trigger list, not by this one.
+// isHarness(path): whether a path decides how every check runs (HARNESS). A lane push that changes one runs every check
+// --all on the whole tree (review r6 of hooks-targeted). A file that changes how one push-range check runs goes on that
+// check's runner list instead (scripts/verify/checks.d/README).
 // Command line, for shell checks (prints one path per line, or NUL-separated with -z; run from the repo root):
 //   node scripts/verify/lib/changed-paths.js --staged [--present|--deleted] [--harness] [-z] [-- <pathspec>...]
 //   node scripts/verify/lib/changed-paths.js --from <rev> [--to <rev>] [--present|--deleted] [--harness] [-z] [-- <pathspec>...]
@@ -26,11 +22,13 @@
 const { execFileSync } = require("node:child_process");
 
 const HARNESS = [
-  { re: /^scripts\/(?!.*\.test\.js$)/, why: "scripts, the hooks, the checks and every helper they load, except the script tests" },
+  { re: /^scripts\/verify\/run-checks\.sh$/, why: "the runner, which picks the mode and the tree of every check" },
+  { re: /^scripts\/verify\/lib\/changed-paths\.js$/, why: "this lister and HARNESS, which pick the run of a lane push and the files a --staged check sees" },
+  { re: /^scripts\/verify\/check-stamps\.js$/, why: "the pass store, whose hit skips a check" },
+  { re: /^scripts\/build\/git-hooks\//, why: "the hooks, which pick the runner mode and the base of a range" },
   { re: /^\.githooks\//, why: "the old hook folder" },
-  { re: /^(scripts\/)?package(-lock)?\.json$/, why: "the root and scripts package files" },
-  { re: /^\.claude\/settings[^/]*\.json$/, why: "the agent settings, whose hooks run the same commands" },
-  { re: /^functions\/tools\//, why: "the functions tooling that checks 50, 51 and 52 run" },
+  { re: /^scripts\/(build\/)?install-git-hooks\.sh$/, why: "the installer, which sets the hook folder git runs" },
+  { re: /^(scripts\/(.+\/)?)?package(-lock)?\.json$/, why: "the root package files and every one under scripts/, which decide how node loads a script there" },
 ];
 const isHarness = (rel) => HARNESS.some((rule) => rule.re.test(rel));
 
@@ -47,21 +45,31 @@ const LINK_SHAPES = [
   } },
 ];
 
-function symlinkProblems(root = process.cwd()) {
-  const git = (args, input) => execFileSync("git", args, { cwd: root, input, maxBuffer: 256 * 1024 * 1024 });
-  const links = git(["ls-files", "-s", "-z"]).toString("utf8").split("\0").filter((e) => e.startsWith("120000 "))
-    .map((e) => ({ sha: e.split(" ")[1], rel: e.slice(e.indexOf("\t") + 1) }));
+// symlinks(root, rev): every symlink {rel, target} that rev (a commit or a tree) holds, or the index when rev is not
+// given, with paths from the top of the repo wherever root is in it. target is the link text as git stores it.
+function symlinks(root = process.cwd(), rev) {
+  const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" }).trim();
+  const git = (args, input) => execFileSync("git", args, { cwd: top, input, maxBuffer: 256 * 1024 * 1024 });
+  // ls-tree -r: "<mode> blob <sha>\t<path>"; ls-files -s: "<mode> <sha> <stage>\t<path>".
+  const entries = git(rev ? ["ls-tree", "-r", "-z", rev] : ["ls-files", "-s", "-z"]).toString("utf8").split("\0");
+  const links = entries.filter((e) => e.startsWith("120000 "))
+    .map((e) => ({ sha: e.split(/[ \t]/)[rev ? 2 : 1], rel: e.slice(e.indexOf("\t") + 1) }));
   if (!links.length) return [];
   // One "git cat-file --batch" for every link: "<sha> blob <size>\n<target>\n" each, in input order.
   const out = git(["cat-file", "--batch"], links.map((l) => l.sha).join("\n") + "\n");
   let at = 0;
-  const problems = [];
-  for (const { rel } of links) {
+  return links.map(({ rel }) => {
     const header = out.toString("utf8", at, out.indexOf(10, at));
     const size = Number(header.split(" ")[2]);
     const start = out.indexOf(10, at) + 1;
-    const target = out.toString("utf8", start, start + size);
     at = start + size + 1;
+    return { rel, target: out.toString("utf8", start, start + size) };
+  });
+}
+
+function symlinkProblems(root = process.cwd()) {
+  const problems = [];
+  for (const { rel, target } of symlinks(root)) {
     if (LINK_SHAPES.some((shape) => shape.ok(rel, target))) continue;
     problems.push(`SYMLINK: ${rel} is a symlink to ${target}, and the repo allows only ${LINK_SHAPES.map((s) => s.what).join(" and ")}, because a check that reads the folder sees a change the link's own path never shows, at ${rel}:1. Fix: replace it with the file itself (git rm --cached ${rel}, copy the target there, git add ${rel}), or point the code at the real path.`);
   }
@@ -73,7 +81,7 @@ const FILTERS = { all: [], present: ["--diff-filter=d"], deleted: ["--diff-filte
 function changedPaths({ root = process.cwd(), staged = false, from, to, side = "all", paths = [] } = {}) {
   if (!FILTERS[side]) throw new Error(`changedPaths: side is all, present or deleted, not ${side}`);
   if (staged === Boolean(from) || (to && !from)) throw new Error("changedPaths: give staged, or from (and to)");
-  const args = ["diff", "--name-only", "-z", "--no-renames", ...FILTERS[side]];
+  const args = ["diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", "--no-relative", ...FILTERS[side]];
   if (staged) args.push("--cached");
   else args.push(from, ...(to ? [to] : []));
   const out = execFileSync("git", [...args, "--", ...paths], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
@@ -116,4 +124,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { changedPaths, isHarness, HARNESS, symlinkProblems };
+module.exports = { changedPaths, isHarness, HARNESS, symlinks, symlinkProblems };
