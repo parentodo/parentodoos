@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # 1. Branch policy. main and dev/build take commits only from a landing tool that sets PARENTODO_LANDING=1; every other
 #    branch (but the long-lived prod/build) is named (feat|fix|docs|chore|design)/[a-z0-9-]+. A detached HEAD has no name.
 # 2. A merge in progress: MERGE-GATE and the review receipt gate (a plain "git commit" must not conclude a refused merge).
@@ -7,7 +7,10 @@
 # 4. Every check in scripts/verify/checks.d on the staged content (the index, not the files on disk).
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
-hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+hooks_dir="$(CDPATH= cd -- "${0%/*}" && pwd)"
+# shellcheck source=scripts/build/lib/clean-env.sh
+. "$hooks_dir/../lib/clean-env.sh"
+clean_env hook "$0" "$@"
 receipt="$hooks_dir/../../review/review-receipt.sh"
 runner="$hooks_dir/../../verify/run-checks.sh"
 [ -x "$runner" ] || {
@@ -27,8 +30,8 @@ branch_policy_check "$branch" "$top"
 if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
   command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }
   node "$hooks_dir/../../verify/merge-gate.js" --staged
-  bash "$receipt" verify-merge
-  exec bash "$receipt" verify-report
+  /bin/bash -p "$receipt" verify-merge
+  exec /bin/bash -p "$receipt" verify-report
 fi
 
 if ! git diff --cached --quiet; then
@@ -36,7 +39,8 @@ if ! git diff --cached --quiet; then
   case "$branch" in dev/build|main|prod/build) protected="$branch" ;; esac
   main_checkout=""
   [ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ] || main_checkout=1
-  if [ -n "$protected$main_checkout" ] && ! reason="$(bash "$receipt" direct-exempt --staged 2>&1 >/dev/null)"; then
+  if [ -n "$protected$main_checkout" ] && ! reason="$(/bin/bash -p "$receipt" direct-exempt --staged 2>&1 >/dev/null)"; then
+    top="$(git rev-parse --show-toplevel)"
     {
       if [ -n "$protected" ]; then
         printf 'PROTECTED-BRANCH: %s takes reviewed merges only, and this commit changes files that are not docs or tests, at %s.\n' "$protected" "$top"

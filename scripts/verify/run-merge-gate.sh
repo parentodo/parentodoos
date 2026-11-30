@@ -1,11 +1,12 @@
-#!/bin/bash
+#!/bin/bash -p
 # Runs the merge gate this lane's diff needs (the tier tool of the base decides: t0, t1, t2, design, full or
 # calendar) and, when every row passes, records the stamp for merge-gate.js: refs/gates/<kind>/<tree>, and for t0 to t2
 # refs/gates/<kind>/<tree>/<base sha>. A direct commit on dev/build is gated there with --base <its parent>.
 #   scripts/verify/run-merge-gate.sh [--base dev/build] [--push] [--session <label>]
 # Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows at once,
 # except a row diff-risk.js AFTER orders after another (PARENTODO_GATE_JOBS limits them), and logs each row to its own
-# file. Every row runs, also one that passed on this tree before.
+# file. Every row runs, also one that passed on this tree before. It starts again in the runner env of
+# scripts/build/lib/clean-env.allow, so the node, PATH and switches of the caller never reach the gate.
 # The gate holds the dev/build lock of this Mac (scripts/build/lib/flock-unit.sh, kind gate) from before the first row
 # until this script ends: one gate at a time, and no push beside it. While another gate or a push holds the lock, it
 # waits and prints the holder. --push sends the stamp from here, after gate-runner.js has ended and under that same lock.
@@ -13,6 +14,11 @@
 # from the first run of a landing to its end. The run then takes that session's member lock, and the session keeps the
 # dev/build lock when this run ends, pass or fail.
 set -euo pipefail
+here="${0%/*}"
+[ "$here" != "$0" ] || here=.
+# shellcheck source=scripts/build/lib/clean-env.sh
+. "$here/../build/lib/clean-env.sh"
+clean_env runner "$0" "$@"
 
 base="dev/build"
 push=()

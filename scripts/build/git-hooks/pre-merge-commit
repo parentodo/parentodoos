@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # 1. The branch policy, shared with pre-commit (branch-policy.sh): a clean merge creates the commit without running
 #    pre-commit, so main and dev/build need PARENTODO_LANDING=1 here too, and the branch name is judged the same way.
 # 2. Blocks a merge commit into dev/build that has no passing merge gate for its tree (MERGE-GATE), and blocks any merge
@@ -7,7 +7,10 @@
 # Install once per clone: scripts/install-git-hooks.sh
 # Equivalent one line: git config core.hooksPath scripts/build/git-hooks
 set -eu
-hooks_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+hooks_dir="$(CDPATH= cd -- "${0%/*}" && pwd)"
+# shellcheck source=scripts/build/lib/clean-env.sh
+. "$hooks_dir/../lib/clean-env.sh"
+clean_env hook "$0" "$@"
 [ -f "$hooks_dir/branch-policy.sh" ] || { echo "HOOKS: scripts/build/git-hooks/branch-policy.sh is missing, so this merge cannot be judged on its branch name, at scripts/build/git-hooks/branch-policy.sh:1. Fix: git checkout dev/build -- scripts/build/git-hooks/branch-policy.sh" >&2; exit 1; }
 . "$hooks_dir/branch-policy.sh"
 branch=$(git symbolic-ref --quiet --short HEAD || true)
@@ -15,5 +18,5 @@ branch_policy_check "$branch" "$(git rev-parse --show-toplevel)"
 # MERGE-GATE: a merge into dev/build needs a passing gate for its tree (scripts/verify/run-merge-gate.sh).
 command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }
 node "$hooks_dir/../../verify/merge-gate.js" --staged
-bash "$hooks_dir/../../review/review-receipt.sh" verify-merge
-exec bash "$hooks_dir/../../review/review-receipt.sh" verify-report
+/bin/bash -p "$hooks_dir/../../review/review-receipt.sh" verify-merge
+exec /bin/bash -p "$hooks_dir/../../review/review-receipt.sh" verify-report

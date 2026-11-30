@@ -1,4 +1,5 @@
-#!/bin/bash
+#!/bin/bash -p
+# -p: bash reads no BASH_ENV, ENV, SHELLOPTS or exported function from the caller, each of which ran before line 1.
 # Claude Code hooks: exit 2 blocks PreToolUse and shows stderr to the model; PostToolUse and SessionStart cannot block (https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event).
 
 set -uo pipefail

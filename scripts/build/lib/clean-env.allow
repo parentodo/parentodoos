@@ -1,0 +1,131 @@
+# <name> <scope> <reason>. scope: all, row (a merge gate row), hook (a git hook), runner (run-merge-gate.sh and
+# gate-runner.js; they hand each row its names, so the row lines pass there too), dropped (read there, dropped on
+# purpose), machine (set from this Mac, never from the caller), path (a folder of that PATH, in order).
+# A fence line is <name> fence:<scope>,... <value> <reason>: in those scopes the name has that value, whatever the
+# caller sets. A fence value or path line that starts with ~/ is under the passwd home.
+# A name that ends in * matches by prefix and one that starts with * by suffix. A dropped line wins over every other
+# line that matches, except a fence line.
+# Read by clean-env.js (gate-runner.js) and clean-env.sh (the git hooks and run-merge-gate.sh).
+PATH                                     machine the path lines below: a fake dirname or node first on a caller's PATH ran in the hooks and rows
+HOME                                     machine this user's passwd entry (id -P, os.userInfo): a caller's HOME picked the ~/.local/bin/buildslot of a build row
+/opt/homebrew/bin                        path   Homebrew on the M4: node, npm, python3, swiftlint, xcodegen, firebase, gh
+/usr/local/bin                           path   Homebrew on an Intel Mac: node on andph
+/usr/bin                                 path   git, ruby, java, xcrun, jq and the other macOS tools
+/bin                                     path   bash, sh and the core tools
+/usr/sbin                                path   system tools
+/sbin                                    path   system tools
+~/.local/bin                             path   per-user tools: node, npm, npx linked from nvm on opti, imac and acer; swiftlint, xcodegen; last, so it shadows no system folder
+USER                                     all    the user name tools such as git and simctl read
+LOGNAME                                  all    the login name, the same as USER
+SHELL                                    all    the user's shell, read by tools that start one
+TMPDIR                                   all    the per-user temporary folder macOS gives each session
+LANG                                     all    the text encoding of tool output
+LC_ALL                                   all    the locale that overrides LANG
+LC_CTYPE                                 all    the character encoding of tool output
+LC_MESSAGES                              all    the language of tool messages
+TERM                                     all    the terminal type of tool output
+__CF_USER_TEXT_ENCODING                  all    the text encoding macOS gives every process, read by CoreFoundation tools (xcodebuild, simctl)
+PWD                                      all    bash sets it itself
+OLDPWD                                   all    bash sets it itself
+SHLVL                                    all    bash sets it itself
+_                                        all    bash sets it itself
+PARENTODO_BUILD_VOLUME_ROOT              all    where this Mac mounts the Build volume (build-paths.sh)
+PARENTODO_CPU_ARCH                       row    the CPU the unit pass time limit is for (unit-timeout.sh); a wrong value moves a limit and skips no pass
+PARENTODO_SIMULATOR_ID                   row    the simulator buildslot pins on this Mac; on the M4 local-build.sh refuses any but the Duo
+PARENTODO_BUILD_SLOTS                    row    how many build slots this Mac has (build-slot.sh); buildslot sets it from ~/.config/buildslot-sims
+PARENTODO_BUILD_SLOT_MIN_FREE_GB         row    the free disk a slot needs on this Mac before it starts (build-slot.sh)
+PARENTODO_CONFIG_DIR                     row    this Mac's config folder, ui-test-max-concurrent in it (ui-test-lock.sh)
+PARENTODO_UI_TEST_WAIT_SECONDS           row    how long a UI run waits for a free UI slot; a short value fails the row, it skips nothing
+PARENTODO_UI_TEST_WAIT_POLL_SECONDS      row    how often that wait looks again
+PARENTODO_EMULATOR_LEASE_WAIT_SECONDS    row    how long an emulator suite waits for its lease; a short value fails the row, it skips nothing
+PARENTODO_EMULATOR_LEASE_POLL_SECONDS    row    how often that wait looks again
+PARENTODO_EMULATOR_STALL_SECONDS         row    how long an emulator start may print nothing before it fails
+PARENTODO_EMULATOR_WARMUP_SECONDS        row    how long the trigger warm-up waits; a short value fails the row, it skips nothing
+GIT_*                                    hook   git sets the repository, index, work tree and author of the command it runs a hook for; the hook checks what git acts on
+GITHEAD_*                                hook   git merge names each merged commit for pre-merge-commit; review-receipt.sh verify-merge reads them
+GIT_CONFIG_GLOBAL                        dropped another global git config runs its core.fsmonitor in each git call of a hook that refreshes the index
+GIT_CONFIG                              dropped git config then reads only that file, the same as GIT_CONFIG_GLOBAL; git never sets it for a hook
+GIT_CONFIG_SYSTEM                        dropped the same as GIT_CONFIG_GLOBAL
+GIT_CONFIG_COUNT                         dropped git config from the env (with GIT_CONFIG_KEY_n, GIT_CONFIG_VALUE_n): the same as GIT_CONFIG_GLOBAL
+GIT_CONFIG_KEY_*                         dropped the same as GIT_CONFIG_COUNT
+GIT_CONFIG_VALUE_*                       dropped the same as GIT_CONFIG_COUNT
+GIT_CONFIG_PARAMETERS                    dropped git -c config, which git hands to a hook: the same as GIT_CONFIG_GLOBAL
+GIT_EXEC_PATH                            dropped git sets it for a hook, and another folder picks the git commands a hook runs; git finds its own
+GIT_EXTERNAL_DIFF                        dropped runs a command for each git diff of a hook
+GIT_TEMPLATE_DIR                         dropped copies the files of another folder, hooks among them, into each repo git init or git clone makes
+GIT_SSH*                                 dropped runs a command for a git transport; no hook fetches
+GIT_ASKPASS                              dropped the same as GIT_SSH*
+CLOUDSDK_CONFIG                          fence:row,hook,runner /var/empty gcloud and Python google-auth take their login from there, not ~/.config/gcloud; /var/empty is empty and only root writes it
+GOOGLE_APPLICATION_CREDENTIALS           fence:row,hook,runner /var/empty/no-credentials.json while it is set, Node google-auth-library (firebase-admin) never reads ~/.config/gcloud, and it throws on the missing file
+XDG_CONFIG_HOME                          fence:hook ~/.config/parentodo-no-cloud firebase-tools takes its login from configstore there, not ~/.config/configstore; it writes there too, and fails on a folder it cannot write
+FIREBASE_TOKEN                           dropped a firebase-tools login token: a firebase command with it reaches prod
+GOOGLE_*                                 dropped Google Cloud credentials and settings for a Google library
+CLOUDSDK_*                               dropped the same as GOOGLE_*, for gcloud (an access token file among them)
+GCLOUD_*                                 dropped the same as GOOGLE_*
+AWS_*                                    dropped AWS credentials; no row or hook calls AWS
+GH_TOKEN                                 dropped a GitHub token; no row or hook calls GitHub, and the git push of the runner asks gh, which reads ~/.config/gh
+GITHUB_TOKEN                             dropped the same as GH_TOKEN
+*_API_KEY                                dropped a key of some service; no row, hook or runner needs one
+*_TOKEN                                  dropped the same as *_API_KEY; git sets no *_TOKEN name for a hook, so GIT_* loses none
+JAVA                                     dropped a caller-chosen java binary a row would run: the same threat as a caller PATH; the formal scripts find java on PATH themselves
+TLA2TOOLS                                dropped a caller-chosen jar the TLC rows would run; they look in ~/.local/share/tla and the TLA+ Toolbox themselves
+PARENTODO_CLEAN_ENV_RESTARTED            dropped clean-env.sh sets it on its one restart and unsets it; an env still not clean with it set is refused
+PARENTODO_DEV_LOCK_PATH                  all    names the lock a test takes; a hook or a gate run always asks this Mac's lock too, and gate-runner.js drops it from a row
+PARENTODO_DEV_LOCK_POLL_SECONDS          all    how often the lock wait prints its holder; limits no work
+PARENTODO_DEV_LOCK_WAIT_SECONDS          all    how long a hook or a gate run waits for the lock; a short value fails it, it skips nothing
+PARENTODO_REVIEW_RECEIPTS_DIR            hook   the receipt folder of another clone, named in the pre-push refusal; a receipt there still needs its lane report
+AI_AGENT                                 dropped only review-receipt.sh record reads it, to refuse an agent recording a person; no row or hook records a receipt
+CLAUDECODE                               dropped the same as AI_AGENT
+CLAUDE_CODE_SESSION_ID                   dropped the same as AI_AGENT
+PARENTODO_AUDIT_ATTEMPTS                 dropped more attempts would pass a flaky accessibility audit
+PARENTODO_BG_STOP_SECONDS                dropped gate-runner.js KILL_GRACE_MS covers the default stop time only
+PARENTODO_BUILD_LOG                      dropped moves the build log away from the row log
+PARENTODO_BUILD_NO_SLOT                  dropped runs local-build.sh without a slot lease
+PARENTODO_BUILD_SLOT_STATE_DIR           dropped another lease folder lets two runs hold one slot
+PARENTODO_EMULATOR_LEASE_DIR             dropped another lease folder lets two suites hold one emulator port range
+PARENTODO_EMULATORS_ALLOW_STALE_LEASE    dropped turns the live lease guard off
+PARENTODO_EMULATOR_PORT_OFFSET           dropped buildslot sets it for its lease, and the emulator suite row takes --port-offset
+PARENTODO_EMULATOR_WARM_WORKERS          dropped test tuning with a safe default
+PARENTODO_FELT_SCROLL                    dropped a render suite switch
+PARENTODO_RULES_PROJECT                  dropped points the rules and emulator suites at another Firebase project
+PARENTODO_TRACE_DIR                      dropped functions-test-deps.js --record owns the read tracer
+PARENTODO_TRACE_ROOT                     dropped the same as PARENTODO_TRACE_DIR
+PARENTODO_TRACE_TEST                     dropped the same as PARENTODO_TRACE_DIR
+PARENTODO_REPLAY_SIMULATOR_IDS           dropped the replay pass takes its simulators from ~/.config/buildslot-sims
+PARENTODO_REPLAY_OWN_HEAD_SECONDS        dropped test tuning of the replay pass
+PARENTODO_UI_TEST_MAX_CONCURRENT         dropped ~/.config/parentodo/ui-test-max-concurrent holds this Mac's value
+PARENTODO_CHECKS_TIMING                  hook   prints the seconds of each check (checks.d/README); output only
+PARENTODO_CHECK_JOBS                     hook   how many checks run-checks.sh runs at once; a check does not read it
+PARENTODO_CHECK_ROOT                     dropped points a check at another tree
+PARENTODO_FIGMA_NODE                     hook   the Figma node a changed pinned test value comes from; the check 62 refusal says to set it on git commit
+PARENTODO_GATE_JOBS                      runner  how many rows gate-runner.js runs at once; a row does not read it
+PARENTODO_GATE_NO_CACHE                  dropped a cache switch; a row has MERGE_GATE=true, which turns every cache off, and a hook checks as a lane does
+PARENTODO_HOOK                           dropped a hook names its own run in it, for the timing line; a caller's label is not the hook
+PARENTODO_HOOK_SLOT_DIR                  hook   the folder of this Mac's check slots (hook-slots.sh); a test's push takes its own pool
+PARENTODO_HOOK_SLOT_HELD                 hook   hook-slot.sh run sets it for the push inside it, which must take no second slot
+PARENTODO_HOOK_SLOTS_LONG                hook   how many long check slots this Mac has (hook-slots.sh); like PARENTODO_BUILD_SLOTS, a lane tunes its own machine's pool
+PARENTODO_HOOK_SLOTS_SHORT               hook   the same, for a short slot
+PARENTODO_HOOK_TIMING_LOG                hook   where a hook writes its timing line (run-checks.sh), or the git common dir
+PARENTODO_HOOK_WAIT                      dropped the seconds a hook waited for its check slot, printed on the next line
+PARENTODO_NIGHTLY_BRANCH                 dropped the nightly job's own setting; no row runs it
+PARENTODO_NIGHTLY_BUILDSLOT              dropped the same as PARENTODO_NIGHTLY_BRANCH
+PARENTODO_NIGHTLY_DIR                    dropped the same as PARENTODO_NIGHTLY_BRANCH
+PARENTODO_NIGHTLY_LATEST_DIR             dropped nightly-status.sh runs in gate-runner.js, not in a row
+PARENTODO_NIGHTLY_ORACLE_CMD             dropped the same as PARENTODO_NIGHTLY_BRANCH
+PARENTODO_NIGHTLY_STALE_SECONDS          dropped the same as PARENTODO_NIGHTLY_LATEST_DIR
+PARENTODO_NIGHTLY_WORKTREE               dropped the same as PARENTODO_NIGHTLY_BRANCH
+PARENTODO_PUSH_BASE                      dropped pre-push sets it for the checks of one pushed ref
+PARENTODO_PUSH_REF                       dropped the same as PARENTODO_PUSH_BASE
+PARENTODO_RATCHET_BASE                   dropped points the ratchet check at another base
+PARENTODO_RECORD_ROOT                    dropped points check-recorder-hygiene.sh at another tree
+PARENTODO_RENDER_NO_SKIP                 dropped a render suite switch
+PARENTODO_REPLAY_CACHE_DIR               dropped another replay cache folder
+PARENTODO_REPLAY_NO_CACHE                dropped a cache switch; MERGE_GATE=true already turns every cache off
+PARENTODO_REPLAY_ONLY                    dropped left the unit pass out of a --gate row
+PARENTODO_REPLAY_TIER                    dropped picks the replay tier the gate row sets itself
+PARENTODO_SCRIPT_TESTS_STAMP             dropped another script test stamp
+PARENTODO_SIMULATOR_GUI                  dropped opens the Simulator window; no row needs it
+PARENTODO_SIMULATOR_MENU_CALL_SECONDS    dropped the same as PARENTODO_SIMULATOR_GUI
+PARENTODO_SIMULATOR_WINDOW_SECONDS       dropped the same as PARENTODO_SIMULATOR_GUI
+PARENTODO_SKIP_KEYCHAIN_RESET            dropped skips the keychain reset before a test pass
+PARENTODO_VIEWER_POLL_MS                 dropped test tuning of the UI test viewer

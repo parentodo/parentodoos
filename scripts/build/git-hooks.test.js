@@ -302,7 +302,7 @@ test("pre-push trusts no tree and records none while the checks in the working c
   const before = fs.readFileSync(record, "utf8");
   const result = pushLane();
   assert.equal(result.status, 0, output(result));
-  assert.match(output(result), /every check on the whole tree, because scripts\/verify, scripts\/build\/git-hooks or scripts\/build\/lib\/hook-slots\.sh in your working copy differ/);
+  assert.match(output(result), /every check on the whole tree, because scripts\/verify, scripts\/build\/git-hooks, scripts\/build\/lib\/clean-env\.sh, scripts\/build\/lib\/clean-env\.allow, scripts\/build\/lib\/check-inputs\.sh or scripts\/build\/lib\/hook-slots\.sh in your working copy differ/);
   assert.equal(ranModes().at(-1), `--commit ${docs}`);
   assert.equal(fs.readFileSync(record, "utf8"), before);
 });
@@ -327,7 +327,7 @@ test("pre-push trusts no tree while the working copy's check-slot script differs
   fs.appendFileSync(slots, "# a local edit\n");
   const result = pushLane();
   assert.equal(result.status, 0, output(result));
-  assert.match(output(result), /because scripts\/verify, scripts\/build\/git-hooks or scripts\/build\/lib\/hook-slots\.sh in your working copy differ/);
+  assert.match(output(result), /because scripts\/verify, scripts\/build\/git-hooks, scripts\/build\/lib\/clean-env\.sh, scripts\/build\/lib\/clean-env\.allow, scripts\/build\/lib\/check-inputs\.sh or scripts\/build\/lib\/hook-slots\.sh in your working copy differ/);
   assert.equal(ranModes().at(-1), `--commit ${b}`);
   assert.equal(fs.readFileSync(record, "utf8"), before);
 });
@@ -584,26 +584,34 @@ test("post-merge is quiet for a docs-only fast-forward and on a lane branch", (t
 
 // A landing on dev/build keeps its tree a trusted base for lane pushes (pre-push reads parentodo-checked-trees): the
 // landed range is checked the way a lane push from the old tree would be, and only a pass is recorded.
-function landing(t, { record = true, files = { "docs/a.md": "a\n" }, fails = false } = {}) {
+function landing(t, { record = true, files = { "docs/a.md": "a\n" }, fails = false, seed = {} } = {}) {
   const { hooks } = hookTree(t);
   const ran = path.join(hooks, "../../../ran-env.txt");
   fs.rmSync(path.join(hooks, "../../verify/run-checks.sh"));
   fs.writeFileSync(path.join(hooks, "../../verify/run-checks.sh"), `#!/usr/bin/env bash\necho "$* ${"$"}{PARENTODO_PUSH_REF-unset} [${"$"}{PARENTODO_PUSH_BASE-unset}]" >> ${JSON.stringify(ran)}\n${fails ? "exit 1\n" : ""}`, { mode: 0o755 });
   const fixture = repoWithRemote(t);
   const { repo, git, ok } = fixture;
+  const put = (entries) => {
+    for (const [file, content] of Object.entries(entries)) {
+      fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+      fs.writeFileSync(path.join(repo, file), content);
+    }
+  };
+  if (Object.keys(seed).length) {
+    put(seed);
+    ok("add", "-A");
+    ok("commit", "-q", "-m", "chore: seed");
+  }
   const before = ok("rev-parse", "HEAD");
   if (record) markChecked(repo, git, "dev/build");
   ok("checkout", "-q", "-b", "lane");
-  for (const [file, content] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
-    fs.writeFileSync(path.join(repo, file), content);
-  }
+  put(files);
   ok("add", "-A");
   ok("commit", "-q", "-m", "docs: landed");
   const head = ok("rev-parse", "HEAD");
   return { ...fixture, hooks, before, head, runs: () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []),
     recorded: () => { const file = path.join(repo, ".git/parentodo-checked-trees"); return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n") : []; },
-    land: () => { ok("checkout", "-q", "dev/build"); ok("config", "core.hooksPath", hooks); return git("merge", "--ff-only", "lane"); } };
+    land: (dirty = {}) => { ok("checkout", "-q", "dev/build"); put(dirty); ok("config", "core.hooksPath", hooks); return git("merge", "--ff-only", "lane"); } };
 }
 
 test("post-merge checks a fast-forward of dev/build from a recorded tree against that tree, as a lane push, and records the new tree", (t) => {
@@ -630,6 +638,24 @@ test("post-merge records nothing for a landing from an unrecorded tree or when t
     assert.deepEqual(recorded(), [ok("rev-parse", `${before}^{tree}`)]);
     assert.match(output(merged), /because the checks above failed.*git push "\$seed" refs\/heads\/dev\/build/);
   });
+});
+
+// Review of the gate-no-stamp-2 merge: post-merge kept the narrow list of the files the checks run from, so a dirty
+// clean-env.allow still recorded the new dev/build tree, which pre-push same_checks refuses.
+test("post-merge records nothing while a file the hooks run the checks from differs from HEAD in the working copy", (t) => {
+  const inputs = { "scripts/verify/probe.txt": "scripts/verify", "scripts/build/git-hooks/probe": "scripts/build/git-hooks" };
+  for (const file of ["clean-env.sh", "clean-env.allow", "check-inputs.sh"]) inputs["scripts/build/lib/" + file] = "scripts/build/lib/" + file;
+  for (const [file, named] of Object.entries(inputs)) {
+    t.test(file, (t) => {
+      const { runs, recorded, land, ok, before } = landing(t, { seed: Object.fromEntries(Object.keys(inputs).map((f) => [f, "original\n"])) });
+      const merged = land({ [file]: "edited in the working copy\n" });
+      assert.equal(merged.status, 0, output(merged));
+      assert.deepEqual(runs(), [], output(merged));
+      assert.deepEqual(recorded(), [ok("rev-parse", `${before}^{tree}`)], output(merged));
+      assert.match(output(merged), /post-merge: the tree of dev\/build at \S+ is not recorded as checked, because (.*) in the working copy differ from HEAD/);
+      assert.ok(/because (.*) in the working copy differ/.exec(output(merged))[1].includes(named), output(merged));
+    });
+  }
 });
 
 test("post-merge records nothing for a landing that changes the check harness and names the seed command", (t) => {
@@ -721,11 +747,12 @@ test("pre-push holds a check slot for its checks: a second run waits, names the 
   t.after(() => fs.rmSync(slots, { recursive: true, force: true }));
   const ran = path.join(slots, "ran.txt");
   const hold = path.join(slots, "release");
-  fs.writeFileSync(path.join(wt, "scripts/verify/checks.d/20-hold.sh"), '#!/usr/bin/env bash\necho "$PARENTODO_PUSH_REF" >> "$RAN"\n[ -z "$HOLD" ] || until [ -e "$HOLD" ]; do sleep 0.1; done\n', { mode: 0o755 });
+  // The row reads its control from paths written into it, because clean_env drops a caller's own names from the hook.
+  fs.writeFileSync(path.join(wt, "scripts/verify/checks.d/20-hold.sh"), '#!/usr/bin/env bash\n[ -n "$PARENTODO_PUSH_REF" ] || exit 0\necho "$PARENTODO_PUSH_REF" >> "' + ran + '"\n[ "$PARENTODO_PUSH_REF" != refs/heads/lane ] || until [ -e "' + hold + '" ]; do sleep 0.1; done\n', { mode: 0o755 });
   inWt("add", "-A");
-  const committed = spawnSync("git", ["commit", "-q", "-m", "feat: hold"], { cwd: wt, encoding: "utf8", env: { ...env, RAN: path.join(slots, "commit.txt") } });
+  const committed = spawnSync("git", ["commit", "-q", "-m", "feat: hold"], { cwd: wt, encoding: "utf8", env });
   assert.equal(committed.status, 0, output(committed));
-  const pushEnv = { ...env, PARENTODO_HOOK_SLOTS_LONG: "1", PARENTODO_HOOK_SLOT_DIR: path.join(slots, "pool"), RAN: ran };
+  const pushEnv = { ...env, PARENTODO_HOOK_SLOTS_LONG: "1", PARENTODO_HOOK_SLOT_DIR: path.join(slots, "pool") };
   const head = inWt("rev-parse", "HEAD").stdout.trim();
   const remote = path.join(repo, "..", "origin.git");
   const start = (ref, extra) => {

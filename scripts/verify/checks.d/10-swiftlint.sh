@@ -28,8 +28,11 @@ if ! command -v swiftlint >/dev/null 2>&1; then
 fi
 
 cd parentodo-ios
+# The SwiftLint cache is keyed on path and mtime, so the merge gate lints every file again.
+cache=()
+[ "${MERGE_GATE:-false}" != true ] || cache=(--no-cache)
 status=0
-output="$(swiftlint lint --config .swiftlint.yml --strict --quiet --force-exclude -- "${files[@]}" 2>&1)" || status=$?
+output="$(swiftlint lint --config .swiftlint.yml --strict --quiet --force-exclude ${cache[@]+"${cache[@]}"} -- "${files[@]}" 2>&1)" || status=$?
 [ "$status" -ne 0 ] || exit 0
 # git named at least one file, so this means .swiftlint.yml excludes every one of them (the generated DSColor.swift).
 case "$output" in "Error: No lintable files found at paths: "*) [ "$(printf '%s\n' "$output" | wc -l)" -eq 1 ] && exit 0 ;; esac

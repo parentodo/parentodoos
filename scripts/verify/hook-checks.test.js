@@ -78,6 +78,24 @@ test("10-swiftlint passes the wrapped line of 499e84f9 and ignores a Swift file 
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
+// Review r1 of gate-no-stamp, N1: SwiftLint's own cache is keyed on path and mtime, so a file whose old mtime was put
+// back passed from the cache. The merge gate lints every file.
+test("10-swiftlint lints with --no-cache under MERGE_GATE=true, and a lane keeps the SwiftLint cache", (t) => {
+  const { run } = sandbox(t, "10-swiftlint.sh", { [SWIFT]: "struct Fine {}\n" }, ["parentodo-ios/.swiftlint.yml"]);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hook-checks-bin-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  const argsLog = path.join(bin, "args.log");
+  fs.writeFileSync(path.join(bin, "swiftlint"), "#!/bin/sh\necho \"$*\" >> '" + argsLog + "'\n", { mode: 0o755 });
+  const lint = (gate) => {
+    fs.rmSync(argsLog, { force: true });
+    const result = run("--all", { PATH: bin + path.delimiter + process.env.PATH, MERGE_GATE: gate });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return fs.readFileSync(argsLog, "utf8");
+  };
+  assert.match(lint("true"), /(^| )--no-cache( |$)/);
+  assert.doesNotMatch(lint("false"), /--no-cache/);
+});
+
 // A lane push calls this check with --staged over the pushed range. A changed .swiftlint.yml can break a file that
 // the push does not touch, which only --all saw.
 test("10-swiftlint --staged lints every tracked file when .swiftlint.yml or the check itself is staged", (t) => {

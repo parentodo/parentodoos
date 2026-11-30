@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # Runs every git-hook check in scripts/verify/checks.d, in name order. Contract: scripts/verify/checks.d/README
 #   scripts/verify/run-checks.sh --staged             # pre-commit: the content of the index, which is what the commit will hold
 #   scripts/verify/run-checks.sh --commit <rev>       # pre-push to dev/build, main, prod/build: the content of that commit, every check with --all
@@ -105,9 +105,9 @@ esac
 home="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 [ "$(git rev-parse --show-toplevel 2>/dev/null || true)" = "$home" ] || unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
 cd "$home"
-[ "$mode" != --all ] || [ ! -f scripts/build/lib/gate-hold-check.sh ] || bash scripts/build/lib/gate-hold-check.sh || exit $?
+[ "$mode" != --all ] || [ ! -f scripts/build/lib/gate-hold-check.sh ] || /bin/bash -p scripts/build/lib/gate-hold-check.sh || exit $?
 # A red or stale nightly run is loud here too (never fails the run).
-if [ "$mode" != --commit-msg ] && [ -f "$home/scripts/verify/nightly-status.sh" ]; then bash "$home/scripts/verify/nightly-status.sh" >&2 || true; fi
+if [ "$mode" != --commit-msg ] && [ -f "$home/scripts/verify/nightly-status.sh" ]; then /bin/bash -p "$home/scripts/verify/nightly-status.sh" >&2 || true; fi
 
 root="$home"
 what="the files on disk"

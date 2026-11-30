@@ -1,8 +1,13 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # CI / --no-verify fallback: the same review receipt verification as the pre-merge-commit hook.
 #   scripts/review/check-review-receipts.sh <base>..<head>
 # PARENTODO_REVIEW_RECEIPTS_DIR points at receipts recorded in another checkout.
 set -euo pipefail
+here="${0%/*}"
+[ "$here" != "$0" ] || here=.
+# shellcheck source=scripts/build/lib/clean-env.sh
+. "$here/../build/lib/clean-env.sh"
+clean_env hook "$0" "$@"
 
 if [ $# -ne 1 ]; then
   echo "usage: check-review-receipts.sh <base>..<head>" >&2
@@ -21,7 +26,7 @@ head="${range#*..}"
 for rev in "$base" "$head"; do
   git rev-parse --verify --quiet "$rev^{commit}" >/dev/null || { echo "check-review-receipts: unknown revision: $rev" >&2; exit 2; }
 done
-verify="$(dirname "$0")/review-receipt.sh"
+verify="$here/review-receipt.sh"
 
 # Every first-parent commit in A..B landed on this line, as a merge or directly, and each is checked on its own:
 # checking only B lets an earlier unreceipted merge through. Each one is verified against its first parent, which
@@ -34,9 +39,9 @@ while read -r sha parent second; do
   total=$((total + 1))
   exempt=""
   if [ -n "$parent" ] && [ -z "$second" ]; then
-    if exempt="$(bash "$verify" direct-exempt "$sha" 2>&1 >/dev/null)"; then exempted=$((exempted + 1)); continue; fi
+    if exempt="$(/bin/bash -p "$verify" direct-exempt "$sha" 2>&1 >/dev/null)"; then exempted=$((exempted + 1)); continue; fi
   fi
-  if ! err="$(bash "$verify" verify ${parent:+--base "$parent"} "$sha" 2>&1 >/dev/null)"; then
+  if ! err="$(/bin/bash -p "$verify" verify ${parent:+--base "$parent"} "$sha" 2>&1 >/dev/null)"; then
     [ -z "$exempt" ] || err="$err"$'\n'"not exempt as a direct commit: ${exempt#review-receipt: }"
     failed=$((failed + 1))
     printf 'check-review-receipts: %s %s\n%s\n' "${sha:0:12}" "$(git log -1 --format=%s "$sha")" "$(printf '%s\n' "$err" | sed 's/^/  /')" >&2

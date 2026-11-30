@@ -25,7 +25,7 @@
 
 ### 1.2 빌드 번호는 단조 증가가 아니다
 
-- `parentodo-ios/project.yml:166-167`은 `MARKETING_VERSION: "1.0.0"`, `CURRENT_PROJECT_VERSION: 1`이다.
+- `parentodo-ios/project.yml:169-170`은 `MARKETING_VERSION: "1.0.0"`, `CURRENT_PROJECT_VERSION: 1`이다.
 - 배포 레인은 `latest_testflight_build_number(app_identifier: ..., version: get_version_number(...)) + 1`로 빌드 번호를 정한다(`parentodo-ios/fastlane/Fastfile:70-75, 141-146`).
 - 그래서 빌드 번호는 마케팅 버전마다, dev와 prod 앱마다 따로 센다고 읽힌다. 버전이 1.1.0으로 오르면 빌드 번호가 다시 작아질 수 있다. 빌드 번호 하나로 "이보다 오래된 빌드"를 판정하면 틀린다(Fastfile을 읽은 결과다. App Store Connect의 실제 번호로 확인하지 않았다).
 

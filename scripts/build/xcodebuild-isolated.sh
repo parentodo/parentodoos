@@ -104,6 +104,11 @@ CANONICAL="$(cd "$PATH_TO_USE" && pwd -P)"
 
 assert_path_free "$PATH_TO_USE" "$CANONICAL" || exit 3
 
+# gate-stamp.sh skips a build phase on a stamp in DerivedData; the merge gate runs every phase.
+if [ "${MERGE_GATE:-false}" = true ]; then
+  remove_gate_stamps "$CANONICAL" || exit 1
+fi
+
 if [ -n "$CALLER_PATH" ]; then
   exec xcodebuild "${ARGS[@]+"${ARGS[@]}"}"
 fi

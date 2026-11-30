@@ -197,6 +197,9 @@ const GATE_TOOLING = {
   "scripts/build/lib/flock-unit.sh": path.join(__dirname, "..", "build", "lib", "flock-unit.sh"),
   "scripts/build/lib/gate-hold-check.sh": path.join(__dirname, "..", "build", "lib", "gate-hold-check.sh"),
   "scripts/build/push-std.sh": path.join(__dirname, "..", "build", "push-std.sh"),
+  "scripts/build/lib/clean-env.sh": here("..", "build", "lib", "clean-env.sh"),
+  "scripts/build/lib/clean-env.allow": here("..", "build", "lib", "clean-env.allow"),
+  "scripts/build/lib/check-inputs.sh": here("..", "build", "lib", "check-inputs.sh"),
 };
 
 test("a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push path, in its detached snapshot", () => {

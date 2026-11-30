@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once except a row diff-risk.js AFTER
+// Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once except a row diff-risk.js AFTER
 // orders after another (the tier tool's short rows and diff-risk.js GATES and AFTER stay the tables). Each row writes
 // its own log; the first failing row stops the rest. Every row runs, also on a tree that passed before: a pass is a file
 // or ref its own user can write, so no check could make a gate skip trustworthy. Every row starts with MERGE_GATE=true,
-// so what it runs (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the
+// only the caller variables scripts/build/lib/clean-env.allow passes, its credential fence, and PATH and HOME from this
+// Mac, so what it runs (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the
 // passes lane builds read.
 //   node scripts/verify/gate-runner.js --base <branch> [--record-out <file>]     run-merge-gate.sh calls this on a clean tree
 // --record-out: the file that gets the name of the recorded tier ref; run-merge-gate.sh --push pushes that ref.
@@ -14,10 +16,18 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { recordStamp } = require("./merge-gate");
+const { cleanEnv } = require("../build/lib/clean-env");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
 const KILL_GRACE_MS = 180000;
+
+// A row never sees a dev/build lock setting: node passes no inherited fd to a child, so it holds no lock, and with the
+// gate's lock path it would wait for its own gate.
+const rowEnv = (env, configHome) => {
+  const clean = Object.fromEntries(Object.entries(cleanEnv(env, "row")).filter(([name]) => !name.startsWith("PARENTODO_DEV_LOCK_")));
+  return { ...clean, XDG_CONFIG_HOME: configHome, MERGE_GATE: "true" };
+};
 
 function sh(cwd, cmd, args, env = process.env) {
   const r = spawnSync(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -99,16 +109,10 @@ function checkOrder(rows, after) {
   }
 }
 
-// A row gets the gate's environment without the dev/build lock settings (PARENTODO_DEV_LOCK_*). Node passes no
-// inherited fd to a child, so a row never holds the gate's lock; with the gate's lock path it would wait for its own gate.
-function rowEnv(env = process.env) {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith("PARENTODO_DEV_LOCK_")));
-}
-
 const secs = (row) => (row.ended && row.started ? ((row.ended - row.started) / 1000).toFixed(1) + "s" : "-");
 
 // rows: command strings. Resolves { ok, rows } once every started row's process group has exited.
-function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, say = console.log, graceMs = KILL_GRACE_MS, onStop = () => {} }) {
+function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, say = console.log, graceMs = KILL_GRACE_MS, onStop = () => {}, shell = "/bin/bash" }) {
   checkOrder(rows, after);
   const state = rows.map((cmd, i) => ({ cmd, n: i + 1, state: "queued", log: path.join(logDir, String(i + 1) + "-" + cmd.replace(/[^A-Za-z0-9.]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) + ".log") }));
   const tag = (row) => row.n + "/" + rows.length + " " + row.cmd;
@@ -144,7 +148,8 @@ function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, say = cons
         }
         if (running().length >= jobs) continue;
         const fd = fs.openSync(row.log, "w");
-        const child = spawn("bash", ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec bash -c "$1"', "gate-row", row.cmd], { cwd, env: { ...rowEnv(), MERGE_GATE: "true" }, detached: true, stdio: ["ignore", fd, fd, "pipe"] });
+        const configHome = fs.mkdtempSync(path.join(logDir, row.n + "-config-"));
+        const child = spawn(shell, ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec "$2" -c "$1"', "gate-row", row.cmd, shell], { cwd, env: rowEnv(process.env, configHome), detached: true, stdio: ["ignore", fd, fd, "pipe"] });
         fs.closeSync(fd);
         const dismissWatcher = watchRow(child.pid, graceMs);
         child.stdio[3].on("error", () => {});
@@ -153,6 +158,7 @@ function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, say = cons
         say("[gate] start   " + tag(row));
         child.on("exit", (code, signal) => {
           dismissWatcher();
+          fs.rmSync(configHome, { recursive: true, force: true });
           row.ended = Date.now();
           row.exit = code === null ? signal : code;
           if (row.stopping) row.state = "stopped";
