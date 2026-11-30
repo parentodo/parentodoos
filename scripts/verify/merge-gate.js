@@ -80,7 +80,7 @@ function raiseForDocs(cwd, base, head, plan) {
   plan.accepts = ACCEPTS[plan.gate];
   plan.steps = GATES[plan.gate];
   plan.reason = (raised.reasons[0] || "a changed doc needs the " + plan.gate + " gate") + " (the tier tool rated only docs)";
-  plan.lines = plan.lines.filter((line) => !line.startsWith("STEP=")).map((line) => (line.startsWith("TIER=") ? "TIER=T3" : line.startsWith("GATE=") ? "GATE=" + plan.gate : line.startsWith("ACCEPTS=") ? "ACCEPTS=" + plan.accepts.join(",") : line));
+  plan.lines = plan.lines.filter((line) => !line.startsWith("STEP=")).map((line) => (line.startsWith("TIER=") ? "TIER=T3" : line.startsWith("GATE=") ? "GATE=" + plan.gate : line.startsWith("ACCEPTS=") ? "ACCEPTS=" + plan.accepts.join(",") : line.startsWith("REASON=") ? "REASON=" + plan.reason : line));
 }
 
 // What base..head needs. Anything the base's tool does not say stays at the full gate.
@@ -288,7 +288,7 @@ function checkPush(cwd, env = process.env) {
   return [...out];
 }
 
-module.exports = { checkStaged, checkPush, recordStamp, covered, gatePassed, SHORT };
+module.exports = { checkStaged, checkPush, recordStamp, covered, gatePassed, SHORT, ACCEPTS };
 
 if (require.main === module) {
   const [mode, arg, head = "HEAD"] = process.argv.slice(2);

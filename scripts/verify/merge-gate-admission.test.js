@@ -5,9 +5,17 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { classify } = require("./diff-risk");
-const { checkStaged, checkPush } = require("./merge-gate");
+const { checkStaged, checkPush, ACCEPTS } = require("./merge-gate");
+const tool = require("./risk-tier");
 const gateStamp = require("./lib/gate-stamp");
 const { git, here, GATE, stamp, repoWithLane } = require("./lib/merge-gate-harness");
+
+// The gate keeps its own ACCEPTS table so land-ff and raiseForDocs need no copy of the tier tool. Pin it to the tool's
+// COVERS so the two cannot drift: an edit to one alone must go red here.
+test("the gate's ACCEPTS table matches risk-tier.js COVERS for every kind", () => {
+  assert.deepEqual(Object.keys(ACCEPTS).sort(), Object.keys(tool.COVERS).sort());
+  for (const kind of Object.keys(tool.COVERS)) assert.deepEqual(ACCEPTS[kind], tool.accepts(kind), kind);
+});
 
 // Admission: how a path's tier follows the symlinks that reach it (diff-risk.js), and what counts as a gate stamp
 // (lib/gate-stamp.js, an annotated tag the gate recorded for that exact ref). The range logic stays in merge-gate.test.js.

@@ -86,13 +86,19 @@ test("the merge gate, its plan and diff-risk.js judge a doc that a test reads as
   const fromSub = (...args) => spawnSync("node", args, { cwd: path.join(repo, "functions"), encoding: "utf8" }).stdout;
   assert.match(fromSub("../scripts/verify/diff-risk.js", "--range", "dev/build..lane"), /^DIFF-RISK tier=full files=1$/m, "run from a subfolder");
   git(repo, "checkout", "-q", "lane");
-  assert.match(node("scripts/verify/merge-gate.js", "--plan", "dev/build").stdout, /^TIER=full$/m);
-  assert.match(fromSub("../scripts/verify/merge-gate.js", "--plan", "dev/build"), /^TIER=full$/m, "--plan from a subfolder");
+  // The tier tool rates the doc T0/t0; the merge gate raises it to the full gate for a doc a test reads, and says so.
+  const plan = node("scripts/verify/merge-gate.js", "--plan", "dev/build").stdout;
+  assert.match(plan, /^TIER=T3$/m);
+  assert.match(plan, /^GATE=full$/m);
+  assert.match(plan, /read by a test: functions\/test\/a\.test\.js/);
+  const sub = fromSub("../scripts/verify/merge-gate.js", "--plan", "dev/build");
+  assert.match(sub, /^TIER=T3$/m, "--plan from a subfolder");
+  assert.match(sub, /^GATE=full$/m, "--plan from a subfolder");
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
-  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build changes read by a test: functions\/test\/a\.test\.js \(docs\/policies\/domain\/rules\.md\), and no full gate passed/);
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: docs\/policies\/domain\/rules\.md: read by a test: functions\/test\/a\.test\.js .*No full gate passed/);
   git(repo, "commit", "-qm", "Merge lane");
-  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build changes read by a test: functions\/test\/a\.test\.js/);
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: docs\/policies\/domain\/rules\.md: read by a test: functions\/test\/a\.test\.js/);
   assert.ok(gateStamp.write(repo, "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD"));
   assert.deepEqual(checkPush(repo), []);
 });
