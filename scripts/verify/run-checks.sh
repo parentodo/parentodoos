@@ -31,13 +31,15 @@
 # the checkout cannot make a pass. PARENTODO_GATE_NO_CACHE=1 runs every check and records nothing. MERGE_GATE=true,
 # which gate-runner.js gives every merge gate row, reads no pass, since a pass is a ref its own user can write, and
 # still records the passes of its tree checks.
-# --staged during a merge of trusted dev/build (MERGE_HEAD is one commit that refs/heads/dev/build, origin/dev/build or
-# local/dev-build holds) judges only what the merge adds beyond both parents: the base is the automatic merge of the two,
-# with HEAD's side for each conflicted path, since what dev/build brought was judged where it landed. A pass then keys
-# on that base tree, so it never stands for the same tree over HEAD. Any other merge is judged over HEAD.
-# This scope does not see what the merge itself makes stale in lane-side files (a lane doc's cite of a line dev/build
-# moved), nor dev/build content a conflict resolution drops, and the trusted refs are writable by the local user. The
-# push run (--range) and the merge gate judge the merged commit in full, so they are the backstop.
+# --staged during a merge of trusted dev/build (MERGE_HEAD is one commit on the first-parent line of refs/heads/dev/build,
+# origin/dev/build or local/dev-build, so a tip it held, not a lane commit a landing reached) judges only what the merge
+# adds beyond both parents: the base is the automatic merge of the two, with HEAD's side for each conflicted path, since
+# what dev/build brought was judged where it landed. A pass then keys on that base tree, so it never stands for the same
+# tree over HEAD. Any other merge is judged over HEAD.
+# This scope does not see any rule break the automatic merge itself creates in lane-side files (a lane doc's cite of a
+# line dev/build moved, a clean rename that makes a lane test skip), nor dev/build content a conflict resolution drops,
+# and the trusted refs are writable by the local user. The push run (--range) and the merge gate judge the merged commit
+# in full, so they are the backstop.
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
@@ -131,11 +133,13 @@ mkdir "$scratch/out"
 # Prints the base commit of a --staged run during a merge of trusted dev/build (see the top of this file), or fails and
 # the base stays HEAD. Both parents, so ancestry questions about HEAD hold for either side.
 merge_scope() {
-  local ours="$1" file other ref rc=0 tree path
+  local ours="$1" file other ref rc=0 tree path root
   file="$(git rev-parse --git-path MERGE_HEAD)" && [ -f "$file" ] || return 1
   other="$(cat "$file")" && [[ "$other" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] && git cat-file -e "$other^{commit}" 2>/dev/null || return 1
+  # Trust a commit on dev/build's first-parent line, a tip it held; a lane commit is only reachable through a landing.
   for ref in refs/heads/dev/build refs/remotes/origin/dev/build refs/remotes/local/dev-build; do
-    git show-ref --verify --quiet "$ref" && git merge-base --is-ancestor "$other" "$ref" 2>/dev/null && break
+    git show-ref --verify --quiet "$ref" && git rev-list --first-parent "$ref" >"$scratch/first-parent" 2>/dev/null &&
+      grep -qxF -- "$other" "$scratch/first-parent" && break
     ref=""
   done
   [ -n "$ref" ] || return 1
@@ -146,9 +150,12 @@ merge_scope() {
     if [ "$rc" -eq 0 ]; then printf '%s\n' "$tree"; else
       GIT_INDEX_FILE="$scratch/merge-index" git read-tree "$tree" || return 1
       while IFS= read -r -d '' path; do
-        GIT_INDEX_FILE="$scratch/merge-index" git --literal-pathspecs ls-files -z -- "$path" |
+        # A file/directory conflict moves HEAD's file to "<path>~<ours>" and leaves dev/build's directory there; restore
+        # HEAD's file at that root and clear the directory, so the base is HEAD's side and the resolution is judged.
+        root="${path%"~$ours"}"
+        GIT_INDEX_FILE="$scratch/merge-index" git --literal-pathspecs ls-files -z -- "$path" "$root" |
           GIT_INDEX_FILE="$scratch/merge-index" git update-index -z --force-remove --stdin || return 1
-        git --literal-pathspecs ls-tree -r -z "$ours" -- "$path" | GIT_INDEX_FILE="$scratch/merge-index" git update-index -z --index-info || return 1
+        git --literal-pathspecs ls-tree -r -z "$ours" -- "$root" | GIT_INDEX_FILE="$scratch/merge-index" git update-index -z --index-info || return 1
       done
       GIT_INDEX_FILE="$scratch/merge-index" git write-tree
     fi

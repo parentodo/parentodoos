@@ -98,13 +98,15 @@ The tree under check
 - The tree is a real git checkout. For --staged its index holds the staged content and its HEAD is the HEAD of the
   commit in progress, so "node scripts/verify/lib/changed-paths.js --staged" lists the staged files. For --commit its HEAD is that commit
   and nothing is staged. Branches and remote refs are those of the clone.
-  During a merge of trusted dev/build (MERGE_HEAD is one commit that refs/heads/dev/build, origin/dev/build or
-  local/dev-build holds), HEAD is instead a commit with both parents whose tree is their automatic merge, with HEAD's
-  side for each conflicted path: what dev/build brought was judged where it landed, so a check sees only what the merge
-  adds beyond both parents, and each conflict resolution in full against the lane's side. Any other merge keeps HEAD.
-  This scope does not see what the merge itself makes stale in lane-side files (a lane doc's cite of a line dev/build
-  moved), nor dev/build content a conflict resolution drops, and the trusted refs are writable by the local user. The
-  push run (--range) and the merge gate judge the merged commit in full, so they are the backstop.
+  During a merge of trusted dev/build (MERGE_HEAD is one commit on the first-parent line of refs/heads/dev/build,
+  origin/dev/build or local/dev-build, so a tip it held, not a lane commit a landing reached), HEAD is instead a commit
+  with both parents whose tree is their automatic merge, with HEAD's side for each conflicted path: what dev/build
+  brought was judged where it landed, so a check sees only what the merge adds beyond both parents, and each conflict
+  resolution in full against the lane's side. Any other merge keeps HEAD.
+  This scope does not see any rule break the automatic merge itself creates in lane-side files (a lane doc's cite of a
+  line dev/build moved, a clean rename that makes a lane test skip), nor dev/build content a conflict resolution drops,
+  and the trusted refs are writable by the local user. The push run (--range) and the merge gate judge the merged commit
+  in full, so they are the backstop.
 - For --range a check gets one of two trees. By default: --all, HEAD is the pushed commit and nothing is staged, the
   same as --commit. With "# run-checks: push-range" (see below): --staged, HEAD is <base> and the content of the
   pushed commit is staged, so "node scripts/verify/lib/changed-paths.js --staged" lists every file the push changes.
