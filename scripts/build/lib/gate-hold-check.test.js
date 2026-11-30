@@ -1,41 +1,48 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const test = require("node:test");
 const { sealedEnv } = require("./test-env");
-const { scratchLockScripts } = require("./lock-fixture");
+const { scratchWorld } = require("./lock-fixture");
 const formalModel = require("../../verify/check-formal-model");
 
-const BUILD = path.join(__dirname, "..");
-const VERIFY = path.join(BUILD, "..", "verify");
-const CHECK = path.join(__dirname, "gate-hold-check.sh");
-const LOCK_LIB = path.join(__dirname, "flock-unit.sh");
+// The scripts of a world of this file's own (lock-fixture.js): the lock of this Mac is a file of the world, and an entry
+// point counts only under the world's root. A merge gate holds the real lock and its row is an ancestor of this file.
+const WORLD = scratchWorld(test);
+const CHECK = WORLD.check;
+const LOCK_LIB = WORLD.lib;
 const GATE = "run-merge-gate.sh --base dev/build";
 
-// A lock of this test's own in a folder of its own: a merge gate holds the real one while it runs this file.
+// A lock of this test's own in a folder of its own, inside the world so that a job script under it is an entry point of
+// the world. A merge gate holds the real one while it runs this file.
 function scratch(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-hold-check-")));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(WORLD.dir, "case-")));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return { dir, env: sealedEnv({ PARENTODO_DEV_LOCK_PATH: path.join(dir, "dev-build.lock"), PARENTODO_DEV_LOCK_WAIT_SECONDS: "0", PARENTODO_BUILD_SLOT_STATE_DIR: path.join(dir, "slots") }) };
 }
 
-// The lock scripts for which the lock of this Mac is a file of this test (lock-fixture.js), and an environment that
-// names no lock path, as an agent command has it. mine: the lock an attack moves the path to.
+// The world's lock scripts and an environment that names no lock path, as an agent command has it. mine: the lock an
+// attack moves the path to.
 function onThisMac(t) {
-  const tree = scratchLockScripts(t);
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(WORLD.dir, "this-mac-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const env = sealedEnv({ PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" });
   delete env.PARENTODO_DEV_LOCK_PATH;
-  return { ...tree, env, mine: path.join(tree.dir, "mine.lock") };
+  return { ...WORLD, dir, env, mine: path.join(dir, "mine.lock") };
 }
 
 // Takes the lock as a process that is no ancestor of the commands under test, and keeps it until the test ends.
 async function hold(t, { dir, env, lib = LOCK_LIB }, kind, label) {
   const script = '. "$0"; lock_take "$1" "$2" || exit 1; echo held; exec sleep 600';
   const holder = spawn("bash", ["-c", script, lib, kind, label], { cwd: dir, env, stdio: ["ignore", "pipe", "inherit"] });
-  t.after(() => holder.kill("SIGKILL"));
+  // Await the exit: the world's lock is shared by the cases, and the next case must not read this holder.
+  t.after(() => new Promise((resolve) => {
+    if (holder.exitCode !== null || holder.signalCode !== null) return resolve();
+    holder.once("exit", resolve);
+    holder.kill("SIGKILL");
+  }));
   await once(holder.stdout, "data");
   return holder;
 }
@@ -223,40 +230,42 @@ test("a forged pass starts nothing: PARENTODO_DEV_LOCK_HOLD_PASSED and a pass fi
 // Each command ends at once without the refusal too (a usage error, an unknown phase, no check of that name), so a
 // failing case starts no build.
 const ENTRY_POINTS = {
-  "build-slot.sh acquire": [path.join(BUILD, "build-slot.sh"), "acquire", "--no-such-option"],
-  "build-slot.sh run": [path.join(BUILD, "build-slot.sh"), "run"],
-  "xcodebuild-test.sh build": [path.join(BUILD, "xcodebuild-test.sh"), "build"],
-  "local-build.sh": [path.join(BUILD, "local-build.sh"), "--phase", "no-such-phase"],
-  "local-build.sh --gate": [path.join(BUILD, "local-build.sh"), "--gate", "--phase", "no-such-phase"],
-  "run-checks.sh --all": [path.join(VERIFY, "run-checks.sh"), "--all", "--only", "no-such-check"],
+  "build-slot.sh acquire": [WORLD.at("build/build-slot.sh"), "acquire", "--no-such-option"],
+  "build-slot.sh run": [WORLD.at("build/build-slot.sh"), "run"],
+  "xcodebuild-test.sh build": [WORLD.at("build/xcodebuild-test.sh"), "build"],
+  "local-build.sh": [WORLD.at("build/local-build.sh"), "--phase", "no-such-phase"],
+  "local-build.sh --gate": [WORLD.at("build/local-build.sh"), "--gate", "--phase", "no-such-phase"],
+  "run-checks.sh --all": [WORLD.at("verify/run-checks.sh"), "--all", "--only", "no-such-check"],
 };
 for (const [name, argv] of Object.entries(ENTRY_POINTS)) {
   test(name + " does not start beside a gate session", async (t) => {
     const s = scratch(t);
     await hold(t, s, "gate-session", "train-c");
-    assertRefused(spawnSync("bash", argv, { env: s.env, encoding: "utf8" }), "train-c", s.dir);
+    assertRefused(spawnSync("bash", argv, { env: s.env, cwd: WORLD.dir, encoding: "utf8" }), "train-c", s.dir);
   });
 }
 
 test("check-formal-model.js starts neither the model check nor the trace check beside a gate session", async (t) => {
-  const s = scratch(t);
-  await hold(t, s, "gate-session", "train-c");
-  for (const file of ["gate-hold-check.sh", "flock-unit.sh"]) {
-    fs.mkdirSync(path.join(s.dir, "scripts/build/lib"), { recursive: true });
-    fs.copyFileSync(path.join(__dirname, file), path.join(s.dir, "scripts/build/lib", file));
-  }
+  const m = onThisMac(t);
+  await hold(t, m, "gate-session", "train-c");
   const said = [];
   t.mock.method(console, "error", (line) => said.push(line + "\n"));
-  assert.equal(formalModel.main(["--gate"], s.dir, s.env), 3);
-  assert.match(said.join(""), refusal("train-c", s.dir));
-  assert.equal(formalModel.checkTraces("all", s.dir, s.env).held, said[0].trimEnd());
+  assert.equal(formalModel.main(["--gate"], WORLD.dir, m.env), 3);
+  assert.match(said.join(""), refusal("train-c", m.dir));
+  assert.equal(formalModel.checkTraces("all", WORLD.dir, m.env).held, said[0].trimEnd());
 });
 
 test("what never starts a heavy job is not refused: a slot status, a selector check, a staged check run", async (t) => {
   const s = scratch(t);
   await hold(t, s, "gate-session", "train-c");
-  for (const argv of [[path.join(BUILD, "build-slot.sh"), "status"], [path.join(BUILD, "xcodebuild-test.sh"), "--help"], [path.join(VERIFY, "run-checks.sh"), "--staged", "--only", "no-such-check"]]) {
-    const r = spawnSync("bash", argv, { env: s.env, encoding: "utf8" });
+  const REPO = path.join(__dirname, "..", "..", "..");
+  // The staged run is the shipped runner in the checkout: it reads git, and --staged never asks the check.
+  for (const [cwd, argv] of [
+    [WORLD.dir, [WORLD.at("build/build-slot.sh"), "status"]],
+    [WORLD.dir, [WORLD.at("build/xcodebuild-test.sh"), "--help"]],
+    [REPO, [path.join(REPO, "scripts/verify/run-checks.sh"), "--staged", "--only", "no-such-check"]],
+  ]) {
+    const r = spawnSync("bash", argv, { env: s.env, cwd, encoding: "utf8" });
     assert.notEqual(r.status, 3, argv.join(" ") + ": " + r.stderr);
     assert.doesNotMatch(r.stderr, /GATE-HOLD/);
   }

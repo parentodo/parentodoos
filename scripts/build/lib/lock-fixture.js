@@ -1,7 +1,13 @@
 // The lock scripts in a folder of the test's own, where "the dev/build lock of this Mac" is a file in that folder.
 // Every check asks the lock of this Mac whatever PARENTODO_DEV_LOCK_PATH says, and no variable moves it. So a test
 // that needs a gate on that lock, or needs it free while a merge gate runs the test, cannot use the shipped scripts.
-// It runs copies in which the one line that names the file names a scratch file.
+// It runs copies in which the line that names the file names a scratch file.
+//
+// The lock is not the only way the Mac reaches a test. gate-hold-check.sh also lets a job that started before a gate
+// keep starting its steps, and it finds that job by walking the process ancestors for an entry point. A merge gate row
+// that runs the script tests is such an ancestor, so a test that holds a gate of its own would be let through by the
+// real gate's row. A world is also anchored to its own root for that: a copy counts only the entry points under its
+// root, and the real row is outside it.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -16,6 +22,45 @@ function asLockOfThisMac(unitCopy, lock) {
   const unit = fs.readFileSync(unitCopy, "utf8");
   assert.equal(unit.split(LOCK_OF_THIS_MAC).length, 2, "flock-unit.sh names the lock of this Mac in one place");
   fs.writeFileSync(unitCopy, unit.replace(LOCK_OF_THIS_MAC, lock));
+}
+
+// The same for a copy that already names another file.
+function setLockOfThisMac(unitCopy, lock) {
+  const unit = fs.readFileSync(unitCopy, "utf8");
+  const line = /^DEV_LOCK_OF_THIS_MAC=.*$/gm;
+  assert.equal((unit.match(line) || []).length, 1, "flock-unit.sh names the lock of this Mac in one place");
+  fs.writeFileSync(unitCopy, unit.replace(line, () => "DEV_LOCK_OF_THIS_MAC=" + JSON.stringify(lock)));
+}
+
+// A copied gate-hold-check.sh counts as an entry point only a script under root, so the real gate row that runs the
+// tests grants nothing in the copy's world. The shipped pattern's script folders and names are kept as they are; only
+// the path before its scripts folder is anchored. A shipped pattern of another shape fails here, not in a test that
+// would then pass whatever the product says.
+const SCRIPT_FOLDERS = "([^ ]*/)?scripts/";
+function anchorEntryPoint(checkCopy, root) {
+  const shipped = [...fs.readFileSync(path.join(SCRIPTS, "build/lib/gate-hold-check.sh"), "utf8").matchAll(/^ENTRY_POINT='(.*)'$/gm)];
+  assert.equal(shipped.length, 1, "the shipped gate-hold-check.sh names its entry points in one line");
+  assert.ok(shipped[0][1].includes(SCRIPT_FOLDERS), "the shipped gate-hold-check.sh names the scripts folder of an entry point as '" + SCRIPT_FOLDERS + "', so a copy can anchor it");
+  const escaped = root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const anchored = shipped[0][1].replace(SCRIPT_FOLDERS, escaped + "/[^ ]*scripts/");
+  const check = fs.readFileSync(checkCopy, "utf8");
+  const line = /^ENTRY_POINT='.*'$/gm;
+  assert.equal((check.match(line) || []).length, 1, "gate-hold-check.sh names its entry points in one line");
+  fs.writeFileSync(checkCopy, check.replace(line, () => "ENTRY_POINT='" + anchored + "'"));
+}
+
+// A copy of the whole scripts folder in which the lock of this Mac is a file of the world and the entry points are the
+// world's own. A case that runs a product script by path runs the copy, so no part of it reads the real lock or counts
+// the real gate.
+function scratchWorld(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-script-world-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.cpSync(SCRIPTS, path.join(dir, "scripts"), { recursive: true, verbatimSymlinks: true });
+  const at = (file) => path.join(dir, "scripts", file);
+  const thisMac = path.join(dir, "this-mac.lock");
+  setLockOfThisMac(at("build/lib/flock-unit.sh"), thisMac);
+  anchorEntryPoint(at("build/lib/gate-hold-check.sh"), dir);
+  return { dir, thisMac, at, lib: at("build/lib/flock-unit.sh"), check: at("build/lib/gate-hold-check.sh"), gateRunning: at("build/gate-running.sh") };
 }
 
 // t: a test, or node:test itself for a tree that lasts the whole file.
@@ -69,4 +114,4 @@ function outputOf(cwd, command, args, env) {
   });
 }
 
-module.exports = { scratchLockScripts, asLockOfThisMac, LOCK_SCRIPTS, lockScriptNames, hostileValues, outputOf };
+module.exports = { scratchLockScripts, scratchWorld, asLockOfThisMac, setLockOfThisMac, anchorEntryPoint, LOCK_SCRIPTS, lockScriptNames, hostileValues, outputOf };
