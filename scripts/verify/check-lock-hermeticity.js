@@ -27,7 +27,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const lib = require("./test-hygiene-lib.js");
-const { changedPaths } = require("./lib/changed-paths");
 
 const ROOT = lib.REPO_ROOT;
 const REAL_LOCK = /parentodo-dev-build\.lock/;
@@ -128,7 +127,7 @@ function message(f) {
 
 function listFiles(mode) {
   const names = mode === "staged"
-    ? changedPaths({ root: ROOT, staged: true, side: "present" })
+    ? lib.stagedNames(ROOT, ["scripts/verify/checks.d/65-lock-hermetic.sh"])
     : execFileSync("git", ["-c", "core.quotePath=false", "ls-files", "-z"], { cwd: ROOT, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).split("\x00").filter(Boolean);
   return names.filter(inScope).map((file) => ({
     file,

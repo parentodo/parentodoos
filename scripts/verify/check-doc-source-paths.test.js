@@ -23,7 +23,7 @@ function sandbox(t, more = {}) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.writeFileSync(path.join(repo, file), content);
   }
-  for (const file of [CHECK, SCRIPT, RUNNER, "scripts/verify/lib/changed-paths.js", "scripts/verify/checks.d/README"]) {
+  for (const file of [CHECK, SCRIPT, RUNNER, "scripts/verify/lib/run-check.sh", "scripts/verify/lib/changed-paths.js", "scripts/verify/checks.d/README"]) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.copyFileSync(path.join(root, file), path.join(repo, file));
   }

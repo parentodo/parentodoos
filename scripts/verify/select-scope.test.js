@@ -75,6 +75,10 @@ const CASES = {
     files: { "scripts/tools/bound.test.js": read("scripts/verify/fixtures/red-fixtures/tight-bound.test.js.fixture") },
     finding: /^TIGHT_BOUND: .* is 1 s, below the floor of 5 min .*, at scripts\/tools\/bound\.test\.js:\d+\. Fix: \S/m,
   },
+  "65-lock-hermetic.sh": {
+    files: { "scripts/verify/demo-lock.test.js": 'const lock = "/tmp/parentodo-dev-build' + '.lock";\n' },
+    finding: /^LOCK_HERMETIC: a test names this Mac's dev\/build lock \/tmp\/parentodo-dev-build\.lock at scripts\/verify\/demo-lock\.test\.js:1\. Fix: \S/m,
+  },
   "73-raw-xcodebuild.sh": {
     files: { "scripts/verify/raw-xcodebuild-baseline.json": '{\n  "files": {}\n}\n', "scripts/dev/x.sh": "#!/bin/bash\nxcodebuild build\n" },
     finding: /^RAW-XCODEBUILD: scripts\/dev\/x\.sh runs raw xcodebuild 1 time\(s\), baseline 0 at scripts\/dev\/x\.sh:2\. Fix: \S/m,

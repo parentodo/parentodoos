@@ -5,7 +5,7 @@
 # invariant. A block whose invariant is "NONE (...)" is a control: its cfg must pass with the mutation applied.
 # A patch that does not apply, a parse error or another invariant fails this script, and so does an invariant of
 # any cfg that no block names.
-#   .agents/skills/formal-scheduler/mutations.sh [-j JOBS] [--out DIR] [ID ...]   default -j 4, /tmp/formal-scheduler-mutations
+#   .agents/skills/formal-scheduler/mutations.sh [-j JOBS] [out-dir] [mutant-number ...]   default -j 4, /tmp/formal-scheduler-mutations
 # Exit codes: 0 every block as required, 1 at least one is not, 2 toolchain missing.
 set -euo pipefail
 
@@ -46,27 +46,33 @@ if [[ "${1:-}" == --one ]]; then
 fi
 
 JOBS=4
-OUT_DIR=/tmp/formal-scheduler-mutations
+OUT_DIR=""
 IDS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -j) JOBS="$2"; shift ;;
     --out) OUT_DIR="$2"; shift ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
-    *) IDS+=("$1") ;;
+    *) if [[ -z "$OUT_DIR" ]]; then OUT_DIR="$1"; else IDS+=("$1"); fi ;;
   esac
   shift
 done
+OUT_DIR="${OUT_DIR:-/tmp/formal-scheduler-mutations}"
+# shellcheck source=../../../scripts/verify/lib/mutation-runs.sh
+source "${SCRIPT_DIR}/../../../scripts/verify/lib/mutation-runs.sh"
+n_total=$(grep -c '^## ' "${SCRIPT_DIR}/mutations.txt" || true)
+mutation_ids_check "$n_total" ${IDS[@]+"${IDS[@]}"}
 
 bash "${SCRIPT_DIR}/check.sh" --toolchain > /dev/null
 rm -rf "$OUT_DIR"
 mkdir -p "${OUT_DIR}/work"
 
 # Parse mutations.txt into one patched copy of this folder per block; print the block ids in file order.
+# A bare number selects the block with that number (block M3 for 3), as the other runners number their blocks.
 perl - "$SCRIPT_DIR" "$OUT_DIR" ${IDS[@]+"${IDS[@]}"} > "${OUT_DIR}/ids.txt" <<'PERL'
 use strict; use warnings;
 my ($dir, $out, @want) = @ARGV;
-my %want = map { $_ => 1 } @want;
+my %want = map { $_ => 1 } map { /^\d+$/ ? "M$_" : $_ } @want;
 local $/;
 open my $fh, '<', "$dir/mutations.txt" or die "mutations.txt: $!\n";
 my $text = <$fh>; close $fh;
@@ -99,7 +105,7 @@ for my $b (@blocks) {
   open my $m, '>', "$work/block.txt" or die; print $m join('|', $id, $name, $cfg, $inv, $site), "\n"; close $m;
   print "$id\n";
 }
-for my $w (@want) { die "mutations.txt has no block $w\n" unless $seen{$w}; }
+for my $w (sort keys %want) { die "mutations.txt has no block $w\n" unless $seen{$w}; }
 PERL
 
 n=$(wc -l < "${OUT_DIR}/ids.txt" | tr -d ' ')
@@ -135,6 +141,7 @@ fi
 
 echo
 cat "$SUMMARY"
+mutation_runs_verdict "$n" "$n_total"
 if [[ $failures -gt 0 ]]; then
   echo "MUTATIONS: ${failures} problem(s); see ${SUMMARY}" >&2
   exit 1

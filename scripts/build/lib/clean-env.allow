@@ -100,6 +100,8 @@ PARENTODO_UI_TEST_MAX_CONCURRENT         dropped ~/.config/parentodo/ui-test-max
 PARENTODO_CHECKS_TIMING                  hook   prints the seconds of each check (checks.d/README); output only
 PARENTODO_CHECK_JOBS                     hook   how many checks run-checks.sh runs at once; a check does not read it
 PARENTODO_CHECK_ROOT                     dropped points a check at another tree
+PARENTODO_CHECK_NAME                     dropped run-check.sh names the check it starts; a caller's value adds another checks.d script to the own paths
+PARENTODO_CHECK_SKIP_DIR                 dropped run-check.sh sets the folder of a run's skip lines; a caller's value writes a check's skip line into their folder
 PARENTODO_FIGMA_NODE                     hook   the Figma node a changed pinned test value comes from; the check 62 refusal says to set it on git commit
 PARENTODO_GATE_JOBS                      runner  how many rows gate-runner.js runs at once; a row does not read it
 PARENTODO_GATE_NO_CACHE                  dropped a cache switch; a row has MERGE_GATE=true, which turns every cache off, and a hook checks as a lane does

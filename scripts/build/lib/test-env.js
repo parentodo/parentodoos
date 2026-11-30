@@ -56,11 +56,21 @@ const SEALED = [
   "PARENTODO_NIGHTLY_WATCH_SECONDS",
   "PARENTODO_PUSH_BASE",
   "PARENTODO_PUSH_REF",
+  // The landing tool and the release script mark a commit or a push; a test child that inherits a mark would land
+  // on a protected branch or write main.
+  "PARENTODO_LANDING",
+  "PARENTODO_RELEASE",
+  "PARENTODO_RELEASE_TAG",
   "PARENTODO_RENDER_NO_SKIP",
   "PARENTODO_REPLAY_CACHE_DIR",
   "PARENTODO_REPLAY_NO_CACHE",
   "PARENTODO_REPLAY_ONLY",
   "PARENTODO_REPLAY_OWN_HEAD_SECONDS",
+  // sync-replay-full.sh runs a buildslot command and a driver a test fakes; a caller's command would run instead.
+  "PARENTODO_SYNC_FULL_BUILDSLOT",
+  "PARENTODO_SYNC_FULL_XCODEBUILD_TEST",
+  // A caller's stall time would change when a stub part is stopped, the same as PARENTODO_TEST_STALL_SECONDS.
+  "PARENTODO_SYNC_FULL_STALL_SECONDS",
   "PARENTODO_REPLAY_TIER",
   "PARENTODO_SCRIPT_TESTS_STAMP",
   "PARENTODO_SKIP_KEYCHAIN_RESET",

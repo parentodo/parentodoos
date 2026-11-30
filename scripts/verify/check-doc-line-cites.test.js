@@ -57,6 +57,7 @@ function repo(t) {
   const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
   const copy = (from, to) => put(to, fs.readFileSync(from));
   copy(path.join(__dirname, "run-checks.sh"), "scripts/verify/run-checks.sh");
+  copy(path.join(__dirname, "lib", "run-check.sh"), "scripts/verify/lib/run-check.sh");
   copy(SCRIPT, "scripts/verify/check-doc-line-cites.js");
   copy(path.join(__dirname, "lib", "landing-base.js"), "scripts/verify/lib/landing-base.js");
   copy(path.join(__dirname, "lib", "changed-paths.js"), "scripts/verify/lib/changed-paths.js");
