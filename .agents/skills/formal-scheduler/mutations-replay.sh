@@ -13,10 +13,14 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 [[ -n "${DESTINATION:-}" && -n "${DERIVED_DATA:-}" ]] || { echo "usage: DESTINATION=... DERIVED_DATA=... $0 [ID ...]" >&2; exit 2; }
 # shellcheck source=../../../scripts/build/lib/m4-simulator.sh
 source "${REPO_ROOT}/scripts/build/lib/m4-simulator.sh"
+# shellcheck source=../../../scripts/verify/lib/mutation-runs.sh
+source "${REPO_ROOT}/scripts/verify/lib/mutation-runs.sh"
 m4_destination "formal-scheduler swift mutants" "$DESTINATION" "set DESTINATION to the iPhone Duo id"
 OUT="${MUTANT_LOGS:-${TMPDIR:-/tmp}/formal-scheduler-swift-mutants}"
 rm -rf "$OUT"
 mkdir -p "$OUT"
+n_total=$(grep -c '^## ' "${SCRIPT_DIR}/swift-mutations.txt" || true)
+mutation_ids_check "$n_total" "$@"
 
 # One line per block: id, name, file; the patched files land in $OUT/<id>.patched.
 perl - "$SCRIPT_DIR/swift-mutations.txt" "$REPO_ROOT" "$OUT" "$@" > "$OUT/blocks.txt" <<'PERL'
@@ -48,6 +52,8 @@ PERL
 
 failures=0
 current=""
+n=$(wc -l < "$OUT/blocks.txt" | tr -d ' ')
+mutation_runs_verdict "$n" "$n_total"
 trap '[[ -n "$current" ]] && git -C "$REPO_ROOT" checkout -- "$current"' EXIT
 while IFS=$'\t' read -r id name file; do
   current="$file"
