@@ -446,5 +446,12 @@
     "to": "js: built product: a .xctest folder anywhere in the app is read",
     "reason": "Lead decision r9 (2026-11-28): a test-support file is skipped only when its sha256 equals a file of the installed Xcode, never by its name, so a PlugIns .xctest bundle is now read and the old name says the opposite.",
     "commit": "840327b7aac181a4d445205a35c53790cef1ab1d"
+  },
+  {
+    "file": "scripts/verify/privacy-product.test.js",
+    "from": "js: built product: a test bundle in PlugIns is read like any other file, never skipped by its name",
+    "to": "js: built product: outside the merge gate a test bundle in PlugIns is read like any other file",
+    "reason": "Round 9b skips PlugIns/<T>.xctest of a project.yml test target in the merge gate, so the old name is false there; the test runs outside the gate, where the bundle is still read, and still proves the otool -L hit and no skip.",
+    "commit": "0000000"
   }
 ]

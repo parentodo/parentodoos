@@ -103,7 +103,7 @@ test("built product: an executable that is not a Mach-O file is a failure, never
   assertHit(checkProduct(t, appFixture(t, { Parentodo: Buffer.from("#!/bin/sh\n") })), /Parentodo\.app\/Parentodo: .*not a Mach-O/);
 });
 
-test("built product: a test bundle in PlugIns is read like any other file, never skipped by its name", (t) => {
+test("built product: outside the merge gate a test bundle in PlugIns is read like any other file", (t) => {
   const result = checkProduct(t, appFixture(t, { "PlugIns/ParentodoTests.xctest/ParentodoTests": "loc-link.dylib" }));
   assertHit(result, /PlugIns\/ParentodoTests\.xctest\/ParentodoTests: otool -L/);
   assert.doesNotMatch(result.stdout, /skipped/);
@@ -292,6 +292,24 @@ test("built product: AdSupport is found by its link and by its ASIdentifierManag
   assertHit(checkProduct(t, byName), /Parentodo: strings: advertisingIdentifier/);
 });
 
+test("built product: AdSupport loaded by its path, with no AdSupport link, is a hit", (t) => {
+  for (const mode of ["--built", "--shipped"]) {
+    const result = checkProduct(t, appFixture(t, { "Frameworks/X.dylib": "ads-dlopen.dylib" }), {}, mode);
+    assertHit(result, /Frameworks\/X\.dylib: strings: \/System\/Library\/Frameworks\/AdSupport\.framework\/AdSupport/);
+    assert.doesNotMatch(result.stderr, /X\.dylib: otool -L/, mode);
+  }
+});
+
+test("built product: MapKit loaded by its path, or MKMapView looked up by name, with no MapKit link, is a hit", (t) => {
+  for (const mode of ["--built", "--shipped"]) {
+    const loaded = checkProduct(t, appFixture(t, { "Frameworks/X.dylib": "mk-dlopen.dylib" }), {}, mode);
+    assertHit(loaded, /Frameworks\/X\.dylib: strings: \/System\/Library\/Frameworks\/MapKit\.framework\/MapKit/);
+    assert.doesNotMatch(loaded.stderr, /X\.dylib: otool -L/, mode);
+    const byName = appFixture(t, { Parentodo: Buffer.concat([binary("clean"), Buffer.from("\0MKMapView\0")]) });
+    assertHit(checkProduct(t, byName, {}, mode), /Parentodo: strings: MKMapView/);
+  }
+});
+
 test("built product: the Firebase log line that names the AdSupport framework is not a hit", (t) => {
   const line = "The AdSupport Framework is not currently linked. Some features will not function properly.";
   const result = checkProduct(t, appFixture(t, { Parentodo: Buffer.concat([binary("clean"), Buffer.from("\0" + line + "\0")]) }));
@@ -321,6 +339,17 @@ test("merge gate: everything in PlugIns beside a skipped test target's bundle is
   const gate = checkProduct(t, app, gateEnv());
   assertHit(gate, /PlugIns\/Widget\.appex\/Widget: nm -u: _OBJC_CLASS_\$_CLLocationManager/);
   assert.doesNotMatch(gate.stderr, /ParentodoTests\.xctest/);
+});
+
+test("merge gate: a folder beside a skipped test target's bundle whose name starts with the bundle's name is read", (t) => {
+  const app = appFixture(t, {
+    "PlugIns/ParentodoTests.xctest/ParentodoTests": "loc-link.dylib",
+    "PlugIns/ParentodoTests.xctestX/Y": "loc-link.dylib",
+  });
+  const gate = checkProduct(t, app, gateEnv());
+  assert.match(gate.stdout, /SKIP \S+PlugIns\/ParentodoTests\.xctest: the project\.yml test target ParentodoTests/);
+  assertHit(gate, /PlugIns\/ParentodoTests\.xctestX\/Y: otool -L/);
+  assert.doesNotMatch(gate.stderr, /PlugIns\/ParentodoTests\.xctest\/ParentodoTests/);
 });
 
 test("merge gate: a bundle that is not PlugIns/<T>.xctest of a project.yml test target is read, whatever its name", (t) => {
