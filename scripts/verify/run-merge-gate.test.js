@@ -3,12 +3,16 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { sealedEnv } = require("../build/lib/test-env");
+const { once } = require("node:events");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
+const { hookTree } = require("../build/git-hooks.fixture.js");
+const { firstText, fifo, told } = require("../build/lib/test-wait");
+const { setLockOfThisMac, anchorEntryPoint, scratchLockScripts, lockScriptNames, hostileValues, outputOf } = require("../build/lib/lock-fixture");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
-const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js"];
+const SCRIPTS = ["run-merge-gate.sh", "fetch-gate-stamps.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js", "lib/gate-stamp.js"];
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -31,6 +35,14 @@ function lane(t, rows, after = {}, { functions } = {}) {
   git(repo, "config", "user.email", "t@example.com");
   git(repo, "config", "user.name", "T");
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
+  for (const f of ["lib/flock-unit.sh", "lib/gate-hold-check.sh", "push-std.sh"]) {
+    fs.mkdirSync(path.dirname(path.join(repo, "scripts/build", f)), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, "../build", f), path.join(repo, "scripts/build", f));
+  }
+  // The lock of this Mac and the entry points are this lane's own: a merge gate holds the real lock, and its row is an
+  // ancestor of this test.
+  setLockOfThisMac(path.join(repo, "scripts/build/lib/flock-unit.sh"), path.join(dir, "this-mac.lock"));
+  anchorEntryPoint(path.join(repo, "scripts/build/lib/gate-hold-check.sh"), repo);
   if (functions !== undefined) {
     for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]) {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
@@ -52,7 +64,8 @@ function lane(t, rows, after = {}, { functions } = {}) {
   fs.writeFileSync(path.join(repo, "change.js"), "1\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "change");
-  return { dir, repo, env: sealedEnv({ TMPDIR: dir, PATH: bin + path.delimiter + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: path.join(dir, "volume") }) };
+  // A dev/build lock per lane: a real merge gate holds the real one while it runs this file.
+  return { dir, repo, env: sealedEnv({ TMPDIR: dir, PATH: bin + path.delimiter + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: path.join(dir, "volume"), PARENTODO_DEV_LOCK_PATH: path.join(dir, "dev-build.lock") }) };
 }
 
 const gate = ({ repo, env }, extra = {}) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--base", "dev/build"], { cwd: repo, env: { ...env, ...extra }, encoding: "utf8" });
@@ -274,6 +287,29 @@ test("a lock whose pid now names another process is taken over, not waited for",
   assert.deepEqual(lockFiles(lock), [], "the lock was left behind");
 });
 
+// The Bash guard refuses a fetch that names refs/gates (a hand-made stamp lands an ungated tree), so this is the one way
+// to get the stamps another Mac pushed with --push.
+test("--fetch-stamps fetches the stamps on origin and runs no row", (t) => {
+  const l = lane(t, ["touch ran"]);
+  const origin = path.join(l.dir, "origin.git");
+  git(l.dir, "init", "-q", "--bare", origin);
+  git(l.repo, "remote", "add", "origin", origin);
+  const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
+  git(l.repo, "push", "-q", "origin", "HEAD:" + ref);
+  assert.equal(stamp(l.repo), "");
+  const old = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--fetch-stamps"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  assert.equal(old.status, 2, old.stdout + old.stderr);
+  assert.match(old.stderr, /run scripts\/verify\/fetch-gate-stamps\.sh\.$/m);
+  const inGate = spawnSync("bash", ["scripts/verify/fetch-gate-stamps.sh"], { cwd: l.repo, env: { ...l.env, MERGE_GATE: "true" }, encoding: "utf8" });
+  assert.equal(inGate.status, 2, inGate.stdout + inGate.stderr);
+  assert.match(inGate.stderr, /^fetch-gate-stamps: a merge gate row fetches no gate record/m);
+  assert.equal(stamp(l.repo), "", "a merge gate row fetched the stamps");
+  const r = spawnSync("bash", ["scripts/verify/fetch-gate-stamps.sh"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(stamp(l.repo), ref);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
+});
+
 test("a dirty tree is refused before any row runs", (t) => {
   const l = lane(t, ["touch ran"]);
   fs.writeFileSync(path.join(l.repo, "change.js"), "2\n");
@@ -298,6 +334,167 @@ test("gate-runner.js run directly on a dirty tree refuses and runs nothing", (t)
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
   assert.equal(stamp(l.repo), "");
+});
+
+// Node passes no inherited fd to a child.
+test("gate-runner.js --push is refused, with the script that pushes the stamp", (t) => {
+  const l = lane(t, ["touch ran"]);
+  const r = spawnSync("node", ["scripts/verify/gate-runner.js", "--base", "dev/build", "--push"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /gate-runner: --push .* Fix: run scripts\/verify\/run-merge-gate\.sh --push/);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
+});
+
+test("a gate on a lock path of its own runs no row beside the gate that holds the lock of this Mac", async (t) => {
+  const l = lane(t, ["touch ../ran"]);
+  const noPath = { ...l.env };
+  delete noPath.PARENTODO_DEV_LOCK_PATH;
+  const holder = spawn("bash", ["-c", '. scripts/build/lib/flock-unit.sh; lock_take gate "the gate of this Mac" && echo held && exec sleep 600'], { cwd: l.repo, env: noPath, stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => holder.kill("SIGKILL"));
+  await once(holder.stdout, "data");
+  const r = gate(l);
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stderr, /^GATE-HOLD: a merge gate session the gate of this Mac holds the M4 /m);
+  assert.equal(fs.existsSync(path.join(l.dir, "ran")), false, "the gate ran a row beside the gate of this Mac");
+  assert.equal(stamp(l.repo), "");
+});
+
+// A gate whose one row says "up" through a FIFO and then waits for a word on another, started in a process group of its own.
+function heldGate(t, l, extra = {}) {
+  const gate = spawn("bash", ["scripts/verify/run-merge-gate.sh"], { cwd: l.repo, env: { ...l.env, ...extra }, stdio: ["ignore", "ignore", "pipe"], detached: true });
+  t.after(() => { try { process.kill(-gate.pid, "SIGKILL"); } catch {} });
+  return gate;
+}
+const WAITING_ROW = "echo up > ../up; read -r _ < ../go";
+const takeLock = (l, wait) => spawnSync("bash", ["-c", '. scripts/build/lib/flock-unit.sh; lock_take push "the next push"'], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: wait }, encoding: "utf8" });
+
+// One gate at a time on a Mac, by a lock and not by a habit.
+test("a second gate waits for the first one, names it, and runs once the first has ended", async (t) => {
+  const first = lane(t, [WAITING_ROW]);
+  const second = lane(t, ["touch ../ran"]);
+  const up = fifo(first.dir, "up");
+  const go = fifo(first.dir, "go");
+  const a = heldGate(t, first);
+  await told(a, up);
+  const b = heldGate(t, second, { PARENTODO_DEV_LOCK_PATH: first.env.PARENTODO_DEV_LOCK_PATH, PARENTODO_DEV_LOCK_POLL_SECONDS: "1" });
+  const said = await firstText(b, b.stderr);
+  assert.match(said, new RegExp("^dev-build-lock: 'run-merge-gate.sh --base dev/build' waits for \\S+, held by pid " + a.pid + " \\(kind gate, label run-merge-gate.sh --base dev/build, cwd " + fs.realpathSync(first.repo) + "\\); waited "));
+  assert.equal(fs.existsSync(path.join(second.dir, "ran")), false, "the second gate ran a row beside the first");
+  const ended = [a, b].map((gate) => once(gate, "exit"));
+  fs.writeFileSync(go, "\n");
+  assert.deepEqual((await Promise.all(ended)).map(([code]) => code), [0, 0]);
+  assert.equal(fs.existsSync(path.join(second.dir, "ran")), true);
+});
+
+test("a gate killed with SIGKILL frees the lock", async (t) => {
+  const l = lane(t, [WAITING_ROW]);
+  const up = fifo(l.dir, "up");
+  fifo(l.dir, "go");
+  const gate = heldGate(t, l);
+  await told(gate, up);
+  assert.equal(takeLock(l, "0").status, 2, "a running gate does not hold the lock");
+  process.kill(-gate.pid, "SIGKILL");
+  const next = takeLock(l, "600");
+  assert.equal(next.status, 0, next.stderr);
+});
+
+// The stamp push runs under the gate's own lock: push-std.sh takes no second one, and pre-push sees the lock held.
+test("--push sends the stamp through pre-push while the gate still holds the lock, without a deadlock", (t) => {
+  const l = lane(t, ["echo one"]);
+  const origin = path.join(l.dir, "origin.git");
+  git(l.dir, "init", "-q", "--bare", origin);
+  git(l.repo, "remote", "add", "origin", origin);
+  const { hooks } = hookTree(t);
+  // A runner that copies the holder record of the lock, as it is while pre-push runs.
+  const runner = path.join(hooks, "../../verify/run-checks.sh");
+  fs.rmSync(runner);
+  fs.writeFileSync(runner, '#!/usr/bin/env bash\ncat "$PARENTODO_DEV_LOCK_PATH" > "$(dirname "$PARENTODO_DEV_LOCK_PATH")/holder-at-push"\n', { mode: 0o755 });
+  git(l.repo, "config", "core.hooksPath", hooks);
+  const r = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--push"], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" }, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
+  assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", ref));
+  assert.equal(git(l.repo, "rev-parse", ref + "^{commit}"), git(l.repo, "rev-parse", "HEAD"), "the stamp does not tag the gated commit");
+  assert.match(fs.readFileSync(path.join(l.dir, "holder-at-push"), "utf8"), /^kind=gate\nlabel=run-merge-gate\.sh --base dev\/build$/m);
+  assert.match(r.stdout, /^run-merge-gate: on the merging Mac run: scripts\/verify\/fetch-gate-stamps\.sh$/m);
+  assert.equal(takeLock(l, "0").status, 0, "the lock is still held after the gate ended");
+});
+
+test("a gate session keeps the lock from a failed run to its rerun, and the rerun sends its stamp inside it", async (t) => {
+  const l = lane(t, ["test -f ../fixed"]);
+  const origin = path.join(l.dir, "origin.git");
+  git(l.dir, "init", "-q", "--bare", origin);
+  git(l.repo, "remote", "add", "origin", origin);
+  git(l.repo, "config", "core.hooksPath", hookTree(t).hooks);
+  const build = path.join(__dirname, "../build");
+  const holder = spawn("bash", [path.join(build, "gate-hold.sh"), "start", "train-c"], { cwd: l.repo, env: l.env, stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => holder.kill("SIGKILL"));
+  await firstText(holder, holder.stdout);
+  const run = (...args) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", ...args], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
+  // Another lane, in its own worktree, that reuses the label: its gate is no run of this session.
+  const other = path.join(l.dir, "other");
+  git(l.repo, "worktree", "add", "-q", "-b", "other", other);
+  const foreign = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--session", "train-c", "--push"], { cwd: other, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
+  assert.equal(foreign.status, 2, foreign.stdout + foreign.stderr);
+  assert.match(foreign.stderr, new RegExp("^dev-build-lock: the gate session 'train-c' belongs to the worktree \\S+/repo, and this command runs in \\S+/other\\. "));
+  assert.doesNotMatch(foreign.stdout, /\[gate\]/, "a row ran");
+  const first = run("--session", "train-c", "--push");
+  assert.equal(first.status, 1, first.stdout + first.stderr);
+  assert.match(first.stderr, /row failed: test -f \.\.\/fixed/);
+  const running = spawnSync("bash", [scratchLockScripts(t).gateRunning], { env: l.env, encoding: "utf8" });
+  assert.equal(running.status, 0, running.stderr);
+  assert.equal(running.stdout, holder.pid + "\n", "between the runs gate-running.sh does not name the session holder");
+  assert.equal(takeLock(l, "0").status, 2, "the lock is free between the failed run and the rerun");
+  const outsider = run();
+  assert.equal(outsider.status, 2, outsider.stdout + outsider.stderr);
+  assert.match(outsider.stderr, new RegExp("gave up after 0s: \\S+ is still held by pid " + holder.pid + " \\(kind gate-session, label train-c, "));
+  fs.writeFileSync(path.join(l.dir, "fixed"), "");
+  const second = run("--session", "train-c", "--push");
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
+  assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", ref));
+  assert.equal(git(l.repo, "rev-parse", ref + "^{commit}"), git(l.repo, "rev-parse", "HEAD"), "the stamp does not tag the gated commit");
+  assert.equal(takeLock(l, "0").status, 2, "the rerun released the session's lock at its end");
+  const done = spawnSync("bash", [path.join(build, "gate-hold.sh"), "done", "train-c"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  assert.equal(takeLock(l, "0").status, 0, "done left the lock held");
+});
+
+test("a variable of the lock scripts' own in the environment makes no gate in another worktree a run of the session", async (t) => {
+  const l = lane(t, ["touch ../ran"]);
+  const holder = spawn("bash", [path.join(__dirname, "../build/gate-hold.sh"), "start", "train-c"], { cwd: l.repo, env: l.env, stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => holder.kill("SIGKILL"));
+  await firstText(holder, holder.stdout);
+  const other = path.join(l.dir, "other");
+  git(l.repo, "worktree", "add", "-q", "-b", "other", other);
+  const runEnv = { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" };
+  const control = await outputOf(other, "bash", ["scripts/verify/run-merge-gate.sh"], runEnv);
+  assert.equal(control.status, 2, control.stdout + control.stderr);
+  assert.match(control.stderr, new RegExp("gave up after 0s: \\S+ is still held by pid " + holder.pid + " \\(kind gate-session, label train-c, "));
+  const names = lockScriptNames(["build/lib/flock-unit.sh", "build/lib/gate-hold-check.sh", "verify/run-merge-gate.sh"]).own;
+  const tried = Object.entries(hostileValues(names, { label: "train-c", unheldLock: path.join(l.dir, "free.lock"), commit: git(l.repo, "rev-parse", "HEAD") }));
+  for (let at = 0; at < tried.length; at += 4) {
+    await Promise.all(tried.slice(at, at + 4).map(async ([name, value]) => {
+      const r = await outputOf(other, "bash", ["scripts/verify/run-merge-gate.sh"], { ...runEnv, [name]: value });
+      assert.deepEqual([r.status, r.stderr], [control.status, control.stderr], "with " + name + "=" + value + " in the environment: " + r.stdout);
+    }));
+  }
+  assert.equal(fs.existsSync(path.join(l.dir, "ran")), false, "a gate in another worktree ran a row inside the session");
+  assert.equal(stamp(l.repo), "");
+});
+
+// run-merge-gate.sh closes the lock fd for the dependency step (195>&-): what npm leaves behind must not keep the lock.
+test("a process the dependency install leaves behind does not hold the lock after the gate", (t) => {
+  const l = lane(t, ["echo one"], {}, { functions: true });
+  const npm = path.join(l.dir, "bin/npm");
+  const pidFile = path.join(l.dir, "left.pid");
+  fs.writeFileSync(npm, fs.readFileSync(npm, "utf8").replace("#!/bin/sh\n", "#!/bin/sh\nsleep 600 </dev/null >/dev/null 2>&1 &\necho $! > '" + pidFile + "'\n"));
+  const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  const leftPid = Number(fs.readFileSync(pidFile, "utf8"));
+  t.after(() => process.kill(leftPid, "SIGKILL"));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotThrow(() => process.kill(leftPid, 0), "the process npm left behind is gone, so it proves nothing");
+  assert.equal(takeLock(l, "0").status, 0, "a process npm left behind holds the lock after the gate");
 });
 
 test("PARENTODO_GATE_JOBS=1 runs the rows one after another", (t) => {

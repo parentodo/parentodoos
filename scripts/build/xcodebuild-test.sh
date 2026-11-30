@@ -28,7 +28,7 @@ the selectors (no build, destination or simulator); run it before a wrapper that
 as one word (whitespace inside a selector) exits 4 with an array example.
 
 The legacy form (no mode word) builds and tests in one xcodebuild test call. Every mode validates -only-testing suites against the
-real test type names, and fails the run when the log reports zero executed tests. Exit 2 usage, 3 DerivedData in use by a build,
+real test type names, and fails the run when the log reports zero executed tests. Exit 2 usage, 3 DerivedData in use by a build or a merge gate holds this Mac (GATE-HOLD),
 4 selector matched no type, 5 zero tests ran, 6 no usable build (missing, stale, or changed during the run).
 EOF
 }
@@ -123,7 +123,7 @@ if [ "$mode" = check ]; then
   echo "SELECTORS=ok COUNT=${#selectors[@]}"
   exit 0
 fi
-
+[ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || bash "$SCRIPT_DIR/lib"/gate-hold-check.sh || exit $?
 dd_path=""
 has_project=0
 has_scheme=0
