@@ -101,9 +101,9 @@ test("isHarness takes only the runner, the lister, the pass store, the hooks, th
 
 const JUDGED = {
   "scripts/verify/run-checks.sh": [
-    { re: /^scripts\/verify\/checks\.d\/\d\d-[a-z0-9-]+\.sh$/, why: "the checks: a push-range one is on its own runner list, any other runs --all on every lane push", via: ["scripts/verify/run-checks.sh:336"], opaque: "each check is a seed of its own, walked by this test with its own lists" },
-    { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit", via: ["scripts/verify/run-checks.sh:100"], opaque: "it reads the nightly records and sets no verdict" },
-    { re: /^scripts\/build\/lib\/gate-hold-check\.sh$/, why: "the gate-hold probe before a --all run; it only reads this Mac's dev/build lock and starts no work", via: ["scripts/verify/run-checks.sh:98"], opaque: "it reads the lock state and runs nothing else" },
+    { re: /^scripts\/verify\/checks\.d\/\d\d-[a-z0-9-]+\.sh$/, why: "the checks: a push-range one is on its own runner list, any other runs --all on every lane push", via: ["scripts/verify/run-checks.sh:337"], opaque: "each check is a seed of its own, walked by this test with its own lists" },
+    { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit", via: ["scripts/verify/run-checks.sh:101"], opaque: "it reads the nightly records and sets no verdict" },
+    { re: /^scripts\/build\/lib\/gate-hold-check\.sh$/, why: "the gate-hold probe before a --all run; it only reads this Mac's dev/build lock and starts no work", via: ["scripts/verify/run-checks.sh:99"], opaque: "it reads the lock state and runs nothing else" },
   ],
   "scripts/verify/checks.d/43-formal-model.sh": [
     { re: /^\.agents\/skills\/formal-date-scheduler\//, why: "the model folder, whose scripts the checker runs; any change there triggers its --staged (check-formal-model.js triggers)", via: ["scripts/verify/check-formal-model.js:93"] },
