@@ -20,6 +20,28 @@ function git(cwd, ...args) {
   return r.stdout.trim();
 }
 
+// A lane's gate runs the real check 14, so the fixture holds that script and every module it requires. A split of the
+// check adds modules the hand-written copy list would miss, and the gate then prints no DOC_LINE_POLICY line; the walk
+// follows the relative requires instead, and throws on one it cannot resolve rather than ship a fixture with a gap.
+function copyWithRequires(from, into, base = __dirname) {
+  const copied = new Set();
+  const visit = (file) => {
+    if (copied.has(file)) return;
+    copied.add(file);
+    const dest = path.join(into, path.relative(base, file));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(file, dest);
+    for (const [, spec] of fs.readFileSync(file, "utf8").matchAll(/(?:require\s*\(\s*|from\s+|import\s*\(\s*|import\s+)["'](\.[^"']*)["']/g)) {
+      const target = path.resolve(path.dirname(file), spec);
+      const rel = path.relative(base, target);
+      if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) throw new Error(`relative require ${spec} in ${file} leaves ${base}`);
+      if (!fs.existsSync(target)) throw new Error(`relative require ${spec} in ${file} names no file at ${target}`);
+      visit(target);
+    }
+  };
+  visit(from);
+}
+
 // A lane one commit ahead of dev/build whose diff-risk.js puts every change in the full tier with the given rows,
 // and orders them by after (a waiting row to the row it waits for).
 // functions: also give the lane a functions/ package and the deps check, with a fake npm that installs (true) or fails.
@@ -100,9 +122,7 @@ test("the merge gate runs a row again on a tree it passed before, and records no
 // gate log names it.
 test("the gate log prints a DOC_LINE_POLICY line for a cites-at marker the lane adds", (t) => {
   const l = lane(t, ["echo one"]);
-  fs.mkdirSync(path.join(l.repo, "scripts/verify/lib"), { recursive: true });
-  fs.copyFileSync(path.join(__dirname, "check-doc-line-cites.js"), path.join(l.repo, "scripts/verify/check-doc-line-cites.js"));
-  fs.copyFileSync(path.join(__dirname, "lib", "landing-base.js"), path.join(l.repo, "scripts/verify/lib/landing-base.js"));
+  copyWithRequires(path.join(__dirname, "check-doc-line-cites.js"), path.join(l.repo, "scripts/verify"));
   const base = git(l.repo, "rev-parse", "dev/build");
   fs.mkdirSync(path.join(l.repo, "docs/research"), { recursive: true });
   fs.writeFileSync(path.join(l.repo, "docs/research/2026-01-01-snap.md"), "<!-- cites-at: " + base + " -->\nsee change.js\n");
@@ -111,6 +131,27 @@ test("the gate log prints a DOC_LINE_POLICY line for a cites-at marker the lane 
   const r = gate(l);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^run-merge-gate: DOC_LINE_POLICY: docs\/research\/2026-01-01-snap\.md adds cites-at [0-9a-f]{40}, /m);
+});
+
+test("the fixture copies a lib module planted in the check's require list, and refuses one it cannot resolve", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "require-closure-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const src = path.join(dir, "verify");
+  fs.mkdirSync(src, { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "check-doc-line-cites.js"), path.join(src, "check-doc-line-cites.js"));
+  fs.cpSync(path.join(__dirname, "lib"), path.join(src, "lib"), { recursive: true });
+  fs.writeFileSync(path.join(src, "lib/planted.js"), 'require("./deeper.js");\n');
+  fs.writeFileSync(path.join(src, "lib/deeper.js"), "module.exports = 2;\n");
+  const check = path.join(src, "check-doc-line-cites.js");
+  fs.appendFileSync(check, '\nrequire("./lib/planted.js");\n');
+  copyWithRequires(check, path.join(dir, "fixture"), src);
+  assert.equal(fs.readFileSync(path.join(dir, "fixture/lib/planted.js"), "utf8"), 'require("./deeper.js");\n');
+  assert.equal(fs.readFileSync(path.join(dir, "fixture/lib/deeper.js"), "utf8"), "module.exports = 2;\n");
+  fs.writeFileSync(path.join(src, "missing.js"), 'require("./lib/missing.js");\n');
+  assert.throws(() => copyWithRequires(path.join(src, "missing.js"), path.join(dir, "missing"), src), /names no file/);
+  fs.writeFileSync(path.join(dir, "outside.js"), "module.exports = 3;\n");
+  fs.writeFileSync(path.join(src, "outside.js"), 'require("../outside.js");\n');
+  assert.throws(() => copyWithRequires(path.join(src, "outside.js"), path.join(dir, "outside"), src), /leaves/);
 });
 
 test("a failing row writes no stamp and names the row and its log", (t) => {
