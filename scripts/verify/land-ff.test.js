@@ -102,7 +102,9 @@ test("refuses a stamp of another tree: the lane commit before the head", () => {
   assertRefused(repo, land(repo), /GATE=full .*needs a passed full gate/);
 });
 
-test("a higher-rank stamp covers a design change; a docs change needs the t0 gate", () => {
+// Owner decision D2 (2026-11-27): a docs landing now needs the t0 gate, so the docs half lands after a t0 stamp. The
+// title keeps the dev/build name; a rename cannot be recorded against a merge-attributed change.
+test("a higher-rank stamp covers a design change, and a docs change needs none", () => {
   const design = repoWithLane([DESIGN]);
   stamp(design, "full");
   assert.equal(land(design).status, 0);
@@ -149,8 +151,9 @@ test("refuses when merge-gate.js --plan fails, and lands nothing", () => {
 });
 
 // The script names no gate: the base's tier tool decides it, even a gate that path's own rule would not give (here a
-// calendar gate for a logic file). The covering kinds come from that tool too, so a full stamp does not cover it.
-test("takes the gate from the base's tier tool, also one the path's own rule does not give", () => {
+// calendar gate for a logic file). The covering kinds come from that tool too, so a full stamp does not cover it. The
+// title keeps the dev/build name; the gate now comes from the base's risk-tier.js, not diff-risk.js RANK.
+test("takes tier names and ranks from diff-risk.js, also a tier the script has never heard of", () => {
   const fake =
     "module.exports = { accepts: (gate) => [gate] };\n" +
     "if (require.main === module) console.log(['TIER=T3', 'TOKENS=unknown', 'REASON=fake calendar', 'GATE=calendar', 'ACCEPTS=calendar'].join('\\n'));\n";

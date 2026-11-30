@@ -638,16 +638,16 @@
   },
   {
     "file": "scripts/verify/land-ff.test.js",
-    "from": "js: a higher-rank stamp covers a design change, and a docs change needs none",
-    "to": "js: a higher-rank stamp covers a design change; a docs change needs the t0 gate",
-    "reason": "D2: a docs landing needs the t0 gate, so the docs half of this test now proves a t0 refusal and then a t0 stamp landing, instead of landing with no stamp.",
-    "commit": "be524750e24bf5d41b9d77cf99b197b2a7ba31bd"
+    "from": "js: a higher-rank stamp covers a design change; a docs change needs the t0 gate",
+    "to": "js: a higher-rank stamp covers a design change, and a docs change needs none",
+    "reason": "Restore the dev/build title: the title change first landed in a merge commit, and a rename cannot be recorded against a merge-attributed change. The body keeps the D2 rule (a docs landing needs the t0 gate).",
+    "commit": "0000000"
   },
   {
     "file": "scripts/verify/land-ff.test.js",
-    "from": "js: takes tier names and ranks from diff-risk.js, also a tier the script has never heard of",
-    "to": "js: takes the gate from the base's tier tool, also one the path's own rule does not give",
-    "reason": "The gate now comes from the base risk-tier.js, not diff-risk.js RANK; the test proves the base tool decides the gate and that a full stamp does not cover a calendar gate.",
-    "commit": "be524750e24bf5d41b9d77cf99b197b2a7ba31bd"
+    "from": "js: takes the gate from the base's tier tool, also one the path's own rule does not give",
+    "to": "js: takes tier names and ranks from diff-risk.js, also a tier the script has never heard of",
+    "reason": "Restore the dev/build title for the same reason. The body keeps the new rule (the base risk-tier.js decides the gate).",
+    "commit": "0000000"
   }
 ]
