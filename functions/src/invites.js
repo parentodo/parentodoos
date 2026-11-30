@@ -118,6 +118,7 @@ async function lookupFamilyInvite(databaseId, { token, shortCode }, now = new Da
     const shortCodeSnap = await db.collection("inviteShortCodes").doc(shortCode).get();
     if (!shortCodeSnap.exists) throw new Error("invite_not_found");
     const lookup = shortCodeSnap.data() || {};
+    if (lookup.reusable_after != null) throw new Error("invite_expired");
     if (typeof lookup.family_id !== "string" || typeof lookup.invite_token !== "string") {
       throw new Error("invite_not_found");
     }

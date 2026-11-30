@@ -68,6 +68,10 @@ function purgeDb(now) {
       };
     },
     getAll: async (...refs) => refs.map((ref) => ({ exists: true, data: () => ({ family_id: "F" }), ref })),
+    runTransaction: async (fn) => fn({
+      getAll: async (...refs) => refs.map((ref) => ({ exists: true, data: () => ({ family_id: "F" }), ref })),
+      update: (ref) => { log.push({ op: "update", path: ref.path }); },
+    }),
     recursiveDelete: async (ref) => { log.push({ op: "delete", path: ref.path }); },
   };
   let todosLeft = true;
@@ -96,7 +100,7 @@ for (const markRecheck of [false, true]) {
     const tombstone = log.findIndex((entry) => entry.op === "set" && entry.path === "purgedFamilies/F");
     const order = JSON.stringify(log.map((entry) => entry.op + " " + entry.path));
     assert.ok(log.some((entry) => entry.op === "update" && entry.path === "users/u"), `the user link is cleared: ${order}`);
-    assert.ok(log.some((entry) => entry.op === "delete" && entry.path === "inviteShortCodes/CODE"), `the invite's short code is deleted: ${order}`);
+    assert.ok(log.some((entry) => entry.op === "update" && entry.path === "inviteShortCodes/CODE"), `the invite's short code is quarantined: ${order}`);
     assert.equal(tombstone, 0, `the tombstone is the first write, before the user links and short codes: ${order}`);
     assert.equal(log.at(-1).path, "family/F", "the family document is the last delete");
     const { data, options } = log[tombstone];

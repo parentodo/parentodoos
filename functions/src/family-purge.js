@@ -4,6 +4,9 @@ const { MAX_WRITES } = require("./lifecycle-operations");
 
 const PURGE_CHUNK = 400;
 const DAY_MS = 24 * 60 * 60 * 1000;
+// A freed invite code stays taken for 30 days (F6), so a person who types an old code gets invite_expired and never
+// another family's live invite.
+const INVITE_CODE_QUARANTINE_MS = 30 * DAY_MS;
 
 function pastDeadline({ deadline, clock }) {
   return deadline != null && clock().getTime() >= deadline.getTime();
@@ -36,19 +39,25 @@ async function clearFamilyUserLinks(db, familyId, userIds, now) {
   return { userLinkCount };
 }
 
-// Deletes inviteShortCodes/{code} for each invite of the family, when the code still points at this family.
-async function deleteInviteShortCodes(db, invites, familyId) {
+// Marks inviteShortCodes/{code} of each invite with reusable_after (server time plus the quarantine), when the code
+// still points at this family. The document stays, so createFamilyInvite treats the code as taken, a lookup by it
+// gets invite_expired, and purgeExpiredInvites deletes it later. Each chunk is read and marked in one transaction, so a
+// code that the purge deletes or another family takes meanwhile is read again on Firestore's retry and skipped; such a
+// race does not fail the caller.
+async function quarantineInviteShortCodes(db, invites, familyId, now) {
+  const reusableAfter = new Date(now.getTime() + INVITE_CODE_QUARANTINE_MS);
   const codeRefs = invites
     .map((invite) => invite.data()?.short_code)
     .filter((code) => typeof code === "string" && code)
     .map((code) => db.collection("inviteShortCodes").doc(code));
   for (let offset = 0; offset < codeRefs.length; offset += PURGE_CHUNK) {
     const refs = codeRefs.slice(offset, offset + PURGE_CHUNK);
-    const snaps = await db.getAll(...refs);
-    const batch = db.batch();
-    const owned = snaps.filter((snap) => snap.exists && snap.data()?.family_id === familyId);
-    owned.forEach((snap) => batch.delete(snap.ref));
-    if (owned.length) await batch.commit();
+    await db.runTransaction(async (transaction) => {
+      const snaps = await transaction.getAll(...refs);
+      snaps
+        .filter((snap) => snap.exists && snap.data()?.family_id === familyId)
+        .forEach((snap) => transaction.update(snap.ref, { reusable_after: reusableAfter }));
+    });
   }
   return codeRefs.length;
 }
@@ -87,7 +96,7 @@ async function purgeFamily(db, familyRef, now, { deadline = null, clock = () => 
     if (!eligibility.eligible) return { state: "notEligible", reason: eligibility.reason, deletedCount: 0 };
     await writeTombstone(db, familyRef.id, now, markRecheck);
     await clearFamilyUserLinks(db, familyRef.id, eligibility.userIds, now);
-    await deleteInviteShortCodes(db, (await familyRef.collection("invites").select("short_code").get()).docs, familyRef.id);
+    await quarantineInviteShortCodes(db, (await familyRef.collection("invites").select("short_code").get()).docs, familyRef.id, now);
   }
   let deletedCount = 0;
   for (const collectionRef of await familyRef.listCollections()) {
@@ -122,6 +131,7 @@ async function recheckPurgedFamilies(db, now, limit = 100) {
 module.exports = {
   purgeFamily,
   clearFamilyUserLinks,
-  deleteInviteShortCodes,
+  quarantineInviteShortCodes,
+  INVITE_CODE_QUARANTINE_MS,
   recheckPurgedFamilies,
 };

@@ -4,7 +4,7 @@ const logger = require("firebase-functions/logger");
 const { FieldPath, FieldValue } = require("firebase-admin/firestore");
 const { dataWithId } = require("./adapter-core");
 const { ensureMemberArchiveCascade } = require("./member-cascade");
-const { purgeFamily, deleteInviteShortCodes } = require("./family-purge");
+const { purgeFamily, quarantineInviteShortCodes } = require("./family-purge");
 const { planFamilyDetach, FINAL_PASS_WAIT_MS, SHARED_CONTENT_POLICY } = require("./account-deletion-plan");
 
 const UID_ARRAYS = ["user_ids", "active_parent_user_ids", "archived_parent_user_ids"];
@@ -121,7 +121,7 @@ async function scrubArchivedBy(ctx) {
   }
 }
 
-// Step 3 (S7): invites the uid created or used, short code first.
+// Step 3 (S7): invites the uid created or used. Their short codes stay quarantined first (#140).
 async function deleteInvites(ctx) {
   for (const { familyId } of fenceFamilies(await readFence(ctx), ["shared", "formerMember", "lastParent"])) {
     const invites = ctx.db.collection("family").doc(familyId).collection("invites");
@@ -129,7 +129,7 @@ async function deleteInvites(ctx) {
       for (const field of ["created_by", "used_by"]) {
         const snapshot = await invites.where(field, "==", ctx.uid).get();
         if (snapshot.empty) continue;
-        await deleteInviteShortCodes(ctx.db, snapshot.docs, familyId);
+        await quarantineInviteShortCodes(ctx.db, snapshot.docs, familyId, ctx.now);
         const batch = ctx.db.batch();
         snapshot.docs.forEach((doc) => batch.delete(doc.ref));
         await batch.commit();

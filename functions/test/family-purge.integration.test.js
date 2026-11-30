@@ -51,7 +51,7 @@ function deletedFamily(now = NOW) {
   return { activeParents: [], deletedAt: now, scheduledHardDeleteAt: now };
 }
 
-test("purgeFamily deletes every subcollection, the receipts, operation targets and the invite short codes", async () => {
+test("purgeFamily deletes every subcollection, the receipts and operation targets, and quarantines the invite short codes", async () => {
   const { uid, familyId, familyRef } = await seedFamily({ label: "purge-all", family: deletedFamily() });
   await familyRef.update({ archived_parent_user_ids: [uid], user_ids: [uid] });
   const code = String(Math.floor(Math.random() * 1e6)).padStart(6, "0") + uniqueId("c");
@@ -66,7 +66,8 @@ test("purgeFamily deletes every subcollection, the receipts, operation targets a
 
   assert.equal(result.state, "purged");
   assert.deepEqual(await underFamily(familyRef), [], "nothing is left under the family path");
-  assert.equal((await db.collection("inviteShortCodes").doc(code).get()).exists, false, "the invite short code is deleted");
+  const codeDoc = (await db.collection("inviteShortCodes").doc(code).get()).data();
+  assert.equal(codeDoc?.reusable_after?.toDate().getTime(), NOW.getTime() + 30 * DAY, "the invite short code stays taken for 30 days (#140)");
   const user = (await db.collection("users").doc(uid).get()).data();
   assert.equal(user.family_id, null, "the user's family link is cleared");
 });

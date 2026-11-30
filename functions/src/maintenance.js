@@ -3,8 +3,8 @@ const {
   planTerminalOperationCleanup,
   TERMINAL_OPERATION_STATES,
 } = require("./lifecycle");
-const { dbFor, dataWithId } = require("./adapter-core");
-const { purgeFamily, recheckPurgedFamilies } = require("./family-purge");
+const { dbFor, dataWithId, normalizeDate } = require("./adapter-core");
+const { purgeFamily, recheckPurgedFamilies, INVITE_CODE_QUARANTINE_MS } = require("./family-purge");
 
 async function purgeExpiredArchivedTodos(databaseId, now = new Date(), limit = 250) {
   const db = dbFor(databaseId);
@@ -97,8 +97,78 @@ async function purgeExpiredDeletedFamilies(databaseId, now = new Date(), limit =
   };
 }
 
+// createFamilyInvite writes the short code and the invite in one transaction, with expires_at 7 days after created_at.
+const INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+
+// The daily purge of expired invites (L69). It walks inviteShortCodes older than the invite lifetime plus the
+// quarantine, a single-field query that needs no composite index, and deletes each code with the invite it points at
+// once that invite's expires_at is at least the quarantine in the past, used or not, in the same batch. A code whose
+// invite is gone is deleted alone. An invite with no expires_at is kept, because acceptJoinFamily still accepts it.
+// A code marked reusable_after (account deletion and purgeFamily, #140) is kept until that time has passed.
+// Kept codes are paged past, so they never starve the codes behind them. Each delete carries the read's updateTime:
+// between read and commit, account deletion can quarantine a code, the code can be freed and reused, or an invite's
+// expires_at can move. Such a page fails whole and is left for the next daily run.
+async function purgeExpiredInvitesInDb(db, now, { pageSize = 200, maxPages = 25 } = {}) {
+  const freeBefore = new Date(now.getTime() - INVITE_CODE_QUARANTINE_MS);
+  const cutoff = new Date(freeBefore.getTime() - INVITE_LIFETIME_MS);
+  let deletedInviteCount = 0;
+  let deletedCodeCount = 0;
+  let racedPageCount = 0;
+  let cursor = null;
+  for (let page = 0; page < maxPages; page += 1) {
+    let query = db.collection("inviteShortCodes").where("created_at", "<=", cutoff).orderBy("created_at").limit(pageSize);
+    if (cursor) query = query.startAfter(cursor);
+    const codes = await query.get();
+    if (codes.empty) break;
+    const inviteRefs = codes.docs.map((code) => {
+      const { family_id: familyId, invite_token: token } = code.data() || {};
+      return typeof familyId === "string" && typeof token === "string"
+        ? db.collection("family").doc(familyId).collection("invites").doc(token)
+        : null;
+    });
+    const present = inviteRefs.filter(Boolean);
+    const inviteSnaps = present.length ? await db.getAll(...present) : [];
+    const invitesByPath = new Map(inviteSnaps.map((snap) => [snap.ref.path, snap]));
+    const batch = db.batch();
+    let pageInvites = 0;
+    let pageCodes = 0;
+    codes.docs.forEach((code, index) => {
+      const reusableAfter = normalizeDate(code.data()?.reusable_after);
+      if (reusableAfter && reusableAfter > now) return;
+      const invite = inviteRefs[index] && invitesByPath.get(inviteRefs[index].path);
+      if (invite?.exists) {
+        const expiresAt = normalizeDate(invite.data()?.expires_at);
+        if (!expiresAt || expiresAt > freeBefore) return;
+        batch.delete(invite.ref, { lastUpdateTime: invite.updateTime });
+        pageInvites += 1;
+      }
+      batch.delete(code.ref, { lastUpdateTime: code.updateTime });
+      pageCodes += 1;
+    });
+    if (pageCodes) {
+      try {
+        await batch.commit();
+        deletedInviteCount += pageInvites;
+        deletedCodeCount += pageCodes;
+      } catch (error) {
+        if (error?.code !== 9) throw error;
+        racedPageCount += 1;
+      }
+    }
+    if (codes.size < pageSize) break;
+    cursor = codes.docs[codes.docs.length - 1];
+  }
+  return { deletedInviteCount, deletedCodeCount, racedPageCount, cutoff: cutoff.toISOString() };
+}
+
+async function purgeExpiredInvites(databaseId, now = new Date()) {
+  return purgeExpiredInvitesInDb(dbFor(databaseId), now);
+}
+
 module.exports = {
   purgeExpiredArchivedTodos,
   purgeExpiredTerminalOperations,
   purgeExpiredDeletedFamilies,
+  purgeExpiredInvites,
+  purgeExpiredInvitesInDb,
 };

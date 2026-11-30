@@ -7,6 +7,13 @@
     "commit": "1b30f1071ed96a21372f2e540924de709adcd7f8"
   },
   {
+    "file": "functions/test/family-purge.integration.test.js",
+    "from": "js: purgeFamily deletes every subcollection, the receipts, operation targets and the invite short codes",
+    "to": "js: purgeFamily deletes every subcollection, the receipts and operation targets, and quarantines the invite short codes",
+    "reason": "#140: purgeFamily now marks the family's invite short codes with reusable_after instead of deleting them; the test still proves every subcollection, the receipts and the operation targets are deleted, and now proves the codes stay, marked.",
+    "commit": "442bc3dec43b06427e323792e8c42d7d1de006f8"
+  },
+  {
     "file": "functions/test/formal-sync-graph-replay.test.js",
     "from": "js: a shift Send carries the model's day as today, whatever day the replay runs on",
     "to": "js: a shift Send sends the iOS client's request: the fixture entry plus only the fields the Swift fixture drops",
