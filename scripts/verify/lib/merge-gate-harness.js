@@ -6,8 +6,11 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const gateStamp = require("./gate-stamp");
+const { setLockOfThisMac, anchorEntryPoint } = require("../../build/lib/lock-fixture");
 
 const here = (...parts) => path.join(__dirname, "..", ...parts);
+// The shipped lock reader, re-pointed by repoWithLane so the fixture asks a lock of its own.
+const GATE_HOLD_CHECK = path.join(__dirname, "..", "..", "build", "lib", "gate-hold-check.sh");
 const GATE = {
   "scripts/verify/merge-gate.js": here("merge-gate.js"),
   // merge-gate.js requires these three at load; the base must carry them or a landing cannot be judged.
@@ -60,6 +63,10 @@ function repoWithLane(files, base = GATE, links = {}) {
     put(repo, rel, fs.readFileSync(from));
     fs.chmodSync(path.join(repo, rel), fs.statSync(from).mode & 0o777);
   }
+  const lockLib = path.join(repo, "scripts/build/lib/flock-unit.sh");
+  const holdCheck = path.join(repo, "scripts/build/lib/gate-hold-check.sh");
+  if (fs.existsSync(lockLib)) setLockOfThisMac(lockLib, path.join(tmp, "this-mac.lock"));
+  if (fs.existsSync(holdCheck)) anchorEntryPoint(holdCheck, repo);
   for (const [rel, target] of Object.entries(links)) {
     fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
     fs.symlinkSync(target, path.join(repo, rel));
@@ -76,4 +83,4 @@ function repoWithLane(files, base = GATE, links = {}) {
   return repo;
 }
 
-module.exports = { git, put, here, GATE, stamp, stampTree, repoWithLane };
+module.exports = { git, put, here, GATE, stamp, stampTree, repoWithLane, GATE_HOLD_CHECK };

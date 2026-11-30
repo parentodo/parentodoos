@@ -26,6 +26,7 @@ function sandbox(t, checks, { commit = true } = {}) {
   fs.copyFileSync(path.join(__dirname, "run-checks.sh"), path.join(verify, "run-checks.sh"));
   fs.mkdirSync(path.join(verify, "lib"));
   fs.copyFileSync(path.join(__dirname, "lib", "changed-paths.js"), path.join(verify, "lib", "changed-paths.js"));
+  fs.copyFileSync(path.join(__dirname, "lib", "run-check.sh"), path.join(verify, "lib", "run-check.sh"));
   fs.writeFileSync(path.join(verify, "checks.d", "README"), "contract\n");
   fs.writeFileSync(path.join(repo, "data.txt"), "clean\n");
   for (const [name, { body, mode = 0o755 }] of Object.entries(checks)) {
@@ -415,7 +416,7 @@ test("--staged works for the first commit of a repo, where every file is staged 
   const { run, lines } = sandbox(t, { "10-staged.sh": { body: 'git diff --cached --name-only >> "$RAN"' } }, { commit: false });
   const result = run("--staged");
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(lines(), ["data.txt", "scripts/verify/checks.d/10-staged.sh", "scripts/verify/checks.d/README", "scripts/verify/lib/changed-paths.js", "scripts/verify/run-checks.sh"]);
+  assert.deepEqual(lines(), ["data.txt", "scripts/verify/checks.d/10-staged.sh", "scripts/verify/checks.d/README", "scripts/verify/lib/changed-paths.js", "scripts/verify/lib/run-check.sh", "scripts/verify/run-checks.sh"]);
 });
 
 test("--commit-msg runs only the checks that declare it, hands them the message file, and fails when none declares it", (t) => {

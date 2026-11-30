@@ -20,7 +20,7 @@ delete process.env.PARENTODO_PUSH_BASE;
 // Row A of a short gate sets this one, and with it checkPush judges nothing by hand.
 delete process.env.PARENTODO_GATE_ROW;
 
-const { git, put, here, GATE, stamp, stampTree, repoWithLane } = require("./lib/merge-gate-harness");
+const { git, put, here, GATE, stamp, stampTree, repoWithLane, GATE_HOLD_CHECK } = require("./lib/merge-gate-harness");
 
 // With a script-test selector, so the t1 row can run.
 const SELECTOR_STUB = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "selector-stub-")), "script-test-deps.js");
@@ -192,10 +192,11 @@ const GATE_TOOLING = {
   ...GATE,
   "scripts/verify/diff-risk.js": here("diff-risk.js"),
   "scripts/verify/run-checks.sh": here("run-checks.sh"),
+  "scripts/verify/lib/run-check.sh": here("lib", "run-check.sh"),
   "scripts/verify/checks.d/74-merge-gate.sh": here("checks.d", "74-merge-gate.sh"),
   // The pre-push hook of a gate-carrying dev/build holds the dev/build lock; its library and the push wrapper must load.
+  "scripts/build/lib/gate-hold-check.sh": GATE_HOLD_CHECK,
   "scripts/build/lib/flock-unit.sh": path.join(__dirname, "..", "build", "lib", "flock-unit.sh"),
-  "scripts/build/lib/gate-hold-check.sh": path.join(__dirname, "..", "build", "lib", "gate-hold-check.sh"),
   "scripts/build/push-std.sh": path.join(__dirname, "..", "build", "push-std.sh"),
   "scripts/build/lib/clean-env.sh": here("..", "build", "lib", "clean-env.sh"),
   "scripts/build/lib/clean-env.allow": here("..", "build", "lib", "clean-env.allow"),

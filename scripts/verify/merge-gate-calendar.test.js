@@ -76,7 +76,7 @@ test("the refusal of an unstamped calendar merge counts and lists tier B in its 
   const repo = repoWithLane(["functions/src/lifecycle-dates.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   const [violation] = checkPush(repo);
-  assert.match(violation || "", /needs the calendar gate: .*run-merge-gate\.sh --base [0-9a-f]{40} \(6 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
+  assert.match(violation || "", /needs the calendar gate: .*run-merge-gate\.sh --base [0-9a-f]{40} \(7 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
 });
 
 // Pre-review attack r3 of cal-tierb-gate, F3: the refusal named reasons[0], a full-tier file, for a calendar diff.

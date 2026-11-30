@@ -31,7 +31,7 @@ function sandbox(t, check, files, copies = []) {
   git("init", "-q", "-b", "lane");
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
-  for (const file of [`scripts/verify/checks.d/${check}`, "scripts/verify/lib/changed-paths.js", "scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", ...copies]) {
+  for (const file of [`scripts/verify/checks.d/${check}`, "scripts/verify/lib/changed-paths.js", "scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/verify/lib/run-check.sh", ...copies]) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.copyFileSync(path.join(root, file), path.join(repo, file));
   }
@@ -365,7 +365,7 @@ function stagedSandbox(t) {
     "functions/test/a.test.js": MARKING_TEST("a"),
     "functions/test/b.test.js": MARKING_TEST("b"),
     [DEPS_LIST]: ["functions/test/a.test.js\tfunctions/src/a", "functions/test/a.test.js\tfunctions/src/a.js", "functions/test/a.test.js\tfunctions/test/a.test.js", "functions/test/b.test.js\tfunctions/test/b.test.js", "functions/test/b.test.js\tdata/list/", "functions/test/b.test.js\tparentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json", ""].join("\n"),
-  }, [...FUNCTIONS_COPIES, "scripts/verify/run-checks.sh"]);
+  }, [...FUNCTIONS_COPIES, "scripts/verify/run-checks.sh", "scripts/verify/lib/run-check.sh"]);
   made.git("commit", "-qm", "base");
   const mark = path.join(made.repo, "ran.txt");
   // Stages exactly this change (content null: a deletion) and runs the check. ran: the tests that ran, sorted.

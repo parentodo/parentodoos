@@ -254,7 +254,7 @@ const RED = {
   }),
   "74-merge-gate.sh": delegated({
     id: "MERGE-GATE",
-    verdict: /^MERGE-GATE: merge \w+ into dev\/build changes .*, and no (design|full) gate passed on this exact tree [0-9a-f]{12} at /,
+    verdict: /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: .*No full gate passed on this exact tree [0-9a-f]{12} at /,
     file: "scripts/verify/merge-gate.test.js",
     name: "a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push path, in its detached snapshot",
     why: "the check judges a merge commit pushed to dev/build, which needs a second repo and the push variables",

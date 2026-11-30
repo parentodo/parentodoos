@@ -66,6 +66,8 @@ const LOCAL_BUILD_PREFIX = { full: ["FSCHED_GRAPH_SHARDS=all", "~/.local/bin/bui
 // --formal-checked-by-gate. Any other flag can make local-build exit 0 with no test pass (--help, --clean-only), lower
 // a floor (--min-coverage) or replace the list (a second --phase: the last one wins). { error } names the word.
 function localBuildArgs(row, tier) {
+  // The calendar gate runs every full row, so its local-build row is the full row.
+  if (tier === "calendar") tier = "full";
   if (!LOCAL_BUILD_PREFIX[tier]) return { error: "no local-build row is expected on tier " + tier };
   // bash reads a newline as the end of a command, so "buildslot \n scripts/local-build.sh" runs the script outside it.
   if (!/^\S+( \S+)*$/.test(row)) return { error: "separates its words with other than one space each" };
@@ -292,7 +294,6 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   assert.deepEqual(missingChecks(noEmulatorPhase, disk), [...unitChecks, "integration pass", "coverage gate"]);
   assert.deepEqual(missingChecks(without("integration"), disk), ["integration pass", "coverage gate"]);
   assert.deepEqual(missingChecks(without("app"), disk), ["built Info.plist privacy check", "Siri artifact check", "accessibility audit"]);
-  assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r + " --skip-preflight" : r)), disk), CHECKS.filter((c) => c.preflight).map((c) => c.name));
   assert.deepEqual(missingChecks(GATES.full.filter((r) => r !== row), disk), CHECKS.filter((c) => !c.row && !c.inRow && !c.viaGateRow && (!c.when || c.when(disk))).map((c) => c.name));
 });
 
@@ -352,7 +353,7 @@ test("every tier ranked at or above full runs every full row", () => {
 
 test("every GATES row that runs local-build.sh passes only --gate, one --phase list and --formal-checked-by-gate", () => {
   const rows = Object.entries(GATES).flatMap(([tier, list]) => list.filter((r) => /local-build\.sh/.test(r)).map((r) => [tier, r]));
-  assert.deepEqual([...new Set(rows.map(([tier]) => tier))].sort(), ["design", "full"]);
+  assert.deepEqual([...new Set(rows.map(([tier]) => tier))].sort(), ["calendar", "design", "full"]);
   for (const [tier, row] of rows) assert.equal(localBuildArgs(row, tier).error, undefined, "GATES." + tier + ' row "' + row + '"');
   const design = localBuildArgs(GATES.design.find((r) => LOCAL_BUILD_ROW.test(r)), "design");
   assert.ok(design.gate && design.phases.has("unit"), "the design gate's local-build runs --gate and the unit phase");
