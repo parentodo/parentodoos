@@ -28,8 +28,15 @@ test("the committed mutations.txt parses", () => {
 });
 
 test("a block whose to: line has no value parses (a mutant that deletes its from text)", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sync-mutations-"));
+  // mutations.sh sources scripts/verify/lib/mutation-runs.sh three folders above the skill, so the temp
+  // copy keeps that layout instead of a flat folder.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "sync-mutations-"));
+  const dir = path.join(root, ".agents/skills/formal-sync-scheduler");
+  const lib = path.join(root, "scripts/verify/lib");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(lib, { recursive: true });
   for (const name of ["mutations.sh", "lib.sh"]) fs.copyFileSync(path.join(SKILL, name), path.join(dir, name));
+  fs.copyFileSync(path.resolve(__dirname, "../../scripts/verify/lib/mutation-runs.sh"), path.join(lib, "mutation-runs.sh"));
   fs.writeFileSync(path.join(dir, "mutations.txt"), [
     "invariant: A",
     "cfg: A-decided.cfg",
@@ -41,6 +48,6 @@ test("a block whose to: line has no value parses (a mutant that deletes its from
   try {
     assertParsed(runWithoutJar(dir));
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
