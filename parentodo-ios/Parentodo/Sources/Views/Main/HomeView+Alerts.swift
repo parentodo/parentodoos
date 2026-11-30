@@ -102,7 +102,6 @@ extension HomeView {
 
     private var lifecycleDialog: HomeDialog? {
         if let message = lifecycleViewModel.errorMessage { return .lifecycleError(message) }
-        if lifecycleViewModel.isPermanentDeleteConfirmationPresented { return .permanentDelete }
         if lifecycleViewModel.isArchiveConfirmationPresented { return .archive }
         if let revertIntervalPrompt { return .revertIntervalViolation(revertIntervalPrompt) }
         return nil
@@ -111,7 +110,6 @@ extension HomeView {
     private func dismiss(_ dialog: HomeDialog) {
         switch dialog {
         case .lifecycleError: lifecycleViewModel.errorMessage = nil
-        case .permanentDelete: lifecycleViewModel.cancelPermanentDeleteConfirmation()
         case .archive: lifecycleViewModel.cancelArchiveConfirmation()
         case .guideUpdate: store.dismissGuideUpgradeNotice()
         case .guideAddNotice: store.dismissGuideEndedNotice()
@@ -122,9 +120,6 @@ extension HomeView {
     private func confirm(_ dialog: HomeDialog) {
         withAnimation(lifecycleDismissal) {
             switch dialog {
-            case .permanentDelete:
-                expandedTodoId = nil
-                lifecycleViewModel.confirmPermanentDelete(store: store)
             case .archive:
                 expandedTodoId = nil
                 lifecycleViewModel.confirmArchive(store: store)
@@ -141,10 +136,8 @@ extension HomeView {
 }
 
 /// The Home dialogs, in the order a system alert showed their title, message and buttons.
-/// `dismiss` is the cancel or acknowledge button; `confirm` is the archive, delete or undo button.
 enum HomeDialog: Equatable {
     case lifecycleError(String)
-    case permanentDelete
     case archive
     case guideUpdate(String)
     /// A Guide add created no Todo: every item had already ended (S-6), or the add was refused.
@@ -163,7 +156,6 @@ enum HomeDialog: Equatable {
     private var title: String {
         switch self {
         case .lifecycleError: AppStrings.home("home.alert.error.title", defaultValue: "Lifecycle Error")
-        case .permanentDelete: AppStrings.home("home.alert.permanent_delete.title", defaultValue: "Permanent Delete")
         case .archive: AppStrings.home("home.alert.archive.title", defaultValue: "Archive Todo")
         case .guideUpdate: AppStrings.home("home.alert.guide_update.title", defaultValue: "Guide Update")
         case let .guideAddNotice(notice): notice.title
@@ -178,11 +170,6 @@ enum HomeDialog: Equatable {
             message.isEmpty ? nil : message
         case let .guideAddNotice(notice):
             notice.message
-        case .permanentDelete:
-            AppStrings.home(
-                "home.alert.permanent_delete.message",
-                defaultValue: "Permanently deletes the selected deleted todo."
-            )
         case .archive:
             AppStrings.home(
                 "home.alert.archive.message",
@@ -207,16 +194,6 @@ enum HomeDialog: Equatable {
             return [Self.action(.primary, confirmTitle, id: "home-dialog-guide-update-confirm", dismiss)]
         case .guideAddNotice:
             return [Self.action(.primary, confirmTitle, id: "home-dialog-guide-items-ended-confirm", dismiss)]
-        case .permanentDelete:
-            return [
-                Self.action(.cancel, cancelTitle, id: "home-dialog-permanent-delete-cancel", dismiss),
-                Self.action(
-                    .destructive,
-                    AppStrings.home("home.lifecycle.permanent_delete", defaultValue: "Permanent Delete"),
-                    id: "home-dialog-permanent-delete-confirm",
-                    confirm
-                )
-            ]
         case .archive:
             return [
                 Self.action(.cancel, cancelTitle, id: "home-dialog-archive-cancel", dismiss),

@@ -4,7 +4,7 @@ A parent opens a Todo, taps Complete, picks whether to record the day it actuall
 
 ## Sub-features
 
-- **Expand a row** reveals the action row: Archive, Delete, Complete, with a memo and interval status above it (`TodoExpansionPanelView.swift`).
+- **Expand a row** reveals the action row: Edit (custom Todos only), Archive, Complete, with a memo and interval status above it (`TodoExpansionPanelView.swift`).
 - **Complete opens a date sheet** instead of writing immediately. The sheet carries the title, an `omitsDate` toggle and a graphical date picker (`TodoCompletionDateSheet.swift`, `HomeView+Notifications.swift`).
 - **Save or Cancel** closes the sheet. Save writes the completion, recording the picked civil date unless the toggle is on; Cancel writes nothing.
 - **Undo toast** appears after a successful completion and carries the title, Undo and Dismiss. It hides itself after 10 seconds, or 45 with VoiceOver (`HomeCompletionUndoToast.swift`, `HomeView.swift`).

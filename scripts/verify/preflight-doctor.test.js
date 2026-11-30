@@ -353,6 +353,7 @@ test("script tests skip a run whose inputs match the last pass, and rerun when a
   );
   writeFile(root, "scripts/tool.sh", "echo one\n");
   writeFile(root, "parentodo-ios/Parentodo/Sources/Feature.swift", "struct Feature {}\n");
+  writeFile(root, "parentodo-ios/ParentodoTests/FeatureTests.swift", "struct FeatureTests {}\n");
   writeFile(root, "parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/DSColor.swift", "enum DSColor {}\n");
   const env = { RUNS_FILE: runs };
   const runCount = () => fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length;
@@ -366,21 +367,25 @@ test("script tests skip a run whose inputs match the last pass, and rerun when a
   assert.match(second.stdout, /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
   assert.equal(runCount(), 1, "an unchanged tree reran the script tests");
 
+  writeFile(root, "parentodo-ios/ParentodoTests/FeatureTests.swift", "struct FeatureTests { let x = 1 }\n");
+  runScriptTests(root, env);
+  assert.equal(runCount(), 1, "an app test edit outside the script-test digest reran the script tests");
+
   writeFile(root, "parentodo-ios/Parentodo/Sources/Feature.swift", "struct Feature { let x = 1 }\n");
   runScriptTests(root, env);
-  assert.equal(runCount(), 1, "an app source edit no script test reads reran the script tests");
+  assert.equal(runCount(), 2, "an app source edit did not rerun the script tests, and verify-skill-ids.test.js scans every Sources file");
 
   writeFile(root, "scripts/tool.sh", "echo two\n");
   runScriptTests(root, env);
-  assert.equal(runCount(), 2, "a script edit did not rerun the script tests");
+  assert.equal(runCount(), 3, "a script edit did not rerun the script tests");
 
   writeFile(root, "parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/DSColor.swift", "enum DSColor { case a }\n");
   runScriptTests(root, env);
-  assert.equal(runCount(), 3, "a token source a script test reads did not rerun the script tests");
+  assert.equal(runCount(), 4, "a token source a script test reads did not rerun the script tests");
 
   fs.renameSync(path.join(root, "scripts/tool.sh"), path.join(root, "scripts/renamed.sh"));
   runScriptTests(root, env);
-  assert.equal(runCount(), 4, "a rename did not rerun the script tests");
+  assert.equal(runCount(), 5, "a rename did not rerun the script tests");
 });
 
 test("an unreadable input runs the script tests instead of aborting preflight", (t) => {
@@ -454,6 +459,7 @@ test("a failing run leaves no pass stamp, so the next run tests again", (t) => {
   assert.doesNotMatch(second.stdout, /skipped/);
 });
 
+<<<<<<< HEAD
 function scriptTestsDigestInputs(repo) {
   const listed = spawnSync(
     "bash",

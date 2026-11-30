@@ -12,16 +12,6 @@ struct TodoLifecycleArchivedMemberProtectionTests {
         let store = makeStore(repo: repo)
         let viewModel = TodoLifecycleViewModel(nowProvider: { now })
 
-        store.todos = [makeTodo(status: .pending, subjectMemberId: "child-1")]
-        #expect(!viewModel.canSoftDelete(store.todos[0], store: store))
-        viewModel.requestSoftDeleteConfirmation(for: store.todos[0], store: store)
-        #expect(!viewModel.isSoftDeleteConfirmationPresented)
-        #expect(viewModel.errorMessage == protectedMessage)
-        viewModel.confirmSoftDelete(store: store)
-        try await waitForRepositoryTask()
-        #expect(store.todos[0].status == .pending)
-        #expect(!repo.softDeleteCalled)
-
         store.todos = [makeTodo(status: .archived, subjectMemberId: "child-1", previousStatus: .done)]
         #expect(!viewModel.canPerformSecondaryLifecycleAction(store.todos[0], store: store))
         viewModel.performSecondaryLifecycleAction(store.todos[0], store: store)
@@ -72,7 +62,6 @@ struct TodoLifecycleArchivedMemberProtectionTests {
         for todo in childTodos {
             #expect(!viewModel.canRestore(todo, store: store))
             #expect(!viewModel.canUndoDelete(todo, store: store))
-            #expect(viewModel.permanentDeleteState(for: todo, store: store) == .unavailable(protectedMessage))
         }
         let childIDs = Set(childTodos.map(\.id))
         for id in childIDs {
@@ -91,7 +80,7 @@ struct TodoLifecycleArchivedMemberProtectionTests {
         #expect(store.totalCount == 4)
         #expect(store.completedCount == 1)
         #expect(store.memberStats(for: .all).map(\.name) == ["Child", "Sibling"])
-        #expect(!viewModel.isArchivedMemberProtected(store.todos.first { $0.id == "pending" }!, store: store))
+        #expect(!viewModel.archivedMemberProtected(store.todos.first { $0.id == "pending" }!, store: store))
     }
 
     @MainActor

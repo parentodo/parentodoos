@@ -5,7 +5,6 @@ extension HomeView {
         !isActive || notificationInbox.hasActivePresentation || showNewTodo || showFilter
             || scheduleEditTodo != nil || pendingCompletionTodo != nil || showArchivedTodos
             || notificationViewModel.sheetIsPresented
-            || lifecycleViewModel.isPermanentDeleteConfirmationPresented
             || lifecycleViewModel.isArchiveConfirmationPresented
             || lifecycleViewModel.errorMessage != nil || store.guideUpgradeNotice != nil
     }

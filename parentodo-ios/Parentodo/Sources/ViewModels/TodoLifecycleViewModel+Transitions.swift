@@ -59,10 +59,6 @@ extension TodoLifecycleViewModel {
         }
     }
 
-    func isArchivedMemberProtected(_ todo: Todo, store: FamilyDataStore) -> Bool {
-        archivedMemberProtected(todo, store: store)
-    }
-
     func archivedMemberProtected(_ todo: Todo, store: FamilyDataStore?) -> Bool {
         guard let store else { return false }
         guard let subjectMemberId = todo.subjectMemberId else { return false }
