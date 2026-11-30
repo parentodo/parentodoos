@@ -3,7 +3,8 @@
 #    (check-review-receipts.sh on the pushed range). A fast-forward merge skips pre-merge-commit, so this is the
 #    gate that sees it. main and prod/build also take any commit that is already on the remote dev/build: it passed
 #    this gate when it got there, and their own history is older than the receipts. A delete or a history rewrite
-#    of those branches is refused.
+#    of those branches is refused. A push that writes main is a release: it must also set PARENTODO_RELEASE=1 (the
+#    release script does) and send the artifact tag it names in the same git push.
 # 2. The checks in scripts/verify/checks.d, once per pushed ref, on the commit that ref gets, not on the checked-out
 #    files: "git push origin other-branch" checks other-branch, and an uncommitted edit changes nothing.
 #    A lane ref is checked against a tree a push of this clone already checked (run-checks.sh --range <base> <tip>):
@@ -105,6 +106,32 @@ lead_only() {
     "Fix: run git rev-parse dev/build, check that it is the commit the gate passed, then run scripts/build/push-std.sh --lead-dev-build <that id> $remote dev/build."
 }
 
+# Whether the git push that runs this hook names a ref in its stdin lines (the regspecs git resolved for the push).
+push_sends_ref() {
+  local want="$1" line
+  while IFS= read -r line; do
+    set -f
+    set -- $line
+    set +f
+    [ "${3:-}" != "$want" ] || return 0
+  done <<<"$push_input"
+  return 1
+}
+
+# release_only <remote ref>: refuses a push that writes main unless the release script set PARENTODO_RELEASE=1 and
+# sent the artifact tag it names as PARENTODO_RELEASE_TAG in the same git push. A release is also a lead push, so
+# main keeps one writer (lead_only).
+release_only() {
+  local branch="${1#refs/heads/}" tag="${PARENTODO_RELEASE_TAG:-}"
+  [ "$remote" != fixture ] || [ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || return 0
+  [ "${PARENTODO_RELEASE:-}" = 1 ] || refuse "PUSH-RELEASE: this push writes $branch on $remote, and $branch takes a release only: PARENTODO_RELEASE=1, set by the release script, at $1." \
+    "Fix: push $branch with the release script, which sets PARENTODO_RELEASE=1 and PARENTODO_RELEASE_TAG=<tag> and sends the tag in the same git push. Do not set the flag by hand."
+  [ -n "$tag" ] || refuse "PUSH-RELEASE: this push writes $branch on $remote, and PARENTODO_RELEASE=1 is set but PARENTODO_RELEASE_TAG names no artifact tag, at $1." \
+    "Fix: push $branch with the release script, which sets PARENTODO_RELEASE_TAG to the artifact tag it sends in the same git push."
+  push_sends_ref "refs/tags/$tag" || refuse "PUSH-RELEASE: this push writes $branch on $remote, and PARENTODO_RELEASE_TAG names $tag, but the same git push must send refs/tags/$tag, at $1." \
+    "Fix: push the branch and its artifact tag together: the release script runs git push $remote $branch <tag>."
+}
+
 # Trees on which a push of this clone ran every check, or ran the range checks against a tree already in this list.
 # Only a tree in it can be the base of a range: a remote tip can come from the GitHub editor, "Update branch", a clone
 # without hooks or --no-verify, and then no check saw it. One tree id per line, appended after a passing run. The
@@ -164,6 +191,12 @@ add_entry() {
   entries=(${kept[@]+"${kept[@]}"} "$new")
 }
 
+# The stdin lines, kept so the release gate can see whether the same push names the artifact tag.
+push_input=""
+while IFS= read -r push_line || [ -n "$push_line" ]; do
+  push_input+="$push_line"$'\n'
+done
+
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ -n "$remote_ref" ] || continue
   case "$(printf '%s' "$remote_ref" | tr '[:upper:]' '[:lower:]')" in
@@ -176,7 +209,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
           "Fix: in the lane worktree run scripts/verify/run-merge-gate.sh --push; it runs the gate and sends the stamp of that run itself."
       fi ;;
   esac
-  case "$remote_ref" in refs/heads/dev/build|refs/heads/main) lead_only "$remote_ref" "$local_sha" ;; esac
+  case "$remote_ref" in
+    refs/heads/dev/build) lead_only "$remote_ref" "$local_sha" ;;
+    refs/heads/main) lead_only "$remote_ref" "$local_sha"; release_only "$remote_ref" ;;
+  esac
   branch=""
   case "$remote_ref" in refs/heads/dev/build|refs/heads/main|refs/heads/prod/build) branch="${remote_ref#refs/heads/}" ;; esac
   if [[ "$local_sha" =~ ^0+$ ]]; then
@@ -238,7 +274,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       "If a reviewer already approved this work, record the receipt (scripts/review-receipt.sh record ...) and push again." \
       "Receipts recorded in another clone: set PARENTODO_REVIEW_RECEIPTS_DIR to that clone's <git-common-dir>/parentodo-review-receipts."
   fi
-done
+done <<<"$push_input"
 
 slots=""
 if [ ${#entries[@]} -gt 0 ]; then

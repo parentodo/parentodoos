@@ -17,6 +17,8 @@ function gitEnv(extra = {}) {
     GIT_AUTHOR_EMAIL: "receipt@example.test",
     GIT_COMMITTER_NAME: "Receipt Test",
     GIT_COMMITTER_EMAIL: "receipt@example.test",
+    // These fixtures conclude landings on main; the branch policy admits a commit there only from the landing tool.
+    PARENTODO_LANDING: "1",
     ...extra,
   };
 }

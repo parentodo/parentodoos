@@ -125,10 +125,10 @@ function runGit(cwd, args) {
 // The pre-push hook run by hand with the given stdin, under the dev/build lock as git push runs it from push-std.sh.
 // url: the push URL git hands the hook. Under the lock of a test it must be a folder of this Mac that is not the clone
 // itself, so it is the bare remote of the fixture.
-const prePushArgv = (hooks, url) =>
-  ["bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" fixture "$2"', LOCK_LIB, path.join(hooks, "pre-push"), url]];
-const prePush = (hooks, cwd, input, url = path.join(cwd, "..", "origin.git"), runEnv = env) => {
-  const [command, args] = prePushArgv(hooks, url);
+const prePushArgv = (hooks, url, remote = "fixture") =>
+  ["bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" "$2" "$3"', LOCK_LIB, path.join(hooks, "pre-push"), remote, url]];
+const prePush = (hooks, cwd, input, url = path.join(cwd, "..", "origin.git"), runEnv = env, remote = "fixture") => {
+  const [command, args] = prePushArgv(hooks, url, remote);
   return spawnSync(command, args, { cwd, encoding: "utf8", env: runEnv, input });
 };
 
@@ -146,7 +146,16 @@ function gitIn(repo) {
     ok("commit", "-q", "-m", message);
     return ok("rev-parse", "HEAD");
   };
-  return { git, ok, commit };
+  // A setup commit that is not under test: the branch policy refuses a direct commit on dev/build, and only the
+  // landing tool (PARENTODO_LANDING=1) makes one.
+  const commitNoHooks = (file, content, message) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), content);
+    ok("add", "-A");
+    ok("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message);
+    return ok("rev-parse", "HEAD");
+  };
+  return { git, ok, commit, commitNoHooks };
 }
 
 // Each fixture is built once per run and copied for every test, which then gets a fresh clone, remote and worktree of
@@ -239,7 +248,7 @@ function buildArmedRepo(dir) {
   ok("commit", "-q", "-m", "chore: scripts");
   ok("push", "-q", "fixture", "dev/build");
   ok("config", "core.hooksPath", "scripts/build/git-hooks");
-  ok("worktree", "add", "-q", "-b", "lane", path.join(dir, "wt"));
+  ok("worktree", "add", "-q", "-b", "fix/lane", path.join(dir, "wt"));
 }
 
 function armedRepo(t) {
