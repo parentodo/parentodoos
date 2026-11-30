@@ -7,10 +7,13 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { putTool } = require("../verify/risk-tier.fixture.js");
+const { setLockOfThisMac, anchorEntryPoint } = require("./lib/lock-fixture");
 
 const scriptsRoot = path.join(__dirname, "..");
 const ZERO = "0".repeat(40);
 const REVIEW_LIB = fs.readdirSync(path.join(scriptsRoot, "review/lib")).filter((file) => file.endsWith(".sh")).map((file) => "lib/" + file);
+const LOCK_LIB = path.join(scriptsRoot, "build", "lib", "flock-unit.sh");
+const PUSH_STD = path.join(scriptsRoot, "build", "push-std.sh");
 
 // macOS checks every newly written executable the first time it runs and remembers the answer for that file: 0.3 to 4 s
 // a file on the Intel imac under load, under 10 ms for a later run of the same file or of a symlink to it. Every test
@@ -52,6 +55,13 @@ function linkBody(dest, body) {
 const linkScript = (dest, file) => linkBody(dest, fs.readFileSync(path.join(scriptsRoot, file), "utf8"));
 function linkHooks(dir) {
   for (const hook of fs.readdirSync(path.join(scriptsRoot, "build", "git-hooks"))) linkScript(path.join(dir, hook), path.join("build", "git-hooks", hook));
+  fs.mkdirSync(path.join(dir, "..", "lib"), { recursive: true });
+  for (const file of ["flock-unit.sh", "gate-hold-check.sh"]) fs.copyFileSync(path.join(scriptsRoot, "build", "lib", file), path.join(dir, "..", "lib", file));
+  // The lock of this Mac and the entry points are the tree's own, never the real ones: a merge gate holds the real lock
+  // and its row is an ancestor of this test.
+  const root = path.join(dir, "..", "..", "..");
+  setLockOfThisMac(path.join(dir, "..", "lib", "flock-unit.sh"), path.join(root, "this-mac.lock"));
+  anchorEntryPoint(path.join(dir, "..", "lib", "gate-hold-check.sh"), root);
 }
 
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
@@ -67,25 +77,65 @@ function hookTree(t) {
   fs.mkdirSync(path.join(tree, "scripts/verify"), { recursive: true });
   for (const file of ["check-split-equivalence.js", "risk-tier.js"]) fs.copyFileSync(path.join(scriptsRoot, "verify", file), path.join(tree, "scripts/verify", file));
   fs.mkdirSync(path.join(tree, "scripts/verify/lib"));
-  fs.copyFileSync(path.join(scriptsRoot, "verify/lib/changed-paths.js"), path.join(tree, "scripts/verify/lib/changed-paths.js"));
+  for (const file of ["changed-paths.js", "gate-stamp.js"]) fs.copyFileSync(path.join(scriptsRoot, "verify/lib", file), path.join(tree, "scripts/verify/lib", file));
+  fs.copyFileSync(path.join(scriptsRoot, "build/lib/hook-slots.sh"), path.join(tree, "scripts/build/lib/hook-slots.sh"));
   // $0 is the link in this tree, so every tree's stub has the same body and writes its own ran.txt.
   linkBody(path.join(tree, "scripts/verify/run-checks.sh"), '#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../../ran.txt"\n');
   const ran = path.join(tree, "ran.txt");
   return { hooks: path.join(tree, "scripts/build/git-hooks"), ranModes: () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []) };
 }
 
+// git reads no config of the caller: HOME is an empty folder, and the caller's GIT_CONFIG_* go. push-std.sh refuses
+// every GIT_CONFIG_* name, and git hands GIT_CONFIG_PARAMETERS to the hooks of a git -c push, so a test run there
+// would inherit it.
+const gitHome = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hook-test-home-"));
+process.on("exit", () => fs.rmSync(gitHome, { recursive: true, force: true }));
+// The check slots of this test run, not the machine's: a real push that holds those must not make a fixture push wait.
+const slotDir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-slot-pool-"));
+process.on("exit", () => fs.rmSync(slotDir, { recursive: true, force: true }));
 const env = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_CONFIG"))),
+  HOME: gitHome,
+  XDG_CONFIG_HOME: gitHome,
+  PARENTODO_HOOK_SLOT_DIR: slotDir,
+  PARENTODO_HOOK_SLOTS_LONG: "64",
+  PARENTODO_HOOK_SLOTS_SHORT: "64",
   GIT_AUTHOR_NAME: "Hook Test",
   GIT_AUTHOR_EMAIL: "hook@example.test",
   GIT_COMMITTER_NAME: "Hook Test",
   GIT_COMMITTER_EMAIL: "hook@example.test",
 };
 
+const run = (cwd, program, argv) => spawnSync(program, argv, { cwd, encoding: "utf8", env });
+function pushWithCloneConfig(cwd, setting, pushArgs) {
+  const [key, ...value] = setting.split("=");
+  const before = run(cwd, "git", ["config", "--local", "--get", key]);
+  run(cwd, "git", ["config", "--local", key, value.join("=")]);
+  const pushed = run(cwd, "bash", [PUSH_STD, ...pushArgs]);
+  run(cwd, "git", before.status === 0 ? ["config", "--local", key, before.stdout.trim()] : ["config", "--local", "--unset", key]);
+  return pushed;
+}
+// git, except that a push goes through push-std.sh, as every real push does: pre-push refuses a push that does not
+// hold the dev/build lock. A fixture that is still being set up names no hooks folder, and push-std.sh refuses such a
+// clone; its push runs no hook either way, so it is a plain git push.
+function runGit(cwd, args) {
+  if (args[0] === "push" && run(cwd, "git", ["config", "--local", "--get", "core.hooksPath"]).status !== 0) return run(cwd, "git", args);
+  if (args[0] === "push") return run(cwd, "bash", [PUSH_STD, ...args.slice(1)]);
+  if (args[0] === "-c" && args[2] === "push") return pushWithCloneConfig(cwd, args[1], args.slice(3));
+  return run(cwd, "git", args);
+}
+// The pre-push hook run by hand with the given stdin, under the dev/build lock as git push runs it from push-std.sh.
+// url: the push URL git hands the hook. Under the lock of a test it must be a folder of this Mac that is not the clone
+// itself, so it is the bare remote of the fixture.
+const prePushArgv = (hooks, url) =>
+  ["bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" fixture "$2"', LOCK_LIB, path.join(hooks, "pre-push"), url]];
+const prePush = (hooks, cwd, input, url = path.join(cwd, "..", "origin.git"), runEnv = env) => {
+  const [command, args] = prePushArgv(hooks, url);
+  return spawnSync(command, args, { cwd, encoding: "utf8", env: runEnv, input });
+};
+
 function gitIn(repo) {
-  const git = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+  const git = (...args) => runGit(repo, args);
   const ok = (...args) => {
     const result = git(...args);
     assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
@@ -107,6 +157,8 @@ function gitIn(repo) {
 // moved to it. A folder of this run's own, so parallel runs never share one.
 const originals = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-originals-")));
 process.on("exit", () => fs.rmSync(originals, { recursive: true, force: true }));
+// A lock of this run's own: a merge gate holds the real one while it runs the script tests.
+env.PARENTODO_DEV_LOCK_PATH = path.join(originals, "dev-build.lock");
 function freshCopy(t, name, build) {
   const original = path.join(originals, name);
   if (!fs.existsSync(original)) {
@@ -120,10 +172,20 @@ function freshCopy(t, name, build) {
     const at = path.join(dir, file);
     if (fs.existsSync(at)) fs.writeFileSync(at, fs.readFileSync(at, "utf8").replaceAll(original, dir));
   }
+  // The armed clone baked the lock of this Mac and the entry-point root of the originals into its scripts: this copy
+  // names its own paths, or a gate it holds would be anchored outside itself.
+  for (const root of [dir, path.join(dir, "clone")]) {
+    const lib = path.join(root, "scripts/build/lib/flock-unit.sh");
+    if (!fs.existsSync(lib)) continue;
+    setLockOfThisMac(lib, path.join(root, "this-mac.lock"));
+    anchorEntryPoint(path.join(root, "scripts/build/lib/gate-hold-check.sh"), root);
+  }
   return dir;
 }
 
-// A clone of dev/build with one pushed commit, in dir/clone, and its bare remote in dir/origin.git.
+// A clone of dev/build with one pushed commit, in dir/clone, and its bare remote in dir/origin.git. The remote is
+// named fixture: pre-push lets a push to dev/build or main through only for the lead, and for a remote of this name
+// under a lock of the test's own.
 function buildRepoWithRemote(dir) {
   const repo = path.join(dir, "clone");
   const remote = path.join(dir, "origin.git");
@@ -132,8 +194,8 @@ function buildRepoWithRemote(dir) {
   const { ok, commit } = gitIn(repo);
   putTool(repo);
   commit("README.md", "seed\n", "chore: seed");
-  ok("remote", "add", "origin", remote);
-  ok("push", "-q", "origin", "dev/build");
+  ok("remote", "add", "fixture", remote);
+  ok("push", "-q", "fixture", "dev/build");
 }
 
 function repoWithRemote(t) {
@@ -164,7 +226,7 @@ function buildArmedRepo(dir) {
   };
   linkHooks(path.join(repo, "scripts/build/git-hooks"));
   for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", ...REVIEW_LIB.map((lib) => "review/" + lib),
-    "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/lib/changed-paths.js", "verify/checks.d/README"]) copy(file);
+    "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/lib/changed-paths.js", "verify/lib/gate-stamp.js", "verify/checks.d/README", "build/lib/hook-slots.sh"]) copy(file);
   for (const file of ["verify/run-checks.sh", "verify/checks.d/80-commit-subject.sh"]) linkScript(path.join(repo, "scripts", file), file);
   linkBody(path.join(repo, "scripts/verify/checks.d/10-data.sh"), [
     "#!/usr/bin/env bash",
@@ -178,7 +240,7 @@ function buildArmedRepo(dir) {
   fs.writeFileSync(path.join(repo, "data/a.txt"), "clean\n");
   ok("add", "-A");
   ok("commit", "-q", "-m", "chore: scripts");
-  ok("push", "-q", "origin", "dev/build");
+  ok("push", "-q", "fixture", "dev/build");
   ok("config", "core.hooksPath", "scripts/build/git-hooks");
   ok("worktree", "add", "-q", "-b", "lane", path.join(dir, "wt"));
 }
@@ -187,7 +249,7 @@ function armedRepo(t) {
   const dir = freshCopy(t, "armed", buildArmedRepo);
   const repo = path.join(dir, "clone");
   const wt = path.join(dir, "wt");
-  const inWt = (...args) => spawnSync("git", args, { cwd: wt, encoding: "utf8", env });
+  const inWt = (...args) => runGit(wt, args);
   return { repo, ...gitIn(repo), wt, inWt };
 }
 
@@ -196,8 +258,8 @@ function push(t, setup) {
   const fixture = repoWithRemote(t);
   const args = setup(fixture);
   fixture.ok("config", "core.hooksPath", tree.hooks);
-  const result = fixture.git("push", "origin", ...args);
+  const result = fixture.git("push", "fixture", ...args);
   return { result, ranModes: tree.ranModes, ...fixture };
 }
 
-module.exports = { scriptsRoot, ZERO, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };
+module.exports = { scriptsRoot, ZERO, LOCK_LIB, PUSH_STD, prePushArgv, prePush, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };

@@ -63,16 +63,16 @@ struct SessionRetainedDataTests {
         defer { harness.tearDown() }
         harness.auth.stubbedSessionValidationError = SessionEnded(accountGone: false)
         let session = harness.make()
-        let viewModel = LoginViewModel(
+        let viewModel = LoginViewModel(signIn: SignInService(
             authRepository: harness.auth, userRepository: MockUserRepository(), geoRepository: MockGeoRepository(),
             session: session
-        )
+        ))
 
         let resumed = await viewModel.checkExistingSession()
         #expect(resumed == nil)
         #expect(harness.auth.currentAuthResult() == nil, "the mock, like the SDK, has no current user after SessionEnded")
         harness.auth.stubbedSessionValidationError = nil
-        try await viewModel.finalizeUser(AuthResult(
+        try await viewModel.signIn.finalize(AuthResult(
             uid: Self.uid, email: nil, displayName: nil, photoURL: nil, providerID: "password"
         ))
 
@@ -155,6 +155,35 @@ struct SessionRetainedDataTests {
         try await session.prepareForSignIn(uid: "another-uid")
         #expect(harness.steps == ["firestore", "preferences"])
         #expect(PreferenceStore.dataOwnerUID() == "another-uid")
+    }
+
+    @Test("r5 F1: an erasing sign-out whose user-data erase fails keeps the owner, so a different uid still erases first", ProcessWideStateSerialized())
+    func failedEraseOnSignOutKeepsOwner() async throws {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        let session = harness.make()
+        try await session.prepareForSignIn(uid: Self.uid)
+        harness.firestoreFails = true
+
+        try await session.signOut(reason: .userRequested)
+
+        #expect(PreferenceStore.dataOwnerUID() == Self.uid)
+    }
+
+    @Test("r5 F2: a sign-in refused because the old data could not be erased tells the person why", ProcessWideStateSerialized())
+    func refusedSignInLeavesANotice() async throws {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        let session = harness.make()
+        try await session.prepareForSignIn(uid: Self.uid)
+        harness.firestoreFails = true
+
+        await #expect(throws: RetainedDataEraseFailed.self) {
+            try await session.prepareForSignIn(uid: "another-uid")
+        }
+
+        #expect(harness.appState.signInNotice == RetainedDataEraseFailed.message)
+        #expect(RetainedDataEraseFailed().localizedDescription == RetainedDataEraseFailed.message)
     }
 
     @Test("no recorded owner never erases on its own; the signing-in uid becomes the owner", ProcessWideStateSerialized())

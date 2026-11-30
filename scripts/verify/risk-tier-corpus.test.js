@@ -22,7 +22,10 @@ test("every frozen merge keeps its gate, except docs (T0) and test-only merges (
     const key = old + " -> " + v.tier + " " + v.gate;
     count[key] = (count[key] || 0) + 1;
     const testsOnly = v.hits.every((hit) => T1_RULES.includes(hit.rule)) && v.hits.some((hit) => hit.rule !== "docs");
-    const want = { docs: "T0 t0", design: "T3 design", full: testsOnly ? "T1 t1" : "T3 full" }[old];
+    // A calendar path takes the calendar gate (full plus calendar oracle tier B), a reason the frozen old tier could not
+    // name: the calendar tier landed after the freeze. Only a merge whose diff hits the calendar rule may be calendar.
+    const calendar = v.hits.some((hit) => hit.rule === "calendar");
+    const want = { docs: "T0 t0", design: "T3 design", full: calendar ? "T3 calendar" : testsOnly ? "T1 t1" : "T3 full" }[old];
     if (v.tier + " " + v.gate !== want) wrong.push(merge.slice(0, 12) + ": old " + old + ", want " + want + ", got " + v.tier + " " + v.gate);
     if (old === "full" && testsOnly) t.diagnostic("leaves the full gate: " + merge.slice(0, 12) + " " + v.hits.map((hit) => hit.path).join(" "));
   }

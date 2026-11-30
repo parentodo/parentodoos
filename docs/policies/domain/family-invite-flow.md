@@ -17,7 +17,7 @@ Firebase Dynamic Links 종료(2025.08.25) 이후, Parentodo 가족 초대를 위
 | 2 | Universal Link / 커스텀 URL로 invite token 전달 | ✅ 구현 |
 | 3 | 6자리 초대 코드 수동 입력 | ✅ Phase 1 완료 |
 
-> 보안/심사 정책: iOS `Sources/`에서 `UIPasteboard` 사용은 금지한다. 구조 테스트(`ForbiddenAPIsTests.noPasteboardReferencesInSources`)가 Pasteboard API 재도입을 차단하므로 PasteButton/클립보드 기반 초대는 현재 로드맵에서 제외한다.
+> 보안/심사 정책: iOS `Sources/`에서 `UIPasteboard` 사용은 금지한다. 커밋 훅 검사 `scripts/verify/check-ios-source-scans.js`의 `PASTEBOARD` 규칙이 Pasteboard API 재도입을 차단하므로 PasteButton/클립보드 기반 초대는 현재 로드맵에서 제외한다.
 
 ---
 

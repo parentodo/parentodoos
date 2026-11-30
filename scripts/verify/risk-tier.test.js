@@ -84,9 +84,9 @@ test("a range takes the highest tier, sorted tokens, the joined gate and the hig
   assert.match(v.reason, /^[^\n]+\.$/);
 });
 
-test("COVERS: a design stamp covers only design, and ACCEPTS is its inverse", () => {
-  assert.deepEqual(tool.COVERS, { full: ["full", "design", "t2", "t1", "t0"], design: ["design"], t2: ["t2", "t1", "t0"], t1: ["t1", "t0"], t0: ["t0"] });
-  assert.deepEqual(Object.fromEntries(["t0", "t1", "t2", "design", "full"].map((gate) => [gate, tool.accepts(gate).join(",")])), { t0: "t0,t1,t2,full", t1: "t1,t2,full", t2: "t2,full", design: "design,full", full: "full" });
+test("COVERS: a calendar stamp covers every gate and only it covers calendar, and ACCEPTS is its inverse", () => {
+  assert.deepEqual(tool.COVERS, { calendar: ["calendar", "full", "design", "t2", "t1", "t0"], full: ["full", "design", "t2", "t1", "t0"], design: ["design"], t2: ["t2", "t1", "t0"], t1: ["t1", "t0"], t0: ["t0"] });
+  assert.deepEqual(Object.fromEntries(["t0", "t1", "t2", "design", "full", "calendar"].map((gate) => [gate, tool.accepts(gate).join(",")])), { t0: "t0,t1,t2,full,calendar", t1: "t1,t2,full,calendar", t2: "t2,full,calendar", design: "design,full,calendar", full: "full,calendar", calendar: "calendar" });
 });
 
 test("changesOf: a submodule link is T3 unknown when it comes and when it goes", (t) => {
@@ -155,11 +155,11 @@ test("--plan: a T1 range gates as full until the base has the script-test select
   const base = repo.commit({ "scripts/verify/a.test.js": "test\n", "docs/a.md": "a\n" });
   const tests = repo.commit({ "scripts/verify/a.test.js": "test 2\n" });
   const before = fields(runTool(repo.dir, ["--plan", base, tests]).stdout);
-  assert.deepEqual([before.TIER, before.GATE, before.ACCEPTS, before.RECEIPT, before.STEP], [["T1"], ["full"], ["full"], ["self"], undefined]);
+  assert.deepEqual([before.TIER, before.GATE, before.ACCEPTS, before.RECEIPT, before.STEP], [["T1"], ["full"], ["full,calendar"], ["self"], undefined]);
   repo.git("checkout", "-q", "-b", "docs", base);
   const docs = repo.commit({ "docs/a.md": "b\n" });
   const row = fields(runTool(repo.dir, ["--plan", base, docs]).stdout);
-  assert.deepEqual([row.TIER, row.GATE, row.ACCEPTS, row.STEP], [["T0"], ["t0"], ["t0,t1,t2,full"], ["PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all"]]);
+  assert.deepEqual([row.TIER, row.GATE, row.ACCEPTS, row.STEP], [["T0"], ["t0"], ["t0,t1,t2,full,calendar"], ["PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all"]]);
 
   repo.git("checkout", "-q", "main");
   const flagless = repo.commit({ "scripts/verify/script-test-deps.js": "// the selector, before it can run tests\n" });
@@ -168,7 +168,7 @@ test("--plan: a T1 range gates as full until the base has the script-test select
   const landed = repo.commit({ "scripts/verify/script-test-deps.js": '// selector\nif (argv.includes("--gate")) run();\n' });
   const next = repo.commit({ "scripts/verify/a.test.js": "test 3\n" });
   const after = fields(runTool(repo.dir, ["--plan", landed, next]).stdout);
-  assert.deepEqual([after.TIER, after.GATE, after.ACCEPTS, after.RECEIPT], [["T1"], ["t1"], ["t1,t2,full"], ["self"]]);
+  assert.deepEqual([after.TIER, after.GATE, after.ACCEPTS, after.RECEIPT], [["T1"], ["t1"], ["t1,t2,full,calendar"], ["self"]]);
   assert.equal(after.STEP.length, 2);
   assert.equal(after.STEP[0], "PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all");
   assert.ok(after.STEP[1].includes("--base " + landed), "the range-dependent row carries the base sha: " + after.STEP[1]);
@@ -239,6 +239,25 @@ test("--plan: a FLOOR line names each path that a self receipt cannot cover, wit
   const plan = fields(runTool(repo.dir, ["--plan", base, head]).stdout);
   assert.deepEqual(plan.FLOOR, ["independent functions/src/x.js (server code, rules or indexes)", "independent scripts/verify/gone.test.js (a deleted test file)"]);
   assert.equal(fields(runTool(repo.dir, ["--plan", head, repo.commit({ "docs/a.md": "c\n" })]).stdout).FLOOR, undefined);
+});
+
+// The contract the prereview rule reads (review-prereview): a landing's receipt floor is what the attack rule gates on.
+// T0 and T1 may land on a self or an attack receipt, T2 needs an attack, and T3 needs an independent review.
+test("the receipt floor the attack rule keys on: T0 and T1 self, T2 attack, T3 independent", () => {
+  assert.equal(one("M", "docs/a.md").receipt, "self");
+  assert.equal(one("M", "scripts/verify/free.test.js", { free: new Set(["scripts/verify/free.test.js"]) }).receipt, "self");
+  assert.equal(one("M", "scripts/tools/report.js", { t2: new Set(["scripts/tools/report.js"]) }).receipt, "attack");
+  assert.equal(one("M", "functions/src/x.js").receipt, "independent");
+});
+
+// The calendar tier is the merge gate's (diff-risk.js CALENDAR_PATHS, GATES.calendar). The tier tool names the same
+// paths so the receipt floor and the gate agree; this pins that the two lists stay the same set.
+test("the calendar rule agrees with diff-risk.js CALENDAR_PATHS on every calendar sample", () => {
+  const { classify } = require("./diff-risk");
+  for (const file of ["functions/src/lifecycle-dates.js", "functions/src/lifecycle-shift.js", "functions/test/calendar-oracle/x.js", "functions/test/calendar-oracle-known.json", "parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/x.json", "scripts/tools/calendar-oracle/x.py"]) {
+    assert.equal(classify([file]).tier, "calendar", "diff-risk: " + file);
+    assert.deepEqual([one("M", file).gate, one("M", file).receipt], ["calendar", "independent"], "risk-tier: " + file);
+  }
 });
 
 // The Macs check out on a file system that ignores letter case, so a path that differs from a policy path only in

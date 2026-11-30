@@ -23,7 +23,7 @@
    - **실 validator 보강** (읽기 전용, 부트 없음): 실제 `node scripts/build/ui-test-simulator.js destination …` → 유효 UDID rc=0 / name 전용 rc=2 / 외래 UDID rc=2 (실기기 `01B3A6E4-…7254` 기준).
    - **(c) 락**: 살아있는 pid(`sleep 60 &`)로 선점 → **rc=2, `another UI run owns <udid> (pid N)`**; 죽은 pid → **rc=0 회수 성공**; 정상 실행 후 **락 디렉터리 부재 확인**(trap 반납). 세 가지 모두 실측.
    - 락 선점 시 xcodebuild 미기동(BUILD_STARTED 없음)도 확인.
-6. **local-build 조건 판독 (실빌드 미실행)**: `scripts/build/local-build.sh:90` `if [ "$CLEAN_ONLY" = false ] && { [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; }` → `--clean-only`는 select를 건너뛰고, `--skip-tests` / `--device` 기존 동작은 불변. 내부 unit pass(`lib/test-passes.sh:157`)는 애초 `platform=iOS Simulator,id=$SIMULATOR_ID`를 쓰므로 id 기반 unit 런의 `sim-guard prepare` 유지는 레인 설계와 정합.
+6. **local-build 조건 판독 (실빌드 미실행)**: `scripts/build/local-build.sh:90` `if [ "$CLEAN_ONLY" = false ] && { [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; }` → `--clean-only`는 select를 건너뛰고, `--skip-tests` / `--device` 기존 동작은 불변. 내부 unit pass(`lib/test-passes.sh:156`)는 애초 `platform=iOS Simulator,id=$SIMULATOR_ID`를 쓰므로 id 기반 unit 런의 `sim-guard prepare` 유지는 레인 설계와 정합.
 7. 시뮬레이터를 부팅/삭제/최소화/숨기지 않았음. 저장소 파일을 수정하거나 커밋하지 않았음.
 
 ## 이전 리뷰 관측 정정 (정직성)
@@ -46,7 +46,7 @@
 ### MEDIUM — 둘 다 닫힘 (독립 확인)
 
 1. **MEDIUM-1(직접 동시 UI 실행 상호 배제) — 닫힘.** `xcodebuild-test.sh:104-117`: 원자적 `mkdir` 락 `${TMPDIR:-/tmp}/parentodo-ui-test-<udid>`, 살아있는 보유자면 rc=2, 죽은 pid면 회수, `trap … EXIT`로 반납. 실측 (c) 3건 + 신규 테스트 2개로 독립 확인. 잔여 한계는 LOW 수준(아래 LOW-2).
-2. **MEDIUM-2(비UI 분기 범위 확장 회귀) — 닫힘.** name 기반 destination이 다시 xcodebuild에 도달하고(실측 (a)), prepare는 `id=` 필드가 있을 때만 실행. dev/build 기준선 대비 id 기반 unit 런에 prepare가 남지만, 내부 유일 호출자(`lib/test-passes.sh:157`)가 id 기반으로 호출하는 레인 설계상 의도된 동작이고 문서화되어 있어 회귀가 아님. 회귀 성격의 절반(name 거부)이 제거되어 MEDIUM 요건 소멸.
+2. **MEDIUM-2(비UI 분기 범위 확장 회귀) — 닫힘.** name 기반 destination이 다시 xcodebuild에 도달하고(실측 (a)), prepare는 `id=` 필드가 있을 때만 실행. dev/build 기준선 대비 id 기반 unit 런에 prepare가 남지만, 내부 유일 호출자(`lib/test-passes.sh:156`)가 id 기반으로 호출하는 레인 설계상 의도된 동작이고 문서화되어 있어 회귀가 아님. 회귀 성격의 절반(name 거부)이 제거되어 MEDIUM 요건 소멸.
 
 ### LOW
 

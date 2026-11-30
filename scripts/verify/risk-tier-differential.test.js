@@ -15,6 +15,8 @@ const LISTED = [
   { id: "T2_PATHS leave the full gate (the list is empty)", old: "full", rules: ["t2-script"], tier: "T2", gate: "t2" },
   { id: "a test inside a skills, hooks, .claude or .agents folder loses the self receipt", old: "full", rules: ["policy"], tier: "T3", gate: "full", selfWas: true, selfNow: false },
   { id: "a docs file with AGENTS or CLAUDE in its name is policy (docs/research/agents/managed-agents-architecture.md)", old: "docs", rules: ["policy"], tier: "T3", gate: "full", selfWas: true, selfNow: false },
+  { id: "a calendar test loses the self receipt and needs the calendar gate", old: "full", rules: ["calendar"], tier: "T3", gate: "calendar", selfWas: true, selfNow: false },
+  { id: "calendar code, its oracle or its fixtures need the calendar gate", old: "full", rules: ["calendar"], tier: "T3", gate: "calendar" },
 ];
 // No tracked path is a test inside a policy folder, so the last LISTED row needs made-up paths to show.
 const MADE_UP = ["scripts/build/hooks/pre-push.test.js", "functions/test/skills/a.test.js", "parentodo-ios/ParentodoTests/hooks/HookTests.swift"];

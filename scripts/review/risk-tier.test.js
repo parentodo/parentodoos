@@ -26,7 +26,7 @@ test("a lane that edits the tier tool to call scripts T0 is still judged T3 by t
   const plan = runLib(repo.dir, "risk_plan", [base, lane]);
   assert.equal(plan.status, 0, plan.stderr);
   const got = fields(plan.stdout);
-  assert.deepEqual([got.TIER, got.TOKENS, got.GATE, got.ACCEPTS, got.RECEIPT], [["T3"], ["gate"], ["full"], ["full"], ["independent"]]);
+  assert.deepEqual([got.TIER, got.TOKENS, got.GATE, got.ACCEPTS, got.RECEIPT], [["T3"], ["gate"], ["full"], ["full,calendar"], ["independent"]]);
   assert.match(runLib(repo.dir, "risk_tier", [base, lane]).stdout, /^T3\ngate\n[^\n]+\n$/);
 });
 

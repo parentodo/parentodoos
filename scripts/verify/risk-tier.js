@@ -36,6 +36,9 @@ const FN_TEST = /^functions\/test\//;
 const FN_UNIT_TEST = /^functions\/test\/(?![^/]*\.integration\.test\.js$)[^/]+\.test\.js$/;
 const SCRIPT_TEST = /^scripts\/.*\.test\.js$/;
 const SERVER = /^functions\/(src\/|index\.js$)|^firestore\.|^storage\.rules$|^firebase(\.[\w-]+)?\.json$|^\.firebaserc$/;
+// The merge gate runs calendar oracle tier B on top of the full gate for these paths (diff-risk.js CALENDAR_PATHS and
+// GATES.calendar); the two lists name the same paths on purpose, and risk-tier.test.js pins that they agree.
+const CALENDAR = /^functions\/src\/lifecycle-(dates|shift|selection|operations|retention)\.js$|^functions\/test\/calendar-oracle\/|^functions\/test\/calendar-oracle-known\.json$|^parentodo-ios\/ParentodoTests\/Fixtures\/CalendarOracle\/|^scripts\/tools\/calendar-oracle\//;
 const CONFIG = /(^|\/)package(-lock)?\.json$|(^|\/)project\.yml$|^\.github\//;
 const isTest = (file) => IOS_TEST.test(file) || FN_TEST.test(file) || SCRIPT_TEST.test(file);
 const gone = (c) => c.status === "D";
@@ -48,6 +51,7 @@ const RULES = [
   row("gitlink", (c) => c.oldMode === "160000" || c.newMode === "160000", "T3", "unknown", "full", "independent", "a submodule link"),
   row("case-clash", (c, f) => f.clash.has(c.path), "T3", "unknown", "full", "independent", "a path that differs from another path only in letter case"),
   row("policy", POLICY, "T3", "policy", "full", "independent", "policy or agent configuration"),
+  row("calendar", CALENDAR, "T3", "server", "calendar", "independent", "calendar code, its oracle or its fixtures"),
   row("ios-design-test-lost", (c) => gone(c) && IOS_TEST.test(c.path) && DESIGN.test(c.path), "T3", "ios", "design", "independent", "a deleted design test"),
   row("ios-design-test", (c) => IOS_TEST.test(c.path) && DESIGN.test(c.path), "T3", "ios", "design", "self", "design tests of the app"),
   row("ios-test", (c) => !gone(c) && IOS_TEST.test(c.path), "T3", "ios", "full", "self", "tests of the app"),
@@ -72,9 +76,10 @@ const RULES = [
 // --prove-t2 has to pass with it.
 const T2_PATHS = Object.freeze([]);
 
-// Which gates a stamp of each kind stands for. Not a rank: the design rows run no script test.
-const COVERS = { full: ["full", "design", "t2", "t1", "t0"], design: ["design"], t2: ["t2", "t1", "t0"], t1: ["t1", "t0"], t0: ["t0"] };
-const GATE_KINDS = ["t0", "t1", "t2", "design", "full"];
+// Which gates a stamp of each kind stands for. Not a rank: the design rows run no script test. The calendar gate runs
+// the full rows plus calendar oracle tier B, so a calendar stamp covers every kind, and no other kind covers calendar.
+const COVERS = { calendar: ["calendar", "full", "design", "t2", "t1", "t0"], full: ["full", "design", "t2", "t1", "t0"], design: ["design"], t2: ["t2", "t1", "t0"], t1: ["t1", "t0"], t0: ["t0"] };
+const GATE_KINDS = ["t0", "t1", "t2", "design", "full", "calendar"];
 const accepts = (gate) => GATE_KINDS.filter((kind) => COVERS[kind].includes(gate));
 
 // The rows of the short gates. {base} becomes the base sha, so the pass of a range-dependent row cannot stand for
@@ -95,7 +100,7 @@ const SHORT_ROWS = {
 // none of them (preflight-doctor.test.js refuses a test that reads an app file the script-test digest lacks). The
 // selector row picks tests by their recorded inputs and misses these, so every t0 and t1 gate runs them: this list,
 // plus each test the deps listing of the base records with a whole-tree input. The t2 gate runs every script test.
-const SCANNERS = ["scripts/verify/check-shell-pipefail.test.js", "scripts/verify/check-test-hygiene.test.js", "scripts/verify/check-test-no-skip.test.js", "scripts/verify/preflight-doctor.test.js"];
+const SCANNERS = ["scripts/build/gate-hold.test.js", "scripts/build/push-std.test.js", "scripts/verify/check-shell-pipefail.test.js", "scripts/verify/check-test-hygiene.test.js", "scripts/verify/check-test-no-skip.test.js", "scripts/verify/preflight-doctor.test.js"];
 const DEPS_LISTING = "scripts/verify/script-test-deps.txt";
 const WHOLE_TREE_INPUTS = ["*", "scripts/", "parentodo-ios/scripts/"];
 const SCAN = { cmd: "node --test {scanners}" };
@@ -116,6 +121,7 @@ const higher = (order, a, b) => (order.indexOf(a) >= order.indexOf(b) ? a : b);
 // t1 or t2 is the full gate.
 function joinGate(a, b) {
   if (a === b) return a;
+  if (a === "calendar" || b === "calendar") return "calendar";
   if (a === "design" || b === "design") return a === "t0" || b === "t0" ? "design" : "full";
   return higher(["t0", "t1", "t2", "full"], a, b);
 }
@@ -257,7 +263,7 @@ function factsFor(head, changes, cwd = process.cwd()) {
 
 const UNKNOWN = { tier: "T3", tokens: ["unknown"], gate: "full", accepts: ["full"], receipt: "independent", rows: [], hits: [] };
 
-/** The verdict of base..head with the gate that can run today, the stamps that cover it and the short rows. */
+/** The verdict of base..head with the gate that can run today, the gate kinds that cover it and the short rows. */
 function planFor(base, head, cwd = process.cwd()) {
   const changes = changesOf(base, head, cwd);
   if (!changes) return { ...UNKNOWN, reason: "The base " + base.slice(0, 12) + " is not an ancestor of " + head.slice(0, 12) + "; merge the base into the lane first." };
