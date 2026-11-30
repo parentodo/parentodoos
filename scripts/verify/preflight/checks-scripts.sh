@@ -204,6 +204,11 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/Models/NotificationDescriptor.swift
   parentodo-ios/Parentodo/Sources/Models/BriefingScheduler+Descriptors.swift
   parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/
+  parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift
+  parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltPrewarm.swift
+  parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift
+  parentodo-ios/Parentodo/Sources/Views/Main/MainTabView.swift
+  parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift
   parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
   parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json
   parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/
@@ -211,6 +216,8 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/ParentodoTests/FormalReconciler/FormalReconcilerGraphCatalog.swift
   parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/shift/graph.json
   parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift
+  parentodo-ios/ParentodoTests/DSMetricTests.swift
+  parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift
 )
 
 script_tests_digest_inputs() {

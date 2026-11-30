@@ -7,7 +7,7 @@ const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { main, reconcilerInputs, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
 const { parseCoverage } = require("./check-formal-sync");
-const { GATES, tierOf } = require("./diff-risk");
+const { GATES, RANK, tierOf } = require("./diff-risk");
 
 const REPO = path.resolve(__dirname, "../..");
 // The sha256 of the GitHub release v1.7.4 tla2tools.jar (TLC "2.19 of 08 August 2024"); the latest release (v1.8.0) has other bytes.
@@ -265,7 +265,7 @@ test("only the full merge gate runs the model check, so a design-gate Mac needs 
 test("every model input is full tier, so a design-only diff cannot change what the model checks", () => {
   const covered = parseCoverage(fs.readFileSync(path.join(REPO, SKILL, "coverage.txt"), "utf8")).files;
   assert.ok(covered.length > 0, "coverage.txt lists files");
-  for (const f of [...covered, CHECK, CURRENT, SKILL + "/coverage.txt", TRACES + "tlc/tlc-0001.json"]) assert.equal(tierOf(f).tier, "full", f);
+  for (const f of [...covered, CHECK, CURRENT, SKILL + "/coverage.txt", TRACES + "tlc/tlc-0001.json"]) assert.ok(RANK[tierOf(f).tier] >= RANK.full, f + ": " + tierOf(f).tier);
 });
 
 test("every reconciler model input is full tier, so the design gate's formal step skips only a diff with none", () => {

@@ -1,0 +1,7 @@
+# The checks the commit hook (run-checks.sh --staged and --commit-msg) leaves to pre-push: <check-id><TAB><reason>.
+# A check that is not listed runs at every commit. The merge gate and every push run all of them.
+# scripts/verify/hook-tiers.test.js pins this set; contract in scripts/verify/checks.d/README.
+11-architecture	builds the ArchitectureRules checker on a new rules version (about 7 minutes on an Intel Mac, 5 on the M4)
+32-arch-baseline-sites	runs the architecture checker over the whole tree on a baseline change, so it needs the check 11 build
+43-formal-model	runs the TLC trace export when the formal model changes (5 s idle, 23 to 27 s under load)
+50-functions-tests	runs tests, and the commit hook runs none (owner decision 2026-11-29)
