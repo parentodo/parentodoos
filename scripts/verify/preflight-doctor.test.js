@@ -348,7 +348,7 @@ test("script tests skip a run whose inputs match the last pass, and rerun when a
 
   writeFile(root, "parentodo-ios/ParentodoTests/FeatureTests.swift", "struct FeatureTests { let x = 1 }\n");
   runScriptTests(root, env);
-  assert.equal(runCount(), 1, "an app test edit no script test reads reran the script tests");
+  assert.equal(runCount(), 1, "an app test edit outside the script-test digest reran the script tests");
 
   writeFile(root, "parentodo-ios/Parentodo/Sources/Feature.swift", "struct Feature { let x = 1 }\n");
   runScriptTests(root, env);
