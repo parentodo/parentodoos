@@ -11,9 +11,16 @@
 //     side        "all" (default, deleted paths too), "present" (paths the new side still has, for a check that
 //                 reads them) or "deleted"
 //     paths       git pathspecs that limit the list
-// isHarness(path): whether a path decides how every check runs (HARNESS). A lane push that changes one runs every check
-// --all on the whole tree (review r6 of hooks-targeted). A file that changes how one push-range check runs goes on that
-// check's runner list instead (scripts/verify/checks.d/README).
+//     encoding    how names are decoded: "utf8" (default), or "latin1" to keep every byte of a name that is not UTF-8
+// isHarness(path): whether a path decides how every check runs (HARNESS), the code that decides how the checks run
+// rather than what they judge. A change to any of it makes a targeted run (run-checks.sh --range, a lane pre-push)
+// unsafe: the checks that would judge the change are the ones it changes, and the per-check trigger lists cannot name
+// every helper (review r6 of hooks-targeted: a broken scripts/build/build-paths.sh passed a lane push). Such a change
+// gets every check with --all on the whole tree; a file that changes how one push-range check runs goes on that
+// check's runner list instead (scripts/verify/checks.d/README). changed-paths.test.js walks the scripts a check names
+// by path (literal, "$(dirname "$0")" and "$root" forms, relative requires) and fails on one outside this list. Inputs
+// a check reads by other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder and its
+// fixtures) are covered by that check's own --staged trigger list, not by this one.
 // Command line, for shell checks (prints one path per line, or NUL-separated with -z; run from the repo root):
 //   node scripts/verify/lib/changed-paths.js --staged [--present|--deleted] [--harness] [-z] [-- <pathspec>...]
 //   node scripts/verify/lib/changed-paths.js --from <rev> [--to <rev>] [--present|--deleted] [--harness] [-z] [-- <pathspec>...]
@@ -78,13 +85,13 @@ function symlinkProblems(root = process.cwd()) {
 
 const FILTERS = { all: [], present: ["--diff-filter=d"], deleted: ["--diff-filter=D"] };
 
-function changedPaths({ root = process.cwd(), staged = false, from, to, side = "all", paths = [] } = {}) {
+function changedPaths({ root = process.cwd(), staged = false, from, to, side = "all", paths = [], encoding = "utf8" } = {}) {
   if (!FILTERS[side]) throw new Error(`changedPaths: side is all, present or deleted, not ${side}`);
   if (staged === Boolean(from) || (to && !from)) throw new Error("changedPaths: give staged, or from (and to)");
   const args = ["diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", "--no-relative", ...FILTERS[side]];
   if (staged) args.push("--cached");
   else args.push(from, ...(to ? [to] : []));
-  const out = execFileSync("git", [...args, "--", ...paths], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const out = execFileSync("git", [...args, "--", ...paths], { cwd: root, encoding, maxBuffer: 256 * 1024 * 1024 });
   return out.split("\0").filter(Boolean);
 }
 

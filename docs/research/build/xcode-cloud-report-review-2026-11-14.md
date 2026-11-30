@@ -101,7 +101,7 @@ Apple 문서는 `GET /v1/ciBuildActions/{id}/testResults`를 제공한다. 설�
 
 ### P2-1. 얕은 클론과 리뷰 영수증 계약
 
-`scripts/review/review-receipt.sh:53`은 `git merge-base --is-ancestor`로 base와 head의 계보를 검사한다. 73행은 base가 head의 조상이어야 하고, 154-166행은 rev가 영수증 범위 안에 있어야 한다고 요구한다. 전체 이력이 없는 얕은 체크아웃에서는 이 검사가 실패할 수 있다. 원본 파이프라인 보고서 §6도 "얕은 클론"을 차단 요소로 적었다.
+`scripts/review/review-receipt.sh:28`의 `is_ancestor`는 `git merge-base --is-ancestor`로 base와 head의 계보를 검사한다. 73행은 base가 head의 조상이어야 하고, 154-166행은 rev가 영수증 범위 안에 있어야 한다고 요구한다. 전체 이력이 없는 얕은 체크아웃에서는 이 검사가 실패할 수 있다. 원본 파이프라인 보고서 §6도 "얕은 클론"을 차단 요소로 적었다.
 
 최종 169행은 리뷰 영수증이 Git common 디렉터리에 연결된다고만 하고, 229-235행의 미검증 범위에도 체크아웃 깊이가 없다. Cloud 체크아웃이 전체 이력을 주는지 확인하고, 필요하면 `ci_post_clone.sh`에서 `git fetch --unshallow`를 실행해야 한다.
 
@@ -171,7 +171,7 @@ executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
 | 테스트 액션은 테스트용 빌드를 수행하므로 별도 Build 액션이 필수는 아니다. | 최종 147 | Apple "Configuring your Xcode Cloud workflow's actions": "Adding a test action builds your app or framework for testing. You don't need to add a build action to run your tests." |
 | 자동 서명이 요구되고, 공유 scheme과 archive 액션이 필요하다. | 최종 159 | Apple "Setting up your project to use Xcode Cloud": "Allow Xcode to manage signing for you." / "Use shared schemes." / "Enable the archive action for the scheme that builds your app or framework." |
 | 테스트 destination은 workflow 환경에 종속된다. | 최종 230 | 같은 actions 문서: "Available destinations depend on the workflow's environment setting." |
-| 저장소 근거 R3-R6의 줄 범위가 실제 내용과 맞는다. | 최종 264-267 | `emulator-lib.sh:80-96` 포트·상태, `scripts/build/build-slot.sh`의 `slot_is_live`·`choose_derived_data` owner·derived, `release-verify.sh:18-61` 브랜치·시뮬레이터·게이트, `scripts/review/review-receipt.sh:19-20,71-87,221-241` 영수증·보고서·실행 수. |
+| 저장소 근거 R3-R6의 줄 범위가 실제 내용과 맞는다. | 최종 264-267 | `emulator-lib.sh:78-96` 포트·상태, `scripts/build/build-slot.sh`의 `slot_is_live`·`choose_derived_data` owner·derived, `release-verify.sh:18-61` 브랜치·시뮬레이터·게이트, `scripts/review/review-receipt.sh:19-20` 영수증·보고서·실행 수(`cmd_record`, `cmd_verify_report_one`). |
 | 세 레인 작업 트리가 같은 기준 커밋에서 시작했다. | 최종 269 | `xcloud-research`, `xcloud-build`, `xcloud-api`의 `git rev-parse HEAD`가 모두 `6d284639e0e5a4099f3b0fd254b780473da2b00c`다. |
 
 ## 4. 원본 레인의 알려진 오류 처리

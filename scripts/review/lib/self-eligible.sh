@@ -23,11 +23,19 @@ is_self_path() {
 }
 
 # True when <from>..<to> touches only docs/tests and drops no test or test file (--no-renames shows a rename as a delete). Sets SELF_REASON when it does not.
+# <only>, when given, limits which changed files are judged: a newline-framed list of printf %q names, each of which
+# must be changed in the range. The test checks still read the whole range.
 SELF_REASON=""
 self_eligible() {
-  local from="$1" to="$2" meta path any=0 touches_tests=0 bad="" out old_mode new_mode
+  # In a UTF-8 locale read -d '' swallows the NUL after a name that ends in a lead byte and loses the next record.
+  local LC_ALL=C
+  local from="$1" to="$2" only="${3-}" meta path key seen=$'\n' any=0 touches_tests=0 bad="" out old_mode new_mode
   while IFS= read -r -d '' meta; do
     IFS= read -r -d '' path
+    if [ -n "$only" ]; then
+      printf -v key '%q' "$path"
+      case "$only" in *$'\n'"$key"$'\n'*) seen="$seen$key"$'\n' ;; *) continue ;; esac
+    fi
     any=1
     read -r old_mode new_mode _ _ status <<<"${meta#:}"
     if [ "$old_mode" = 160000 ] || [ "$new_mode" = 160000 ]; then
@@ -40,6 +48,9 @@ self_eligible() {
       touches_tests=1
     fi
   done < <(git -c core.quotePath=false diff --raw -z --no-renames "$from" "$to")
+  while IFS= read -r key; do
+    case "$seen" in *$'\n'"$key"$'\n'*) ;; *) [ -z "$key" ] || bad="$bad  $key (not changed in $from..$to)"$'\n' ;; esac
+  done <<<"$only"
   if [ "$any" -eq 0 ]; then
     SELF_REASON="independent receipt is required: $from..$to changes no files, so there is nothing a self receipt can cover"
     return 1

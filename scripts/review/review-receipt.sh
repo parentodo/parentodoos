@@ -47,6 +47,8 @@ source "$SCRIPT_DIR/lib/covering-candidates.sh"
 source "$SCRIPT_DIR/lib/report-rules.sh"
 # shellcheck source=scripts/review/lib/direct-exempt.sh
 source "$SCRIPT_DIR/lib/direct-exempt.sh"
+# shellcheck source=scripts/review/lib/receipt-chain.sh
+source "$SCRIPT_DIR/lib/receipt-chain.sh"
 # shellcheck source=scripts/review/lib/merge-shape.sh
 source "$SCRIPT_DIR/lib/merge-shape.sh"
 
@@ -55,26 +57,6 @@ is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
 field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
-
-# Paths where a merge commit holds content that neither parent had: an added or removed line in every parent's column
-# (a conflict resolution that only keeps lines from the sides shows none), a binary, or a mode-only change.
-merge_own_paths() {
-  local parents
-  parents="$(git rev-list --parents -n 1 "$1" | wc -w | tr -d ' ')"
-  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | LC_ALL=C n="$((parents - 1))" awk 'BEGIN { n = ENVIRON["n"] + 0 }
-    BEGIN { for (i = 0; i < n; i++) { plus = plus "+"; minus = minus "-" } }
-    function flush() { if (path != "" && (own || !hunk)) print path }
-    /^diff --cc / { flush(); path = substr($0, 11); own = 0; hunk = 0; next }
-    /^Binary files .*differ$/ && !hunk { own = 1; next }
-    /^@@/ { hunk = 1; next }
-    hunk { p = substr($0, 1, n); if (p == plus || p == minus) own = 1 }
-    END { flush() }'
-}
-
-own_content_message() {
-  printf 'a merge on the integration line may not add content of its own, but %s does in:\n%s\nresolve the conflict on the lane (merge dev/build into the lane) and get that receipted' \
-    "$1" "$(printf '%s\n' "$2" | sed 's/^/  /')"
-}
 
 # An independent receipt at this head that is not APPROVE: a lane may not self-approve past it.
 independent_rejection() {
@@ -126,6 +108,7 @@ cmd_record() {
     fail "range head $head_sha is not this worktree's HEAD; pass --allow-non-head to record it anyway"
   fi
   [ -n "$base_sha" ] || fail "could not resolve base $base"
+  record_link_rules "$base_sha" "$head_sha" "$self" "$verdict" || fail "$CHAIN_REASON"
   if ! is_ancestor "$base_sha" "$head_sha"; then
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
   fi
@@ -228,7 +211,7 @@ verify_with() {
   for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
-  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected="" line_fail=0
+  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected="" line_fail=0 CHAIN_REASON="" CHAIN_LANDING_FAIL="" chain_tried=""
   # A line or pull merge changes nothing of its own, so the receipt of its merged side covers it. A lane merge needs
   # its own receipt.
   local parent_list first_parent merged_parent own_paths shape=lane
@@ -244,8 +227,10 @@ verify_with() {
       own_fail="$(own_content_message "${rev_sha:0:12}" "$own_paths")"
     elif [ "$shape" = pull ] && ! is_clean_merge "$rev_sha" "$first_parent" "$merged_parent"; then
       own_fail="$(clean_merge_message "${rev_sha:0:12}")"
-    elif [ "$shape" = line ] && [ -n "$RANGE_BASE" ] && ! keeps_both_sides "$rev_sha" "$first_parent" "$merged_parent"; then
-      # Before any receipt lookup, so no way of covering the merged parent can land a merge that drops a side.
+    elif [ "$shape" = line ] && { [ -n "$RANGE_BASE" ] || [ -n "${MERGE_TREE_CHECK:-}" ]; } && ! keeps_both_sides "$rev_sha" "$first_parent" "$merged_parent"; then
+      # Before any receipt lookup, so no way of covering the merged parent can land a merge that drops a side. This
+      # runs for the merge being committed (MERGE_TREE_CHECK) as well as for a range, so a receipt of the merged
+      # parent or a chain over it cannot land a pick that drops the first parent's change.
       own_fail="$(clean_merge_message "${rev_sha:0:12}" line)"
       line_fail=1
     else
@@ -271,6 +256,10 @@ verify_with() {
           "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
         return 0
       done
+      # A stacked landing is covered by a contiguous chain of receipts that no lone receipt covers.
+      chain_tried=1
+      if [ -n "$base_sha" ] && chain_cover "$merged_parent" "$first_parent" "$rev_sha" "merged parent ${merged_parent:0:12} of ${rev_sha:0:12}"; then return 0; fi
+      own_fail="${CHAIN_LANDING_FAIL:-$own_fail}"
     fi
   fi
 
@@ -314,6 +303,8 @@ verify_with() {
     printf '%s: APPROVE receipt %s covers %s..%s\n' "$PROG" "$r_base" "$r_head" "$rev_sha"
     return 0
   done
+  if [ -n "$base_sha" ] && [ -z "$chain_tried$own_fail" ] && chain_cover "$rev_sha" "$base_sha" "$rev_sha" "$rev_sha"; then return 0; fi
+  own_fail="${CHAIN_LANDING_FAIL:-$own_fail}"
 
   if [ -n "$verdict_fail" ]; then
     fail "verdict is $(field verdict "$verdict_fail") for $rev_sha, not APPROVE ($verdict_fail)"
@@ -325,12 +316,12 @@ verify_with() {
     fail "$own_fail"
   fi
   if [ -n "$base_fail" ]; then
-    fail "wrong base for $rev_sha: receipt base $(field baseSha "$base_fail") is not on the reviewed line"
+    fail "wrong base for $rev_sha: receipt base $(field baseSha "$base_fail") is not on the reviewed line${CHAIN_REASON:+ (chain: $CHAIN_REASON)}"
   fi
   if [ -n "$cover_fail" ]; then
-    fail "range does not cover $rev_sha: receipt $(field baseSha "$cover_fail")..$(field headSha "$cover_fail") stops before it"
+    fail "range does not cover $rev_sha: receipt $(field baseSha "$cover_fail")..$(field headSha "$cover_fail") stops before it${CHAIN_REASON:+ (chain: $CHAIN_REASON)}"
   fi
-  fail "no receipt for $rev_sha ($RECEIPTS_DIR has none that apply)"
+  fail "no receipt for $rev_sha ($RECEIPTS_DIR has none that apply)${CHAIN_REASON:+ (chain: $CHAIN_REASON)}"
 }
 
 merged_heads_into() {
@@ -340,10 +331,11 @@ merged_heads_into() {
   if merge_head="$(git rev-parse --verify --quiet MERGE_HEAD)"; then
     heads+=("$merge_head")
   else
+    # git deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha>=<ref> instead.
     while IFS= read -r sha; do heads+=("$sha"); done \
       < <(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,64\}\)=.*/\1/p')
   fi
-  eval "$var_name=(\"\${heads[@]}\")"
+  eval "$var_name=(\${heads[@]+\"\${heads[@]}\"})"
 }
 
 cmd_verify_report() {
@@ -383,6 +375,7 @@ cmd_verify_report_one() {
       self_fail="${self_fail:-$SELF_REASON}"
     done
   fi
+  if chain_reports_for "$rev_sha" "$landing_from" "$landing_to" "$covering"; then return; fi
   [ -n "$covering" ] || [ -z "$self_fail" ] || fail "$self_fail"
   if [ -z "$covering" ]; then
     # A lane merging dev/build often merges a merge commit made there. verify accepts such a merge through the
@@ -442,15 +435,7 @@ cmd_verify_report_one() {
 
 cmd_verify_merge() {
   local -a merged_heads=()
-  local merge_head
-  if merge_head="$(git rev-parse --verify --quiet MERGE_HEAD)"; then
-    merged_heads+=("$merge_head")
-  else
-    # git deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha>=<ref> instead.
-    local sha
-    while IFS= read -r sha; do merged_heads+=("$sha"); done \
-      < <(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,64\}\)=.*/\1/p')
-  fi
+  merged_heads_into merged_heads
   [ "${#merged_heads[@]}" -gt 0 ] || fail "no merge in progress: MERGE_HEAD and GITHEAD_* are missing"
 
   local head_sha merge_base merged tmp=""
@@ -472,8 +457,9 @@ cmd_verify_merge() {
   done
   # merge-base..merged is not what this commit lands: the index can take the lane's copy of a file dev/build changed,
   # and in a criss-cross git may pick the base that hides a revert. Check the commit about to be made the way range
-  # mode checks the merge commit once made, so a self receipt is judged on HEAD..merge and both modes agree.
-  [ -z "$tmp" ] || cmd_verify --base "$head_sha" "$tmp" >/dev/null
+  # mode checks the merge commit once made: a self receipt is judged on HEAD..merge, either mode refuses a merge that
+  # drops a side, and both modes agree.
+  [ -z "$tmp" ] || MERGE_TREE_CHECK=1 cmd_verify --base "$head_sha" "$tmp" >/dev/null
 }
 
 cmd_range() {

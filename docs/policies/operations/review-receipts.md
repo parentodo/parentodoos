@@ -31,6 +31,13 @@
 
 - **머지 자체의 내용 규칙**: dev/build 쪽(HEAD 가 dev/build 의 조상이거나 dev/build ref 가 없음)에서 만든 머지는 자체 내용이 없어야 통과한다. 머지 커밋의 `git diff-tree -p --cc` 에서 부모 수 N 만큼의 `+` 또는 `-` 로 시작하는 줄, 바이너리, 훅이 없는 모드 변경이 자체 내용이다. 충돌 해결에서 양쪽 줄만 남기면 `+ `/` +` 줄만 나오므로 통과하고, 새 줄을 쓰면 거부된다. 커밋된 머지(`verify`, CI)는 이 경우 merged-parent 단축 경로가 적용되지 않고 오류가 자체 내용 경로와 "레인에 dev/build 를 머지해 해결하고 그 결과를 영수증으로 받으라" 는 안내를 낸다. 진행 중인 머지(`verify-merge`)는 `git write-tree` + `git commit-tree` 로 임시(dangling) 머지 커밋을 만들어 같은 검사를 한다. 레인이 dev/build 를 자기 쪽으로 머지하는 반대 방향은 그대로이며, 그 내용은 레인의 다음 영수증 범위에서 net diff 로 판단한다.
 
+## 영수증 사슬
+
+- 영수증 한 장이 덮지 못할 때만 본다(`scripts/review/lib/receipt-chain.sh`). 사슬 R1..Rn 이 want..anchor 를 덮는 조건: Rn 의 head 가 anchor 와 같은 SHA 이고(링크 안쪽 커밋은 그 링크의 diff 에 보이지 않는 코드를 담을 수 있다), i < n 마다 R(i+1) 의 base 가 Ri 의 head 와 같은 SHA 이며(조상이면 안 된다), R1 의 base 가 want 의 역사에 있다. want 는 `verify --base` 값(훅은 merge-base, 범위 검사는 첫 부모), anchor 는 검사하는 rev(머지 커밋이면 병합되는 부모)다. 그러면 착지하는 커밋마다 정확히 한 링크의 범위에 든다.
+- 링크는 anchor 에서 거꾸로 store 에서 이름으로 찾는다: `<head>.json`, 없으면 `<head>.self.json`. `<head>.json` 이 APPROVE 가 아니면 self 파일을 보지 않고 거부한다. 링크마다 APPROVE, 40자 SHA, 파일 이름이 head 와 kind 에 맞음, base 가 head 의 진짜 조상임을 본다. self 링크는 그 head 에 독립 거부가 없고 자기 범위가 self 적격이어야 한다. 두 링크가 같은 보고서 경로나 같은 보고서 내용을 쓰면 거부한다. 링크는 8개까지다.
+- 사슬이 들이는 것(머지 경로는 첫 부모..머지, 그 밖은 want..rev)을 통째로 판단한다(`scripts/review/lib/chain-landing.js`). 들이는 경로가 어느 링크도 바꾸지 않은 경로면 거부한다: 레인의 낡은 사본이 수정을 되돌리는 것이다. 독립 링크가 아직 착지하지 않은 자기 부분(want 와의 merge-base..head)에서 바꾸지 않은 경로는 읽은 리뷰어가 없으므로, 그 경로들이 들이는 범위에서 self 적격이어야 한다(테스트 제거·고정값 검사는 범위 전체로 한다). 그래서 self 링크가 dev/build 의 수정이나 테스트를 되돌리는 혼합 사슬, train 머지와 octopus 머지의 낡은 선택도 거부된다.
+- `verify-report` 는 사슬의 모든 링크 보고서를 각자의 head 로 검사한다.
+
 ## 오류 사유
 
 - 영수증 불일치 오류는 해당 rev 와 관련된 영수증만 사유로 든다: rev 를 덮는데 base 가 줄 밖이면 `wrong base`, rev 이전에서 끝나면 `does not cover`, 둘 다 아닌 다른 레인의 영수증은 무시하고 `no receipt for` 로 떨어진다. 보고 순서는 verdict, self, 자체 내용, base, cover, none 이다.

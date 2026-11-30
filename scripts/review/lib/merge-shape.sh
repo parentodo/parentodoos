@@ -27,6 +27,26 @@ merge_shape() { # <first parent> <merged parent>
   if [ -n "$RANGE_BASE" ] && [ "$2" = "$origin_tip" ]; then echo pull; else echo lane; fi
 }
 
+# Paths where a merge commit holds content that neither parent had: an added or removed line in every parent's column
+# (a conflict resolution that only keeps lines from the sides shows none), a binary, or a mode-only change.
+merge_own_paths() {
+  local parents
+  parents="$(git rev-list --parents -n 1 "$1" | wc -w | tr -d ' ')"
+  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | LC_ALL=C n="$((parents - 1))" awk 'BEGIN { n = ENVIRON["n"] + 0 }
+    BEGIN { for (i = 0; i < n; i++) { plus = plus "+"; minus = minus "-" } }
+    function flush() { if (path != "" && (own || !hunk)) print path }
+    /^diff --cc / { flush(); path = substr($0, 11); own = 0; hunk = 0; next }
+    /^Binary files .*differ$/ && !hunk { own = 1; next }
+    /^@@/ { hunk = 1; next }
+    hunk { p = substr($0, 1, n); if (p == plus || p == minus) own = 1 }
+    END { flush() }'
+}
+
+own_content_message() {
+  printf 'a merge on the integration line may not add content of its own, but %s does in:\n%s\nresolve the conflict on the lane (merge dev/build into the lane) and get that receipted' \
+    "$1" "$(printf '%s\n' "$2" | sed 's/^/  /')"
+}
+
 # git merge-tree --write-tree of two commits into MERGE_TREE_OUT: the tree, then one "<mode> <object> <stage> <path>" line
 # per conflicted path's stages and, given a merge, "D <path>" per path where the merge differs from that tree and "K <path>"
 # per differing conflicted path whose resolution keeps both sides (kept_conflict).
