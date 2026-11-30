@@ -36,6 +36,14 @@ const BIN = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-lease-bin-"))
 process.on("exit", () => fs.rmSync(BIN, { recursive: true, force: true }));
 fs.writeFileSync(path.join(BIN, "firebase"), FAKE_FIREBASE, { mode: 0o755 });
 fs.writeFileSync(path.join(BIN, "lsof"), FAKE_LSOF, { mode: 0o755 });
+// A loaded machine: every node and perl start costs a second before it runs.
+const SLOW_BIN = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-slow-bin-"));
+process.on("exit", () => fs.rmSync(SLOW_BIN, { recursive: true, force: true }));
+const PERL = spawnSync("/bin/bash", ["-c", "command -v perl"], { encoding: "utf8" }).stdout.trim();
+for (const [name, real] of [["node", process.execPath], ["perl", PERL]]) {
+  fs.writeFileSync(path.join(SLOW_BIN, name), "#!/bin/bash\nsleep 1\nexec " + JSON.stringify(real) + ' "$@"\n', { mode: 0o755 });
+}
+const SLOW_PATH = SLOW_BIN + ":" + BIN + ":" + process.env.PATH;
 
 function harness(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-lease-"));
@@ -71,7 +79,8 @@ function harness(t) {
       exited.then(({ stderr: text }) => { const m = pattern.exec(text); if (m) return m; throw new Error("run " + tag + " ended without " + pattern + ": " + text); }),
     ]);
     const started = async () => Number((await waitFor(/fake firebase started on auth port (\d+)/))[1]);
-    return { exited, waitFor, started };
+    const kill = () => { try { process.kill(-child.pid, "SIGKILL"); } catch {} return exited; };
+    return { exited, waitFor, started, kill };
   }
   const release = (tag) => fs.writeFileSync(path.join(root, "release-" + tag), "");
   // Holds an offset's lease the way run-functions-emulator-suite.sh takes it, until the case ends.
@@ -132,15 +141,47 @@ test("a run passes over an offset a functions emulator suite holds: one lease fo
   assert.equal((await a.exited).code, 0);
 });
 
-test("a run waits while every offset is leased, and gives up at its limit", async (t) => {
-  const h = harness(t);
+async function holdEveryOffset(h) {
   const offsets = read(SCRIPT).match(/^RULES_OFFSETS=\(([\d ]+)\)$/m)[1].split(" ").map(Number);
   for (const offset of offsets) await h.holdAsFunctionsSuite(offset);
-  // Bash's SECONDS counts whole seconds, so a limit of 1 can run out before the first wait; 3 always waits once.
-  const refused = await h.run("a", [], { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "3" }).exited;
+}
+
+// The budget is far past any pass, so the progress line comes however slow the machine is; the case then kills the run.
+async function waitsAndReports(t, env) {
+  const h = harness(t);
+  await holdEveryOffset(h);
+  const waiter = h.run("a", [], { ...env, PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "18000" });
+  await waiter.waitFor(/every offset \([\d ]+\) is leased or in use; waited \d+s of 18000s/);
+  const { stderr } = await waiter.kill();
+  assert.doesNotMatch(stderr, /fake firebase started|gave up/);
+}
+
+test("a run waits while every offset is leased, reports its wait, and never starts firebase", (t) => waitsAndReports(t, {}));
+
+test("on a loaded machine a run waits while every offset is leased, reports its wait, and never starts firebase", (t) => waitsAndReports(t, { PATH: SLOW_PATH }));
+
+test("with a wait of 0 a run gives up after one pass over leased offsets, however slow the machine", async (t) => {
+  const h = harness(t);
+  await holdEveryOffset(h);
+  const refused = await h.run("a", [], { PATH: SLOW_PATH, PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "0" }).exited;
   assert.equal(refused.code, 2, refused.stderr);
-  assert.match(refused.stderr, /every offset \([\d ]+\) is leased or in use; waited/);
-  assert.match(refused.stderr, /gave up after 3s: every rules suite offset \([\d ]+\) is leased or its ports are in use/);
+  assert.match(refused.stderr, /gave up after 0s: every rules suite offset \([\d ]+\) is leased or its ports are in use/);
+  assert.doesNotMatch(refused.stderr, /fake firebase started/);
+});
+
+test("with no lsof on PATH a run refuses at once and says why", async (t) => {
+  const h = harness(t);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-no-lsof-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  for (const name of ["bash", "dirname", "mktemp", "rm", "perl", "sleep", "sed", "ps", "cat", "env"]) {
+    fs.symlinkSync(spawnSync("/bin/bash", ["-c", 'command -v "$1"', "-", name], { encoding: "utf8" }).stdout.trim(), path.join(bin, name));
+  }
+  fs.symlinkSync(process.execPath, path.join(bin, "node"));
+  fs.symlinkSync(path.join(BIN, "firebase"), path.join(bin, "firebase"));
+  const refused = await h.run("a", [], { PATH: bin, PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "3" }).exited;
+  assert.equal(refused.code, 2, refused.stderr);
+  assert.match(refused.stderr, /\[firestore rules suite\] cannot lease a port offset: lsof is not on PATH/);
+  assert.doesNotMatch(refused.stderr, /is leased or in use/);
   assert.doesNotMatch(refused.stderr, /fake firebase started/);
 });
 

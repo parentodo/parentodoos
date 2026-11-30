@@ -86,9 +86,19 @@ final class RescheduleCoordinator {
     #endif
 
     /// File URL for local HabitStreak persistence.
-    private static var habitStreaksFileURL: URL {
+    static var habitStreaksFileURL: URL {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return dir.appendingPathComponent("habit_streaks.json")
+    }
+
+    static func eraseHabitStreaksFile(at url: URL = habitStreaksFileURL) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch CocoaError.fileNoSuchFile {
+            return
+        } catch {
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "eraseHabitStreaks"]))
+        }
     }
 
     // MARK: - Init

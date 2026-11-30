@@ -10,6 +10,10 @@ protocol UserRepositoryProtocol: Sendable {
     func checkOnboarded(uid: String) async -> Bool
     func setOnboarded(uid: String) async throws
     func fetchFamilyId(uid: String) async throws -> String?
+    /// True when this database holds the account deletion fence `accountDeletions/{uid}`.
+    func isAccountDeletionRequested(uid: String) async throws -> Bool
+    /// Calls the deleteAccount callable for the signed-in user.
+    func requestAccountDeletion(appleRevocation: AppleRevocation) async throws -> AccountDeletionResponse
 }
 
 // MARK: - Implementation
@@ -28,15 +32,14 @@ final class UserRepository: UserRepositoryProtocol {
             ? "parentodo-dev" : "parentodo-prod"
     }
 
-    /// Use Firestore.firestore() (no database arg) for emulators — the named
-    /// variant Firestore.firestore(database: "(default)") is a separate singleton.
-    static var firestoreDB: Firestore {
-        if useEmulators { return Firestore.firestore() }
-        return Firestore.firestore(database: databaseName)
-    }
+    static var firestoreDB: Firestore { FirestoreFactory.configured(database: databaseName) }
 
     private lazy var db = Self.firestoreDB
     private let collectionName = "users"
+
+    func isAccountDeletionRequested(uid: String) async throws -> Bool {
+        try await db.collection("accountDeletions").document(uid).getDocument().exists
+    }
 
     func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws {
         let uid = authResult.uid

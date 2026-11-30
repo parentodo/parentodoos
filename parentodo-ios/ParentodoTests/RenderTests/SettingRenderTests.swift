@@ -11,7 +11,7 @@ struct SettingViewRenderTests {
         let family = MockFamilyRepository()
         let user = MockUserRepository()
         let store = FamilyDataStore()
-        let view = SettingView(authRepository: auth, familyRepository: family, userRepository: user)
+        let view = SettingView(authRepository: auth, session: MockSession(), familyRepository: family, userRepository: user)
         let appState = RenderTestHelpers.makeAppState(flow: .main)
         let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
         let image = RenderTestHelpers.snapshot(hosted).cgImage
@@ -22,11 +22,11 @@ struct SettingViewRenderTests {
     @MainActor func injectedViewModelRender() {
         let auth = MockAuthRepository()
         let appState = RenderTestHelpers.makeAppState(flow: .main)
-        let vm = SettingViewModel(authRepository: auth, appState: appState)
+        let vm = SettingViewModel(session: MockSession(auth: auth), appState: appState)
         let family = MockFamilyRepository()
         let user = MockUserRepository()
         let store = FamilyDataStore()
-        let view = SettingView(authRepository: auth, familyRepository: family, userRepository: user, previewViewModel: vm)
+        let view = SettingView(authRepository: auth, session: MockSession(), familyRepository: family, userRepository: user, previewViewModel: vm)
         let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
         let image = RenderTestHelpers.snapshot(hosted).cgImage
         #expect(image != nil)

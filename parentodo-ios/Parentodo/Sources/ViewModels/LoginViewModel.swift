@@ -1,12 +1,9 @@
-import AppTrackingTransparency
 import Foundation
 import Observation
 
 @Observable @MainActor
 final class LoginViewModel {
-    let authRepository: AuthRepositoryProtocol
-    private let userRepository: UserRepositoryProtocol
-    private let geoRepository: GeoRepositoryProtocol
+    let signIn: SignInService
 
     var isLoading = false
     var errorMessage: String?
@@ -24,20 +21,23 @@ final class LoginViewModel {
     var resendCooldownActive = false
     var cooldownTask: Task<Void, Never>?
 
-    private static let pendingEmailKey = PreferenceStore.pendingSignInEmailKey
-
-    var attStatusProvider: () -> String = {
-        ATTrackingManager.trackingAuthorizationStatus.statusString
+    init(signIn: SignInService) {
+        self.signIn = signIn
     }
 
-    init(
+    /// App/Session.swift builds the login screen from repositories until train 5 lands (guide park S3c).
+    convenience init(
         authRepository: AuthRepositoryProtocol,
         userRepository: UserRepositoryProtocol,
-        geoRepository: GeoRepositoryProtocol
+        geoRepository: GeoRepositoryProtocol,
+        session: SessionSigningOut
     ) {
-        self.authRepository = authRepository
-        self.userRepository = userRepository
-        self.geoRepository = geoRepository
+        self.init(signIn: SignInService(
+            authRepository: authRepository,
+            userRepository: userRepository,
+            geoRepository: geoRepository,
+            session: session
+        ))
     }
 
     var isAuthenticated: Bool { authResult != nil }
@@ -45,131 +45,41 @@ final class LoginViewModel {
     // MARK: - Sign In Methods
 
     func signInWithGoogle(presenting window: Any) async {
-        guard !isLoading else { return }
-        isLoading = true
-        errorMessage = nil
-        do {
-            let result = try await authRepository.signInWithGoogle(presenting: window)
-            try await finalizeUser(result)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-        isLoading = false
+        await attemptSignIn { try await self.signIn.signInWithGoogle(presenting: window) }
     }
 
     func signInWithApple(idToken: Data, nonce: String, realEmail: String?) async {
-        guard !isLoading else { return }
-        isLoading = true
-        errorMessage = nil
-        do {
-            let result = try await authRepository.signInWithApple(
-                idToken: idToken, nonce: nonce
-            )
-            try await finalizeUser(result)
-        } catch {
-            CrashLogger.record(DiagnosticEvent(error: error, context: [
-                "flow": "signInWithApple",
-                "provider": "apple"
-            ]))
-            errorMessage = error.localizedDescription
-        }
-        isLoading = false
+        await attemptSignIn { try await self.signIn.signInWithApple(idToken: idToken, nonce: nonce) }
     }
 
     func signInWithEmail(email: String, password: String, isNewAccount: Bool) async {
+        await attemptSignIn {
+            try await self.signIn.signInWithEmail(email: email, password: password, isNewAccount: isNewAccount)
+        }
+    }
+
+    private func attemptSignIn(_ attempt: @escaping @MainActor () async throws -> AuthResult) async {
         guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
         do {
-            let result: AuthResult
-            if isNewAccount {
-                result = try await authRepository.createAccountWithEmail(
-                    email: email, password: password
-                )
-            } else {
-                result = try await authRepository.signInWithEmail(
-                    email: email, password: password
-                )
-            }
-            try await finalizeUser(result)
+            authResult = try await attempt()
         } catch {
+            authResult = nil
             errorMessage = error.localizedDescription
         }
         isLoading = false
-    }
-
-    // MARK: - Finalize
-
-    func finalizeUser(_ result: AuthResult) async throws {
-        let geo = await geoRepository.fetchLoginCity()
-        try await userRepository.createOrUpdateUser(
-            from: result, loginCity: geo?.city, loginCountry: geo?.country
-        )
-        authResult = result
-        CrashLogger.setUserID(result.uid)
-        CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
     }
 
     // MARK: - Session
 
     func checkExistingSession() async -> AuthResult? {
-        let existing: AuthResult?
-        do {
-            existing = try await authRepository.validateCurrentSession()
-        } catch {
-            CrashLogger.record(DiagnosticEvent(error: error, context: [
-                "flow": "checkExistingSession",
-                "action": "validateCurrentSession"
-            ]))
-            try? authRepository.signOut()
-            authResult = nil
-            return nil
-        }
-
-        guard let existing else {
-            return nil
-        }
-        do {
-            try await finalizeUser(existing)
-        } catch {
-            CrashLogger.record(DiagnosticEvent(error: error, context: [
-                "flow": "checkExistingSession",
-                "provider": existing.providerID,
-                "uid": String(existing.uid.prefix(8))
-            ]))
-            authResult = existing
-            CrashLogger.setUserID(existing.uid)
-            CrashLogger.setCustomValue(
-                existing.providerID, forKey: "auth_provider"
-            )
-        }
-        return existing
-    }
-
-    // MARK: - Pending Email Persistence
-
-    func savePendingEmail(_ email: String) {
-        PreferenceStore.savePendingSignInEmail(email)
-    }
-
-    func loadPendingEmail() -> String? {
-        PreferenceStore.pendingSignInEmail()
-    }
-
-    func clearPendingEmail() {
-        Self.clearPersistedPendingEmail()
+        authResult = await signIn.resumeSession()
+        return authResult
     }
 
     static func clearPersistedPendingEmail() {
         PreferenceStore.clearPendingSignInEmail()
-    }
-
-    // MARK: - Auth Completion
-
-    func completeAuth(_ result: AuthResult) async throws {
-        try await finalizeUser(result)
-        clearPendingEmail()
-        emailFlowState = .idle
     }
 
     func startResendCooldown() {
@@ -186,16 +96,7 @@ final class LoginViewModel {
 
     func onLogin(appState: AppState) async {
         guard let uid = authResult?.uid else { return }
-        let onboarded = await userRepository.checkOnboarded(uid: uid)
-        if onboarded {
-            if attStatusProvider() == "notDetermined" {
-                appState.currentFlow = .att
-            } else {
-                appState.currentFlow = .main
-            }
-        } else {
-            appState.currentFlow = .onboarding
-        }
+        appState.currentFlow = await signIn.destination(afterSignInOf: uid)
     }
 }
 
@@ -219,9 +120,8 @@ extension LoginViewModel {
         emailFlowState = .sending
 
         do {
-            try await authRepository.sendSignInLink(toEmail: email)
+            try await signIn.sendSignInLink(toEmail: email)
             pendingEmail = email
-            savePendingEmail(email)
             emailFlowState = .waiting
             startResendCooldown()
         } catch {
@@ -236,22 +136,20 @@ extension LoginViewModel {
         isLoading = true
         errorMessage = nil
 
-        guard let email = loadPendingEmail() else {
-            errorMessage = AppStrings.auth(
-                "auth.error.link_expired",
-                defaultValue: "The sign-in link has expired. Please try again."
-            )
-            emailFlowState = .idle
-            isLoading = false
-            return
-        }
-
         do {
-            let result = try await authRepository.signInWithEmailLink(
-                email: email, link: url.absoluteString
-            )
-            try await completeAuth(result)
+            guard let result = try await signIn.signInWithEmailLink(url) else {
+                errorMessage = AppStrings.auth(
+                    "auth.error.link_expired",
+                    defaultValue: "The sign-in link has expired. Please try again."
+                )
+                emailFlowState = .idle
+                isLoading = false
+                return
+            }
+            authResult = result
+            emailFlowState = .idle
         } catch {
+            authResult = nil
             errorMessage = error.localizedDescription
         }
         isLoading = false
@@ -278,21 +176,10 @@ extension LoginViewModel {
         errorMessage = nil
 
         do {
-            let result = try await authRepository.signInWithEmail(
-                email: email, password: password
-            )
-            try await completeAuth(result)
-        } catch let error as NSError where error.code == 17011 {
-            // User not found -- try creating account
-            do {
-                let result = try await authRepository.createAccountWithEmail(
-                    email: email, password: password
-                )
-                try await completeAuth(result)
-            } catch {
-                errorMessage = error.localizedDescription
-            }
+            authResult = try await signIn.signInOrCreateAccount(email: email, password: password)
+            emailFlowState = .idle
         } catch {
+            authResult = nil
             errorMessage = error.localizedDescription
         }
         isLoading = false
@@ -304,6 +191,6 @@ extension LoginViewModel {
         cooldownTask?.cancel()
         resendCooldownActive = false
         errorMessage = nil
-        clearPendingEmail()
+        Self.clearPersistedPendingEmail()
     }
 }

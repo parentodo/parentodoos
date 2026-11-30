@@ -62,6 +62,11 @@
 # Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
 # the train-2 block (sync 6fb1b65f) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
 # integ fixup commit compared the covered files: each one at the merge equals the file of one side, and none changed later in the train. The sync line keeps the train-2 value, and check-formal-sync --all passes on the train head.
+# 2026-11-26 (lane fix/account-deletion-ios): TodoRepository.swift takes its Firestore instance from
+# UserRepository.firestoreDB (FirestoreFactory) instead of calling the SDK. Read against the model, TLC not rerun:
+# the model has no notion of which SDK instance a repository holds, and no modeled read or write changed.
+# Merge note (2026-11-26, integ/2026-11-26-t4, merge of fix/account-deletion-ios e104fcbb): the lane's note above (its sync
+# 324705e7) and the train-3 notes came from separate branches. Both are kept, and the sync line keeps the train-3 value.
 sync 6fb1b65f937284de625d3283c062c258a5412983
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js

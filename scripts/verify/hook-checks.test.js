@@ -260,7 +260,7 @@ test("10-swiftlint and 13-doc-source-paths stop when git cannot read the index",
 // --- 50-functions-tests ---
 // The check with the selector, the tracer and the unit-test glob it calls. The sandboxes hold small test files of their
 // own and the list of what each reads (scripts/verify/functions-test-deps.txt).
-const FUNCTIONS_COPIES = ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/functions-test-deps.js", "scripts/verify/functions-test-trace.js", "functions/tools/unit-tests.js"];
+const FUNCTIONS_COPIES = ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh", "scripts/verify/functions-test-deps.js", "scripts/verify/functions-test-trace.js", "functions/tools/unit-tests.js"];
 const DEPS_LIST = "scripts/verify/functions-test-deps.txt";
 const A_TEST_LINES = "functions/test/a.test.js\tfunctions/test/a.test.js\n";
 // The first review ran the checks in a fresh worktree and in a snapshot: both have no functions/node_modules, and the
@@ -386,6 +386,19 @@ test("50-functions-tests --staged fails a commit whose selected test reads a pat
   const failing = staged("functions/test/a.test.js", 'require("node:test")("a test", () => { throw new Error("broken"); });\n');
   assert.equal(failing.status, 1);
   assert.match(failing.stderr, /✖ a test \([\d.]+ms\)\nFUNCTIONS:TESTS_FAILED: .*node --test test\/a\.test\.js/);
+});
+
+test("50-functions-tests --staged fails a commit whose staged module breaks a test that reads it, and passes when the test holds", (t) => {
+  const { staged, git, repo } = stagedSandbox(t);
+  fs.writeFileSync(path.join(repo, "functions/test/a.test.js"), 'require("node:test")("a reads src/a", () => { require("node:assert").equal(require("../src/a"), 1); require("node:fs").appendFileSync(process.env.MARK, "a\\n"); });\n');
+  git("commit", "-qam", "a.test.js reads functions/src/a.js");
+  const holds = staged("functions/src/a.js", "module.exports = 1; // same value\n");
+  assert.equal(holds.status, 0, holds.stdout + holds.stderr);
+  assert.deepEqual(holds.ran, ["a"]);
+  const breaks = staged("functions/src/a.js", "module.exports = 2;\n");
+  assert.equal(breaks.status, 1, breaks.stdout + breaks.stderr);
+  assert.match(breaks.stderr, /^FUNCTIONS: 1 of 2 test files selected \(a\.test\.js reads functions\/src\/a\.js\)/);
+  assert.match(breaks.stderr, /✖ a reads src\/a \([\d.]+ms\)\nFUNCTIONS:TESTS_FAILED: /);
 });
 
 test("50-functions-tests --staged runs the full set, never none, on a harness change and on any selector failure", (t) => {

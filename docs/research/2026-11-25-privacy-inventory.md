@@ -30,10 +30,10 @@
 
 ### 2.1 Firestore에 저장하는 사용자 데이터 (앱 기능)
 
-- **사용자 문서 `users/{uid}`**: `uid`, `email`, `signUpDate`, `lastLoginDate`, `locale`, `onboarded`, `family_id`, `member_id`, `attConsentStatus`. 연결됨, 추적 아님. 보관 기간은 계정이 있는 동안이고, 계정 삭제 설계가 지운다. 근거: `Sources/Repositories/UserRepository.swift:66-111`, `parentodo-ios/firestore.rules:1209-1212`.
+- **사용자 문서 `users/{uid}`**: `uid`, `email`, `signUpDate`, `lastLoginDate`, `locale`, `onboarded`, `family_id`, `member_id`, `attConsentStatus`. 연결됨, 추적 아님. 보관 기간은 계정이 있는 동안이고, 계정 삭제 설계가 지운다. 근거: `Sources/Repositories/UserRepository.swift:69-114`, `parentodo-ios/firestore.rules:1220-1223`.
   - Apple 분류 후보: Contact Info > Email Address, Identifiers > User ID.
 - **`lastLoginCity`, `lastLoginCountry`**: 2026-11-10부터 새로 쓰이지 않는다. `GeoRepository.fetchLoginCity()`가 항상 `nil`을 반환한다(`Sources/Repositories/GeoRepository.swift`). 하지만 Rules가 아직 이 필드를 허용하고, 그 전에 가입한 사용자 문서에는 값이 남아 있을 수 있다(미확인). 남아 있다면 Coarse Location이다.
-- **Member 문서 `family/{fid}/members/{mid}`**: `name`, `role`, `gender`, `birth_date`, `birth_civil_date`, `is_born`, `anchors`, `user_id`. 연결됨, 추적 아님. 근거: `firestore.rules:1084-1096`, `Sources/Repositories/FamilyRepository.swift:152-180`.
+- **Member 문서 `family/{fid}/members/{mid}`**: `name`, `role`, `gender`, `birth_date`, `birth_civil_date`, `is_born`, `anchors`, `user_id`. 연결됨, 추적 아님. 근거: `firestore.rules:1095-1107`, `Sources/Repositories/FamilyRepository.swift:152-180`.
   - 아직 태어나지 않은 아이는 `birth_date`에 출산 예정일을 담는다(`Sources/Models/ScheduleResolver.swift:149` "For pregnant members, birthDate stores the due date", `AnchorKind.dueDate` `Sources/Models/DataModelSchedulePolicy.swift:7`).
   - Apple 분류 후보: Contact Info > Name, Other Data(생일·성별), **Sensitive Info**(출산 예정일, 임신 상태).
 - **Todo, 구독, operation 문서**: 제목, 메모(`memo`), 일정 창, 완료 기록, 행위자 uid·member id. 연결됨, 추적 아님.
@@ -61,10 +61,10 @@
 
 - 크래시 스택, 기기·OS 정보는 SDK가 항상 수집한다.
 - 앱이 붙이는 것:
-  - `setUserID(uid)`. 로그인할 때 Firebase uid 전체를 붙인다(`Sources/ViewModels/LoginViewModel.swift:109, 141`). 로그아웃할 때는 빈 문자열로 바꾼다(`AuthRepository.swift:169`).
-  - 커스텀 키 `auth_provider`(`LoginViewModel.swift:110, 142`).
+  - `setUserID(uid)`. 로그인할 때 Firebase uid 전체를 붙인다(`Sources/Store/Auth/SignInService.swift:105`). 로그아웃할 때는 빈 문자열로 바꾼다(`AuthRepository.swift:205`).
+  - 커스텀 키 `auth_provider`(`SignInService.swift:106`).
   - 비치명 오류(`CrashLogger.record`). `DiagnosticEvent`의 `context`에는 uid 앞 8자, 제공자, 동작 이름, `error_description`이 들어간다. SDK의 `NSError.userInfo`는 이메일이 섞일 수 있어 보내지 않는다(`Sources/Models/DiagnosticEvent.swift`).
-  - breadcrumb 로그(`CrashLogger.log`). 로그인 단계, Firestore 리스너 오류 문자열, operation id, ATT 상태 같은 내용이다(`UserRepository.swift:54, 107`, `FirestoreTodoSyncStorage.swift:84, 104` 등).
+  - breadcrumb 로그(`CrashLogger.log`). 로그인 단계, Firestore 리스너 오류 문자열, operation id, ATT 상태 같은 내용이다(`UserRepository.swift:57, 110`, `FirestoreTodoSyncStorage.swift:84, 104` 등).
 - Firebase 문서: "Usage dependent: Collects any custom keys, logs, and free-text user IDs that developers attach to crash reports." 출처: https://firebase.google.com/docs/ios/app-store-data-collection
 - 연결 여부: uid가 붙으므로 **연결됨**이다. Apple 기준으로 계정 식별자를 통해 사용자와 이어지는 데이터는 linked다(4절 인용).
 - 보관: "Firebase Crashlytics keeps crash stack traces, extracted minidump data, and associated identifiers (including Crashlytics Installation UUIDs and Firebase installation IDs) for 90 days before starting the process of removing it". 출처: https://firebase.google.com/support/privacy
@@ -77,14 +77,14 @@
 
 ### 2.5 Firebase App Check
 
-- `DeviceCheckProviderFactory`를 쓴다(`Sources/App/ParentodoApp.swift:30, 80`). Firebase 문서: "If the DeviceCheck provider is installed, collects the DCDevice token from DeviceCheck." 출처: https://firebase.google.com/docs/ios/app-store-data-collection
+- `DeviceCheckProviderFactory`를 쓴다(`Sources/App/ParentodoApp.swift:26, 51`). Firebase 문서: "If the DeviceCheck provider is installed, collects the DCDevice token from DeviceCheck." 출처: https://firebase.google.com/docs/ios/app-store-data-collection
 - 초대 조회(`lookupFamilyInvite`)에만 App Check를 강제한다(`functions/src/index-invites.js:67`. `functions/` 전체에서 `enforceAppCheck`는 이 1건이다). DeviceCheck 토큰은 기기 정품 확인용이고 사용자 계정에 저장하지 않는다. Apple 분류에서는 Device ID 후보로 검토할 수 있지만, 사기 방지(App Functionality)용 단기 토큰이라 별도 선언하지 않는 쪽이 일반적이다(판단, Q3에 포함).
 
 ### 2.6 ATT (App Tracking Transparency)
 
-- 온보딩 뒤 `ATTPromptView`가 `requestTrackingAuthorization()`을 부르고, 결과 문자열을 `users/{uid}.attConsentStatus`에 저장한다(`Sources/Views/Auth/ATTPromptView.swift:66-67`, `Sources/App/RootView.swift:121`).
+- 온보딩 뒤 `ATTPromptView`가 `requestTrackingAuthorization()`을 부르고, 결과 문자열을 `users/{uid}.attConsentStatus`에 저장한다(`Sources/Views/Auth/ATTPromptView.swift:66-67`, `Sources/App/RootView.swift:108`).
 - `Info.plist` 문구: "We use this to show you relevant parenting content and offers." 화면 문구: "Used to deliver personalized content and recommendations for your child."
-- 하지만 IDFA를 읽는 코드(`advertisingIdentifier`)가 없고, Analytics도 IDFA를 빼는 Core 변형이다. 저장소 전체에서 `attConsentStatus`는 쓰기(`UserRepository.swift:104`), Rules 값 검증(`firestore.rules:1232-1233, 1293-1294`), 모델 필드(`Sources/Models/ParentodoUser.swift:13`)에만 나온다. `functions/`에는 없다. 동의 결과로 동작을 바꾸는 코드는 없다. **추적하지 않으면서 추적 동의를 묻는 상태다.**
+- 하지만 IDFA를 읽는 코드(`advertisingIdentifier`)가 없고, Analytics도 IDFA를 빼는 Core 변형이다. 저장소 전체에서 `attConsentStatus`는 쓰기(`UserRepository.swift:104-107`), Rules 값 검증(`firestore.rules:1243-1244, 1304-1305`), 모델 필드(`Sources/Models/ParentodoUser.swift:13`)에만 나온다. `functions/`에는 없다. 동의 결과로 동작을 바꾸는 코드는 없다. **추적하지 않으면서 추적 동의를 묻는 상태다.**
 
 ### 2.7 Siri, App Intents, Foundation Models
 

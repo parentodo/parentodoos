@@ -73,10 +73,9 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     ].join("\n"),
   );
   writeExecutable(
-    path.join(binDir, "npm"),
-    "#!/bin/bash\nexit \"${PARENTODO_FUNCTIONS_TEST_STUB_RC:-0}\"\n",
+    path.join(verifyDir, "run-checks.sh"),
+    '#!/bin/bash\n[ "$*" = "--all --only 50-functions-tests" ] || { echo "unexpected run-checks.sh $*"; exit 2; }\nexit "${PARENTODO_FUNCTIONS_TEST_STUB_RC:-0}"\n',
   );
-  fs.writeFileSync(path.join(verifyDir, "functions-test-deps.js"), "process.exit(Number(process.env.PARENTODO_FUNCTIONS_TEST_STUB_RC || 0));\n");
   writeExecutable(
     path.join(verifyDir, "run-rules-suite.sh"),
     "#!/bin/bash\nexit \"${PARENTODO_RULES_SUITE_STUB_RC:-0}\"\n",
@@ -411,9 +410,12 @@ printf '%s\\n' "$REPO" > "$EMU_REPO_FILE"
 _emu_config_identity > "$EMU_CONFIG_FILE"
 start_or_reuse_emulators "$REPO"
 `, { mode: 0o755 });
-  const env = sealedEnv({ PATH: `${binDir}${path.delimiter}${process.env.PATH}` });
+  const env = sealedEnv();
   delete env.PARENTODO_EMULATOR_PORT_OFFSET;
-  Object.assign(env, environment);
+  Object.assign(env, environment, { PARENTODO_EMULATOR_LEASE_DIR: root });
+  // The lsof stub goes first on any caller PATH: without it the start runs the real lsof, and a suite another worktree
+  // runs on the default ports fails the start ("Refusing to terminate unverified emulator port holders").
+  env.PATH = `${binDir}${path.delimiter}${env.PATH}`;
   return spawnSync(
     "bash",
     [harness, path.join(__dirname, "..", "dev", "emulator-lib.sh"), repo, mode, String(runningOffset), String(desiredOffset)],

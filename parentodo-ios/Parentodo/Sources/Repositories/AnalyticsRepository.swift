@@ -45,4 +45,9 @@ final class FirebaseAnalyticsRepository: AnalyticsTracking {
     func setFamily(_ familyId: String?) {
         Analytics.setUserProperty(familyId.map { String($0.prefix(36)) }, forName: Self.familyProperty)
     }
+
+    func eraseIdentity() {
+        setFamily(nil)
+        Analytics.resetAnalyticsData()
+    }
 }

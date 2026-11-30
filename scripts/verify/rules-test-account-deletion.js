@@ -30,6 +30,15 @@ async function expectPermissionDenied(label, promise) {
   console.log(`✓ ${label}`);
 }
 
+function bootstrapBatch(uid, familyId, initialUser) {
+  return [
+    { path: `family/${familyId}`, fields: familyDoc(uid) },
+    { path: `family/${familyId}/members/${uid}`, fields: bootstrapParentDoc(uid) },
+    { path: `family/${familyId}/members/child-0`, fields: bootstrapChildDoc() },
+    { path: `users/${uid}`, fields: { ...initialUser, family_id: s(familyId), member_id: s(uid), updated_at: ts() } },
+  ];
+}
+
 async function run() {
   const owner = await signUp("deleting-owner");
   const other = await signUp("deleting-other");
@@ -48,7 +57,7 @@ async function run() {
     firestore("PATCH", `accountDeletionRequests/${owner.localId}`, other.idToken, { source: s("app") }));
   if (!await readAdmin(`accountDeletionRequests/${owner.localId}`)) throw new Error("the request record was changed");
 
-  // A re-sign-in mid-deletion: the app's finalizeUser writes users/{uid}, which the fence refuses.
+  // A re-sign-in mid-deletion: the app's SignInService.finalize writes users/{uid}, which the fence refuses.
   const reSignIn = await signUp("deleting-resignin");
   await seedAdmin(`accountDeletions/${reSignIn.localId}`, fenceDoc());
   await expectPermissionDenied("re-sign-in mid-deletion: users create hits the fence",
@@ -63,15 +72,27 @@ async function run() {
   const familyId = `fenced-bootstrap-${fenced.localId}`;
   const initialUser = userDoc(null, null, { uid: s(fenced.localId) });
   await seedAdmin(`users/${fenced.localId}`, initialUser);
-  const bootstrap = [
-    { path: `family/${familyId}`, fields: familyDoc(fenced.localId) },
-    { path: `family/${familyId}/members/${fenced.localId}`, fields: bootstrapParentDoc(fenced.localId) },
-    { path: `family/${familyId}/members/child-0`, fields: bootstrapChildDoc() },
-    { path: `users/${fenced.localId}`, fields: { ...initialUser, family_id: s(familyId), member_id: s(fenced.localId), updated_at: ts() } },
-  ];
+  const bootstrap = bootstrapBatch(fenced.localId, familyId, initialUser);
   await seedAdmin(`accountDeletions/${fenced.localId}`, fenceDoc());
   await expectDenied("a fenced uid cannot bootstrap a family", commit(bootstrap, fenced.idToken));
   if (await readAdmin(`family/${familyId}`)) throw new Error("the fenced bootstrap left a family document");
+
+  for (const [label, tombstone] of [["before its recheck", { purged_at: ts(), recheck_after: ts() }], ["after its recheck", { purged_at: ts() }]]) {
+    const former = await signUp("former-member");
+    const unlinked = userDoc(null, null, { uid: s(former.localId) });
+    await seedAdmin(`users/${former.localId}`, unlinked);
+    const purgedId = `purged-${former.localId}`;
+    await seedAdmin(`purgedFamilies/${purgedId}`, tombstone);
+    await expectPermissionDenied(`a former Member cannot re-create a purged family ID (tombstone ${label})`,
+      commit(bootstrapBatch(former.localId, purgedId, unlinked), former.idToken));
+    if (await readAdmin(`family/${purgedId}`)) throw new Error(`the refused bootstrap left family/${purgedId}`);
+    await expectDenied(`a client cannot write the tombstone (${label})`,
+      firestore("PATCH", `purgedFamilies/${purgedId}`, former.idToken, { purged_at: ts() }));
+    await expectDenied(`a client cannot delete the tombstone (${label})`, firestore("DELETE", `purgedFamilies/${purgedId}`, former.idToken));
+    if (!await readAdmin(`purgedFamilies/${purgedId}`)) throw new Error("the tombstone was deleted");
+    await expectAllowed(`control: the same bootstrap at a fresh family ID is allowed (${label})`,
+      commit(bootstrapBatch(former.localId, `fresh-${former.localId}`, unlinked), former.idToken));
+  }
 
   const parent = await signUp("surviving-parent");
   const root = `family/rules-deleted-member-${parent.localId}`;

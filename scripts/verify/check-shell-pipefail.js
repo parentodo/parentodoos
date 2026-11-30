@@ -189,13 +189,11 @@ function loadShellParser() {
   return shellParser;
 }
 
-// Files the gate-speed lane owns until it lands, with the number of hits each has today. More hits fail the check; the
-// test fails when a file has fewer, so the count shrinks when the owner fixes one.
+// Files with known hits, with the number each has today. More hits fail the check; the test fails when a file has
+// fewer, so the count shrinks when a hit is fixed.
 // The scripts/verify/fixtures/*.sh.fixture files are copies of old scripts at the commit in their name; other checks' tests
 // read them as data and never run them, so their hits stay, pinned by count.
 const EARLY_EXIT_PENDING = new Map([
-  ["scripts/verify/run-checks.sh", 1],
-  ["scripts/verify/checks.d/80-commit-subject.sh", 1],
   ["scripts/verify/fixtures/agentguard/axiom-routing-gate-4151e0b4.sh.fixture", 3],
   ["scripts/verify/fixtures/agentguard/verify-onboarding-531a63e8.sh.fixture", 3],
   ["scripts/verify/fixtures/simulator-guard/figma-compare-c353ebbb.sh.fixture", 2],
@@ -463,4 +461,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { codeOnly, firstPipeLine, violation, message, earlyExits, earlyExitMessage, EARLY_EXIT_PENDING };
+module.exports = { codeOnly, firstPipeLine, violation, message, earlyExits, earlyExitMessage, EARLY_EXIT_PENDING, loadShellParser };

@@ -70,27 +70,27 @@ struct FormalAnchorGraphReplayTests {
     /// How FormalAnchorGraphPlan sorts each graph's edges; this follows from the fixtures alone.
     static let expectedDispositions: [String: [String: Int]] = [
         "shift": [
-            "drive Complete": 68_553,
-            "drive Revert": 7740,
-            "drive ShiftChain": 274_212,
-            "drive ShiftSolo": 548_424,
+            "drive Complete": 67_605,
+            "drive Revert": 7680,
+            "drive ShiftChain": 270_420,
+            "drive ShiftSolo": 540_840,
             "server Reanchor": 588,
         ],
         "shapes": [
-            "drive Complete": 25_042,
-            "drive EditBirth": 12_422,
-            "drive Revert": 6755,
-            "drive ShiftSolo": 100_168,
+            "drive Complete": 25_069,
+            "drive EditBirth": 12_427,
+            "drive Revert": 6749,
+            "drive ShiftSolo": 100_276,
             "sameInput Complete": 2872,
             "sameInput EditBirth": 1001,
             "sameInput Revert": 497,
             "sameInput ShiftSolo": 11_488,
-            "server ArchiveMember": 11_275,
+            "server ArchiveMember": 11_282,
             "server Reanchor": 4139,
             "server RecalcApplyFinalize": 618,
             "server RecalcGenerate": 55,
-            "server RecalcSeal": 4815,
-            "server RestoreMember": 2784,
+            "server RecalcSeal": 4823,
+            "server RestoreMember": 2782,
         ],
         "recalc": [
             "drive ArchiveTodo": 243_015,
@@ -124,22 +124,23 @@ struct FormalAnchorGraphReplayTests {
     /// Per graph and rule: the driven edges the rule owns, as "count sha256(edge numbers joined by newline)".
     static let expectedRuleEdges: [String: [String: String]] = [
         "shift": [
-            "G36": "822636 4facbbb04d67cc02d638201bf9b3062283311de85483029d52d34529366d67b8",
+            "G36": "811260 ec5fed192c5554fc3905cdb4e0c97a39a1d50da1d68fc179f5630ec0ff917223",
         ],
         "shapes": [
-            "G36": "111656 42fced147eb9de04d8ae7373aaca58d3449604ddb5bef0dd4f02e9fe01db02e5",
-            "LC-ROW": "13423 4320d8c8aa73af30ca2c86e04e7b8f242533a2689d4f7c96531af251580e39c6",
+            "G36": "111764 cb2d08ede16f0dca22c6ba82eef42779029a627bf33d672ba3b1265d1bf4208d",
+            "LC-ROW": "13428 a206c77f664cf1d89b0ef4f5d7e24daabe81a61d7a67763807f6331671aec04f",
         ],
         "recalc": [
-            "G36": "1286844 25e2fe50090cb1bff77c334b57828bb697aecd6a7b9abefee6e1726c8173159a",
-            "LC-ROW": "212264 2c8ad68645c3cbc5343587226bafe2def2b583602145bf7b753bd962ce4209f7",
+            "G36": "1286844 d4f8c2498ba2c1537595bce52d1a8ec29ed0d0a63265746297309b14a0d52d3e",
+            "LC-ROW": "212264 6a42bb1733e6e940a759ab031770a71241dac473fe05b9419b0329a210a1d63a",
         ],
     ]
 
     nonisolated static let shardCounts = ["shift": 128, "shapes": 16, "recalc": 128]
     /// Owner tier rule (as for the reminder graph replay): the unit pass replays every 16th shard of each graph. The
-    /// full merge gate (scripts/local-build.sh --gate) adds an anchor pass of its own that sets
-    /// TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest and replays the other shards, so the gate runs each shard once.
+    /// replay row FormalAnchorGraphReplayRest (scripts/build/replay-suites.txt) sets TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest
+    /// and replays the other shards: in the nightly replays, and in the merge gate while GATE_ANCHOR_REPLAY_PASS in
+    /// scripts/build/local-build.sh is on (off by owner order 2026-11-26).
     nonisolated static let restOfShards = ProcessInfo.processInfo.environment["PARENTODO_ANCHOR_REPLAY"] == "rest"
     nonisolated static let shards: [String] = ["shift", "shapes", "recalc"].flatMap { cfg in
         (0..<shardCounts[cfg]!).filter { ($0 % 16 == 0) != restOfShards }.map { String(format: "%@-%03d", cfg, $0) }

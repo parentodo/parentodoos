@@ -19,7 +19,7 @@ const fullSource = [source, testPasses, ...["test-pass.sh", "coverage-gate.sh", 
 
 const {
   writeExecutable, makeFixture, spawnInGroup, leftovers, runLocalBuild, xcodebuildCalls, passLog, xcresultPasses,
-  SECOND_SIM, PRIMARY_SIM, REPLAY_BUNDLE, stubReplaySlot, slotCalls, callFor,
+  SECOND_SIM, PRIMARY_SIM, REPLAY_BUNDLE, stubReplaySlot, slotCalls, callFor, replayTable, writeReplaySuite,
 } = require("./local-build.fixture");
 
 // Each case runs the real local-build.sh, often several times: 125 runs of 0.4 s (M4) to 0.9 s (opti) took
@@ -619,9 +619,24 @@ test("--phase unit,integration runs both coverage passes and the gate, and no UI
   assert.deepEqual(gateLog(fixture), [], "the viewer was probed although UI was not in scope");
 });
 
-test("--gate adds an anchor pass after the unit pass; without it there is no anchor pass", async (t) => {
+const ANCHOR = "FormalAnchorGraphReplayRest";
+const ANCHOR_OFF_LINE = "ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh";
+// The anchor pass switch in the fixture's copy of local-build.sh.
+const setAnchorPass = (fixture, value) => fs.writeFileSync(fixture.localBuild,
+  fs.readFileSync(fixture.localBuild, "utf8").replace(/^GATE_ANCHOR_REPLAY_PASS=off$/m, "GATE_ANCHOR_REPLAY_PASS=" + value));
+// The real anchor row's columns (build/replay-suites.txt), beside the fixture's state graph row.
+function addAnchorRow(fixture) {
+  fs.appendFileSync(path.join(fixture.root, "scripts", "build", "replay-suites.txt"), replayTable([ANCHOR], { [ANCHOR]: [
+    "suite=FormalAnchorGraphReplayTests", "unit=keep", "merge-gate=only", "timeout=13500/30000", "env=TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest",
+  ] }));
+  writeReplaySuite(fixture.root, ANCHOR);
+}
+
+test("--gate runs the merge-gate=only replay row of the anchor shards; without it that row does not run", async (t) => {
   const run = async (args) => {
     const fixture = makeFixture(t);
+    setAnchorPass(fixture, "on");
+    addAnchorRow(fixture);
     const envLog = path.join(fixture.root, "xcodebuild-env.log");
     const result = await runLocalBuild(fixture, {
       args: ["--skip-preflight", ...args, "--phase", "unit"],
@@ -634,21 +649,42 @@ test("--gate adds an anchor pass after the unit pass; without it there is no anc
   };
   const gate = await run(["--gate"]);
   const passes = xcresultPasses(gate.fixture);
-  assert.deepEqual(passes.filter((p) => !p.startsWith("replay-")), ["unit", "anchor"]);
-  assert.ok(passes.includes(REPLAY_BUNDLE), "--gate must not drop the replay runs");
-  assert.deepEqual(Object.entries(gate.flags).filter(([, v]) => v !== "unset"), [["anchor", "rest"]], "only the anchor pass may see the rest-of-shards flag");
-  const anchor = callFor(gate.fixture, "anchor");
-  assert.match(anchor, /^test-without-building -xctestrun \S+ -derivedDataPath \S+\/TestRuns\/anchor /);
-  assert.match(anchor, new RegExp(`-destination platform=iOS Simulator,id=${PRIMARY_SIM} `));
+  assert.deepEqual(passes.filter((p) => !p.startsWith("replay-")), ["unit"], "no separate anchor pass any more");
+  assert.ok(passes.includes(REPLAY_BUNDLE), "--gate must not drop the other replay runs");
+  assert.ok(passes.includes("replay-" + ANCHOR), "--gate runs the anchor row");
+  assert.deepEqual(Object.entries(gate.flags).filter(([, v]) => v !== "unset"), [["replay-" + ANCHOR, "rest"]], "only the anchor row's run may see the rest-of-shards flag");
+  const anchor = callFor(gate.fixture, "replay-" + ANCHOR);
   assert.match(anchor, /-only-testing:ParentodoTests\/FormalAnchorGraphReplayTests/);
   assert.match(anchor, /-parallel-testing-enabled NO/);
-  assert.match(anchor, /-enableCodeCoverage YES/, "the anchor pass must reuse the unit pass's coverage build");
-  assert.doesNotMatch(callFor(gate.fixture, "unit"), /FormalAnchorGraphReplayTests/, "the unit pass keeps its every-16th anchor shards");
-  assert.match(gate.result.stdout, /Running anchor tests on \S+ \(timeout: 13500s,/);
-  assert.match(gate.result.stdout, /anchor tests passed/);
+  assert.match(anchor, /-enableCodeCoverage YES/, "the anchor run must reuse the unit pass's coverage build");
+  assert.doesNotMatch(callFor(gate.fixture, "unit"), /FormalAnchorGraphReplayTests/, "unit=keep: the unit pass keeps its every-16th anchor shards");
+  assert.match(gate.result.stdout, new RegExp("Running replay-" + ANCHOR + " tests on \\S+ \\(timeout: 13500s,"));
+  assert.ok(!(gate.result.stdout + gate.result.stderr).includes(ANCHOR_OFF_LINE), "an on switch prints no off line");
   const plain = await run([]);
   assert.deepEqual(xcresultPasses(plain.fixture).filter((p) => !p.startsWith("replay-")), ["unit"]);
+  assert.ok(!xcresultPasses(plain.fixture).includes("replay-" + ANCHOR), "a lane build leaves the merge-gate row out");
   assert.deepEqual(Object.values(plain.flags).filter((v) => v !== "unset"), []);
+});
+
+test("the anchor pass is off by owner order: --gate runs no anchor pass and says so, at the start and at pass 1b", async (t) => {
+  assert.match(fs.readFileSync(path.join(__dirname, "local-build.sh"), "utf8"), /^GATE_ANCHOR_REPLAY_PASS=off$/m,
+    "owner order 2026-11-26: the switch stays off until the owner turns it on");
+  // Pass 1b is the anchor row's place in the replay table: off, the table loads no anchor run and says so.
+  const fixture = makeFixture(t);
+  addAnchorRow(fixture);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--gate", "--phase", "unit"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(xcresultPasses(fixture).filter((p) => !p.startsWith("replay-")), ["unit"]);
+  assert.ok(!xcresultPasses(fixture).includes("replay-" + ANCHOR), "an off switch runs no anchor row");
+  assert.equal(result.stdout.split("\n").filter((line) => line.endsWith(ANCHOR_OFF_LINE)).length, 2, result.stdout);
+  assert.doesNotMatch(callFor(fixture, "unit"), /FormalAnchorGraphReplayTests/, "the unit pass keeps its every-16th anchor shards");
+  const plain = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--phase", "unit"] });
+  assert.ok(!plain.stdout.includes(ANCHOR_OFF_LINE), "a lane build is not the gate and prints no off line");
+  const bad = makeFixture(t);
+  setAnchorPass(bad, "maybe");
+  const refused = await runLocalBuild(bad, { args: ["--skip-preflight", "--gate", "--phase", "unit"] });
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr + refused.stdout, /GATE_ANCHOR_REPLAY_PASS=maybe .* is not on or off/);
 });
 
 test("--phase rules,functions touches no simulator and no xcodebuild", async (t) => {
@@ -1045,6 +1081,22 @@ test("--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites over a matc
   assertSkipRun(await runUnitPass(fixture), "a forced pass also stamps");
 });
 
+// Review gate-cache-key r4 F2: a stamp is a file its own user can write, so the merge gate reads none and still records one.
+test("--gate runs the render suites over a matching stamp and still records the stamp", async (t) => {
+  const fixture = renderFixture(t);
+  assertWideRun(await runUnitPassFeltOff(fixture), "a unit pass records the stamp");
+  const gate = await runUnitPassFeltOff(fixture, {}, ["--gate"]);
+  assertWideRun(gate, "--gate over a matching stamp");
+  assert.doesNotMatch(gate.output, /render suites skipped/);
+  assert.equal(fs.existsSync(fixture.feltStamp), false, "--gate turned the felt scroll test on");
+  fs.rmSync(fixture.stamp);
+  assertWideRun(await runUnitPassFeltOff(fixture, {}, ["--gate"]), "--gate with no stamp");
+  assertSkipRun(await runUnitPassFeltOff(fixture), "the --gate pass recorded the stamp");
+  assert.equal((await runUnitPass(fixture)).result.status, 0, "felt opt-in pass");
+  assert.ok(fs.existsSync(fixture.feltStamp), "the felt opt-in pass left no felt stamp");
+  assertFullRun(await runUnitPass(fixture, {}, ["--gate"]), "--gate with the felt opt-in over matching stamps");
+});
+
 const feltOffLine = /felt scroll test is OFF by owner decision \(2026-11-22\); run it on purpose with PARENTODO_FELT_SCROLL=1 \(add --no-skip to force it\)/;
 
 test("the felt scroll test is off by default and the render group is unchanged", async (t) => {
@@ -1205,6 +1257,25 @@ test("local-build refuses to build when the Firestore rules suite fails", async 
   assert.match(xcodebuildCalls(fixture)[0] ?? "", /^build-for-testing /, "the build waited for the rules suite");
 });
 
+// With --skip-preflight nothing else stops it: the functions phase ran npm test on an install made for an older
+// package-lock.json, and passed on the old deps (review of 2e8c8d06).
+test("the functions phase refuses a functions/node_modules installed for another package-lock.json", async (t) => {
+  const fixture = makeFixture(t);
+  const functions = path.join(fixture.root, "functions");
+  const versions = (v) => JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/firebase-admin": { version: v } } }) + "\n";
+  fs.writeFileSync(path.join(functions, "package-lock.json"), versions("2.0.0"));
+  fs.mkdirSync(path.join(functions, "node_modules", "firebase-admin"), { recursive: true });
+  fs.writeFileSync(path.join(functions, "node_modules", "firebase-admin", "package.json"), "{}\n");
+  fs.writeFileSync(path.join(functions, "node_modules", ".package-lock.json"), versions("1.0.0"));
+  const stale = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "functions,app"] });
+  assert.notEqual(stale.status, 0, stale.stdout + stale.stderr);
+  assert.match(stale.stdout + stale.stderr, /Cloud Functions tests FAILED/);
+  assert.match(fs.readFileSync(passLog(fixture, "functions"), "utf8"), /functions\/node_modules was installed for another package-lock\.json/);
+  fs.writeFileSync(path.join(functions, "node_modules", ".package-lock.json"), versions("2.0.0"));
+  const current = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "functions,app"] });
+  assert.doesNotMatch(current.stdout + current.stderr, /Cloud Functions tests FAILED/);
+});
+
 test("failing Cloud Functions tests fail the build with their log tail", async (t) => {
   const fixture = makeFixture(t);
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "functions,app"], environment: { PARENTODO_FUNCTIONS_TEST_STUB_RC: "3" } });
@@ -1233,7 +1304,10 @@ test("the replay table drives the unit pass's skip flags and the replay pass's o
 test("the real replay table lists the state graph replay suite", async () => {
   const { rows, problems } = parseTable(fs.readFileSync(path.join(__dirname, "replay-suites.txt"), "utf8"));
   assert.deepEqual(problems, []);
-  assert.deepEqual(rows.map((row) => row.suite), ["FormalStateGraphReplayTests"]);
+  assert.deepEqual(rows.map((row) => row.suite), ["FormalStateGraphReplayTests", "FormalAnchorGraphReplayTests"]);
+  const anchor = rows.find((row) => row.id === "FormalAnchorGraphReplayRest");
+  assert.deepEqual([anchor.fields["merge-gate"], anchor.fields.unit, anchor.fields.env], [["only"], ["keep"], ["TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest"]],
+    "the anchor shards run in the merge gate only, beside the unit pass's every-16th shards");
 });
 
 test("the coverage gate reads every unit-side bundle and the integration bundle, with no merged bundle", async (t) => {
@@ -1465,7 +1539,9 @@ test("a KILL of the whole build's process group ends the replay lane that build-
   const alive = () => { try { process.kill(lane, 0); return true; } catch { return false; } };
   for (let i = 0; i < 250 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(alive(), false, `the replay lane ${lane} outlived the KILL of the build's process group`);
-  assert.equal(leftovers(fixture), "", "the KILL of the build's process group left these processes running");
+  // A group KILL that lands while a watchdog forks misses the new child (review r2 of test-pass-stall); such a child ends
+  // within a second of its pass, so wait for that before naming what is left.
+  assert.equal(await settledLeftovers(fixture), "", "the KILL of the build's process group left these processes running");
   await assertNoWatchdogSleep(timeout);
 });
 
@@ -1515,6 +1591,190 @@ test("a stuck pass is stopped by its watchdog once the pass's timeout has passed
   assert.match(result.stdout, /TIMEOUT: unit tests stuck for 2s!/);
   assert.match(result.stdout, /unit tests FAILED/);
   assert.equal(leftovers(fixture), "", "the stuck xcodebuild outlived its pass");
+});
+
+// Ledger 122: a hung pass (train 1: XCTest relaunched after an allowance timeout and ran nothing) waited out the whole
+// pass timeout. The stall check ends it once the pass log stops growing, long before the timeout.
+test("a pass whose log stops growing is stopped by the stall check long before its timeout", async (t) => {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) echo "Test Suite started"; while :; do /bin/sleep 0.05; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /unit stall check: the pass fails after 3s with no new output/);
+  assert.match(result.stdout, /STALL: unit tests wrote no output for 3s/);
+  assert.doesNotMatch(result.stdout, /TIMEOUT: unit tests stuck/);
+  assert.match(result.stdout, /unit tests FAILED/);
+  assert.equal(leftovers(fixture), "", "the stalled xcodebuild outlived its pass");
+});
+
+function hungUnitPass(t, { exitOnTerm = false } = {}) {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    exitOnTerm ? "trap 'exit 0' TERM" : "",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) echo "Executed 5 tests"; while :; do /bin/sleep 0.05; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  return fixture;
+}
+
+// Review r1 of test-pass-stall: bash read 08 as octal and the watchdog died, so neither STALL nor TIMEOUT ended the pass.
+test("a stall setting with a leading zero is read as base-10 seconds: 08 stalls after 8 s, 0900 means 900 s", async (t) => {
+  const fixture = hungUnitPass(t);
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "08", PARENTODO_TEST_STALL_POLL_SECONDS: "01" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /STALL: unit tests wrote no output for 8s/);
+  assert.equal(leftovers(fixture), "", "the stalled xcodebuild outlived its pass");
+  const plain = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--phase", "unit"], environment: { PARENTODO_TEST_STALL_SECONDS: "0900" } });
+  assert.equal(plain.status, 0, plain.stdout + plain.stderr);
+  assert.match(plain.stdout, /unit stall check: the pass fails after 900s with no new output/);
+});
+
+test("a stall setting that is not whole seconds of 1 or more fails the pass before any test runs", async (t) => {
+  for (const [name, value] of [["PARENTODO_TEST_STALL_SECONDS", "abc"], ["PARENTODO_TEST_STALL_SECONDS", "00"], ["PARENTODO_TEST_STALL_SECONDS", "-5"], ["PARENTODO_TEST_STALL_POLL_SECONDS", "1.5"]]) {
+    const fixture = makeFixture(t);
+    const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"], environment: { [name]: value } });
+    assert.notEqual(result.status, 0, `${name}=${value}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stdout + result.stderr, new RegExp(`ERROR: ${name}=${value.replace(".", "\\.")} is not a whole number of seconds of 1 or more`));
+    assert.doesNotMatch(result.stdout, /unit tests passed/);
+  }
+});
+
+test("a stall watchdog that breaks stops the pass red instead of leaving it to hang", async (t) => {
+  const fixture = hungUnitPass(t);
+  const broken = path.join(fixture.root, "date-broken");
+  // date +%s answers junk once the unit pass hangs, so the stall loop's arithmetic fails.
+  writeExecutable(path.join(fixture.binDir, "date"), [
+    "#!/bin/bash",
+    `if [ "$1" = +%s ] && [ -f ${JSON.stringify(broken)} ]; then echo "not-a-number"; exit 0; fi`,
+    'exec /bin/date "$@"',
+    "",
+  ].join("\n"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8")
+    .replace('echo "Executed 5 tests";', `echo "Executed 5 tests"; : > ${JSON.stringify(broken)};`));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /ERROR: the unit stall watchdog failed \(exit \d+\); the pass is stopped so it cannot hang!/);
+  assert.doesNotMatch(result.stdout, /unit tests passed/);
+  assert.equal(leftovers(fixture), "", "the xcodebuild of the broken watchdog outlived its pass");
+});
+
+// The pid a run's process recorded under the given role (run_record_self writes the role into its record in
+// RUN_PID_DIR, which local-build.sh makes under TMPDIR).
+function recordedPid(fixture, role) {
+  for (const dir of fs.readdirSync(fixture.tmpDir).filter((name) => name.startsWith("parentodo-local-build-pids."))) {
+    let names;
+    try { names = fs.readdirSync(path.join(fixture.tmpDir, dir)); } catch { continue; }
+    for (const name of names.filter((entry) => /^\d+$/.test(entry))) {
+      let content;
+      try { content = fs.readFileSync(path.join(fixture.tmpDir, dir, name), "utf8").trim(); } catch { continue; }
+      if (content === role) return Number(name);
+    }
+  }
+  return undefined;
+}
+
+const hasChild = (pid) => {
+  try { execFileSync("pgrep", ["-P", String(pid)], { stdio: "ignore" }); return true; } catch { return false; }
+};
+
+async function settledLeftovers(fixture) {
+  for (let i = 0; i < 300 && leftovers(fixture) !== ""; i++) await new Promise((r) => setTimeout(r, 100));
+  return leftovers(fixture);
+}
+
+// Review r2 of test-pass-stall: killed alone, the stall watchdog left its loop polling as an orphan that held
+// local-build.sh's output for the stall time (900 s at the default). The watchdog is found from its pid record once its
+// loop runs. Both waits are stall bounds that fail loud: 1200 polls of 100 ms to find it, and 3000 polls after the KILL
+// for a run whose TIMEOUT watchdog ends it at 20 s; on the second the case kills the build's process group.
+test("a KILL of the stall watchdog alone leaves no loop behind that polls on or holds the build's output", async (t) => {
+  const fixture = hungUnitPass(t);
+  let child;
+  const run = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "20", PARENTODO_TEST_STALL_SECONDS: "900", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+    onSpawn: (spawned) => { child = spawned; },
+  });
+  const ended = run.then(() => true, () => true);
+  const poll = () => Promise.race([ended, new Promise((r) => setTimeout(() => r(false), 100))]);
+  let watchdog;
+  for (let polls = 0; watchdog === undefined; polls++) {
+    const pid = recordedPid(fixture, "unit-stall");
+    if (pid !== undefined && hasChild(pid)) watchdog = pid;
+    else if (await poll()) {
+      const early = await run;
+      assert.fail(`the pass ended before its stall watchdog was found:\n${early.stdout}${early.stderr}`);
+    } else if (polls >= 1200) {
+      process.kill(-child.pid, "SIGKILL");
+      assert.fail(`no "unit-stall" pid record with a running loop after 1200 polls. Processes:\n${leftovers(fixture)}`);
+    }
+  }
+  process.kill(watchdog, "SIGKILL");
+  for (let polls = 0; !(await poll()); polls++) {
+    if (polls >= 3000) {
+      const left = leftovers(fixture);
+      process.kill(-child.pid, "SIGKILL");
+      assert.fail(`the build did not end 3000 polls after the stall watchdog's KILL. Processes:\n${left}`);
+    }
+  }
+  const result = await run;
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /TIMEOUT: unit tests stuck for 20s!/);
+  assert.equal(await settledLeftovers(fixture), "", "the stall loop outlived its watchdog");
+});
+
+test("a pass a watchdog stopped fails even when xcodebuild exits 0 on the TERM", async (t) => {
+  const fixture = hungUnitPass(t, { exitOnTerm: true });
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /STALL: unit tests wrote no output for 3s/);
+  assert.match(result.stdout, /unit tests FAILED/);
+  assert.doesNotMatch(result.stdout, /unit tests passed/);
+});
+
+test("a pass that keeps writing output runs past the stall time and passes", async (t) => {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) for i in $(seq 1 16); do echo "still testing $i"; /bin/sleep 0.5; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout, /STALL: /);
+  assert.match(result.stdout, /unit tests passed/);
+});
+
+test("without a setting the stall check gives a pass 900 s, three times the test plan allowance", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /unit stall check: the pass fails after 900s with no new output/);
 });
 
 // The EXIT trap stops every process of the run but the emulators, which cleanup_emulators stops in order afterwards.

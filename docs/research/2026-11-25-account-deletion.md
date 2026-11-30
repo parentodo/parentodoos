@@ -74,12 +74,12 @@ Firebase는 이 과정을 감싼 클라이언트 API를 준다.
 
 `parentodo-ios/Parentodo/Sources/Repositories/AuthRepository.swift`가 네 가지를 쓴다.
 
-- Apple (`AuthRepository.swift:93-104`)
-- Google (`AuthRepository.swift:71-90`)
-- 이메일·비밀번호 (`AuthRepository.swift:112-131`)
-- 이메일 링크 (`AuthRepository.swift:134-158`)
+- Apple (`AuthRepository.swift:129-140`)
+- Google (`AuthRepository.swift:107-126`)
+- 이메일·비밀번호 (`AuthRepository.swift:148-167`)
+- 이메일 링크 (`AuthRepository.swift:170-194`)
 
-Apple 로그인은 `identityToken`과 `email`만 읽고 `authorizationCode`는 읽지 않는다(`parentodo-ios/Parentodo/Sources/Views/Auth/LoginView.swift:128-139`). `rg "authorizationCode|revokeToken"`은 Sources와 `functions/src`에서 0건이다. 그래서 토큰 폐기에는 삭제 시점의 Apple 재로그인이 꼭 필요하다.
+Apple 로그인은 `identityToken`과 `email`만 읽고 `authorizationCode`는 읽지 않는다(`parentodo-ios/Parentodo/Sources/Views/Auth/LoginView.swift:134-145`). `rg "authorizationCode|revokeToken"`은 Sources와 `functions/src`에서 0건이다. 그래서 토큰 폐기에는 삭제 시점의 Apple 재로그인이 꼭 필요하다.
 
 dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/GoogleService-Info-dev.plist`와 `GoogleService-Info-prod.plist`의 `PROJECT_ID`는 둘 다 `parentodo-4e4c6`이다. Auth 사용자 풀이 하나이므로 uid 하나가 두 DB 모두에 데이터를 가질 수 있다. 삭제는 두 DB를 모두 훑어야 한다.
 
@@ -114,22 +114,22 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
   - 가족 문서: uid를 `user_ids`·`active_parent_user_ids`에서 빼고 `archived_parent_user_ids`에 넣는다. 남은 활성 부모가 없으면 `deleted_at`, `scheduled_hard_delete_at`(30일 뒤), `deletion_requested_by`를 쓴다.
   - Member 문서: `archived_at`, `archived_by = uid`, `deletion_reason = "selfLeft"`.
   - `users/{uid}`: `family_id`, `member_id`를 null로.
-- 나간 Member의 pending Todo는 `cascadeMemberArchive` 트리거가 아카이브한다(`functions/src/member-cascade.js:144-175`).
+- 나간 Member의 pending Todo는 `cascadeMemberArchive` 트리거가 아카이브한다(`functions/src/member-cascade.js:169-200`).
 - 가족 purge(`purgeExpiredDeletedFamilies`, 24시간마다)는 활성 부모가 없고 `scheduled_hard_delete_at`이 지난 가족만 지운다(`functions/src/maintenance.js:69-98`).
 - `docs/data-model-decisions.md:705-708`, `:1036-1045`에 Auth `onDelete` 트리거 설계(Case A 마지막 부모, Case B 다른 부모가 남음)와 `deletion_reason = accountDeleted`가 있다. 이 문서는 역사 기록이며 구현되지 않았다. `rg "getAuth|admin\.auth|onDelete" functions/src`는 0건이다.
 
 ### 3.3 기기 안 데이터
 
-- **Firestore 오프라인 캐시.** 디스크에 가족·Member·Todo 문서를 저장한다(`parentodo-ios/Parentodo/Sources/App/FirestoreCachePolicy.swift:4-16`). `clearPersistence` 호출은 0건이다.
+- **Firestore 오프라인 캐시.** 디스크에 가족·Member·Todo 문서를 저장한다(`parentodo-ios/Parentodo/Sources/App/FirestoreCachePolicy.swift:4-6`). `clearPersistence` 호출은 0건이다.
 - **UserDefaults.** `com.parentodo.pendingSignInEmail`(이메일), `home.categoryOrder`, `home.hiddenCategories`, `debug_childBirthDate`, `guide_ended_notices`(가족 id 포함) (`parentodo-ios/Parentodo/Sources/Store/PreferenceStore.swift:9-15`, `Store/GuideEndedNoticeLog.swift:90`).
-- **파일.** `Documents/habit_streaks.json` (`parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift:89-92`).
+- **파일.** `Documents/habit_streaks.json` (`parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift:89-91`).
 - **로컬 알림.** 예약된 리마인더. 로그아웃은 지우지 않는다.
 - **Siri·AppIntents.** 실행 때 현재 uid로 가족을 읽을 뿐, 저장하거나 donate하는 데이터가 없다(`parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:24-27`). App Group, 위젯, 자체 Keychain 항목도 없다.
-- 로그아웃은 Auth·Google 로그아웃, Crashlytics userID, 대기 이메일, 메모리 상태만 지운다(`parentodo-ios/Parentodo/Sources/Repositories/AuthRepository.swift:164-170`).
+- 로그아웃은 Auth·Google 로그아웃, Crashlytics userID, 대기 이메일, 메모리 상태만 지운다(`parentodo-ios/Parentodo/Sources/Repositories/AuthRepository.swift:200-206`).
 
 ### 3.4 서버 밖 식별자
 
-- **Crashlytics.** 로그인 뒤 `setUserID(uid)`를 호출한다(`parentodo-ios/Parentodo/Sources/ViewModels/LoginViewModel.swift:109`). 크래시 기록은 90일 보관된다(1.6절).
+- **Crashlytics.** 로그인 뒤 `setUserID(uid)`를 호출한다(`parentodo-ios/Parentodo/Sources/Store/Auth/SignInService.swift:105`). 크래시 기록은 90일 보관된다(1.6절).
 - **Analytics.** `setUserID`는 쓰지 않는다. 사용자 속성 `family_id`에 가족 id를 넣는다(`parentodo-ios/Parentodo/Sources/Repositories/AnalyticsRepository.swift:20, 45-47`).
 - **Cloud Logging.** 모든 callable 로그에 uid가 찍힌다(`functions/src/callable-logging.js:21-27`). 로그 버킷 보관 기간은 확인하지 않았다.
 

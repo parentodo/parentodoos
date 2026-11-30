@@ -8,6 +8,12 @@ final class AppState {
     var currentUserUID: String?
     var pendingMagicLinkURL: URL?
     var pendingInviteToken: String?
+    /// Shown on the login screen after the sign-out that follows an account deletion.
+    var accountDeletionNotice: AccountDeletionNotice?
+    /// Shown on the login screen when a sign-in was refused because another account's data could not be erased.
+    var signInNotice: String?
+    /// The emailed sign-in link that came back for the re-login before an account deletion.
+    var accountDeletionReauthLink: URL?
 
     enum AppFlow {
         case splash
