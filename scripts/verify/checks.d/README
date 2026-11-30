@@ -381,7 +381,9 @@ Number ranges in use
 - 50-59 Cloud Functions and node scripts: scripts/verify/checks.d/50-functions-tests.sh,
   scripts/verify/checks.d/51-functions-static.sh, scripts/verify/checks.d/52-require-exports.sh,
   scripts/verify/checks.d/55-repo-guards.sh
-- 60-69 tests
+- 60-69 tests: scripts/verify/checks.d/60-test-no-skip.sh, scripts/verify/checks.d/61-test-hygiene.sh,
+  scripts/verify/checks.d/62-pinned-test-values.sh, scripts/verify/checks.d/63-test-renames.sh,
+  scripts/verify/checks.d/64-tight-bounds.sh, scripts/verify/checks.d/65-lock-hermetic.sh
 - 70-79 agent guard (skills, Claude settings, raw xcodebuild, merge gate): scripts/verify/checks.d/70-skill-references.sh,
   scripts/verify/checks.d/71-skill-links.sh, scripts/verify/checks.d/72-claude-settings.sh,
   scripts/verify/checks.d/73-raw-xcodebuild.sh, scripts/verify/checks.d/74-merge-gate.sh,

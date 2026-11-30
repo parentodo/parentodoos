@@ -1,0 +1,1 @@
+const LOCK_OF_THIS_MAC = "/tmp/parentodo-dev-build.lock";
