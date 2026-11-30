@@ -26,6 +26,9 @@ final class FormalSyncGraphDriver {
     private(set) var opNumbers: [String: Int] = [:]
     private var nextOpNumber = 1
     var problems: [String] = []
+    /// Waits that ran to settleDeadline. Each one is already a difference; replayShard stops a shard after two edges
+    /// that hit it, so a shard whose code never makes the hold the model expects fails inside its allowance.
+    var deadlineHits = 0
     var recorded: [String: [String: Any]] = [:]
 
     init(graph: FormalSyncGraph) {
@@ -45,6 +48,11 @@ final class FormalSyncGraphDriver {
 
     var storeNow: Date { FormalSyncClock.noon(today) }
 
+    /// The server family doc's active_parent_user_ids, which the Rules read.
+    var activeParents: Set<String> {
+        Set(server.documents[FormalSyncClock.familyPath]?["active_parent_user_ids"] as? [String] ?? [])
+    }
+
     func name(_ operation: TodoMutationOperation) {
         guard opNumbers[operation.id] == nil else { return }
         opNumbers[operation.id] = nextOpNumber
@@ -54,6 +62,7 @@ final class FormalSyncGraphDriver {
     func opNumber(_ id: String?) -> Int { id.flatMap { opNumbers[$0] } ?? -1 }
 
     func setUp(_ initial: FormalSyncState) async throws {
+        server.documents[FormalSyncClock.familyPath] = ["active_parent_user_ids": initial.active.sorted()]
         for (todo, rank) in graph.header.constants.todos {
             guard let row = initial.server[todo] else { continue }
             server.documents[FormalSyncClock.todoPath(todo)] = FormalSyncClock.todoDocument(todo, rank: rank, row: row)
@@ -82,6 +91,10 @@ final class FormalSyncGraphDriver {
         switch (action, device) {
         case ("DayPasses", _):
             today += 1
+        case ("Deactivate", _):
+            // The parent leaves: the family doc drops the uid, so the Rules and the callable refuse it from here on.
+            let remaining = activeParents.subtracting([words[1]]).sorted()
+            server.documents[FormalSyncClock.familyPath]?["active_parent_user_ids"] = remaining
         case ("UserShift", let device?):
             try userShift(device, source: source, target: target)
         case ("UserToggle", let device?):
@@ -111,7 +124,7 @@ final class FormalSyncGraphDriver {
             release(device, .failure, op: slot.op, origin: .drain, .proceed)
         case ("StoreResult", let device?):
             release(device, .store, op: nil, origin: nil, .proceed)
-            await device.directTask?.value
+            if let task = device.directTask { await finish(task, "\(device.name).store call") }
             device.directTask = nil
         case ("DeliverTodos", let device?):
             device.storage.refreshCacheFromServer(collection: "todos", familyId: Self.familyId)
@@ -138,7 +151,10 @@ final class FormalSyncGraphDriver {
             FormalSyncURLProtocol.unregister(host: device.host)
         }
         for _ in 0..<20 { await Task.yield() }
-        for device in devices.values { device.holds.releaseAll() }
+        for device in devices.values {
+            device.holds.releaseAll()
+            UserDefaults().removePersistentDomain(forName: device.ledgerSuite)
+        }
     }
 
     private func userShift(_ device: FormalSyncReplayDevice, source: FormalSyncState, target: FormalSyncState) throws {
@@ -169,7 +185,27 @@ final class FormalSyncGraphDriver {
             problems.append("toggleTodo(\(op.todo)) started nothing: \(device.store.lastError ?? "")")
             return
         }
-        await task.value
+        await finish(task, "\(device.name).toggleTodo(\(op.todo))")
+    }
+
+    /// Waits for a store call the step started, as long as settle waits for a hold. A call that never returns is a
+    /// difference of the step, not a hang of the shard.
+    private func finish(_ task: Task<Void, Never>, _ call: String) async {
+        let done = OSAllocatedUnfairLock(initialState: false)
+        Task {
+            await task.value
+            done.withLock { $0 = true }
+        }
+        let clock = ContinuousClock()
+        let deadline = clock.now + Self.settleDeadline
+        while !done.withLock({ $0 }) {
+            if clock.now > deadline {
+                deadlineHits += 1
+                problems.append("\(call) never returned")
+                return
+            }
+            await Task.yield()
+        }
     }
 
     private func send(
@@ -197,6 +233,9 @@ final class FormalSyncGraphDriver {
         guard edge.outcome != "network" else {
             wire.fail(.notConnectedToInternet)
             return
+        }
+        if edge.outcome == "403 permission-denied not_active_parent", activeParents.contains(device.uid) {
+            problems.append("\(device.name).reply \(edge.outcome) but \(device.uid) is an active parent on the server")
         }
         writeServerShift(from: source, to: target, actor: devices[op.device]?.memberId ?? "")
         if choice == "lose" {

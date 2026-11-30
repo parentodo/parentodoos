@@ -45,7 +45,6 @@ extension FuzzyNotificationVerificationTests {
 
     private func resetLifecycleState() {
         RescheduleCoordinator.scheduledIdentifiers = []
-        RescheduleCoordinator.scheduledSignatures = [:]
         RescheduleCoordinator.processLaunchCleanupDone = false
     }
 

@@ -180,19 +180,16 @@ AXe 결과만으로 앱 리팩토링 회귀를 단정하지 않는다.
 
 ## Worktree에서 디버깅할 때
 
-worktree에서 시뮬레이터 빌드를 할 때는 추가 단계가 필요:
+worktree에서 시뮬레이터 빌드를 할 때는 추가 단계가 필요하다. dev plist는 git이 추적하므로 메인 체크아웃에서 복사하지 않는다. `scripts/build/local-build.sh`는 1단계를 스스로 한다:
 
 ```bash
-# 1. Firebase plist 복사
-cp ../parentodoos/parentodo-ios/GoogleService-Info-dev.plist ./parentodo-ios/
-
-# 2. xcodegen이 리소스로 등록할 수 있도록 먼저 복사
+# 1. xcodegen이 리소스로 등록할 수 있도록 같은 체크아웃의 dev plist를 먼저 복사
 cp parentodo-ios/GoogleService-Info-dev.plist parentodo-ios/Parentodo/Resources/GoogleService-Info.plist
 
-# 3. xcodegen 재생성
+# 2. xcodegen 재생성
 cd parentodo-ios && xcodegen generate
 
-# 4. 빌드 시 worktree별 DerivedData와 서명 설정을 지정
+# 3. 빌드 시 worktree별 DerivedData와 서명 설정을 지정
 xcodebuild ... -derivedDataPath /tmp/wt-operations CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM=7PZY3LVVAR ...
 ```
 

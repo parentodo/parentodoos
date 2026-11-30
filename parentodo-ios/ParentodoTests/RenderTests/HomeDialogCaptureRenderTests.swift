@@ -70,11 +70,10 @@ struct HomeDialogCaptureRenderTests {
         return store
     }
 
-    @Test("Archive confirm, permanent delete confirm and lifecycle error over the tab bar")
+    @Test("Archive confirm and lifecycle error over the tab bar")
     func lifecycleDialogs() throws {
         let dialogs: [(String, HomeDialog)] = [
             ("home-archive-confirm", .archive),
-            ("home-permanent-delete-confirm", .permanentDelete),
             (
                 "home-lifecycle-error",
                 .lifecycleError(

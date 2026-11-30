@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// Replays every edge of the M-SYNC sync graphs (Fixtures/FormalSyncGraph, exported from the landed cfgs, FIX = {"Q09"})
+/// Replays every edge of the M-SYNC sync graphs (Fixtures/FormalSyncGraph, exported from the landed cfgs, FIX = {"Q09", "LC5", "LC5e", "OT"}, plus LC5g for Deactivate)
 /// through the real FamilyDataStore, TodoRepository and lifecycle API client (FormalSyncGraphDriver). A state can
 /// hold a suspended call, which no loader can rebuild from data, so each edge replays a path to its source from the
 /// initial state through the code, then the edge, and every step on the way is compared (design-msync-v2 section
@@ -12,9 +12,9 @@ import Testing
 @MainActor
 struct FormalSyncGraphReplayTests {
     /// Shards per scenario, about equal in cost (steps driven plus a store setup per device), each well inside the
-    /// test plan's 60 s allowance on this Mac.
+    /// test plan's 300 s allowance (Parentodo.xctestplan, defaultTestExecutionTimeAllowance).
     nonisolated static let shardCounts = [
-        "ShiftOnly": 64, "ToggleOnly": 2600, "ScopeChange": 1100, "MissedShift": 2600, "Reorder": 200
+        "ShiftOnly": 64, "ToggleOnly": 2600, "ScopeChange": 1100, "MissedShift": 2600, "Reorder": 200, "Deactivate": 176
     ]
 
     nonisolated static let shards: [FormalSyncShard] = FormalSyncGraph.scenarios.flatMap { scenario in
@@ -25,17 +25,20 @@ struct FormalSyncGraphReplayTests {
     /// Per scenario: edges by disposition. They follow from the fixtures alone, so a change means the graph or a rule
     /// now covers other edges.
     static let expectedDispositions: [String: [String: Int]] = [
-        "ShiftOnly": ["drive": 24434, "DRAIN-END": 464, "modelOnly": 448],
-        "ToggleOnly": ["drive": 685_907, "DRAIN-END": 11285, "SCHED-MERGE": 9880, "modelOnly": 447],
-        "ScopeChange": ["drive": 314_248],
-        "MissedShift": ["drive": 706_756],
-        "Reorder": ["drive": 65708]
+        "ShiftOnly": ["drive": 19186],
+        "ToggleOnly": ["drive": 702_052],
+        "ScopeChange": ["drive": 214_009],
+        "MissedShift": ["drive": 319_616],
+        "Reorder": ["drive": 65708],
+        "Deactivate": ["drive": 106_000]
     ]
 
     /// Tiers. FORMAL_SYNC_GRAPH_REPLAY in the test runner's environment (xcodebuild:
     /// TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY) picks the shards:
     /// - unset (the unit pass): every 256th shard of each graph;
-    /// - sample (its own run, not in run-merge-gate): every 64th shard of each graph and every 4th of ShiftOnly;
+    /// - sample (the gate's replay row, scripts/build/replay-suites.txt): every 64th shard of each graph and every 4th
+    ///   of ShiftOnly, at the offset FORMAL_SYNC_REPLAY_SEED picks (sampleOffset; 0 with no seed). The gate passes the
+    ///   run's input digest, so a tree with other inputs samples other shards;
     /// - 1 (a separate long job): every shard. FORMAL_SYNC_REPLAY_PART=k/n keeps the shards whose place in `shards`
     ///   is k-1 modulo n, so n machines split the full run; FORMAL_SYNC_REPLAY_ONLY keeps the shards whose name
     ///   contains it ("Reorder", "ShiftOnly 3/64").
@@ -44,6 +47,7 @@ struct FormalSyncGraphReplayTests {
     nonisolated static let tier = setting("FORMAL_SYNC_GRAPH_REPLAY")
     nonisolated static let only = setting("FORMAL_SYNC_REPLAY_ONLY")
     nonisolated static let partText = setting("FORMAL_SYNC_REPLAY_PART")
+    nonisolated static let seed = setting("FORMAL_SYNC_REPLAY_SEED")
     nonisolated static let part: (index: Int, count: Int)? = {
         let fields = (partText ?? "").split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
         guard fields.count == 2, let k = fields[0], let n = fields[1], n > 0, (1...n).contains(k) else { return nil }
@@ -57,6 +61,9 @@ struct FormalSyncGraphReplayTests {
         }
         if let partText, part == nil || tier != "1" {
             problems.append("FORMAL_SYNC_REPLAY_PART=\(partText): use k/n with 1 <= k <= n, with FORMAL_SYNC_GRAPH_REPLAY=1")
+        }
+        if let seed, tier != "sample" {
+            problems.append("FORMAL_SYNC_REPLAY_SEED=\(seed): a seed picks the sample's shards, so use it with FORMAL_SYNC_GRAPH_REPLAY=sample")
         }
         if problems.isEmpty, !shards.contains(where: selected) {
             problems.append("FORMAL_SYNC_REPLAY_ONLY=\(only ?? "") with tier \(tier ?? "unit") selects no shard")
@@ -84,12 +91,28 @@ struct FormalSyncGraphReplayTests {
     }
 
     nonisolated static func inSample(_ shard: FormalSyncShard) -> Bool {
-        shard.index % (shard.scenario == "ShiftOnly" ? 4 : 64) == 0
+        inSample(shard, seed: seed)
+    }
+
+    nonisolated static func inSample(_ shard: FormalSyncShard, seed: String?) -> Bool {
+        shard.index % sampleStride(shard.scenario) == sampleOffset(shard.scenario, seed: seed)
+    }
+
+    nonisolated static func sampleStride(_ scenario: String) -> Int {
+        scenario == "ShiftOnly" ? 4 : 64
+    }
+
+    /// FNV-1a of "<seed> <scenario>" modulo the graph's stride; 0 with no seed.
+    nonisolated static func sampleOffset(_ scenario: String, seed: String?) -> Int {
+        guard let seed else { return 0 }
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in "\(seed) \(scenario)".utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
+        return Int(hash % UInt64(sampleStride(scenario)))
     }
 
     static func ranges(_ graph: FormalSyncGraph, _ plan: FormalSyncGraphPlan) -> [Range<Int>] {
         let setup = 15 * graph.header.constants.devices.count
-        return FormalSyncShard.ranges(edges: graph.edges.count, count: shardCounts[graph.header.scenario] ?? 1) { edge in
+        return FormalSyncShard.ranges(edges: graph.edges.count, count: shardCounts[graph.name] ?? 1) { edge in
             plan.dispositions[edge] == .modelOnly ? 0 : plan.cost(of: edge, in: graph) + setup
         }
     }
@@ -139,6 +162,8 @@ struct FormalSyncGraphReplayTests {
         #expect(first.differences(moved).isEmpty, "setting up the second driver changed nothing of the first")
         #expect(second.server !== first.server)
         #expect(Set(second.devices.values.map(\.host)).isDisjoint(with: first.devices.values.map(\.host)))
+        #expect(Set(second.devices.values.map(\.ledgerSuite)).isDisjoint(with: first.devices.values.map(\.ledgerSuite)))
+        #expect(second.devices.values.allSatisfy { $0.ledger.entries.isEmpty }, "a fresh driver's devices have ended no op")
         await first.tearDown()
         await second.tearDown()
     }
@@ -174,11 +199,67 @@ struct FormalSyncGraphReplayTests {
         await driver.tearDown()
     }
 
+    /// A loaded or cold host can hold the code of one step off the CPU for seconds (a gate sample run beside other passes
+    /// failed four ShiftOnly shards and two other tests in its first two minutes with "d1.holds [] want [...]", the
+    /// settle deadline's own message). The ack transaction here takes 3 s of work off the main actor, past the old 2 s
+    /// deadline.
+    @Test("settle waits out a host that stalls the code of a step for longer than 2 s")
+    func settleWaitsOutASlowHost() async throws {
+        let graph = try FormalSyncGraph.shared("ShiftOnly")
+        let plan = try FormalSyncGraphPlan.shared(graph)
+        guard let ack = graph.edges.indices.first(where: { index in
+            plan.dispositions[index] == .drive && graph.edges[index].action.hasPrefix("Ack")
+                && graph.edges[index].action.hasSuffix("drain ok")
+        }) else { throw FormalSyncGraphError.line("no driven drain ack in ShiftOnly") }
+        let driver = FormalSyncGraphDriver(graph: graph)
+        try await driver.setUp(try FormalSyncState(line: graph.states[graph.header.initialState]))
+        for step in plan.path(to: graph.edges[ack].source, in: graph) + [ack] {
+            let edge = graph.edges[step]
+            if step == ack {
+                driver.devices[String(edge.words[1])]?.storage.transactionHook = { @MainActor kind in
+                    guard case .acknowledgement = kind else { return }
+                    // Work off the main actor that takes 3 s of wall time, so settle keeps polling while the ack is
+                    // still on its way, as on a loaded host.
+                    await Task.detached {
+                        let clock = ContinuousClock()
+                        let end = clock.now + .seconds(3) // bound-ok: the stall this pin injects, not a wait: it must exceed the old 2 s settle bound and stay under settleDeadline (60 s)
+                        while clock.now < end {}
+                    }.value
+                }
+            }
+            let found = try await driver.run(
+                edge, from: try FormalSyncState(line: graph.states[edge.source]),
+                to: try FormalSyncState(line: graph.states[edge.destination])
+            )
+            #expect(found.isEmpty, "edge \(step) \(edge.action): \(found)")
+        }
+        await driver.tearDown()
+    }
+
+    @Test("a settle wait that reaches its deadline reports a difference, also when the holds match at the end")
+    func settleDeadlineIsADifference() async throws {
+        let graph = try FormalSyncGraph.shared("ShiftOnly")
+        let initial = try FormalSyncState(line: graph.states[graph.header.initialState])
+        let driver = FormalSyncGraphDriver(graph: graph)
+        try await driver.setUp(initial)
+        #expect(await driver.settle(initial).isEmpty, "the initial state settles")
+        let found = await driver.settle(initial, within: .seconds(0)) // bound-ok: drives the deadline path of settle itself
+        #expect(driver.deadlineHits == 1)
+        #expect(!found.isEmpty, "a wait that reached the deadline returned no difference")
+        await driver.tearDown()
+    }
+
+    /// Deactivate is the one graph where a parent leaves, so only its cfg sets LC5g (a departed parent gets the op docs it
+    /// wrote); the fake storage's Rules (FormalSyncReplayDevice) apply that get.
+    static func landedFix(_ scenario: String) -> [String] {
+        scenario == "Deactivate" ? ["Q09", "LC5", "LC5e", "OT", "LC5g"] : ["Q09", "LC5", "LC5e", "OT"]
+    }
+
     @Test("each sync graph loads with the counts its graph.json gives", arguments: FormalSyncGraph.scenarios)
     func graphLoads(_ scenario: String) throws {
         let graph = try FormalSyncGraph.shared(scenario)
-        #expect(graph.header.scenario == scenario)
-        #expect(graph.header.constants.fix == ["Q09"], "the replay drives the code of FIX = {Q09}; a landed fix extends it")
+        #expect(graph.header.scenario == FormalSyncGraph.modelScenario[scenario, default: scenario])
+        #expect(graph.header.constants.fix == Self.landedFix(scenario), "the replay drives the code of the fixes its landed cfg sets; a landed fix extends it")
         #expect(graph.states.count == graph.header.counts.states)
         #expect(graph.edges.count == graph.header.counts.edges)
         #expect(graph.depth.max() == graph.header.counts.maxDepth)
@@ -221,6 +302,26 @@ struct FormalSyncGraphReplayTests {
     @Test("the replay's tier, part and filter select shards that exist")
     func configurationSelectsShards() {
         #expect(Self.configurationProblems.isEmpty, "\(Self.configurationProblems)")
+        if Self.tier == "sample" {
+            let offsets = FormalSyncGraph.scenarios.map { "\($0) \(Self.sampleOffset($0, seed: Self.seed))/\(Self.sampleStride($0))" }
+            let picked = Self.shards.filter(Self.selected).map { "\($0.scenario) \($0.index + 1)/\($0.count)" }
+            print("SYNC-GRAPH-SWIFT-SAMPLE seed \(Self.seed ?? "none") offsets \(offsets.joined(separator: ", ")) shards \(picked.joined(separator: ", "))")
+        }
+    }
+
+    @Test("a sample seed rotates the sample: no seed is offset 0, every offset of every graph is some seed's, and the size holds")
+    func sampleSeedRotates() {
+        for scenario in FormalSyncGraph.scenarios {
+            let stride = Self.sampleStride(scenario)
+            let count = Self.shardCounts[scenario] ?? 1
+            #expect(Self.sampleOffset(scenario, seed: nil) == 0)
+            let offsets = Set((0..<4096).map { Self.sampleOffset(scenario, seed: String($0, radix: 16)) })
+            #expect(offsets == Set(0..<stride), "\(scenario): \(offsets.count) of \(stride) offsets")
+            for seed in ["a1", "ffff", "0123456789abcdef0123456789abcdef01234567"] {
+                let picked = (0..<count).filter { Self.inSample(FormalSyncShard(scenario: scenario, index: $0, count: count), seed: seed) }
+                #expect(picked.count == count / stride || picked.count == count / stride + 1, "\(scenario) \(seed): \(picked.count)")
+            }
+        }
     }
 
     @Test("each shard of the sync graphs replays edge by edge", arguments: shards)
@@ -240,6 +341,7 @@ struct FormalSyncGraphReplayTests {
         var failing: [Int: String] = [:]
         var census: [String: Int] = [:]
         var steps = 0
+        var slowEdges = 0
         let clock = ContinuousClock()
         let started = clock.now
         let edges = Self.ranges(graph, plan)[shard.index]
@@ -264,22 +366,28 @@ struct FormalSyncGraphReplayTests {
                     let rule = FormalSyncGraphPlan.rules.first { $0.id == id }
                     let outside = found.filter { !Self.ruleAllows(rule, device: device, $0) }
                     census["\(id) \(found.isEmpty ? "hidden" : "differs")", default: 0] += 1
-                    if !outside.isEmpty { failing[step] = Self.describe(step, modelEdge, outside) }
+                    if !outside.isEmpty { Self.report(&failing, step, Self.describe(step, modelEdge, outside)) }
                     break
                 }
                 guard found.isEmpty else {
-                    failing[step] = Self.describe(step, modelEdge, found)
-                    if failing.count <= 5 { print("SYNC-GRAPH-SWIFT-DIFF \(failing[step] ?? "")") }
+                    Self.report(&failing, step, Self.describe(step, modelEdge, found))
                     break
                 }
                 if step == edge { census["drive", default: 0] += 1 }
             }
             await driver.tearDown()
+            if driver.deadlineHits > 0 { slowEdges += 1 }
+            if slowEdges == Self.slowEdgeLimit {
+                census["not driven: \(Self.slowEdgeLimit) edges hit the settle deadline", default: 0] += edges.upperBound - edge - 1
+                break
+            }
         }
         let elapsed = (clock.now - started).components
         let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
         print("SYNC-GRAPH-SWIFT \(shard.testDescription) edges \(edges.count) steps \(steps) failing \(failing.count) "
             + "seconds \(String(format: "%.1f", seconds)) \(census.sorted { $0.key < $1.key })")
+        fflush(stdout)
+        #expect(slowEdges < Self.slowEdgeLimit, "the shard stopped after \(slowEdges) edges waited out the settle deadline")
         #expect(failing.isEmpty, "\(failing.count) edges differ, first: \(failing.sorted { $0.key < $1.key }.prefix(3).map(\.value))")
         #expect(steps > 0 || edges.allSatisfy { plan.dispositions[$0] == .modelOnly }, "the shard drove no edge")
         let rules = census.filter { $0.key.hasSuffix(" hidden") || $0.key.hasSuffix(" differs") }
@@ -288,6 +396,17 @@ struct FormalSyncGraphReplayTests {
         } else if failing.isEmpty, let pinned = try FormalSyncRuleCensus.pinned()[shard.testDescription] {
             #expect(rules == pinned, "the rule edges that hide or differ moved; rerun with FORMAL_SYNC_RECORD_DIR")
         }
+    }
+
+    /// A shard stops after this many edges whose replay waited out settleDeadline: each costs 60 s, and a dozen would
+    /// pass the test plan's 300 s allowance, which kills the run before it prints a difference.
+    static let slowEdgeLimit = 2
+
+    /// Prints each difference as it is found and flushes it, so the lines outlive a run the allowance kills.
+    private static func report(_ failing: inout [Int: String], _ step: Int, _ text: String) {
+        failing[step] = text
+        print("SYNC-GRAPH-SWIFT-DIFF \(text)")
+        fflush(stdout)
     }
 
     nonisolated static func ruleAllows(_ rule: FormalSyncGraphPlan.Rule?, device: String, _ difference: String) -> Bool {

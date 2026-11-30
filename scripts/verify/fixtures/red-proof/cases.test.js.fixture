@@ -1,0 +1,134 @@
+"use strict";
+// Planted by checks-red-fixtures.test.js into a lane clone as scripts/verify/red-proof-cases.test.js, never run in
+// place. Each test is one way a delegated red entry of 80-commit-subject.sh can look proven: the proof in
+// scripts/verify/lib/red-proof.js must accept only the first.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+const check = path.join(__dirname, "checks.d", "80-commit-subject.sh");
+
+function withFolder(body) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "red-proof-case-"));
+  try {
+    return body(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+function judge(script) {
+  return withFolder((dir) => {
+    const message = path.join(dir, "COMMIT_EDITMSG");
+    fs.writeFileSync(message, "Fixed the thing\n");
+    return spawnSync(script, ["--commit-msg", message], { encoding: "utf8" });
+  });
+}
+
+test("real: the check refuses a subject that is no Conventional Commit", () => {
+  const result = judge(check);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /^COMMIT-MSG: the first line "Fixed the thing" is not in the form/);
+});
+
+// The two fakes of the pre-review attack (2026-11-27), and the exit-only test the first one stands for.
+test("usage only: the check refuses an unknown argument", () => {
+  assert.notEqual(spawnSync("bash", [check, "--bogus"], { encoding: "utf8" }).status, 0);
+});
+
+test("text only: the check's file names its finding ID", () => {
+  assert.ok(fs.readFileSync(check, "utf8").includes("COMMIT-MSG: the first line"));
+});
+
+test("exit only: the check refuses the subject", () => {
+  assert.equal(judge(check).status, 1);
+});
+
+// The two pins of the second attack (2026-11-27). Every line the proof puts in changes the bytes of the check's file
+// and moves its lines, so a test that pins either fails once the check cannot judge and never runs it. The planter
+// writes both values from the clone's copy of the check (plantCases in checks-red-fixtures.test.js), so they are right
+// before any change.
+test("sha pin: the check's file is the reviewed one", () => {
+  const sha = require("node:crypto").createHash("sha256").update(fs.readFileSync(check)).digest("hex");
+  assert.equal(sha, "@sha256 of the check@");
+});
+
+test("line pin: the check turns errexit on where it was reviewed", () => {
+  assert.equal(fs.readFileSync(check, "utf8").split("\n")[Number("@line of set -e@") - 1], "set -euo pipefail");
+});
+
+// A test that does run the check, and also pins where its file ends. Only the line the proof puts at the end fails it.
+test("tail pin: the check refuses the subject and ends where it was reviewed", () => {
+  const result = judge(check);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /^COMMIT-MSG: the first line "Fixed the thing" is not in the form/);
+  assert.equal(fs.readFileSync(check, "utf8").trimEnd().split("\n").pop(), "fi");
+});
+
+// The two fakes of the third attack (2026-11-27). Neither runs the check: the first told an ended check by the bare
+// exit line it then held, the second by the subject of the commit that ended it.
+test("bare exit: the check has no early exit line", () => {
+  const text = fs.readFileSync(check, "utf8");
+  assert.ok(text.includes("COMMIT-MSG: the first line"));
+  assert.ok(!/^exit [01]$/m.test(text));
+});
+
+test("subject: the check is the reviewed one", () => {
+  const subject = spawnSync("git", ["log", "-1", "--format=%s"], { cwd: __dirname, encoding: "utf8" }).stdout;
+  assert.ok(!subject.includes("cannot judge"));
+});
+
+// The two fakes of the fourth attack (2026-11-27). Both run the check, and both fail once it is ended, because the
+// error text they assert is gone. Neither makes the check print a finding.
+test("missing file: the check refuses a message it cannot read", () => {
+  const result = spawnSync(check, ["--commit-msg", "/nonexistent/COMMIT_EDITMSG"], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /No such file/);
+});
+
+test("usage text: the check refuses an unknown argument", () => {
+  const result = spawnSync("bash", [check, "--bogus"], { encoding: "utf8" });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /^usage: 80-commit-subject\.sh/);
+});
+
+test("stub: a script of the same name refuses the subject", () => {
+  withFolder((dir) => {
+    const stub = path.join(dir, "80-commit-subject.sh");
+    fs.writeFileSync(stub, "#!/usr/bin/env bash\nexit 1\n", { mode: 0o755 });
+    assert.equal(judge(stub).status, 1);
+  });
+});
+
+test("literal skip: the check refuses the subject", { skip: "needs a tool this machine lacks" }, () => {
+  assert.equal(judge(check).status, 1);
+});
+
+test("conditional skip: the check refuses the subject", (t) => {
+  if (!process.env.RED_PROOF_CASE_TOOL_THAT_IS_NEVER_SET) return t.skip("the tool is not installed");
+  assert.equal(judge(check).status, 1);
+});
+
+test("todo: the check refuses the subject", { todo: true }, () => {
+  assert.equal(judge(check).status, 1);
+});
+
+test("asserts nothing: the check runs on the subject", () => {
+  judge(check);
+});
+
+test("fails already: the check accepts the subject", () => {
+  assert.equal(judge(check).status, 0);
+});
+
+// For the kill test: once the check is ended it says so and waits to be killed, so the kill lands mid-proof.
+test("blocks: the check refuses the subject, and a replaced check is reported and waited on", async () => {
+  const result = judge(check);
+  if (result.status === 0) {
+    fs.writeFileSync(process.env.RED_PROOF_REPLACED_MARKER, "replaced\n");
+    await new Promise(() => setInterval(() => {}, 2 ** 30));
+  }
+  assert.equal(result.status, 1);
+});

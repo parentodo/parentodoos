@@ -36,6 +36,22 @@ FormalStateGraphReplayTests seconds=684 \
   in=functions/test/fixtures/restore-window.json \
   in=docs/policies/domain/schedule-shift-rules.md
 
+# FormalSyncGraphReplayTests: the gate's sample of the sync graph replay (every 64th shard of each graph, every 4th of
+# ShiftOnly: 120 of 6,564 shards, 476 s on the M4 2026-11-25; the timeout is 5 times that, owner order 2026-11-26). The seed is the run's input digest (@digest, see
+# lib/replay-pass.sh), so a tree with other inputs samples other shards; the run prints them (SYNC-GRAPH-SWIFT-SAMPLE).
+# The unit pass skips the type (no unit=keep). The full tier is verify/sync-replay-full.sh.
+
+FormalSyncGraphReplayTests seconds=480 timeout=2400/4800 tier=sample \
+  env=TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=sample env=TEST_RUNNER_FORMAL_SYNC_REPLAY_SEED=@digest \
+  in=parentodo-ios/Parentodo in=parentodo-ios/ParentodoTests in=parentodo-ios/project.yml \
+  in=parentodo-ios/Parentodo.xctestplan \
+  in=parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
+  in=parentodo-ios/GoogleService-Info-dev.plist in=parentodo-ios/GoogleService-Info-prod.plist \
+  in=functions/test/fixtures/anchored-guide-shift.json \
+  in=functions/test/fixtures/guide-window-fixture.json \
+  in=functions/test/fixtures/restore-window.json \
+  in=docs/policies/domain/schedule-shift-rules.md
+
 # FormalAnchorGraphReplayRest: the anchor graph shards the unit pass leaves out (unit=keep: the unit pass replays every
 # 16th shard of each graph). 255 of 272 shards: 1080 s idle and 1963 s at load about 40 on the M4. The limit is the old
 # anchor pass's (lib/anchor-timeout.sh until this row): 13500 s on Apple silicon, 30000 s on Intel. The nightly tier

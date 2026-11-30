@@ -15,13 +15,14 @@
 # cached binary, since its own user can write that file like a pass: it builds in its scratch path, runs that build,
 # and still puts it in the cache for lane runs.
 # --warm (make setup) only builds that cached checker, so the first commit does not wait for it. --key prints the key.
-# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:72 "$binary" -> none
+# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:73 "$binary" -> none
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in
   --staged)
-    git diff --cached --quiet -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' scripts/verify/checks.d/11-architecture.sh && exit 0 ;;
+    source scripts/verify/lib/select.sh
+    select_staged ARCH -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' ;;
   --all|--warm|--key) ;;
   *) echo "usage: 11-architecture.sh --staged|--all|--warm|--key" >&2; exit 2 ;;
 esac
@@ -30,11 +31,11 @@ package=parentodo-ios/ArchitectureRules
 cache="$(scripts/build/build-paths.sh derived-data-root)/architecture-check"
 inputs=("$package/Package.swift" "$package/Package.resolved" "$package/Sources")
 untracked="$(git ls-files -o --exclude-standard -- "${inputs[@]}")"
-toolchain="$({ swift --version; xcode-select -p; uname -m; } 2>&1 || true)"
+toolchain="$({ swift --version; xcode-select -p; uname -m; } 2>&1 || true)"  # green-ok: the text only keys the cache; a missing toolchain is refused below, where a checker has to be built
 # An untracked file joins the key only when there is one, so the key of a clean checkout stays that of its tree.
 key="$({ git ls-files -s -- "${inputs[@]}"; git diff -- "${inputs[@]}"; [ -z "$untracked" ] || { printf '%s\n' "$untracked"; git hash-object --stdin-paths <<<"$untracked"; }; printf '%s\n' "$toolchain"; } | shasum -a 256 | cut -c1-16)"
 cached="$cache/$key/architecture-check"
-[ "${1:-}" != --key ] || { printf '%s\n' "$key"; exit 0; }
+[ "${1:-}" != --key ] || { printf '%s\n' "$key"; exit 0; }  # green-ok: --key prints the cache key and judges nothing; the runner never passes it
 binary="$cached"
 if [ -x "$cached" ] && [ "${MERGE_GATE:-false}" != true ]; then
   touch "$cache/$key" 2>/dev/null || true
@@ -67,10 +68,11 @@ else
   binary="$scratch/release/architecture-check"
 fi
 
-[ "${1:-}" != --warm ] || exit 0
+[ "${1:-}" != --warm ] || exit 0  # green-ok: --warm (make setup) only builds the cached checker; the runner never passes it
 status=0
 output="$("$binary" parentodo-ios/Parentodo/Sources 2>&1)" || status=$?
-[ "$status" -ne 0 ] || exit 0
-printf '%s\n' "$output"
-echo "ARCH: the Swift sources break an architecture rule at the file:line of each [ARCH:...] error above. Fix: apply the Fix text of each error. Do not edit the rules to make it pass."
-exit 1
+if [ "$status" -ne 0 ]; then
+  printf '%s\n' "$output"
+  echo "ARCH: the Swift sources break an architecture rule at the file:line of each [ARCH:...] error above. Fix: apply the Fix text of each error. Do not edit the rules to make it pass."
+  exit 1
+fi

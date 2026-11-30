@@ -22,6 +22,7 @@ const SOURCES_DIR = path.join(IOS_DIR, "Parentodo/Sources");
 const RATCHET_PATH = path.join(__dirname, "swiftlint-ratchet.json");
 const RATCHET_REL = "scripts/verify/swiftlint-ratchet.json";
 const CONFIG_REL = "parentodo-ios/.swiftlint.yml";
+const SOURCES_REL = "parentodo-ios/Parentodo/Sources/";
 const EXCLUDED_MARKER = "    # Ratchet: scripts/verify/swiftlint-ratchet.json owns this list. Lower it, never add to it.";
 
 function parseCustomRules(yml) {
@@ -163,7 +164,7 @@ function compare(ratchet, counts, rules) {
       }
       const now = got[file] ? got[file].count : 0;
       if (now > entry.count) {
-        const where = got[file].lines.map((line) => "Parentodo/Sources/" + file + ":" + line).join(", ");
+        const where = got[file].lines.map((line) => SOURCES_REL + file + ":" + line).join(", ");
         problems.push("SWIFTLINT_RATCHET: " + id + " grew in " + file + " from " + entry.count + " to " + now + " at " + where + ". Fix: " + fix + " Do not raise the count in " + RATCHET_REL + ".");
       } else if (now < entry.count) {
         lowerable.push({ id, file, from: entry.count, to: now });
@@ -172,7 +173,7 @@ function compare(ratchet, counts, rules) {
     }
     for (const [file, hit] of Object.entries(got)) {
       if (files[file]) continue;
-      const where = hit.lines.map((line) => "Parentodo/Sources/" + file + ":" + line).join(", ");
+      const where = hit.lines.map((line) => SOURCES_REL + file + ":" + line).join(", ");
       problems.push("SWIFTLINT_RATCHET: " + id + " has a new site at " + where + ". Fix: " + fix + " Do not add the file to " + RATCHET_REL + ".");
     }
     const want = excludedBlock(files);
@@ -223,7 +224,7 @@ function update(ratchet, counts) {
 
 function relevant(paths) {
   return paths.some(
-    (p) => (p.startsWith("parentodo-ios/Parentodo/Sources/") && p.endsWith(".swift")) || p === CONFIG_REL || p === RATCHET_REL || p === "scripts/verify/check-swiftlint-ratchet.js",
+    (p) => (p.startsWith(SOURCES_REL) && p.endsWith(".swift")) || p === CONFIG_REL || p === RATCHET_REL || p === "scripts/verify/check-swiftlint-ratchet.js",
   );
 }
 

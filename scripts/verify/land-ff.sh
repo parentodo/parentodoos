@@ -2,9 +2,11 @@
 # Fast-forwards dev/build to a lane head, once the merge gate its diff needs passed on the head's exact tree.
 #   scripts/verify/land-ff.sh <head>
 # Run it in the dev/build checkout. git runs no hook on a fast-forward, so this is its gate check: merge-gate.js
-# --plan gives the tier of the range, merge-gate.js gatePassed looks for refs/gates/<that tier or a higher rank>/<tree
-# of head>, and only then does git merge --ff-only run. Both come from the committed dev/build, never from the head
-# being landed or from the checkout's files. Exit 1 on a refusal (dev/build unchanged), 2 on wrong usage.
+# --plan sizes the gate from the tier tool of base..head (t0, t1, t2, design, full or calendar), merge-gate.js
+# gatePassed looks for a stamp of an accepting kind (a calendar stamp covers full, design and the short gates; a full
+# stamp does not cover calendar) on the head's exact tree, and only then does git merge --ff-only run. Both come from the
+# committed dev/build, never from the head being landed or from the checkout's files. Exit 1 on a refusal (dev/build
+# unchanged), 2 on wrong usage.
 set -euo pipefail
 
 refuse() { echo "land-ff: $1" >&2; exit 1; }
@@ -42,11 +44,14 @@ done < <(git ls-tree -r -z "$local_tip" -- scripts/verify)
 
 plan="$(node "$judge/scripts/verify/merge-gate.js" --plan "$base" "$head")" ||
   refuse "merge-gate.js --plan ${base:0:12} ${head:0:12} failed (see above). Fix: repair the gate scripts on dev/build, then rerun."
-tier="$(sed -n 's/^TIER=//p' <<<"$plan")"
+gate="$(sed -n 's/^GATE=//p' <<<"$plan")"
 tree="$(git rev-parse "$head^{tree}")"
-node -e 'process.exit(require(process.argv[1]).gatePassed(process.cwd(), process.argv[2], process.argv[3]) ? 0 : 1)' \
-  "$judge/scripts/verify/merge-gate.js" "$tier" "$tree" ||
-  refuse "TIER=$tier (dev/build ${base:0:12}..${head:0:12}) needs a passed $tier gate on the exact tree of ${head:0:12}, and no refs/gates/<$tier or higher>/${tree:0:12} exists. Fix: in the lane worktree at ${head:0:12}, run scripts/verify/run-merge-gate.sh --base ${base:0:12} (or, if it ran on another Mac with --push, git fetch origin 'refs/gates/*:refs/gates/*' here), then rerun; when ${base:0:12} is the remote dev/build, pushing dev/build first narrows the range."
+# Only the tier tool's own empty TOKENS= line means a range that changes no file. A base with no tier tool prints no
+# TOKENS= line at all (T3, full), and that needs a stamp, so a missing line must not read as empty.
+empty=0; grep -qxF 'TOKENS=' <<<"$plan" && empty=1
+node -e 'process.exit(require(process.argv[1]).gatePassed(process.cwd(), process.argv[2], process.argv[3], process.argv[4], process.argv[5] === "1") ? 0 : 1)' \
+  "$judge/scripts/verify/merge-gate.js" "$gate" "$tree" "$base" "$empty" ||
+  refuse "GATE=$gate (dev/build ${base:0:12}..${head:0:12}) needs a passed $gate gate on the exact tree of ${head:0:12}, and no refs/gates/<a kind that covers $gate>/${tree:0:12} exists. Fix: in the lane worktree at ${head:0:12}, run scripts/verify/run-merge-gate.sh --base ${base:0:12} (or, if it ran on another Mac with --push, scripts/verify/fetch-gate-stamps.sh here), then rerun; when ${base:0:12} is the remote dev/build, pushing dev/build first narrows the range."
 
 git merge --ff-only --quiet "$head"
-echo "land-ff: dev/build is now ${head:0:12} (TIER=$tier, tree ${tree:0:12})"
+echo "land-ff: dev/build is now ${head:0:12} (GATE=$gate, tree ${tree:0:12})"

@@ -46,6 +46,44 @@ struct TodoRepositoryTodoEditIntegrationTests {
         #expect((after["shift_intent"] as? [String: Any])?["kind"] as? String == "pinned")
     }
 
+    @Test("SR-074: the edit transaction refuses a changed window that ends before today and keeps an unchanged one")
+    @MainActor func editTransactionRefusesAPastWindow() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "todo-edit-past")
+        defer { fixture.signOut() }
+        let support = try ProjectionFixtureSupport(familyId: fixture.familyId)
+        let hex = (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
+        let todoId = "custom-" + String(hex.prefix(40))
+        let path = "family/\(fixture.familyId)/todos/\(todoId)"
+        try await support.patch("todos", todoId, Self.seededCustomTodo(actorMemberId: fixture.parentMemberId))
+        func edit(title: String, start: String, end: String) -> TodoDetailsEdit {
+            TodoDetailsEdit(
+                familyId: fixture.familyId, todoId: todoId, title: title, memo: nil,
+                window: TodoDetailsWindow(start: start, end: end, precision: .day, dueAt: nil, today: "2026-11-24"),
+                subject: nil, actorMemberId: fixture.parentMemberId
+            )
+        }
+
+        var refusal: Error?
+        do {
+            try await TodoRepository().updateCustomTodoDetails(edit(title: "Moved", start: "2026-11-23", end: "2026-11-23"))
+        } catch {
+            refusal = error
+        }
+        if case .scheduleInPast? = refusal as? TodoLifecycleAPIError {} else {
+            Issue.record("expected scheduleInPast, got \(String(describing: refusal))")
+        }
+        let refused = try await support.transport.read(path: path)
+        #expect(refused["title"] as? String == "Original title")
+        #expect(refused["window_start"] as? String == "2026-11-01")
+        #expect(refused["window_end"] as? String == "2026-11-07")
+
+        try await TodoRepository().updateCustomTodoDetails(edit(title: "Renamed", start: "2026-11-01", end: "2026-11-07"))
+
+        let kept = try await support.transport.read(path: path)
+        #expect(kept["title"] as? String == "Renamed")
+        #expect(kept["window_end"] as? String == "2026-11-07")
+    }
+
     private static func seededCustomTodo(actorMemberId: String) -> [String: Any] {
         [
             "title": "Original title",

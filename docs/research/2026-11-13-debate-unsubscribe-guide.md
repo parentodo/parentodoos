@@ -48,9 +48,9 @@ NODE_PATH=/Users/jpark/parentodoos/functions/node_modules node .probe-unsubscrib
 
 가드는 `finalize` 페이지 안에서 `subscription:` 엔트리를 만났을 때만 던진다 (`functions/src/guide-upgrade-apply.js:254-280`). 엔트리는 정렬되어 있고 `subscription:`은 `guide-...__child__item-...` Todo ID보다 뒤에 온다. 그래서 첫 페이지(398개)는 Todo만 담고 커밋되며, 두 번째 페이지에서야 가드가 던진다. 그 결과 비활성 구독의 Todo 398개가 새 버전 페이로드로 확정되고, 103개는 hidden 상태로 남는다.
 
-> 갱신(2026-11-26): 위 문단은 2026-11-13 기록이라 그대로 둔다. 가드 코드는 지금도 있다(`functions/src/guide-upgrade-apply.js:276-280`. 이 문서가 인용한 315-341에서 옮겨졌다). 다만 `86ae5057`(2026-11-25, owner 결정 F10 = A)부터 `applyCriticalGuideUpgrade`는 staging 전에 해지된 구독(`active: false` 또는 `unsubscribed_at`이 있음)을 뺀다(`guide-upgrade-apply.js:57-60`). 그래서 해지된 구독의 Todo가 일부만 새 버전으로 확정되는 398/103 결과는 더는 나오지 않는다. 이 문서의 프로브는 업그레이드 도중 클라이언트 쓰기로 해지를 주입했다. 그 클라이언트 경로는 채택되지 않았고, Rules는 지금도 클라이언트의 구독 update를 재구독으로만 허용한다(`parentodo-ios/firestore.rules:1489`). 업그레이드 도중의 해지는 위 문단 그대로 서버 경로에서 직렬화된다. 이 갱신은 코드를 읽고 쓴 것이며 프로브를 다시 돌리지 않았다. 규칙: SR-026.
+> 갱신(2026-11-26): 위 문단은 2026-11-13 기록이라 그대로 둔다. 가드 코드는 지금도 있다(`functions/src/guide-upgrade-apply.js:276-280`. 이 문서가 인용한 315-341에서 옮겨졌다). 다만 `86ae5057`(2026-11-25, owner 결정 F10 = A)부터 `applyCriticalGuideUpgrade`는 staging 전에 해지된 구독(`active: false` 또는 `unsubscribed_at`이 있음)을 뺀다(`guide-upgrade-apply.js:57-60`). 그래서 해지된 구독의 Todo가 일부만 새 버전으로 확정되는 398/103 결과는 더는 나오지 않는다. 이 문서의 프로브는 업그레이드 도중 클라이언트 쓰기로 해지를 주입했다. 그 클라이언트 경로는 채택되지 않았고, Rules는 지금도 클라이언트의 구독 update를 재구독으로만 허용한다(`parentodo-ios/firestore.rules:1497`). 업그레이드 도중의 해지는 위 문단 그대로 서버 경로에서 직렬화된다. 이 갱신은 코드를 읽고 쓴 것이며 프로브를 다시 돌리지 않았다. 규칙: SR-026.
 
-서버 경로는 해지 트랜잭션이 같은 `lifecycleOperations` 문서를 읽고 쓴다 (`functions/src/subscriptions.js:70-97`). 파이널라이저 트랜잭션도 그 문서를 읽으므로 둘은 직렬화된다. 프로브에서 해지 트랜잭션이 `ABORTED`로 막힌 것이 그 증거다. 클라이언트 경로는 구독 문서만 쓰므로 그 직렬화 지점이 사라지고, 파이널라이저가 이미 지나간 페이지를 되돌리지 않는다.
+서버 경로는 해지 트랜잭션이 같은 `lifecycleOperations` 문서를 읽고 쓴다 (`functions/src/subscriptions.js:71-98`). 파이널라이저 트랜잭션도 그 문서를 읽으므로 둘은 직렬화된다. 프로브에서 해지 트랜잭션이 `ABORTED`로 막힌 것이 그 증거다. 클라이언트 경로는 구독 문서만 쓰므로 그 직렬화 지점이 사라지고, 파이널라이저가 이미 지나간 페이지를 되돌리지 않는다.
 
 주의: 프로브의 `ABORTED`는 파이널라이저 트랜잭션 안에서 다른 클라이언트로 해지를 주입해 만든 경합이다. 운영에서는 해지 트랜잭션이 재시도해서 finalizer 다음 트랜잭션 전에 커밋하면 superseded로 멈추고, 후에 커밋하면 업그레이드가 끝난 뒤 해지가 적용된다. 어느 쪽이든 "해지가 커밋된 뒤에 finalizer 페이지가 커밋된다"는 상태는 서버 경로에서 만들어지지 않는다. new 경로는 만들어진다.
 
@@ -75,7 +75,7 @@ NODE_PATH=/Users/jpark/parentodoos/functions/node_modules node .probe-unsubscrib
 
 ### 왜 주장이 깨지는가
 
-앱은 operation 페이로드에 `expectedSubscriptionUpdatedAt: subscription.revisionDate`를 이미 넣는다 (`TodoRepositoryGuideLifecycle.swift:40`, `revisionDate`는 `updated_at`, `TodoRepositoryGuides.swift:79`). 서버는 이 값이 현재 `updated_at`과 다르면 `stale_subscription_updated_at`으로 거부한다 (`functions/src/subscriptions.js:60-66`). 설계의 클라이언트 필드 목록에는 이 비교가 없고, 제안 Rules도 operation 문서를 읽지 않으므로 표현할 수 없다.
+앱은 operation 페이로드에 `expectedSubscriptionUpdatedAt: subscription.revisionDate`를 이미 넣는다 (`TodoRepositoryGuideLifecycle.swift:40`, `revisionDate`는 `updated_at`, `TodoRepositoryGuides.swift`의 `revisionDate`). 서버는 이 값이 현재 `updated_at`과 다르면 `stale_subscription_updated_at`으로 거부한다 (`functions/src/subscriptions.js:61-67`). 설계의 클라이언트 필드 목록에는 이 비교가 없고, 제안 Rules도 operation 문서를 읽지 않으므로 표현할 수 없다.
 
 결과적으로 큐에 남은 오래된 의도가 재구독 이후에 재생되면 재구독을 조용히 되돌린다. 두 drain이 동시에 재생되면 둘 다 성공해 `revision`이 3이 된다. 설계가 스스로 추가한 핀("`revision == oldRevision + 1`")은 이 재생에서 실패한다.
 
@@ -130,7 +130,7 @@ allowStaleTimes         200   (기대 updated_at과 무관하게 통과)
 
 ### 큐: 쓰기 유실과 거짓 성공은 막힌다, 중복 적용은 막히지 않는다
 
-`drainResolvedServerOperation`은 쓰기 후 별도 트랜잭션으로 operation을 `acknowledged`로 바꾼다 (`TodoMutationQueueRepository.swift:253-283`). 쓰기가 커밋되고 ack가 실패하면 operation은 queued로 남아 재생되므로 유실은 없다. Rules가 거부하면 트랜잭션이 실패하므로 문서가 그대로인데 성공으로 보고하지도 않는다. 그러나 재생은 중복 적용된다(`doubleClient`: revision 3). "두 번 적용될 수 없다"는 설계 문구는 이 경로에서 거짓이다. 이 중복은 Finding 2의 OCC 누락으로 인한 것이다.
+`drainResolvedServerOperation`은 쓰기 후 별도 트랜잭션으로 operation을 `acknowledged`로 바꾼다 (`TodoMutationQueueRepository.swift:261-291`). 쓰기가 커밋되고 ack가 실패하면 operation은 queued로 남아 재생되므로 유실은 없다. Rules가 거부하면 트랜잭션이 실패하므로 문서가 그대로인데 성공으로 보고하지도 않는다. 그러나 재생은 중복 적용된다(`doubleClient`: revision 3). "두 번 적용될 수 없다"는 설계 문구는 이 경로에서 거짓이다. 이 중복은 Finding 2의 OCC 누락으로 인한 것이다.
 
 ## 설계가 근거 없이 가정한 것
 

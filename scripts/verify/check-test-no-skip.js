@@ -112,5 +112,6 @@ if (require.main === module) {
     rules: RULES,
     baselineFile: BASELINE,
     baselineName: "scripts/verify/test-skip-baseline.json",
+    check: "scripts/verify/checks.d/60-test-no-skip.sh",
   });
 }

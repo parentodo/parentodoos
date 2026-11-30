@@ -137,8 +137,11 @@ targetTemplates:
             exit 1
           fi
           cd "${SRCROOT}"
+          # The SwiftLint cache is keyed on path and mtime, so the merge gate lints every file again.
+          no_cache=
+          [ "${MERGE_GATE:-false}" != true ] || no_cache=--no-cache
           scripts/gate-stamp.sh run swiftlint Parentodo/Sources .swiftlint.yml -- \
-            swiftlint lint --strict --config .swiftlint.yml
+            swiftlint lint --strict --config .swiftlint.yml $no_cache
         # Runs every build; gate-stamp skips the lint when no input changed since the last pass.
         basedOnDependencyAnalysis: false
 

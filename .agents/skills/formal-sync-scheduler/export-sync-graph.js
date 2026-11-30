@@ -1,6 +1,6 @@
 // Converts the TLC output of SyncGraph.tla (one landed scenario) into the sync-graph fixtures the Node and Swift
 // replays read, and checks the export before it writes anything. Usage:
-//   node export-sync-graph.js <tlc.log> <out-dir> <jar-sha256>
+//   node export-sync-graph.js <tlc.log> <out-dir> <jar-sha256> landed/<scenario>.cfg
 //
 // Input lines (TLC strings, read with JSON.parse; the rest of the log is ignored):
 //   "H ## <header>"   scenario, FIX, Todos (Rank), devices (uid), scripts, initial rows, fault budgets
@@ -114,7 +114,7 @@ function enabledActions(header, s) {
       if (kind === "complete" || kind === "revert") steps.push("UserToggle " + d + " - -");
     }
     if (online && s.pend[d].length) steps.push("SyncOpWrite " + d + " - -");
-    if (s.sched[d]) steps.push("DrainStart " + d + " - -");
+    if (s.sched[d] > 0) steps.push("DrainStart " + d + " - -");
     if (s.retry[d]) steps.push("RetryFires " + d + " - -");
     if (s.drain[d].run && s.drain[d].slot.ph === "none") steps.push("DrainPick " + d + " - -");
     for (const [p, slot] of [["direct", s.direct[d]], ["drain", s.drain[d].slot]]) {
@@ -123,6 +123,16 @@ function enabledActions(header, s) {
         else {
           steps.push("Send " + d + " " + p + " keep");
           if (s.used.loss < budgets.loss) steps.push("Send " + d + " " + p + " lose");
+          // DenyChoice: an active parent's shift refused actor_member_mismatch (review r1 of sync-d-d7), or its status write
+          // denied by the Rules (review sync-d7 r2 F1; StatusWrites). The landed cfgs have no QA, so no receipt or terminal
+          // op doc can stand in the way. A status denial has no wire text (SyncGraph StatusWire asserts), so a landed cfg
+          // that reaches one fails there.
+          if (header.fix.includes("QA")) fail("enabledActions: DenyChoice with QA receipts is not mirrored here");
+          const op = Array.isArray(s.ops) ? s.ops[slot.op - 1] : s.ops[slot.op];
+          const status = op.kind === "complete" || op.kind === "revert";
+          if ((op.kind === "chain" || op.kind === "solo" || (status && s.srv[op.todo].status === op.cur))
+            && s.active.includes(header.devices[d])
+            && s.used.deny < (budgets.otherDenial || 0)) steps.push("Send " + d + " " + p + " deny");
         }
       }
       if (slot.ph === "replied" && slot.out === "ok") {
@@ -132,8 +142,10 @@ function enabledActions(header, s) {
     }
     if (s.drain[d].slot.ph === "replied" && s.drain[d].slot.out !== "ok") steps.push("DrainFail " + d + " - -");
     if (s.direct[d].ph === "store") steps.push("StoreResult " + d + " - -");
-    if (online && canonical(s.auth[d]) !== canonical(srvRows)) steps.push("DeliverTodos " + d + " - -");
-    if (online && (s.base[d] || s.cacheOps[d].some((st, k) => st !== s.srvOps[k].st))) steps.push("DeliverOps " + d + " - -");
+    const reads = online && s.active.includes(header.devices[d]);
+    if (reads && canonical(s.auth[d]) !== canonical(srvRows)) steps.push("DeliverTodos " + d + " - -");
+    // An op the device ended (LC5e) stays "ended" in its cache and is no longer a difference to deliver.
+    if (reads && (s.base[d] || s.cacheOps[d].some((st, k) => st !== s.srvOps[k].st && st !== "ended"))) steps.push("DeliverOps " + d + " - -");
     if (online && s.used.offline < budgets.offline) steps.push("GoOffline " + d + " - -");
     if (!online) steps.push("GoOnline " + d + " - -");
     if (s.used.restart < budgets.restart) steps.push("Restart " + d + " - -");
@@ -146,13 +158,16 @@ function enabledActions(header, s) {
   }
   for (const u of [...new Set(Object.values(header.devices))].sort(byCodeUnit)) {
     if (s.used.deact < budgets.deact && s.active.includes(u)) steps.push("Deactivate " + u + " - -");
+    const queued = s.ops.some((op, k) => header.devices[op.dev] === u && s.srvOps[k].st === "queued");
+    if (header.fix.includes("LC5s") && !s.active.includes(u) && queued) steps.push("Sweep " + u + " - -");
   }
   return steps.sort(byCodeUnit);
 }
 
 const SEND_OUTCOME = new RegExp("^(network|txn (ok|stale|permission)|200 ok( [a-z0-9]+,-?\\d+,(pending|done),\\d+)+"
-  + "|400 failed-precondition (stale_updated_at|target_not_pending|window_end_before_today)"
-  + "|400 invalid-argument incomplete_chain_scope|500 internal The operation could not be completed\\.)$");
+  + "|400 failed-precondition (stale_updated_at|target_not_pending|window_end_before_today|operation_terminal)"
+  + "|400 invalid-argument incomplete_chain_scope|403 permission-denied (not_active_parent|actor_member_mismatch)"
+  + "|500 internal The operation could not be completed\\.)$");
 const accepted = (outcome) => outcome.startsWith("200 ok") || outcome === "txn ok";
 
 // A Send that was refused, or that never reached the server, changes only its own slot and the loss counter.
@@ -162,10 +177,16 @@ function refusedSendError(step, outcome, src, dst) {
   for (const key of Object.keys(src)) {
     if (canonical(src[key]) === canonical(dst[key])) continue;
     const others = (a, b, keep) => Object.keys(a).every((k) => keep(k) || canonical(a[k]) === canonical(b[k]));
-    const ok = key === "used" ? others(src.used, dst.used, (k) => k === "loss")
+    // The loss counter, and the deny counter on the actor_member_mismatch refusal that used it (review r1 of sync-d-d7).
+    const ok = key === "used"
+      ? others(src.used, dst.used, (k) => k === "loss" || (k === "deny" && outcome === "403 permission-denied actor_member_mismatch"))
       : key === "direct" && p === "direct" ? others(src.direct, dst.direct, (k) => k === d)
       : key === "drain" && p === "drain"
         ? others(src.drain, dst.drain, (k) => k === d) && others(src.drain[d], dst.drain[d], (k) => k === "slot")
+      // LC5e: a direct membership refusal ends the op on the device (cacheOps "ended") as it returns (review r1).
+      : key === "cacheOps" && p === "direct" && outcome === "403 permission-denied not_active_parent"
+        ? others(src.cacheOps, dst.cacheOps, (k) => k === d)
+          && src.cacheOps[d].every((v, k) => v === dst.cacheOps[d][k] || dst.cacheOps[d][k] === "ended")
         : false;
     if (!ok) return "a refused Send changed " + key + ": " + step + " " + outcome;
   }
@@ -297,12 +318,12 @@ async function convertLines(lines) {
   };
 }
 
-function writeFixtures(graph, outDir, jarSha) {
+function writeFixtures(graph, outDir, jarSha, cfg) {
   const header = {
     version: 1,
     model: "SyncScheduler",
     graph: "SyncGraph.tla",
-    cfg: "landed/" + graph.header.scenario + ".cfg",
+    cfg,
     scenario: graph.header.scenario,
     constants: JSON.parse(canonical(graph.header)),
     initialState: graph.init,
@@ -318,11 +339,13 @@ function writeFixtures(graph, outDir, jarSha) {
 }
 
 async function main() {
-  const [logPath, outDir, jarSha] = process.argv.slice(2);
-  if (!logPath || !outDir || !/^[0-9a-f]{64}$/.test(jarSha || "")) fail("usage: export-sync-graph.js <tlc.log> <out-dir> <jar-sha256>");
+  const [logPath, outDir, jarSha, cfg] = process.argv.slice(2);
+  if (!logPath || !outDir || !/^[0-9a-f]{64}$/.test(jarSha || "") || !/^landed\/[A-Za-z0-9]+\.cfg$/.test(cfg || "")) {
+    fail("usage: export-sync-graph.js <tlc.log> <out-dir> <jar-sha256> landed/<scenario>.cfg");
+  }
   const lines = readline.createInterface({ input: fs.createReadStream(logPath), crlfDelay: Infinity });
   const graph = await convertLines(lines);
-  writeFixtures(graph, outDir, jarSha);
+  writeFixtures(graph, outDir, jarSha, cfg);
   console.log("EXPORT " + graph.header.scenario + ": " + graph.printed + " edge lines, " + graph.counts.edges + " edges, "
     + graph.counts.states + " states, depth " + graph.counts.maxDepth + "; " + JSON.stringify(graph.counts.outcomes) + " -> " + outDir);
 }

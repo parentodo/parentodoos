@@ -11,6 +11,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIBRARY="${ANCHOR_LIBRARY:-$(cd "${SCRIPT_DIR}/../formal-date-scheduler" 2>/dev/null && pwd || true)}"
+# check.sh runs from a copy below, so it finds the shared TLA+ toolchain through this.
+export TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-$(cd "${SCRIPT_DIR}/../../../scripts/verify/lib" && pwd)/tla-toolchain.sh}"
 [[ -n "$LIBRARY" && -f "${LIBRARY}/ShiftCore.tla" ]] || { echo "ERROR: ShiftCore.tla not found (set ANCHOR_LIBRARY)" >&2; exit 2; }
 OUT_DIR="${1:-/tmp/formal-anchor-replay-mutations}"
 shift || true

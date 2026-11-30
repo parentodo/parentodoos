@@ -40,6 +40,10 @@
 	<false/>
 	<key>ParentodoEmulatorPortOffset</key>
 	<string>$(PARENTODO_EMULATOR_PORT_OFFSET)</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.parentodo.reminderRefill</string>

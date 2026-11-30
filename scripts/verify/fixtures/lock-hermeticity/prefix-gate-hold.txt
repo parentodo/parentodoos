@@ -1,0 +1,6 @@
+// Copied from scripts/build/gate-hold.test.js at 845ecb78 (before faf9ebc1 made it hermetic): the list of
+// refusals ran the shipped gate-hold-check.sh, through a path built from scriptsRoot and a const that names it.
+const check = "build/lib/gate-hold-check.sh";
+const REFUSED = [
+  { what: "gate-hold-check.sh", cwd: other, run: ["bash", path.join(scriptsRoot, check)], status: 3, files: [lib, check] },
+];

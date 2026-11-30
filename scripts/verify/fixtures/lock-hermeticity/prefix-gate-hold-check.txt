@@ -1,0 +1,7 @@
+// Copied from scripts/build/lib/gate-hold-check.test.js at 845ecb78 (before 6243cdb3c made it hermetic).
+// This file ran the shipped gate-hold-check.sh, which ends in lock_checked and so reads this Mac's dev/build
+// lock. The K7 gate held that lock, and this test failed on a correct tree.
+const BUILD = path.join(__dirname, "..");
+const VERIFY = path.join(BUILD, "..", "verify");
+const CHECK = path.join(__dirname, "gate-hold-check.sh");
+const LOCK_LIB = path.join(__dirname, "flock-unit.sh");

@@ -24,7 +24,9 @@ const { execFileSync } = require("node:child_process");
 const HARNESS = [
   { re: /^scripts\/verify\/run-checks\.sh$/, why: "the runner, which picks the mode and the tree of every check" },
   { re: /^scripts\/verify\/lib\/changed-paths\.js$/, why: "this lister and HARNESS, which pick the run of a lane push and the files a --staged check sees" },
+  { re: /^scripts\/verify\/lib\/run-check\.sh$/, why: "run_check, which runs every check and reports its result; a change to it changes how every check runs" },
   { re: /^scripts\/verify\/check-stamps\.js$/, why: "the pass store, whose hit skips a check" },
+  { re: /^scripts\/verify\/lib\/select\.(?:js|sh)$/, why: "the staged-selection helper every selecting check loads, which picks the files a --staged run judges" },
   { re: /^scripts\/build\/git-hooks\//, why: "the hooks, which pick the runner mode and the base of a range" },
   { re: /^\.githooks\//, why: "the old hook folder" },
   { re: /^scripts\/(build\/)?install-git-hooks\.sh$/, why: "the installer, which sets the hook folder git runs" },
@@ -77,14 +79,19 @@ function symlinkProblems(root = process.cwd()) {
 }
 
 const FILTERS = { all: [], present: ["--diff-filter=d"], deleted: ["--diff-filter=D"] };
+// Exported by a caller, each of these changes what every pathspec below matches ("*.md" becomes one file name), so
+// the list comes back empty and a check skips.
+const PATHSPEC_SWITCHES = ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"];
 
 function changedPaths({ root = process.cwd(), staged = false, from, to, side = "all", paths = [] } = {}) {
   if (!FILTERS[side]) throw new Error(`changedPaths: side is all, present or deleted, not ${side}`);
   if (staged === Boolean(from) || (to && !from)) throw new Error("changedPaths: give staged, or from (and to)");
+  // diff.ignoreSubmodules is local config, and "git -c" on a push reaches the hooks: it would hide a changed link.
   const args = ["diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", "--no-relative", ...FILTERS[side]];
   if (staged) args.push("--cached");
   else args.push(from, ...(to ? [to] : []));
-  const out = execFileSync("git", [...args, "--", ...paths], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !PATHSPEC_SWITCHES.includes(name)));
+  const out = execFileSync("git", [...args, "--", ...paths], { cwd: root, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   return out.split("\0").filter(Boolean);
 }
 

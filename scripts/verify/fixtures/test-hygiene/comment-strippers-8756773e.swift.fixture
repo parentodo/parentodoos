@@ -1,0 +1,50 @@
+import Foundation
+import Testing
+
+// Shapes of TodoMutationRulesContractTests.swift:199 and AnalyticsCoverageTests.swift:136: the file reads Swift
+// sources, and splits them into lines only to blank a comment and join the lines back. That is a text transform.
+struct StripperShapes {
+    static func sourceFiles(under root: URL) -> [URL] {
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return [] }
+        return enumerator.compactMap { ($0 as? URL).flatMap { $0.pathExtension == "swift" ? $0 : nil } }
+    }
+
+    /// Drops `//` comments while respecting single-quoted strings, so a commented-out list
+    /// entry can never be mistaken for an active one.
+    private static func strippingLineComments(_ source: String) -> String {
+        source.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            var inQuote = false
+            var result = ""
+            var index = line.startIndex
+            while index < line.endIndex {
+                let character = line[index]
+                if character == "'" { inQuote.toggle() }
+                if !inQuote, character == "/" {
+                    let next = line.index(after: index)
+                    if next < line.endIndex, line[next] == "/" { break }
+                }
+                result.append(character)
+                index = line.index(after: index)
+            }
+            return result
+        }.joined(separator: "\n")
+    }
+        text
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line -> String in
+                let trimmed = line.drop(while: \.isWhitespace)
+                return trimmed.hasPrefix("//") ? "" : String(line)
+            }
+            .joined(separator: "\n")
+            .replacingOccurrences(of: "\"(?:[^\"\\\\]|\\\\.)*\"", with: "\"\"", options: .regularExpression)
+    }
+    private static func strippingCommentsAndStrings(_ text: String) -> String {
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line -> String in
+                let trimmed = line.drop(while: \.isWhitespace)
+                return trimmed.hasPrefix("//") ? "" : String(line)
+            }
+            .joined(separator: "\n")
+            .replacingOccurrences(of: "\"(?:[^\"\\\\]|\\\\.)*\"", with: "\"\"", options: .regularExpression)
+    }    }
+}

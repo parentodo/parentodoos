@@ -122,7 +122,7 @@ extension FormalSyncGraphDriver {
             found.append("reg.op\(number) no op doc registered under the request's operationId")
         }
         let entry = FormalSyncShiftRequests.entry(request: request, registration: registration ?? [:])
-        let pinned = (try? FormalSyncShiftRequests.fixture())?[graph.header.scenario]?[op.requestKey]
+        let pinned = (try? FormalSyncShiftRequests.fixture())?[graph.name]?[op.requestKey]
         if let pinned {
             if FormalSyncShiftRequests.text(pinned) != FormalSyncShiftRequests.text(entry) {
                 found.append("req.op\(number) differs from \(FormalSyncShiftRequests.fileName): \(FormalSyncShiftRequests.text(entry))")

@@ -95,10 +95,10 @@ test("the landing push of the session goes out through pre-push and leaves the l
 });
 
 test("the lead's push of dev/build goes out inside the session, and only with --lead-dev-build", async (t) => {
-  const { repo, ok, commit, onRemote } = armed(t);
+  const { repo, ok, commitNoHooks, onRemote } = armed(t);
   ok("remote", "add", "origin", ok("remote", "get-url", "fixture"));
   ok("checkout", "-q", "dev/build");
-  const landed = commit("docs/landed.md", "landed\n", "docs: landed");
+  const landed = commitNoHooks("docs/landed.md", "landed\n", "docs: landed");
   await session(t, repo, "train-c");
   const bare = bash(repo, '"$0" --session train-c origin dev/build', PUSH_STD);
   assert.equal(bare.status, 1, output(bare));
@@ -216,7 +216,7 @@ test("LOCK_SCRIPTS names every shell script that reads flock-unit.sh", () => {
   assert.equal(tracked.status, 0, tracked.stderr);
   // A comment that names the lock library reads nothing; a reader runs or sources it on a line of its own.
   const reads = (file) => fs.readFileSync(path.join(root, file), "utf8").split("\n").some((line) => !/^\s*#/.test(line) && line.includes("flock-unit.sh"));
-  const readers = tracked.stdout.split("\n").filter((file) => file && !/\.(js|json|md|pl)$/.test(file) && fs.existsSync(path.join(root, file)))
+  const readers = tracked.stdout.split("\n").filter((file) => file && !/\.(js|json|md|pl|txt)$/.test(file) && fs.existsSync(path.join(root, file)))
     .filter((file) => file.endsWith("/flock-unit.sh") || reads(file));
   assert.deepEqual(readers.sort(), LOCK_SCRIPTS.map((file) => "scripts/" + file).sort());
 });

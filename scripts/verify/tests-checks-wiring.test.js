@@ -19,7 +19,9 @@ const FILES = [
   "scripts/verify/check-test-hygiene.js",
   "scripts/verify/check-pinned-test-values.js",
   "scripts/verify/test-hygiene-lib.js",
+  "scripts/verify/test-line-scan.js",
   "scripts/verify/lib/changed-paths.js",
+  "scripts/verify/lib/select.js",
   "scripts/verify/test-skip-baseline.json",
   "scripts/verify/test-hygiene-baseline.json",
 ];
@@ -109,6 +111,7 @@ function selfEligible(t, { keepChecker }) {
   const lib = path.join(dir, "scripts/review/lib");
   fs.mkdirSync(lib, { recursive: true });
   fs.copyFileSync(path.join(REPO, "scripts/review/lib/self-eligible.sh"), path.join(lib, "self-eligible.sh"));
+  fs.copyFileSync(path.join(REPO, "scripts/verify/risk-tier.js"), path.join(dir, "scripts/verify/risk-tier.js"));
   fs.writeFileSync(path.join(dir, "scripts/verify/check-split-equivalence.js"), "process.exit(0);\n");
   if (!keepChecker) fs.rmSync(path.join(dir, "scripts/verify/check-pinned-test-values.js"));
   git("add", "-A");

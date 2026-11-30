@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # Review receipts: a merge is impossible without an APPROVE receipt.
 #
 #   record --range <base>..<head> --reviewer <id> --author <id> --verdict <APPROVE|REQUEST_CHANGES> \
@@ -20,7 +20,7 @@
 # that carry receipts from another job.
 # --self records the lane's own review (--reviewer is the lane name, --report its report) as
 # <head-sha>.self.json with kind "self". It only counts when every file in the landing range
-# is docs or tests and no test was removed or renamed (self_eligible); otherwise an
+# is docs or tests by the tier tool of the range's base, and no test was removed or renamed (self_eligible); otherwise an
 # independent receipt is required. An independent receipt is always preferred.
 set -euo pipefail
 

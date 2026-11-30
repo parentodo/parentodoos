@@ -8,11 +8,15 @@ cd "$root"
 mode="${1:---all}"
 case "$mode" in --staged|--all) ;; *) echo "RAW-XCODEBUILD: unknown mode '$mode' at scripts/verify/checks.d/$(basename "$0"):1. Fix: pass --staged or --all." >&2; exit 1 ;; esac
 if [ "$mode" = --staged ]; then
-  staged="$(node scripts/verify/lib/changed-paths.js --staged --present)"
-  [ -n "$staged" ] || exit 0
-  grep -q '^scripts/verify/raw-xcodebuild-baseline\.json$' <<<"$staged" && exec node scripts/verify/check-raw-xcodebuild.js --root "$root"
-  files=()
-  while IFS= read -r f; do files+=("$f"); done <<<"$staged"
-  exec node scripts/verify/check-raw-xcodebuild.js --root "$root" --files "${files[@]}"
+  source scripts/verify/lib/select.sh
+  select_staged RAW-XCODEBUILD
+  widen="$SELECT_SCOPE"
+  for f in "${SELECTED[@]}"; do
+    [ "$f" != scripts/verify/raw-xcodebuild-baseline.json ] || widen=all
+  done
+  if [ "$widen" != all ]; then
+    select_staged RAW-XCODEBUILD --present
+    exec node scripts/verify/check-raw-xcodebuild.js --root "$root" --files "${SELECTED[@]}"
+  fi
 fi
 exec node scripts/verify/check-raw-xcodebuild.js --root "$root"

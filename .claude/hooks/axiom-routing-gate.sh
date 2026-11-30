@@ -1,5 +1,6 @@
-#!/bin/bash
+#!/bin/bash -p
 # Axiom routing gate for Claude Code hooks.
+# -p: bash reads no BASH_ENV, ENV, SHELLOPTS or exported function from the caller, each of which ran before line 1.
 #
 # PreToolUse (Write|Edit|MultiEdit): refuse a .swift edit under parentodo-ios/ until this
 # session has read one .agents/skills/axiom-<name>/SKILL.md. Exit 2 blocks the tool call and

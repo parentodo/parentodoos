@@ -30,9 +30,9 @@
 
 ### transitionTodoStatus: MOVE
 
-- 서버 구현은 `functions/src/todo-lifecycle.js:28`의 `transitionTodoStatus`다. `pending ↔ done`만 허용하고 6개 필드를 쓴다.
+- 서버 구현은 기준 커밋 `61157cd`의 `functions/src/todo-lifecycle.js` 28번 줄 `transitionTodoStatus`다(4526b3b4가 이 콜러블을 지웠다). `pending ↔ done`만 허용하고 6개 필드를 쓴다.
 - iOS는 이미 로컬 트랜잭션을 쓴다. `TodoRepositoryClientLifecycle.swift:23` `clientLifecycleMutation`이 `.statusTransition`을 처리하고 `transitionFields`가 서버와 같은 필드를 만든다.
-- `functions/src/index-todos.js:138`의 콜러블은 앱에서 호출되지 않는다. `TodoLifecycleAPIMethods.swift`도 이 경로를 거부한다.
+- `functions/src/index-todos.js:140`의 콜러블은 앱에서 호출되지 않는다. `TodoLifecycleAPIMethods.swift`도 이 경로를 거부한다.
 
 ### unsubscribeGuide: MOVE
 
@@ -45,14 +45,14 @@
 
 세 가지가 클라이언트로 옮길 수 없다.
 
-1. 최상위 `guides/{guideId}` 문서를 읽어 승인 버전과 해시를 검증한다 (`functions/src/guide-upgrade.js:37`, `approvedGuideVersion`). Rules에는 최상위 `guides` 규칙이 없고 family 하위 `guides`만 읽을 수 있다 (`firestore.rules:1491`). catch-all 규칙이 나머지를 거부한다.
-2. `lifecycleOperations`를 만들고 청크로 갱신한다 (`guide-upgrade-apply.js`, `createLifecycleOperation`). Rules는 이 컬렉션을 `write: if false`로 막는다 (`firestore.rules:1509-1511`).
+1. 최상위 `guides/{guideId}` 문서를 읽어 승인 버전과 해시를 검증한다 (`functions/src/guide-upgrade.js:37`, `approvedGuideVersion`). Rules에는 최상위 `guides` 규칙이 없고 family 하위 `guides`만 읽을 수 있다 (`firestore.rules:1499`). catch-all 규칙이 나머지를 거부한다.
+2. `lifecycleOperations`를 만들고 청크로 갱신한다 (`guide-upgrade-apply.js`, `createLifecycleOperation`). Rules는 이 컬렉션을 `write: if false`로 막는다 (`firestore.rules`의 `match /lifecycleOperations/{operationId}` 블록).
 3. Guide 항목, 아이 anchor, 발행 해시로 Todo 페이로드를 계산하고 `pending_generation`을 쓴다. `validGuideTodoCreate`도 `validTodoDetailsUpdate`도 `pending_generation`을 허용하지 않는다.
 
 ### resolveCustomTodoWindow: KEEP
 
 - 서버는 같은 트랜잭션에서 권한을 확인하고 `family/{familyId}/customTodoReceipts/{todoId}`를 쓴다 (`functions/src/custom-todos.js:89`).
-- Rules는 `customTodoReceipts`를 `write: if false`로 막고 (`firestore.rules:1517-1519`), Todo 생성은 영수증의 창 값과 Todo의 창 값이 정확히 같을 때만 허용한다 (`validCustomTodoCreate`).
+- Rules는 `customTodoReceipts`를 `write: if false`로 막고 (`firestore.rules:1526-1528`), Todo 생성은 영수증의 창 값과 Todo의 창 값이 정확히 같을 때만 허용한다 (`validCustomTodoCreate`).
 - 영수증 쓰기를 열면 클라이언트가 스스로 창을 인증할 수 있다. 퍼지 날짜 해석이 제품 가치이므로 서버에 남긴다.
 
 ### commitChainShift: KEEP
@@ -63,7 +63,7 @@
 
 ### lifecycle (index-shared): KEEP, 인프라
 
-- `functions/src/index-shared.js:45`의 `lifecycleHandler(operation)`은 콜러블 이름이 없는 팩토리다. `archiveTodo`, `restoreTodo`, `hardDeleteExpiredTodo`를 감싸 인증, 입력 검증, 오류 매핑을 공유한다.
+- `functions/src/index-shared.js:51`의 `lifecycleHandler(operation)`은 콜러블 이름이 없는 팩토리다. `archiveTodo`, `restoreTodo`, `hardDeleteExpiredTodo`를 감싸 인증, 입력 검증, 오류 매핑을 공유한다.
 - 감싸는 작업의 판정은 따로다. `archiveTodo`와 `restoreTodo`는 이미 클라이언트 쓰기이므로 콜러블 export는 죽은 경로다. `hardDeleteExpiredTodo`는 30일 보관 정책과 `operationReceipts` 멱등 영수증, `todos` 삭제 금지에 의존하므로 KEEP이다.
 - 따라서 래퍼 자체는 옮기지 않는다. `hardDeleteExpiredTodo`가 남는 한 유지하고, 나중에 그 작업까지 정리되면 함께 지운다.
 
@@ -90,9 +90,9 @@ UI는 새 읽기를 추가하지 않는다.
 ### transitionTodoStatus
 
 - Store: `FamilyDataStore`의 토글 경로 (`FamilyDataStore+TodoToggle.swift:102`).
-- Repository: `TodoRepository.toggleTodoStatus` (`TodoRepository.swift:118`).
+- Repository: `TodoRepository.toggleTodoStatus` (`TodoRepository.swift`).
 - 큐: operation 타입 `statusTransition`을 `enqueue`하고 drain한다.
-- 실행: `drainResolvedServerOperation`이 `clientLifecycleMutation`을 먼저 호출한다 (`TodoMutationQueueRepository.swift:258`).
+- 실행: `drainResolvedServerOperation`이 `clientLifecycleMutation`을 먼저 호출한다 (`TodoMutationQueueRepository.swift:266`).
 - 쓰기: `db.runTransaction`으로 `family/{familyId}/todos/{todoId}`를 갱신한다 (`TodoRepositoryClientLifecycle.swift`의 `makeClientLifecycleTransactionBlock`).
 - 필드: `status`, `completed_at`, `completed_by`, `occurred_on`, `updated_at`, `updated_by`.
 - 얻는 것: 콜러블 왕복과 토큰 교환이 사라진다. 오프라인 큐와 거부 상태 표시는 기존 경로를 그대로 쓴다.

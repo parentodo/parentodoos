@@ -24,7 +24,7 @@ const SELF = "scripts/verify/functions-test-deps.js";
 const TEST_DIR = "functions/test/";
 // A change to one of these can change what every test does or which tests run, so it selects the full set.
 // The list itself is not one: a change to it selects the tests whose entries changed.
-const HARNESS = ["functions/package.json", "functions/package-lock.json", TRACER, SELF, "scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/lib/functions-deps.sh"];
+const HARNESS = ["functions/package.json", "functions/package-lock.json", TRACER, SELF, "scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/verify/lib/changed-paths.js"];
 const HARNESS_DIRS = ["functions/tools/"];
 // The graph replays run every state of a model graph against the real code and take minutes. A commit or a push
 // leaves them to the merge gate, which runs every test (--check), and prints that it did.

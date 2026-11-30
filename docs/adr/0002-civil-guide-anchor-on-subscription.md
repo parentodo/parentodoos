@@ -21,7 +21,7 @@ Guide Todo의 window는 anchor 날짜와 규칙으로 계산한다. 지금 ancho
   - 입학일은 Guide와 무관하게 "출생 연도 + 7년, 3월 1일"(한국 기준)로 둔다.
   - 번들 163개 중 서울·LA 153개, UTC 100개 Todo의 window가 바뀐다.
 - **이동 재계산(iOS·서버, F12).**
-  - iOS `FamilyDataStoreScheduleAnchor.scheduleAnchorDate`와 서버 `chain-shift.js:180-194`가 같은 대체 규칙을 쓴다.
+  - iOS `FamilyDataStoreScheduleAnchor.scheduleAnchorDate`와 서버 `chain-shift.js:186-200`가 같은 대체 규칙을 쓴다.
   - 그래서 미국 유치원 Todo를 하루 미루면 2031-01-01에서 2031-07-02로 간다.
   - 서울에서는 출생일 Todo를 하루 미뤄도 그대로다.
 

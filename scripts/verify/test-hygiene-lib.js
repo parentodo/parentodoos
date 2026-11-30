@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { changedPaths } = require("./lib/changed-paths");
+const { ownPaths } = require("./lib/select");
 
 const REPO_ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
 
@@ -28,11 +29,21 @@ function git(args, root) {
   });
 }
 
-// mode "staged": files in the index, content read from the index. mode "all": tracked files on disk.
-function listFiles(mode, root = REPO_ROOT) {
+// The paths a --staged run judges: the staged ones, or every path of the index when the commit changes how the check
+// judges and not what it judges.
+// widens: repo paths whose staged change alters the verdict on every file (the check's script in checks.d, its
+// baseline). A script the check runs or loads, and the select helper, widen too (ownPaths).
+function stagedNames(root, widens) {
+  const gone = changedPaths({ root, staged: true, side: "deleted" });
+  const staged = changedPaths({ root, staged: true, side: "present" });
+  const own = [...widens, ...ownPaths(widens.filter((file) => file.endsWith(".sh")), process.env, root, gone)];
+  return [...staged, ...gone].some((file) => own.includes(file)) ? git(["ls-files", "-z"], root).split("\x00").filter(Boolean) : staged;
+}
+
+// mode "staged": the test files of stagedNames, content read from the index. mode "all": tracked files on disk.
+function listFiles(mode, root = REPO_ROOT, widens = []) {
   if (mode === "staged") {
-    const names = changedPaths({ root, staged: true, side: "present" });
-    return names.filter(isTestFile).map((file) => ({ file, read: () => git(["show", ":" + file], root) }));
+    return stagedNames(root, widens).filter(isTestFile).map((file) => ({ file, read: () => git(["show", ":" + file], root) }));
   }
   const names = git(["ls-files", "-z"], root).split("\x00").filter(Boolean);
   return names
@@ -190,13 +201,14 @@ function updateBaseline(baselineFile, findings) {
   fs.writeFileSync(baselineFile, JSON.stringify(data, null, 2) + "\n");
 }
 
-function runCli({ argv, scan, rules, baselineFile, baselineName, root = REPO_ROOT, out = console.log }) {
+// check: the repo path of the checks.d script that runs this checker.
+function runCli({ argv, scan, rules, baselineFile, baselineName, check, root = REPO_ROOT, out = console.log }) {
   const mode = argv.includes("--staged") ? "staged" : argv.includes("--all") ? "all" : null;
   if (!mode) {
     out("usage: --staged | --all [--update-baseline]");
     return 2;
   }
-  const files = listFiles(mode, root);
+  const files = listFiles(mode, root, [check, baselineName].filter(Boolean));
   const findings = [];
   for (const { file, read } of files) findings.push(...scan(file, read()));
   if (argv.includes("--update-baseline")) {
@@ -220,6 +232,7 @@ module.exports = {
   REPO_ROOT,
   isTestFile,
   listFiles,
+  stagedNames,
   stripComments,
   lineOf,
   swiftAttributes,

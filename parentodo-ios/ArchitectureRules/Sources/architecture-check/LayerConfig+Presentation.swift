@@ -17,7 +17,7 @@ extension LayerConfig {
                 functionNamePrefixes: ["request", "present", "ask"],
                 forbiddenTargetPrefixes: [
                     "todos", "items", "rows", "visible", "filtered", "results",
-                    "expandedTodoId", "pendingSoftDeleteTodo", "selected"
+                    "expandedTodoId", "selected"
                 ],
                 ruleID: "VIEW_INTENT_IS_PURE",
                 message: "A confirmation request must leave the screen alone until the user acts.",

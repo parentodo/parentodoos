@@ -103,3 +103,43 @@ test("a live build on the same DerivedData path is refused", async (t) => {
   assert.equal(result.status, 3, result.stdout + result.stderr);
   assert.match(result.stderr, /REFUSED/);
 });
+
+// Pre-review attack r4 of gate-no-stamp, N3: a gate build through this wrapper ran the gate-stamp.sh phases over the
+// stamps of its DerivedData.
+test("under MERGE_GATE the wrapper removes the gate-stamp.sh stamps of its DerivedData before xcodebuild; a lane build keeps them", (t) => {
+  const fixture = makeFixture(t);
+  const fakeDir = fs.mkdtempSync(path.join(os.tmpdir(), "fake-xcodebuild-"));
+  t.after(() => fs.rmSync(fakeDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(fakeDir, "xcodebuild"), "#!/bin/bash\nfind -H \"$2\" -name 'gate-*.stamp' | wc -l | tr -d ' '\n", { mode: 0o755 });
+  const build = path.join(fixture.derivedData, "Build", "Intermediates.noindex", "Parentodo.build");
+  const run = (gate) => {
+    fs.mkdirSync(build, { recursive: true });
+    fs.writeFileSync(path.join(build, "gate-swiftlint.stamp"), "digest\n");
+    const env = { ...process.env, XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PATH: fakeDir + ":" + process.env.PATH };
+    if (gate) env.MERGE_GATE = "true"; else delete env.MERGE_GATE;
+    const result = spawnSync("bash", [path.join(fixture.worktree, "scripts", "build", "xcodebuild-isolated.sh"), "build"], { encoding: "utf8", env });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  assert.equal(run(false), "1");
+  assert.equal(run(true), "0");
+});
+
+// Pre-review attack r2 of gate-no-stamp-2, k3b: "remove_gate_stamps ... || true" in the wrapper passed every test.
+test("under MERGE_GATE the wrapper exits 1 and runs no xcodebuild when a gate-stamp.sh stamp cannot be removed", (t) => {
+  const fixture = makeFixture(t);
+  const fakeDir = fs.mkdtempSync(path.join(os.tmpdir(), "fake-xcodebuild-"));
+  t.after(() => fs.rmSync(fakeDir, { recursive: true, force: true }));
+  const ran = path.join(fakeDir, "ran");
+  fs.writeFileSync(path.join(fakeDir, "xcodebuild"), "#!/bin/bash\ntouch '" + ran + "'\n", { mode: 0o755 });
+  const build = path.join(fixture.derivedData, "Build", "Intermediates.noindex", "Parentodo.build");
+  fs.mkdirSync(build, { recursive: true });
+  fs.writeFileSync(path.join(build, "gate-swiftlint.stamp"), "digest\n");
+  fs.chmodSync(build, 0o555);
+  const env = { ...process.env, XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PATH: fakeDir + ":" + process.env.PATH, MERGE_GATE: "true" };
+  const result = spawnSync("bash", [path.join(fixture.worktree, "scripts", "build", "xcodebuild-isolated.sh"), "build"], { encoding: "utf8", env });
+  fs.chmodSync(build, 0o755);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /gate-swiftlint\.stamp/);
+  assert.equal(fs.existsSync(ran), false, "xcodebuild ran over a stamp the gate could not remove");
+});

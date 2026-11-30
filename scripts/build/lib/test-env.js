@@ -11,6 +11,11 @@ const SEALED = [
   "NODE_TEST_CONTEXT",
   // An inherited lease: build-slot.sh treats it as its own and stops acquiring.
   "BUILD_SLOT",
+  // check-formal-model.js and gen-cfgs.js compare against it instead of the merge base with dev/build (review r9b F1).
+  "FORMAL_POLICY_BASE",
+  // The full merge gate's local-build row sets it (diff-risk.js FULL_LOCAL_BUILD_ROW), and that row's preflight runs the
+  // script tests: a fixture's unit pass would get the longer limit and TEST_RUNNER_FSCHED_GRAPH_SHARDS=all.
+  "FSCHED_GRAPH_SHARDS",
   "PARENTODO_AUDIT_ATTEMPTS",
   "PARENTODO_AXIOM_GATE",
   "PARENTODO_BUILD_LOG",
@@ -19,12 +24,18 @@ const SEALED = [
   "PARENTODO_CHECKS_TIMING",
   // The hook check pool's size, like GATE_JOBS: a test child that inherits it runs a different number of check processes.
   "PARENTODO_CHECK_JOBS",
+  "PARENTODO_CHECK_NAME",
+  "PARENTODO_CHECK_SKIP_DIR",
+  // clean-env.sh's restart mark: a child that inherits it is refused as a second restart instead of being cleaned.
+  "PARENTODO_CLEAN_ENV_RESTARTED",
   "PARENTODO_CPU_ARCH",
   "PARENTODO_EMULATORS_ALLOW_STALE_LEASE",
   "PARENTODO_FELT_SCROLL",
   "PARENTODO_FIGMA_NODE",
   "PARENTODO_GATE_JOBS",
   "PARENTODO_GATE_NO_CACHE",
+  // Set by row A of a short merge gate: with it, MERGE-GATE run by hand on dev/build judges nothing.
+  "PARENTODO_GATE_ROW",
   // The hook slot pool: a caller's hook name, held slot or timing log path would reach the hook scripts a test starts,
   // make a child believe it already holds a slot, or write into the caller's timing log.
   "PARENTODO_HOOK",

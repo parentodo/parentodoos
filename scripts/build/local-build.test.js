@@ -587,6 +587,19 @@ test("--phase rejects an unknown name before taking a build slot", async (t) => 
   assert.equal(fs.existsSync(argvLog), false, "a build slot was taken for a bad --phase");
 });
 
+test("--formal-checked-by-gate without --gate is refused before taking a build slot, in either flag order", async (t) => {
+  const fixture = makeFixture(t);
+  const argvLog = stubBuildSlot(fixture);
+  const environment = { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog };
+  const alone = await runLocalBuild(fixture, { args: ["--formal-checked-by-gate", "--phase", "unit"], environment });
+  assert.equal(alone.status, 1, alone.stdout + alone.stderr);
+  assert.match(alone.stderr, /ERROR: --formal-checked-by-gate needs --gate/);
+  assert.equal(fs.existsSync(argvLog), false, "a build slot was taken for a refused --formal-checked-by-gate");
+  const withGate = await runLocalBuild(fixture, { args: ["--formal-checked-by-gate", "--gate", "--phase", "unit,bogus"], environment });
+  assert.doesNotMatch(withGate.stderr, /--formal-checked-by-gate needs --gate/, "with --gate the flag is accepted, before or after it");
+  assert.match(withGate.stderr, /unknown phase 'bogus'/);
+});
+
 test("--phase and --skip-tests together are refused", async (t) => {
   const fixture = makeFixture(t);
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--skip-tests", "--phase", "ui"] });
@@ -1373,10 +1386,10 @@ test("the replay table drives the unit pass's skip flags and the replay pass's o
   }
 });
 
-test("the real replay table lists the state graph replay suite", async () => {
+test("the real replay table lists the state graph and sync graph replay suites", async () => {
   const { rows, problems } = parseTable(fs.readFileSync(path.join(__dirname, "replay-suites.txt"), "utf8"));
   assert.deepEqual(problems, []);
-  assert.deepEqual(rows.map((row) => row.suite), ["FormalStateGraphReplayTests", "FormalAnchorGraphReplayTests"]);
+  assert.deepEqual(rows.map((row) => row.suite), ["FormalStateGraphReplayTests", "FormalSyncGraphReplayTests", "FormalAnchorGraphReplayTests"]);
   const anchor = rows.find((row) => row.id === "FormalAnchorGraphReplayRest");
   assert.deepEqual([anchor.fields["merge-gate"], anchor.fields.unit, anchor.fields.env], [["only"], ["keep"], ["TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest"]],
     "the anchor shards run in the merge gate only, beside the unit pass's every-16th shards");

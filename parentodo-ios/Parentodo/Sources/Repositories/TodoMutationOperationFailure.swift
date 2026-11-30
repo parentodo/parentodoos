@@ -2,6 +2,29 @@ import Foundation
 @preconcurrency import FirebaseFirestore
 
 extension TodoRepository {
+    /// LC5e: records an op this device ends itself; the drain skips it and Home alerts it once unless `alerted`.
+    func endOperationLocally(
+        _ operation: TodoMutationOperation,
+        familyId: String,
+        code: TodoMutationErrorCode,
+        alerted: Bool
+    ) {
+        CrashLogger.log("[TodoRepo] operation ended on this device: \(operation.id) \(code.rawValue)")
+        locallyEndedOperations.record(LocallyEndedOperation(
+            familyId: familyId, operationId: operation.id, kind: operation.type.rawValue,
+            code: code.rawValue, alerted: alerted
+        ))
+    }
+
+    /// The Rules refused a write (Firestore permission-denied), or the API answered permission-denied.
+    nonisolated static func isPermissionDenied(_ error: Error) -> Bool {
+        if let lifecycle = error as? TodoLifecycleAPIError {
+            return lifecycle == .permissionDenied || lifecycle == .membershipEnded
+        }
+        let nsError = error as NSError
+        return nsError.domain == FirestoreErrorDomain && nsError.code == FirestoreErrorCode.permissionDenied.rawValue
+    }
+
     func persistOperationFailure(
         _ error: Error,
         operation: TodoMutationOperation,
@@ -84,10 +107,10 @@ extension TodoRepository {
         case .unauthenticated: return .unauthenticated
         case .invalidRequest, .activityTooLarge: return .invalidRequest
         case .network: return .network
-        case .stale: return .stale
+        case .stale, .operationTerminal: return .stale
         case .scheduleInPast: return .scheduleInPast
         case .schema: return .schema
-        case .permissionDenied: return .permissionDenied
+        case .permissionDenied, .membershipEnded: return .permissionDenied
         case .notFound: return .notFound
         case .server: return .server
         }

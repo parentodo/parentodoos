@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "model": "SyncScheduler",
+  "graph": "SyncGraph.tla",
+  "cfg": "landed/Deactivate.cfg",
+  "scenario": "ShiftOnly",
+  "constants": {
+    "budgets": {
+      "ackFail": 1,
+      "day": 1,
+      "deact": 1,
+      "loss": 1,
+      "offline": 1,
+      "otherDenial": 1,
+      "restart": 0,
+      "rewrite": 0
+    },
+    "devices": {
+      "d1": "u1"
+    },
+    "fix": [
+      "Q09",
+      "LC5",
+      "LC5e",
+      "OT",
+      "LC5g"
+    ],
+    "initStart": {
+      "t1": -1,
+      "t2": 5
+    },
+    "initStatus": {
+      "t1": "pending",
+      "t2": "pending"
+    },
+    "scenario": "ShiftOnly",
+    "script": {
+      "d1": [
+        {
+          "delta": 1,
+          "kind": "chain",
+          "todo": "t1"
+        }
+      ]
+    },
+    "today0": 0,
+    "todos": {
+      "t1": 1,
+      "t2": 2
+    }
+  },
+  "initialState": 626,
+  "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "counts": {
+    "states": 34531,
+    "edges": 106000,
+    "maxDepth": 31,
+    "actions": {
+      "Ack": 1716,
+      "DayPasses": 16942,
+      "Deactivate": 11187,
+      "DeliverOps": 1808,
+      "DeliverTodos": 5256,
+      "DrainFail": 8336,
+      "DrainPick": 13764,
+      "DrainStart": 4499,
+      "GoOffline": 2116,
+      "GoOnline": 2739,
+      "RetryFires": 4771,
+      "Send": 7574,
+      "StoreResult": 17764,
+      "SyncOpWrite": 7508,
+      "UserShift": 20
+    },
+    "outcomes": {
+      "200 ok": 52,
+      "400 failed-precondition operation_terminal": 580,
+      "400 failed-precondition stale_updated_at": 1514,
+      "400 failed-precondition window_end_before_today": 110,
+      "403 permission-denied actor_member_mismatch": 1041,
+      "403 permission-denied not_active_parent": 4027,
+      "network": 250
+    }
+  },
+  "sha256": {
+    "states": "0f3d9d39e432c6f4576987df87f5ae777e7c1c77807b4bbe07c177ff70f8b083",
+    "edges": "28a2865943c32dc7bb326874724bde4e04b40808a17a1290f191e861f4ee1e06",
+    "witness": "6a4a5f5c545a24a8308e2fd0b25174898dd0be46cbfc35f701e1577c6355ba26"
+  }
+}

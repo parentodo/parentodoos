@@ -1,0 +1,13 @@
+// Copied from scripts/verify/run-merge-gate.test.js at 845ecb78 (before faf9ebc1 made it hermetic): lane()
+// copies the lock scripts, and the file calls asLockOfThisMac in a different test. A file-wide scan excused lane().
+function lane(t, rows, after = {}) {
+  const repo = mkRepo(t);
+  for (const f of ["lib/flock-unit.sh", "lib/gate-hold-check.sh", "push-std.sh"]) {
+    fs.copyFileSync(path.join(__dirname, "../build", f), path.join(repo, "scripts/build", f));
+  }
+}
+
+test("a gate on a lock path of its own holds one", async (t) => {
+  const l = lane(t, ["touch ../ran"]);
+  asLockOfThisMac(path.join(l.repo, "scripts/build/lib/flock-unit.sh"), path.join(l.dir, "this-mac.lock"));
+});

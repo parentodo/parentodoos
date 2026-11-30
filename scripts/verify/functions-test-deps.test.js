@@ -15,7 +15,7 @@ const TESTS = deps.unitTests();
 const T = (name) => "functions/test/" + name;
 const picked = (...changed) => deps.select(changed, REAL, TESTS, REAL);
 // The tests below name fixture paths as the recorded list has them and read none of those files, so the fixtures are
-// no input of this file (preflight-doctor.test.js asks that for every path a script test reads from the checkout).
+// no input of this file (preflight-doctor-digest-inputs.test.js asks that for every app or test source path a script test names).
 const FIXTURES = ["parentodo-ios", "ParentodoTests", "Fixtures"].join("/") + "/";
 // The one line a commit prints for the graph replays it leaves to the merge gate, before their names.
 const SKIP = "FUNCTIONS: graph replays left to the merge gate, which runs every test (node scripts/verify/functions-test-deps.js --check): ";

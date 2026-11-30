@@ -18,6 +18,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 # shellcheck source=lib.sh
+# lib.sh sources scripts/verify/lib/tla-toolchain.sh, which sets PINNED_JAR_SHA256.
 source "${SCRIPT_DIR}/lib.sh"
 OUT="${1:-${REPO_ROOT}/parentodo-ios/ParentodoTests/Fixtures/FormalSyncGraph}"
 shift || true
@@ -63,6 +64,6 @@ for scenario in "${scenarios[@]}"; do
     exit 1
   fi
   echo "${scenario}: $(grep -E '^[0-9]+ states generated' "$log"), TLC $(( $(date +%s) - start )) s"
-  "$NODE" --max-old-space-size="${NODE_XMX_MB:-8192}" "${SCRIPT_DIR}/export-sync-graph.js" "$log" "${OUT}/${scenario}" "$PINNED_JAR_SHA256"
+  "$NODE" --max-old-space-size="${NODE_XMX_MB:-8192}" "${SCRIPT_DIR}/export-sync-graph.js" "$log" "${OUT}/${scenario}" "$PINNED_JAR_SHA256" "landed/${scenario}.cfg"
   rm -f "$log"
 done
