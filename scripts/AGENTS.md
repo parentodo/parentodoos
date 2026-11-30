@@ -32,8 +32,8 @@
 
 ## 리뷰 영수증 (`review/review-receipt.sh`)
 
-- 독립: `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`. `<id>`는 `agent:<runtime>:<세션·에이전트 id>` 또는 `human:<이름>`이고 자유 문자열은 거부된다. 리뷰어와 저자는 달라야 하고, 에이전트 세션은 `human:` 리뷰를 기록할 수 없다. 리뷰 보고서에는 리뷰어 id와 head SHA가 적혀 있어야 한다. 레인 보고서(`--evidence`)는 비어 있지 않은 마지막 줄이 정확히 `Lane-Status: DONE-VERIFIED head=<40자 head SHA> executed=<N>`(N>0)이어야 하고, 다른 마지막 줄은 거부된다. `--range` 값은 `review-receipt.sh range`가 고정 SHA로 출력한다.
-- 리뷰어가 **다른 Claude Code 세션**일 때의 예. 세션 id는 각 세션에서 `echo "$CLAUDE_CODE_SESSION_ID"`로 본다(저자는 자기 id를 리뷰어에게 알려 준다). 같은 세션의 서브에이전트가 리뷰하면 Agent 도구 결과의 agentId를 쓴다. 리뷰어는 보고서 첫머리에 아래 네 줄을 적고, 레인 worktree에서 기록한다:
+- 독립: `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`. `<id>`는 `agent:<runtime>:<리뷰어 세션 id>` 또는 `human:<이름>`이고 자유 문자열은 거부된다. 리뷰어와 저자는 달라야 하고, 에이전트 세션은 `human:` 리뷰를 기록할 수 없다. Claude 리뷰어 id는 32-hex 또는 8-4-4-4-12 dashed UUID 세션 id여야 하며, Claude Code 서브에이전트 id(`a` + 16-hex, Agent 도구 결과의 agentId)는 그 세션이 낳은 서브에이전트라 독립 세션이 아니므로 거부된다. 리뷰 보고서에는 리뷰어 id와 head SHA가 적혀 있어야 한다. 레인 보고서(`--evidence`)는 비어 있지 않은 마지막 줄이 정확히 `Lane-Status: DONE-VERIFIED head=<40자 head SHA> executed=<N>`(N>0)이어야 하고, 다른 마지막 줄은 거부된다. `--range` 값은 `review-receipt.sh range`가 고정 SHA로 출력한다.
+- 리뷰어가 **다른 Claude Code 세션**일 때의 예. 세션 id는 각 세션에서 `echo "$CLAUDE_CODE_SESSION_ID"`로 본다(저자는 자기 id를 리뷰어에게 알려 준다). 서브에이전트는 리뷰어가 될 수 없다: 같은 세션 안에서 돌기 때문에 그 리뷰는 독립 리뷰가 아니다. 리뷰어는 보고서 첫머리에 아래 네 줄을 적고, 레인 worktree에서 기록한다:
   ```
   Reviewed head: <레인 head의 40자 SHA>
   Reviewer: agent:claude:<리뷰어 세션 id>
