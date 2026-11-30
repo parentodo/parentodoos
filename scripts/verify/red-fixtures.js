@@ -67,6 +67,11 @@ const RED = {
     breaks: [{ link: "docs/red-fixture-link.md", target: "INDEX.md" }],
     says: "docs/red-fixture-link.md",
   }),
+  "15-ios-source-scans.sh": local({
+    id: "IOS-SCAN:FIRESTORE_FACTORY",
+    breaks: [{ write: SOURCES + "Models/RedFixtureFirestore.swift", text: "import FirebaseFirestore\n\nfunc redFixtureFirestore() { _ = Firestore.firestore() }\n" }],
+    says: "a Firestore instance is made outside FirestoreFactory",
+  }),
   "20-shell-pipefail.sh": local({
     id: "SHELL-PIPEFAIL",
     breaks: [{ write: TOOLS + "red-fixture-pipe.sh", text: "#!/bin/bash\nset -eu\nls | wc -l\n", mode: 0o755 }],
@@ -253,6 +258,11 @@ const RED = {
     id: "SIMULATOR-GUARD",
     breaks: [{ copy: "red-fixtures/simulator-pick.sh.fixture", to: TOOLS + "red-fixture-sim.sh" }],
     says: "picks a simulator without the M4 guard",
+  }),
+  "76-gate-no-skip.sh": local({
+    id: "GATE-NO-SKIP",
+    breaks: [{ edit: "scripts/verify/diff-risk.js", find: "const FULL = [\n", replace: "const FULL = [\n  \"scripts/verify/red-fixture-gone.sh\",\n" }],
+    says: "which does not exist",
   }),
   "80-commit-subject.sh": local({
     id: "COMMIT-MSG",
