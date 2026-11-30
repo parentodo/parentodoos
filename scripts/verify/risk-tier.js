@@ -171,7 +171,8 @@ const resolve = (cwd, rev) => git(cwd, ["rev-parse", "--verify", "--quiet", "--e
 function changesOf(base, head, cwd = process.cwd()) {
   if (git(cwd, ["merge-base", "--is-ancestor", base, head], [1]) === null) return null;
   // diff.ignoreSubmodules is local config, and "git -c" on a merge or push reaches the hooks: it would hide a link.
-  const parts = git(cwd, ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--ignore-submodules=none", base, head]).split("\0");
+  // --no-relative keeps paths from the repo top when a person runs this from a subfolder (diff.relative, as changed-paths.js).
+  const parts = git(cwd, ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--ignore-submodules=none", "--no-relative", base, head]).split("\0");
   const changes = [];
   for (let i = 0; i + 1 < parts.length; i += 2) {
     const [oldMode, newMode, , , status] = parts[i].slice(1).split(" ");

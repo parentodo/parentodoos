@@ -166,6 +166,16 @@ test("takes tier names and ranks from diff-risk.js, also a tier the script has n
   assert.equal(git(low, "rev-parse", "dev/build"), git(low, "rev-parse", "lane"));
 });
 
+// Pre-review attack k8: a base without the tier tool prints T3/full and no TOKENS= line; that must need a stamp, not
+// read as an empty range (which landed with no stamp until the fix).
+test("a dev/build without the tier tool still needs a full stamp, not an empty range", () => {
+  const noTool = Object.fromEntries(Object.entries(TOOLS).filter(([rel]) => rel !== "scripts/verify/risk-tier.js"));
+  const repo = repoWithLane([LOGIC], noTool);
+  assertRefused(repo, land(repo), /GATE=full .*needs a passed full gate/);
+  stamp(repo, "full");
+  assert.equal(land(repo).status, 0);
+});
+
 test("with the real diff-risk.js ranks, a calendar change needs a calendar stamp, and a calendar stamp covers a full change", () => {
   const calendar = repoWithLane(["functions/test/calendar-oracle/x.js"]);
   stamp(calendar, "full");

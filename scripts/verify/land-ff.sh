@@ -45,9 +45,10 @@ done < <(git ls-tree -r -z "$local_tip" -- scripts/verify)
 plan="$(node "$judge/scripts/verify/merge-gate.js" --plan "$base" "$head")" ||
   refuse "merge-gate.js --plan ${base:0:12} ${head:0:12} failed (see above). Fix: repair the gate scripts on dev/build, then rerun."
 gate="$(sed -n 's/^GATE=//p' <<<"$plan")"
-tokens="$(sed -n 's/^TOKENS=//p' <<<"$plan")"
 tree="$(git rev-parse "$head^{tree}")"
-empty=0; [ -n "$tokens" ] || empty=1
+# Only the tier tool's own empty TOKENS= line means a range that changes no file. A base with no tier tool prints no
+# TOKENS= line at all (T3, full), and that needs a stamp, so a missing line must not read as empty.
+empty=0; grep -qxF 'TOKENS=' <<<"$plan" && empty=1
 node -e 'process.exit(require(process.argv[1]).gatePassed(process.cwd(), process.argv[2], process.argv[3], process.argv[4], process.argv[5] === "1") ? 0 : 1)' \
   "$judge/scripts/verify/merge-gate.js" "$gate" "$tree" "$base" "$empty" ||
   refuse "GATE=$gate (dev/build ${base:0:12}..${head:0:12}) needs a passed $gate gate on the exact tree of ${head:0:12}, and no refs/gates/<a kind that covers $gate>/${tree:0:12} exists. Fix: in the lane worktree at ${head:0:12}, run scripts/verify/run-merge-gate.sh --base ${base:0:12} (or, if it ran on another Mac with --push, scripts/verify/fetch-gate-stamps.sh here), then rerun; when ${base:0:12} is the remote dev/build, pushing dev/build first narrows the range."
