@@ -47,7 +47,7 @@ const STUBS = {
 for (const [name, body] of Object.entries(STUBS)) fs.writeFileSync(path.join(BIN, name), body, { mode: 0o755 });
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
-const REAL = ["scripts/verify/verify-arch.sh", "scripts/verify/run-checks.sh", "scripts/verify/check-stamps.js", "scripts/verify/checks.d/10-swiftlint.sh", "scripts/verify/checks.d/11-architecture.sh", "scripts/build/build-paths.sh", "scripts/build/lib/input-digest.sh"];
+const REAL = ["scripts/verify/verify-arch.sh", "scripts/verify/run-checks.sh", "scripts/verify/check-stamps.js", "scripts/verify/lib/tree-bytes.js", "scripts/verify/checks.d/10-swiftlint.sh", "scripts/verify/checks.d/11-architecture.sh", "scripts/build/build-paths.sh", "scripts/build/lib/input-digest.sh"];
 
 function makeWorktree(t, volume) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-verify-arch-")));

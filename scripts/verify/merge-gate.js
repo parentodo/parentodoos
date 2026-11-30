@@ -14,9 +14,9 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { classify, tierOf, afterFor, GATES, RANK } = require("./diff-risk");
-const { changedPaths, symlinks } = require("./lib/changed-paths");
-const gateRecord = require("./lib/gate-stamp");
+const { classify, tierOf, afterFor, GATES, RANK } = require("./diff-risk.js");
+const { changedPaths, symlinks } = require("./lib/changed-paths.js");
+const gateRecord = require("./lib/gate-stamp.js");
 
 const INTEGRATION = "dev/build";
 

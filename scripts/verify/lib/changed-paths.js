@@ -31,6 +31,7 @@ const { execFileSync } = require("node:child_process");
 const HARNESS = [
   { re: /^scripts\/verify\/run-checks\.sh$/, why: "the runner, which picks the mode and the tree of every check" },
   { re: /^scripts\/verify\/lib\/changed-paths\.js$/, why: "this lister and HARNESS, which pick the run of a lane push and the files a --staged check sees" },
+  { re: /^scripts\/verify\/lib\/tree-bytes\.js$/, why: "the clean-tree check, whose verdict decides whether a check runs and a pass counts" },
   { re: /^scripts\/verify\/check-stamps\.js$/, why: "the pass store, whose hit skips a check" },
   { re: /^scripts\/build\/git-hooks\//, why: "the hooks, which pick the runner mode and the base of a range" },
   { re: /^\.githooks\//, why: "the old hook folder" },
@@ -88,7 +89,8 @@ const FILTERS = { all: [], present: ["--diff-filter=d"], deleted: ["--diff-filte
 function changedPaths({ root = process.cwd(), staged = false, from, to, side = "all", paths = [], encoding = "utf8" } = {}) {
   if (!FILTERS[side]) throw new Error(`changedPaths: side is all, present or deleted, not ${side}`);
   if (staged === Boolean(from) || (to && !from)) throw new Error("changedPaths: give staged, or from (and to)");
-  const args = ["diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", "--no-relative", ...FILTERS[side]];
+  // diff.relative from a subfolder and diff.ignoreSubmodules or submodule.<name>.ignore would drop paths.
+  const args = ["diff", "--name-only", "-z", "--no-renames", "--no-relative", "--ignore-submodules=none", ...FILTERS[side]];
   if (staged) args.push("--cached");
   else args.push(from, ...(to ? [to] : []));
   const out = execFileSync("git", [...args, "--", ...paths], { cwd: root, encoding, maxBuffer: 256 * 1024 * 1024 });

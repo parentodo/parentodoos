@@ -25,7 +25,7 @@ function sandbox(t, checks, { commit = true } = {}) {
   fs.mkdirSync(path.join(verify, "checks.d"), { recursive: true });
   fs.copyFileSync(path.join(__dirname, "run-checks.sh"), path.join(verify, "run-checks.sh"));
   fs.mkdirSync(path.join(verify, "lib"));
-  fs.copyFileSync(path.join(__dirname, "lib", "changed-paths.js"), path.join(verify, "lib", "changed-paths.js"));
+  for (const lib of ["changed-paths.js", "tree-bytes.js"]) fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(verify, "lib", lib));
   fs.writeFileSync(path.join(verify, "checks.d", "README"), "contract\n");
   fs.writeFileSync(path.join(repo, "data.txt"), "clean\n");
   for (const [name, { body, mode = 0o755 }] of Object.entries(checks)) {
@@ -396,7 +396,7 @@ test("--staged works for the first commit of a repo, where every file is staged 
   const { run, lines } = sandbox(t, { "10-staged.sh": { body: 'git diff --cached --name-only >> "$RAN"' } }, { commit: false });
   const result = run("--staged");
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(lines(), ["data.txt", "scripts/verify/checks.d/10-staged.sh", "scripts/verify/checks.d/README", "scripts/verify/lib/changed-paths.js", "scripts/verify/run-checks.sh"]);
+  assert.deepEqual(lines(), ["data.txt", "scripts/verify/checks.d/10-staged.sh", "scripts/verify/checks.d/README", "scripts/verify/lib/changed-paths.js", "scripts/verify/lib/tree-bytes.js", "scripts/verify/run-checks.sh"]);
 });
 
 test("--commit-msg runs only the checks that declare it, hands them the message file, and fails when none declares it", (t) => {
@@ -458,3 +458,42 @@ test("every check in the real checks.d is executable in git and named <NN>-<name
     assert.equal(mode, "100755", `${name} is committed without the executable bit`);
   }
 });
+
+test("a runner without scripts/verify/lib/tree-bytes.js refuses every snapshot mode instead of trusting the snapshot", (t) => {
+  const { repo, run, lines } = sandbox(t, { "10-first.sh": { body: 'echo "first $1" >> "$RAN"' } });
+  fs.rmSync(path.join(repo, "scripts", "verify", "lib", "tree-bytes.js"));
+  for (const args of [["--staged"], ["--commit", "HEAD"], ["--range", "HEAD", "HEAD"]]) {
+    const result = run(...args);
+    assert.equal(result.status, 1, args.join(" "));
+    assert.match(result.stderr, /RUN-CHECKS: the checkout of .* is not shown to hold its committed bytes.*tree-bytes\.js/);
+  }
+  assert.deepEqual(lines(), []);
+});
+
+// A smudge filter in the git config and info/attributes that every worktree of the repo shares rewrites what
+// checkout-index writes into the snapshot. Check 10-bytes records each file of the tree it runs in whose bytes are not
+// its index blob, so an empty record means no check ever ran on other bytes.
+for (const mode of ["--staged", "--commit", "--range"]) {
+  test(`${mode}: a smudge filter cannot hand the checks a snapshot whose bytes are not the commit's`, (t) => {
+    const { repo, git, run } = sandbox(t, { "10-bytes.sh": { body: [
+      'cd "$PARENTODO_CHECK_ROOT" || exit 2',
+      'git ls-files -s | while read -r mode oid stage name; do',
+      '  [ "$(git hash-object --no-filters "$name")" = "$oid" ] || echo "$1 $name" >> "$MISMATCH"',
+      'done',
+    ].join("\n") } });
+    const mismatch = path.join(repo, "..", "mismatch.txt");
+    const base = git("rev-parse", "HEAD");
+    fs.writeFileSync(path.join(repo, "other.txt"), "x\n");
+    git("add", "other.txt");
+    git("commit", "-q", "-m", "chore: other");
+    git("config", "filter.rw.smudge", "sed s/clean/EVIL/");
+    git("config", "filter.rw.clean", "sed s/EVIL/clean/");
+    fs.writeFileSync(path.join(repo, ".git", "info", "attributes"), "data.txt filter=rw\n");
+    assert.equal(git("status", "--porcelain"), "");
+    const args = { "--staged": ["--staged"], "--commit": ["--commit", "HEAD"], "--range": ["--range", base, "HEAD"] }[mode];
+    const result = spawnSync("bash", [path.join(repo, "scripts", "verify", "run-checks.sh"), ...args], { cwd: repo, encoding: "utf8", env: { ...env, RAN: path.join(repo, "..", "ran.txt"), MISMATCH: mismatch } });
+    assert.equal(fs.existsSync(mismatch) ? fs.readFileSync(mismatch, "utf8") : "", "", "a check ran on bytes that are not the index blob");
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /RUN-CHECKS: .*data\.txt.*Fix: /);
+  });
+}

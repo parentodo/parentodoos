@@ -242,6 +242,7 @@ const GATE_TOOLING = {
   ...GATE,
   "scripts/verify/diff-risk.js": here("diff-risk.js"),
   "scripts/verify/run-checks.sh": here("run-checks.sh"),
+  "scripts/verify/lib/tree-bytes.js": here("lib", "tree-bytes.js"),
   "scripts/verify/checks.d/74-merge-gate.sh": here("checks.d", "74-merge-gate.sh"),
 };
 

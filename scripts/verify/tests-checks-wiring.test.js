@@ -20,6 +20,7 @@ const FILES = [
   "scripts/verify/check-pinned-test-values.js",
   "scripts/verify/test-hygiene-lib.js",
   "scripts/verify/lib/changed-paths.js",
+  "scripts/verify/lib/tree-bytes.js",
   "scripts/verify/test-skip-baseline.json",
   "scripts/verify/test-hygiene-baseline.json",
 ];
