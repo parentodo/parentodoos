@@ -238,7 +238,7 @@ members의 update 허용 목록은 다음과 같이 된다 (`parentodo-ios/fires
 3. `validMember`에 `revision`을 넣지 않으면 새 아카이브 쓰기는 전부 permission-denied가 된다. 규칙 변경과 핀을 같은 커밋에 둔다.
 4. callable은 당분간 배포 상태로 둔다. 최소 지원 앱 버전이 새 경로를 쓰기 전에 `archiveMember`를 지우면 구버전 앱이 깨진다.
 5. 레인이 나뉘면 순서가 중요하다. 클라이언트가 먼저 나가면 모든 아카이브가 403이 된다. 규칙이 먼저 나가면 무해하다. 규칙과 클라이언트를 서로 다른 레인에 두더라도 배포 순서를 규칙 먼저로 고정한다.
-6. 이 선행 결함은 #126에서 고쳤다. `TodoRepository.fetchMembers`는 이제 `revision`을 매핑한다 (`decodeMember`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryMapping+Feature.swift:90`). `restoreMember`는 store가 가진 Member의 revision을 `expectedMemberRevision`으로 보낸다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift`의 `FamilyDataStore.restoreMember`). 아카이브와 복원 뒤에 store는 서버에서 Member를 다시 읽는다. 다시 읽기에 실패하면 다음 복원 전에 서버에서 먼저 읽고, 그 읽기도 실패하면 복원을 보내지 않는다. 서버는 기대값 또는 기대값+1만 받아들인다 (`functions/src/members.js:94-97`). 이번 이동은 이 계약을 바꾸지 않는다. 아카이브 트랜잭션이 문서에서 현재 revision을 직접 읽기 때문이다.
+6. 이 선행 결함은 #126에서 고쳤다. `TodoRepository.fetchMembers`는 이제 `revision`을 매핑한다 (`decodeMember`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryMapping+Feature.swift:90`). `restoreMember`는 store가 가진 Member의 revision을 `expectedMemberRevision`으로 보낸다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift`의 `FamilyDataStore.restoreMember`). 아카이브와 복원 뒤에 store는 서버에서 Member를 다시 읽는다. 다시 읽기에 실패하면 다음 복원 전에 서버에서 먼저 읽고, 그 읽기도 실패하면 복원을 보내지 않는다. 서버는 기대값 또는 기대값+1만 받아들인다 (`functions/src/members.js`의 `restoreMember` stale gate). 이번 이동은 이 계약을 바꾸지 않는다. 아카이브 트랜잭션이 문서에서 현재 revision을 직접 읽기 때문이다.
 7. Todo 캐스케이스 지연은 그대로다. callable을 쓰든 클라이언트가 쓰든 트리거가 비동기로 처리한다. 아카이브 직후의 Todo 상태는 지금과 같은 트리거 지연을 갖는다.
 8. 롤백은 쉽다. 규칙 새 분기는 추가적이라 남겨도 무해하다. 저장소 메서드를 callable 구현으로 되돌리면 이전 동작으로 복귀한다.
 
