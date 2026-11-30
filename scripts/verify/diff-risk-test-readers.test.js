@@ -6,6 +6,7 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { classify } = require("./diff-risk");
 const { checkStaged, checkPush } = require("./merge-gate");
+const gateStamp = require("./lib/gate-stamp");
 const { git, put, here, GATE, repoWithLane } = require("./merge-gate.fixture");
 
 test("schedule-shift-rules.md, which the calendar oracle tests read, classifies full on this tree, not docs", () => {
@@ -92,7 +93,7 @@ test("the merge gate, its plan and diff-risk.js judge a doc that a test reads as
   assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build changes read by a test: functions\/test\/a\.test\.js \(docs\/policies\/domain\/rules\.md\), and no full gate passed/);
   git(repo, "commit", "-qm", "Merge lane");
   assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build changes read by a test: functions\/test\/a\.test\.js/);
-  git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  assert.ok(gateStamp.write(repo, "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD"));
   assert.deepEqual(checkPush(repo), []);
 });
 

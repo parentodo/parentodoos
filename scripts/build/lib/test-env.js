@@ -3,6 +3,9 @@
 // render-stamp cases saw "render suites run: --no-skip" (2026-11-24). A case that wants a switch sets it in extra.
 // Machine and slot context (simulator, ports, lease and config folders, the checked root and ratchet base) passes
 // through: only these switches go.
+const os = require("node:os");
+const path = require("node:path");
+
 const SEALED = [
   // A nested node --test with it skips its files and exits 0.
   "NODE_TEST_CONTEXT",
@@ -69,10 +72,21 @@ const SEALED = [
   "TEST_RUNNER_PARENTODO_ANCHOR_REPLAY",
 ];
 
+// The dev/build lock settings (lib/flock-unit.sh). A child gets a lock path of this test process, which nothing holds,
+// so a child that takes the lock (a push, a gate) never takes the lock of this Mac; a test that takes a lock names its
+// own in extra. The path adds a lock and replaces none: build-slot.sh, local-build.sh and the other heavy commands
+// still ask the lock of this Mac (lib/gate-hold-check.sh), so a test that starts one fails with GATE-HOLD when it is
+// run by hand beside a merge gate. As a row of that gate it starts.
+const SEALED_PREFIX = "PARENTODO_DEV_LOCK";
+const FREE_LOCK = path.join(os.tmpdir(), "parentodo-test-free-lock." + process.pid);
+// git config of the caller: push-std.sh refuses every one of these names, so a caller's GIT_CONFIG_NOSYSTEM=1 failed the
+// --push rows. A case that wants one sets it in extra.
+const GIT_CONFIG_PREFIX = "GIT_CONFIG";
+
 function sealedEnv(extra = {}) {
   const env = { ...process.env };
-  for (const name of SEALED) delete env[name];
-  return { ...env, ...extra };
+  for (const name of Object.keys(env)) if (SEALED.includes(name) || name.startsWith(SEALED_PREFIX) || name.startsWith(GIT_CONFIG_PREFIX)) delete env[name];
+  return { ...env, PARENTODO_DEV_LOCK_PATH: FREE_LOCK, ...extra };
 }
 
-module.exports = { SEALED, sealedEnv };
+module.exports = { SEALED, SEALED_PREFIX, sealedEnv };
