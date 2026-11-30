@@ -302,6 +302,14 @@ function main(argv, root = REPO_ROOT, env = process.env) {
     return r.changed ? 0 : 3;
   }
   let result;
+  // A held gate stops here, before any model or trace script starts; merge() drops `held`, so it cannot wait for the result.
+  if (mode === "--gate" || mode === "--staged" || mode === "--all") {
+    const held = gateHold(root, env);
+    if (held) {
+      console.error(held);
+      return 3;
+    }
+  }
   if (mode === "--gate") result = merge([checkGate(root, env), ...checkModelGates(root, env)]);
   else if (mode === "--staged" || mode === "--all") result = merge([checkTraces(mode.slice(2), root, env), ...checkModelHooks(mode.slice(2), root, env)]);
   else {
