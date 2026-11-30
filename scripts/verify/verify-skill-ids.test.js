@@ -140,6 +140,45 @@ test("every accessibility identifier a verify skill feature names exists in Sour
   assert.deepEqual(missing, [], "these identifiers are in no Sources string literal; fix the doc or the view");
 });
 
+test("every action a verify feature doc lists in the expansion row has a button in the view it names", () => {
+  const buttons = new Map();
+  const findings = [];
+  let checked = 0;
+  for (const doc of verifySkillDocs()) {
+    const rel = path.relative(repo, doc);
+    fs.readFileSync(doc, "utf8").split("\n").forEach((line, i) => {
+      const at = rel + ":" + (i + 1);
+      const view = line.match(/`([A-Za-z0-9_]+\.swift)`/);
+      const list = line.replace(/`[^`]*`/g, "").replace(/\([^)]*\)/g, "").match(/action row: (.+?)(?:, with |$)/);
+      if (!list) return;
+      if (!view) {
+        findings.push("the action row at " + at + " names no view");
+        return;
+      }
+      let source = buttons.get(view[1]);
+      if (source === undefined) {
+        const file = walk(sourcesDir).find((f) => path.basename(f) === view[1]);
+        source = file ? fs.readFileSync(file, "utf8") : null;
+        buttons.set(view[1], source);
+      }
+      if (source === null) {
+        findings.push(view[1] + " at " + at + " is not a Sources file");
+        return;
+      }
+      for (const part of list[1].split(",")) {
+        const word = part.trim().match(/^[A-Za-z]+/);
+        if (!word) continue;
+        checked += 1;
+        if (!source.includes("todo-" + word[0].toLowerCase() + "-button")) {
+          findings.push(word[0] + " at " + at + " has no todo-" + word[0].toLowerCase() + "-button in " + view[1]);
+        }
+      }
+    });
+  }
+  assert.ok(checked >= 3, "found only " + checked + " row actions; the action-row read no longer works");
+  assert.deepEqual(findings, [], "these actions are not buttons in the view their doc names; fix the doc or the view");
+});
+
 test("every request*Confirmation func in Sources has a caller in Sources", () => {
   const declared = [];
   for (const { rel, lines } of swift) {
