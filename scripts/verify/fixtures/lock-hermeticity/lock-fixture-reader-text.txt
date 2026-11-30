@@ -1,0 +1,1 @@
+const shipped = fs.readFileSync(path.join(SCRIPTS, "build/lib/gate-hold-check.sh"), "utf8");
