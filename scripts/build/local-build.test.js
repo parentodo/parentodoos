@@ -1843,6 +1843,11 @@ test("a TERM in the real emulator-lib readiness wait stops the firebase it spawn
   for (const name of fs.readdirSync(path.join(__dirname, "..", "dev"))) {
     if (/^emulator-.*\.sh$/.test(name)) fs.copyFileSync(path.join(__dirname, "..", "dev", name), path.join(devDir, name));
   }
+  // The real emulator-lib.sh takes the machine-wide port lease the suites share, so the fixture carries that library too.
+  fs.mkdirSync(path.join(fixture.root, "scripts", "verify", "lib"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "..", "verify", "lib", "emulator-lease.sh"), path.join(fixture.root, "scripts", "verify", "lib", "emulator-lease.sh"));
+  const leaseDir = path.join(fixture.root, "leases");
+  fs.mkdirSync(leaseDir, { recursive: true });
   fs.writeFileSync(path.join(fixture.root, "firebase.json"), '{"firestore":{"rules":"firestore.rules"}}\n');
   fs.writeFileSync(path.join(fixture.root, ".firebaserc"), '{"projects":{"default":"parentodo-4e4c6"}}\n');
   t.after(() => {
@@ -1872,6 +1877,7 @@ test("a TERM in the real emulator-lib readiness wait stops the firebase it spawn
     args: ["--skip-preflight", "--phase", "integration"],
     environment: {
       FAKE_FIREBASE_SPAWNED: spawnedFile,
+      PARENTODO_EMULATOR_LEASE_DIR: leaseDir,
       PARENTODO_EMULATOR_PORT_OFFSET: "",
       PARENTODO_EMULATOR_STALL_SECONDS: "600",
     },
