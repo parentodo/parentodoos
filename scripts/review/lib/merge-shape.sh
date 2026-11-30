@@ -27,15 +27,18 @@ merge_shape() { # <first parent> <merged parent>
   if [ -n "$RANGE_BASE" ] && [ "$2" = "$origin_tip" ]; then echo pull; else echo lane; fi
 }
 
-# git merge-tree --write-tree of two commits into MERGE_TREE_OUT: the tree, then "C <path>" per conflicted path and, given
-# a merge, "D <path>" per path where the merge differs from that tree, "N <path>" per conflicted path git left no
-# conflict block in, and "K <path>" per differing conflicted path whose resolution keeps both sides (kept_conflict).
+# git merge-tree --write-tree of two commits into MERGE_TREE_OUT: the tree, then one "<mode> <object> <stage> <path>" line
+# per conflicted path's stages and, given a merge, "D <path>" per path where the merge differs from that tree and "K <path>"
+# per differing conflicted path whose resolution keeps both sides (kept_conflict).
 # Exit 0 clean, 1 conflicts, 2 could not run
 # (CLEAN_MERGE_ERROR says why). It runs in a scratch repo over this one's objects and shallow boundary: a merge driver,
 # merge.default, GIT_ATTR_SOURCE or .git/info/attributes (which no flag switches off in place) would make git's merge
 # here agree with a merge that drops a side.
 MERGE_TREE_OUT=""
 KEEP_BOTH_PATH=""
+# kept_conflict parses git merge-file --diff3 at this marker size, never the reader's merge.conflictStyle: a content line
+# would need this many '<', '=', '>' or '|' to read as a marker, and marker_lookalike refuses such a file.
+MERGE_MARKER_SIZE=32
 isolated_merge_tree() { # <first parent> <merged parent> [<merge>]
   local objects shallow status=0
   CLEAN_MERGE_ERROR=""
@@ -52,23 +55,43 @@ isolated_merge_tree() { # <first parent> <merged parent> [<merge>]
     scratch="$made"
     err="$(git init -q --bare --template= "$scratch" 2>&1 && printf '%s\n' "$objects" 2>&1 >"$scratch/objects/info/alternates" \
       && { [ ! -f "$shallow" ] || cp "$shallow" "$scratch/shallow" 2>&1; })" || { printf 'a scratch repo in %s: %s' "$scratch" "$err"; exit 2; }
-    out="$(GIT_DIR="$scratch" git -c core.attributesFile=/dev/null -c core.quotePath=false merge-tree --write-tree --name-only --no-messages "$1" "$2" 2>"$scratch/stderr")" \
+    out="$(GIT_DIR="$scratch" git -c core.attributesFile=/dev/null -c core.quotePath=false merge-tree --write-tree --no-messages "$1" "$2" 2>"$scratch/stderr")" \
       || { status=$?; [ "$status" = 1 ] || { printf 'git merge-tree: %s' "$(cat <"$scratch/stderr")"; exit "$status"; }; }
     export GIT_DIR="$scratch"
     tree="${out%%$'\n'*}" diff="" kept=""
     if [ -n "${3:-}" ]; then
       diff="$(git -c core.quotePath=false diff-tree -r --no-renames --name-only "$tree" "$3^{tree}" 2>&1)" \
         || { printf 'git diff-tree: %s' "$diff"; exit 2; }
-      while IFS= read -r path; do
-        [ -n "$path" ] && [ "$out" != "$tree" ] || continue
-        has_conflict_block "$tree" "$path" || { rc=$?; [ "$rc" = 1 ] || { printf 'grep exit %s on %s' "$rc" "$path"; exit 2; }; kept="${kept}N $path"$'\n'; continue; }
-        grep -qxF -- "$path" <<<"$diff" || { rc=$?; [ "$rc" = 1 ] || { printf 'grep exit %s on %s' "$rc" "$path"; exit 2; }; continue; }
-        kept_conflict "$tree" "$3" "$path" || { rc=$?; [ "$rc" = 1 ] || { printf 'awk exit %s on %s' "$rc" "$path"; exit 2; }; continue; }
-        kept="${kept}K $path"$'\n'
-      done <<<"${out#*$'\n'}"
+      # One "C <path> <ours oid> <theirs oid> <base oid>" per conflict with both text sides, else "N <path>": a
+      # conflict with no two text sides (modify/delete, rename, binary, mode) cannot keep both.
+      groups="$(LC_ALL=C awk -F'\t' '
+        NR == 1 || NF < 2 { next }
+        {
+          split($1, f, " ")
+          if (f[3] == 1) s1[$2] = f[2]
+          else if (f[3] == 2) s2[$2] = f[2]
+          else if (f[3] == 3) s3[$2] = f[2]
+          seen[$2] = 1
+        }
+        END {
+          for (p in seen) {
+            if ((p in s2) && (p in s3)) printf "C\t%s\t%s\t%s\t%s\n", p, s2[p], s3[p], (p in s1 ? s1[p] : "")
+            else printf "N\t%s\n", p
+          }
+        }' <<<"$out")" || { printf 'awk on the git merge-tree stages failed'; exit 2; }
+      while IFS=$'\t' read -r kind p a b c; do
+        [ -n "$kind" ] || continue
+        if [ "$kind" = C ]; then
+          if is_binary "$a" || is_binary "$b"; then kept="${kept}N $p"$'\n'; continue; fi
+          kept_conflict "$tree" "$3" "$p" "$a" "$b" "$c" \
+            || { rc=$?; [ "$rc" = 1 ] || { printf '%s' "${CLEAN_MERGE_ERROR:-kept_conflict exit $rc}"; exit 2; }; continue; }
+          kept="${kept}K $p"$'\n'
+        else
+          kept="${kept}N $p"$'\n'
+        fi
+      done <<<"$groups"
     fi
     printf '%s\n' "$tree"
-    [ "$out" = "$tree" ] || printf '%s\n' "${out#*$'\n'}" | sed 's/^/C /' || { printf 'sed failed'; exit 2; }
     [ -z "$diff" ] || printf '%s\n' "$diff" | sed 's/^/D /' || { printf 'sed failed'; exit 2; }
     printf '%s' "$kept"
     exit "$status")" || status=$?
@@ -94,57 +117,100 @@ is_clean_merge() { # <merge> <first parent> <merged parent>; exit 0 git's clean 
 
 tree_entry() { git -c core.precomposeunicode=false --literal-pathspecs ls-tree "$1" -- "$2" | cut -f1; } # <tree-ish> <path>: "<mode> <type> <oid>"
 
-# R must read as git's conflicted file with each conflict block replaced by exactly the lines of its two sides (not the
-# diff3 base section), each as often as the two sides hold it together, in any order. A block with an empty side (one
-# side deleted the lines the other changed) cannot keep both sides.
-KEPT_BLOCKS_AWK='
-FNR == NR { t[++nt] = $0; next }
-{ r[++nr] = $0 }
-END {
-  for (i = 1; i <= nt; i++) {
-    l = t[i]
-    if (state == 0 && l ~ /^<<<<<<< /) { state = 1; side = 1; kind[++nk] = "B"; size[nk] = 0; sides[1] = sides[2] = 0; blocks++; continue }
-    if (state == 1 && l ~ /^[|]{7} /) { state = 2; continue }
-    if (state > 0 && l == "=======") { state = 1; side = 2; continue }
-    if (state > 0 && l ~ /^>>>>>>> /) { state = 0; if (!sides[1] || !sides[2]) exit 1; continue }
-    if (state == 1) { want[nk, l]++; size[nk]++; sides[side]++; continue }
-    if (state == 2) continue
-    if (nk == 0 || kind[nk] != "F") { kind[++nk] = "F"; size[nk] = 0 }
-    seg[nk, ++size[nk]] = l
-  }
-  if (state != 0 || blocks == 0) exit 1
-  q = 0
-  for (k = 1; k <= nk; k++) {
-    if (q + size[k] > nr) exit 1
-    delete seen
-    for (j = 1; j <= size[k]; j++) {
-      l = r[q + j]
-      if (kind[k] == "F" ? l != seg[k, j] : ++seen[l] > want[k, l]) exit 1
-    }
-    q += size[k]
-  }
-  exit (q == nr ? 0 : 1)
-}'
-
-has_conflict_block() { # <git's tree> <path>: git's merged file for path is a blob with a conflict block
-  local merged; merged="$(tree_entry "$1" "$2")"
-  [ "${merged#* blob }" != "$merged" ] && grep -q '^<<<<<<< ' <<<"$(git cat-file blob "${merged##* }")"
+# A stage blob with a NUL byte is binary; a keep-both cannot read it as lines. Run under GIT_DIR on the scratch repo.
+is_binary() { # <blob oid>: exit 0 binary, 1 text
+  local size clean
+  size="$(git cat-file -s "$1")" || return 2
+  clean="$(git cat-file blob "$1" | LC_ALL=C tr -d '\000' | wc -c | tr -d ' ')" || return 2
+  [ "$size" != "$clean" ]
 }
 
-# A conflicted path keeps both sides when the merge has git's lines outside the conflict blocks, both sides' lines of
-# each block inside it, and git's mode. Runs with GIT_DIR on the scratch repo that holds git's tree.
-kept_conflict() { # <git's tree> <merge> <path>
-  local merged mine
-  merged="$(tree_entry "$1" "$3")" mine="$(tree_entry "$2" "$3")"
-  [ "${mine#* blob }" != "$mine" ] && [ "${mine%% *}" = "${merged%% *}" ] || return 1
-  awk "$KEPT_BLOCKS_AWK" <(git cat-file blob "${merged##* }") <(git cat-file blob "${mine##* }")
+# Fail closed on a side whose content could read as a pinned marker or that holds a CR: at MERGE_MARKER_SIZE a content
+# line and a marker line are the same bytes, and a CRLF file writes merge-file's separator with a trailing CR.
+marker_lookalike() { # <files...>; exit 0 when a line could read as a pinned marker or holds a CR, 1 when clean
+  LC_ALL=C awk -v n="$MERGE_MARKER_SIZE" '
+    {
+      if (index($0, sprintf("%c", 13))) { bad = 1 }
+      c = substr($0, 1, 1)
+      if (c == "<" || c == "|" || c == "=" || c == ">") {
+        k = 0
+        while (substr($0, k + 1, 1) == c) k++
+        if (k >= n) bad = 1
+      }
+    }
+    END { exit(bad ? 0 : 1) }' "$@"
+}
+
+# R (= the merge commit's blob) keeps both sides when, over the whole file, every line git's clean merge has and every
+# line a conflict block carries appears in R between the copies the two sides need at least (max) and the copies they hold
+# together (sum), and R holds no line from nowhere. The block sides come from merge-file --diff3, so a line both sides
+# hold sits in both sides instead of being trimmed out of one (the wrong refusal d17a1f58), and a side empty in diff3 is a
+# genuine delete and cannot keep both (the right refusal cdf06bd4).
+KEPT_RANGES_AWK='
+BEGIN { for (i = 0; i < n; i++) { lt = lt "<"; bar = bar "|"; eq = eq "="; gt = gt ">" } }
+FNR == NR {
+  l = $0
+  if (state == 0) {
+    if (index(l, lt " ") == 1) { state = 1; ocount = 0; tcount = 0; delete oc; delete tc; next }
+    lo[l]++; hi[l]++; next
+  }
+  if (state == 1) {
+    if (index(l, bar " ") == 1) { state = 2; next }
+    if (l == eq) { state = 3; next }
+    if (index(l, gt " ") == 1) { finish(); next }
+    oc[l]++; ocount++; next
+  }
+  if (state == 2) {
+    if (l == eq) { state = 3; next }
+    if (index(l, gt " ") == 1) { finish(); next }
+    next
+  }
+  if (state == 3) {
+    if (index(l, gt " ") == 1) { finish(); next }
+    tc[l]++; tcount++; next
+  }
+  next
+}
+{ got[$0]++ }
+function finish() {
+  if (ocount == 0 || tcount == 0) bad = 1
+  blocks++
+  for (l in oc) { t = (l in tc) ? tc[l] : 0; lo[l] += (oc[l] > t ? oc[l] : t); hi[l] += oc[l] + t }
+  for (l in tc) if (!(l in oc)) { lo[l] += tc[l]; hi[l] += tc[l] }
+  delete oc; delete tc; state = 0
+}
+END {
+  if (state != 0 || blocks == 0 || bad) exit 1
+  for (l in got) { if (!(l in lo) || got[l] > hi[l]) exit 1 }
+  for (l in lo) { if ((l in got ? got[l] : 0) < lo[l]) exit 1 }
+  exit 0
+}'
+
+# A conflicted path keeps both sides when its merge-commit blob has git's clean lines, a keep-both multiset of each
+# conflict block's two diff3 sides, and git's mode. Runs with GIT_DIR on the scratch repo and $scratch for its temp files.
+kept_conflict() { # <git's merged tree> <merge> <path> <ours oid> <theirs oid> [<base oid>]
+  local merged mine f_ours f_base f_theirs f_merged f_res rc=0
+  merged="$(tree_entry "$1" "$3")" || return 2
+  mine="$(tree_entry "$2" "$3")" || return 2
+  { [ "${mine#* blob }" != "$mine" ] && [ "${merged#* blob }" != "$merged" ]; } || return 1
+  [ "${mine%% *}" = "${merged%% *}" ] || return 1
+  f_ours="$scratch/kc.ours" f_base="$scratch/kc.base" f_theirs="$scratch/kc.theirs" f_merged="$scratch/kc.merged" f_res="$scratch/kc.res"
+  git cat-file blob "$4" >"$f_ours" || return 2
+  git cat-file blob "$5" >"$f_theirs" || return 2
+  if [ -n "${6:-}" ]; then git cat-file blob "$6" >"$f_base" || return 2; else : >"$f_base"; fi
+  git cat-file blob "${mine##* }" >"$f_res" || return 2
+  if marker_lookalike "$f_ours" "$f_base" "$f_theirs"; then return 1; fi
+  git merge-file --diff3 --marker-size="$MERGE_MARKER_SIZE" -p "$f_ours" "$f_base" "$f_theirs" >"$f_merged" || rc=$?
+  if [ "$rc" -ge 128 ]; then CLEAN_MERGE_ERROR="git merge-file: exit $rc"; return 2; fi
+  [ "$rc" -eq 0 ] && return 1
+  LC_ALL=C awk -v n="$MERGE_MARKER_SIZE" "$KEPT_RANGES_AWK" "$f_merged" "$f_res"
 }
 
 # The range-mode rule for a line merge, whichever side the lane is on: every path git merges cleanly has git's result,
 # and every conflicted path keeps both sides of each conflict block (kept_conflict). A conflict git left no block in
 # (modify/delete, rename, binary, mode) cannot keep both sides, so it fails, as do -s ours, one side of a block, a
-# checkout of one side and a revert of a clean hunk next to a conflict. Only the merged parent's receipt is at stake: a
-# receipt of the merge itself still covers it.
+# checkout of one side and a revert of a clean hunk next to a conflict. Only the merged parent's receipt is at stake: an
+# independent receipt of the merge itself still covers it (a self receipt may not, see verify_with).
 keeps_both_sides() { # <merge> <first parent> <merged parent>; exit 0 keeps both sides, 1 drops or changes a side, 2 could not run
   local status=0 path paths rc
   KEEP_BOTH_PATH=""

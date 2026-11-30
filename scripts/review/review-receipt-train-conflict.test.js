@@ -13,7 +13,7 @@ childProcess.spawnSync = (command, args, options = {}) => {
 };
 
 const test = require("node:test");
-const { git, commitFiles, record, sh, checkerPath, gitEnv, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
+const { git, commitFiles, record, recordSelf, sh, checkerPath, gitEnv, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
 
 // Range mode on a lane cut at the range start that merges a local dev/build ahead of origin and resolves the conflict.
 const HOOKLESS = ["-c", "core.hooksPath=/dev/null"];
@@ -187,4 +187,151 @@ test("range mode refuses a lane merge of dev/build that drops a change to a path
     if (checked.status === 0 || !keepBothRefusal(merge).test(outputOf(checked))) problems.push(`${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
   }
   assert.deepEqual(problems, []);
+});
+
+// A modify/delete conflict keeps one side only. A marker-like line in the kept content (seven '<', not the pinned marker
+// size) must not read as a conflict block and certify the merge.
+test("range mode refuses a lane merge that keeps dev/build's copy of a file the lane deleted though its content holds a marker-like line", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const body = (v) => `x = ${v}\n<<<<<<< sample marker\n`;
+  const start = commitFiles(repo, "setup", { "functions/src/m.js": body(1) });
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", start);
+  git(repo, "checkout", "-q", "-b", "code-lane");
+  const reviewed = commitFiles(repo, "code-lane", { "functions/src/m.js": body(2) });
+  assert.equal(record(repo, `${start}..${reviewed}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--ff-only", "code-lane");
+  git(repo, "checkout", "-q", "-b", "lane", start);
+  commitFiles(repo, "lane", { "functions/src/m.js": null, "docs/b.md": "b\n" });
+  assert.notEqual(sh(repo, ...HOOKLESS, "merge", "--no-ff", "-m", "merge dev/build into lane", "dev/build").status, 0, "modify/delete conflicts");
+  fs.writeFileSync(path.join(repo, "functions/src/m.js"), body(2));
+  git(repo, "add", "-A");
+  assert.equal(sh(repo, ...HOOKLESS, "commit", "--no-edit").status, 0);
+  const merge = git(repo, "rev-parse", "HEAD");
+  for (const devBuild of [reviewed, start, merge]) {
+    git(repo, "update-ref", "refs/heads/dev/build", devBuild);
+    const checked = checkRange(repo, `${start}..lane`);
+    assert.notEqual(checked.status, 0, outputOf(checked));
+    assert.ok(outputOf(checked).includes(short(merge)), outputOf(checked));
+  }
+});
+
+// A CRLF file writes merge-file's separator with a trailing CR, so the pinned parse cannot read its blocks: the merge is
+// refused rather than mis-certified.
+test("range mode refuses a CRLF conflict rather than certify its keep-both", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  git(repo, "config", "core.autocrlf", "false");
+  const start = commitFiles(repo, "setup", { "docs/w.txt": "a\r\nold\r\nz\r\n" });
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", start);
+  git(repo, "checkout", "-q", "-b", "code-lane");
+  const reviewed = commitFiles(repo, "code-lane", { "docs/w.txt": "a\r\ncode\r\nz\r\n" });
+  assert.equal(record(repo, `${start}..${reviewed}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--ff-only", "code-lane");
+  git(repo, "checkout", "-q", "-b", "lane", start);
+  commitFiles(repo, "lane", { "docs/w.txt": "a\r\nlane\r\nz\r\n" });
+  assert.equal(record(repo, `${start}..${git(repo, "rev-parse", "HEAD")}`, "APPROVE", ["--allow-non-head"]).status, 0);
+  assert.notEqual(sh(repo, ...HOOKLESS, "merge", "--no-ff", "-m", "merge dev/build into lane", "dev/build").status, 0, "the lanes conflict");
+  fs.writeFileSync(path.join(repo, "docs/w.txt"), "a\r\nlane\r\ncode\r\nz\r\n");
+  git(repo, "add", "-A");
+  assert.equal(sh(repo, ...HOOKLESS, "commit", "--no-edit").status, 0);
+  const merge = git(repo, "rev-parse", "HEAD");
+  for (const devBuild of [reviewed, start, merge]) {
+    git(repo, "update-ref", "refs/heads/dev/build", devBuild);
+    const checked = checkRange(repo, `${start}..lane`);
+    assert.notEqual(checked.status, 0, outputOf(checked));
+    assert.ok(outputOf(checked).includes(short(merge)), outputOf(checked));
+  }
+});
+
+// A train merges lanes one after another on integ/train; dev/build fast-forwards to it only at the end.
+function trainLanes(t, setup, lanes) {
+  const repo = integrationRepo(t, "dev/build");
+  if (setup) commitFiles(repo, "setup", setup);
+  const start = git(repo, "rev-parse", "HEAD");
+  for (const [name, files, kind] of lanes) {
+    git(repo, "checkout", "-q", "-b", name, start);
+    const head = commitFiles(repo, name, files);
+    if (kind) assert.equal((kind === "self" ? recordSelf : record)(repo, `${start}..${head}`).status, 0);
+  }
+  git(repo, "checkout", "-q", "-b", "integ/train", start);
+  return { repo, start };
+}
+function landLane(repo, name) {
+  const merged = sh(repo, ...HOOKLESS, "merge", "--no-ff", "-m", `merge ${name}`, name);
+  assert.equal(merged.status, 0, outputOf(merged));
+}
+// The verdict on start..integ/train must not depend on whether dev/build has fast-forwarded to it yet.
+function trainVerdicts(repo, start) {
+  const range = `${start}..integ/train`;
+  const before = checkRange(repo, range);
+  git(repo, "update-ref", "refs/heads/dev/build", git(repo, "rev-parse", "integ/train"));
+  const after = checkRange(repo, range);
+  git(repo, "update-ref", "refs/heads/dev/build", start);
+  return { before, after };
+}
+
+// Two lanes each append a whole test() to one file. Git folds their shared closing "});" below the conflict block; the
+// natural keep-both (both whole tests, two "});" lines) is right, so reading merge-file's diff3 sides must accept it.
+test("range mode accepts a train whose two lanes append to one test file and git folds their shared closing line", (t) => {
+  const base = 'const test = require("node:test");\n';
+  const tx = 'test("x", () => {\n  run("x");\n});\n';
+  const ty = 'test("y", () => {\n  run("y");\n});\n';
+  const file = "functions/test/a.test.js";
+  const { repo, start } = trainLanes(t, { [file]: base }, [
+    ["lane1", { [file]: base + tx }, "independent"],
+    ["lane2", { [file]: base + ty }, "independent"],
+  ]);
+  landLane(repo, "lane1");
+  assert.notEqual(sh(repo, ...HOOKLESS, "merge", "--no-ff", "-m", "merge lane2", "lane2").status, 0, "the lanes conflict");
+  fs.writeFileSync(path.join(repo, file), base + tx + ty);
+  git(repo, "add", "-A");
+  assert.equal(sh(repo, ...HOOKLESS, "commit", "--no-edit").status, 0);
+  for (const [when, checked] of Object.entries(trainVerdicts(repo, start))) {
+    assert.equal(checked.status, 0, `${when}: ${outputOf(checked)}`);
+  }
+});
+
+// Both sides hold the lane's line: git's default style trims it out of the lane side, so the diff3 side must be read.
+// Every line lane2 added is in the first parent's copy, so keeping it keeps both (the d17a1f58 shape).
+test("range mode accepts a train merge that keeps a lane line both sides added when git's default style trims the lane side", (t) => {
+  const file = "functions/src/f.js";
+  const { repo, start } = trainLanes(t, { [file]: "h\nf\n" }, [
+    ["lane1", { [file]: "h\nX\nS\nf\n" }, "independent"],
+    ["lane2", { [file]: "h\nS\nf\n" }, "independent"],
+  ]);
+  landLane(repo, "lane1");
+  assert.notEqual(sh(repo, ...HOOKLESS, "merge", "--no-ff", "-m", "merge lane2", "lane2").status, 0, "the lanes conflict");
+  git(repo, "checkout", "HEAD", "--", file);
+  assert.equal(sh(repo, ...HOOKLESS, "commit", "--no-edit").status, 0);
+  for (const [when, checked] of Object.entries(trainVerdicts(repo, start))) {
+    assert.equal(checked.status, 0, `${when}: ${outputOf(checked)}`);
+  }
+});
+
+// A self receipt cannot cover a line merge that keeps_both_sides refused: its own range reads docs-only while the merge
+// drops the merged lane's code change against the first parent's copy.
+test("range mode refuses a self receipt of a train merge that drops the merged lane's code change (A1-self)", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const start = commitFiles(repo, "setup", { "functions/src/c.js": "module.exports = 1;\n", "docs/d.md": "d\n" });
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", start);
+  git(repo, "checkout", "-q", "-b", "code-lane");
+  const reviewed = commitFiles(repo, "code-lane", { "functions/src/c.js": "module.exports = 2;\n", "docs/d.md": "d2\n" });
+  assert.equal(record(repo, `${start}..${reviewed}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--ff-only", "code-lane");
+  git(repo, "checkout", "-q", "-b", "lane", start);
+  commitFiles(repo, "lane", { "docs/b.md": "b\n" });
+  assert.equal(sh(repo, ...HOOKLESS, "merge", "-q", "--no-ff", "--no-commit", "dev/build").status, 0, "clean merge");
+  git(repo, "checkout", "HEAD", "--", "functions/src/c.js");
+  assert.equal(sh(repo, ...HOOKLESS, "commit", "-m", "merge dev/build into lane").status, 0);
+  const merge = git(repo, "rev-parse", "HEAD");
+  const self = recordSelf(repo, `${start}..${merge}`, ["--allow-non-head"]);
+  assert.equal(self.status, 0, outputOf(self));
+  for (const [when, devBuild] of Object.entries({ "dev/build ahead of origin": reviewed, "dev/build at origin": start, "dev/build at the merge": merge })) {
+    git(repo, "update-ref", "refs/heads/dev/build", devBuild);
+    const checked = checkRange(repo, `${start}..lane`);
+    assert.notEqual(checked.status, 0, `${when}: a self receipt covers a dropped code change: ${outputOf(checked)}`);
+    assert.match(outputOf(checked), new RegExp(`must keep both sides, but [0-9a-f]{12} does not at functions/src/c\\.js`), `${when}: ${outputOf(checked)}`);
+  }
 });

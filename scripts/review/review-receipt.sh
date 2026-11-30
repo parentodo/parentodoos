@@ -228,7 +228,7 @@ verify_with() {
   for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
-  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected=""
+  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected="" line_fail=0
   # A line or pull merge changes nothing of its own, so the receipt of its merged side covers it. A lane merge needs
   # its own receipt.
   local parent_list first_parent merged_parent own_paths shape=lane
@@ -247,6 +247,7 @@ verify_with() {
     elif [ "$shape" = line ] && [ -n "$RANGE_BASE" ] && ! keeps_both_sides "$rev_sha" "$first_parent" "$merged_parent"; then
       # Before any receipt lookup, so no way of covering the merged parent can land a merge that drops a side.
       own_fail="$(clean_merge_message "${rev_sha:0:12}" line)"
+      line_fail=1
     else
       for file in "${receipts[@]}"; do
         [ "$(field verdict "$file")" = "APPROVE" ] || continue
@@ -297,6 +298,9 @@ verify_with() {
       continue
     fi
     if is_self_receipt "$file"; then
+      # A self receipt may not cover a line merge that keeps_both_sides refused: its own range can read as docs-only
+      # while the merge drops the merged parent's change, so only an independent receipt of the merge covers it.
+      [ "$line_fail" = 0 ] || continue
       rejected="$(independent_rejection "$r_head")"
       if [ -n "$rejected" ]; then
         verdict_fail="${verdict_fail:-$rejected}"
