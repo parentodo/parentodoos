@@ -1140,7 +1140,7 @@ service cloud.firestore {
         && data.created_at is timestamp
         && data.updated_at is timestamp
         && validBootstrapUserAfter(familyId)
-        && validBootstrapParentAfter(familyId);
+        && validBootstrapParentAfter(familyId) && !exists(/databases/$(database)/documents/purgedFamilies/$(familyId));
     }
 
     function validBootstrapUserAfter(familyId) {

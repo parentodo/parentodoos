@@ -416,7 +416,7 @@ start_or_reuse_emulators "$REPO"
 `, { mode: 0o755 });
   const env = sealedEnv();
   delete env.PARENTODO_EMULATOR_PORT_OFFSET;
-  Object.assign(env, environment);
+  Object.assign(env, environment, { PARENTODO_EMULATOR_LEASE_DIR: root });
   // The lsof stub goes first on any caller PATH: without it the start runs the real lsof, and a suite another worktree
   // runs on the default ports fails the start ("Refusing to terminate unverified emulator port holders").
   env.PATH = `${binDir}${path.delimiter}${env.PATH}`;

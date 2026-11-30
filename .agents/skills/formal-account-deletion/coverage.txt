@@ -1,13 +1,37 @@
 # Files the AccountDeletion model describes. Read by scripts/verify/check-formal-sync.js.
 # sync = the commit at which the model was last checked against these files (its parent, for a commit that
 # changes both). TLC runs on opti; results in SKILL.md. r1 (2026-11-26): the code moved to the model.
-# parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits").
+# parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits") and the tombstone
+# guard in validFamilyCreate (ForgedRecreate), which scripts/verify/rules-test-account-deletion.js pins instead.
 # 2026-11-27 (formal/sync-join, merge of fix/lc5-deactivation): 955cb244 adds sweepDepartedParentOperations to the
 # member-update trigger (functions/src/member-triggers.js, functions/src/departed-operations.js). Read against the model,
 # TLC not rerun: the sweep only updates the state of an op doc that exists and is queued, in a transaction that re-reads
 # it, so it writes nothing under a purged family and creates no doc; actor_uid is unchanged, so the "op" references
 # the model counts are the same; it runs before the S0 guard and the cascade and catches its own error.
-sync 94e32e2e885ad7d986dec9bc4c8a6795f6c4e23a
+# r7 (2026-11-27): step 6 logs deleted_user_dangling_family before it deletes a user linked to a missing family. A log
+# line only: no state or step order the model holds changes.
+# fix/op-identity-mismatch: member-cascade.js now drives an existing epoch archive operation instead of throwing
+# operation_identity_mismatch, and ensureMemberArchiveCascade lost its catch for it. The model keeps one Todo per
+# family and uid and writes a cascade atomically (TriggerWrite, StepCascadeWrite); the throw was one TriggerFail.
+# The fix takes away TriggerFail runs and adds none, so no model action changes. TLC was not rerun for this change.
+# #116: a drive whose operation the purge removed now ends skipped; in the model that is TriggerFail, as the throw was.
+# fix/restore-replay-123: members.js names the member-restore operation by the Member and its archived revision, not
+# the Member alone. The model does not model restoreMember (SKILL.md, "Limits"), so no model action changes. TLC was
+# not rerun for this change.
+# r3 (2026-11-28): restorable() in restoreMember (e7e28d14, merge b7a92e4a) only adds a refusal for a parent's Member;
+# the model has no restoreMember (SKILL.md, "Not modelled"), so it is unchanged. check.sh on the M4: same results.
+# r4 (2026-11-28): merge 75bd37f9 of dev/build 70570070 keeps restorable() after the accountDeleted check on both
+# restoreTodos paths, next to restoreSubject(); the model has no restoreMember, so it is unchanged. check.sh on the M4:
+# same results.
+# Merge 3ffddfb4 (dev/build into fix/family-id-tombstone): the tombstone and log changes touch family-purge.js,
+# account-deletion-steps.js and the rules; the dev/build changes touch member-cascade.js and members.js. No covered
+# function is in both, and each side's note above holds for the merged code, so no model action changes.
+# r5 (2026-11-29): merge fea2e647 of dev/build 86291acb into fix/restore-member-role-m. dev/build does not change
+# members.js. In members.js the model holds only the assertTransactionAuthority calls (the fence read); the lane adds
+# restorable() in restoreMember and changes none of those calls. The lane also maps member_not_restorable in
+# index-members.js, which is not covered. No covered function is in both, so no model action changes. TLC was not
+# rerun for this merge.
+sync fea2e647
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js

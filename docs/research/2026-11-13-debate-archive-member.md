@@ -79,7 +79,7 @@ PASS [prod] production rules: create child with client-chosen revision 500: expe
 
 **왜 claim을 깨는가.** 설계 2.3은 "클라이언트가 서버와 다르게 쓸 수 있는 필드는 없다"고 주장한다. 그러나 `validMember` 에 `revision` 을 넣으면 members 블록의 기존 create 분기(`isActiveParent(familyId) && validMember(request.resource.data)`, `parentodo-ios/firestore.rules:1463-1469`)가 그대로 `revision` 을 받는다. 서버는 멤버 생성 경로가 없고, `revision` 은 archive/restore 에서만 `현재값+1` 로 쓰인다. 즉 클라이언트가 서버가 만들 수 없는 값을 만들 수 있다.
 
-**영향.** `restoreMember` 의 stale gate는 현재 revision이 기대값 또는 기대값+1일 때만 통과한다 (`functions/src/members.js:94-97`). 앱은 항상 기대값 0을 보낸다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:59`). revision 500으로 만든 멤버는 아카이브 후 영구히 복원할 수 없다. 공격자 가족 내부로 한정되므로 심각도는 낮지만, 데이터 무결성 계약을 넓히는 변경이다. 설계 3.2의 rules 핀 8개에는 create 케이스가 없어 이 구멍을 잡지 못한다.
+**영향.** `restoreMember` 의 stale gate는 현재 revision이 기대값 또는 기대값+1일 때만 통과한다 (`functions/src/members.js:95-97`). 앱은 항상 기대값 0을 보낸다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:59`). revision 500으로 만든 멤버는 아카이브 후 영구히 복원할 수 없다. 공격자 가족 내부로 한정되므로 심각도는 낮지만, 데이터 무결성 계약을 넓히는 변경이다. 설계 3.2의 rules 핀 8개에는 create 케이스가 없어 이 구멍을 잡지 못한다.
 
 **최소 수정.** `validMember` 는 그대로 두고, 아카이브 update 분기 전용 검사에서만 `revision` 을 허용한다. 또는 create 분기에 `!('revision' in request.resource.data)` 를 둔다. 어느 쪽이든 "생성 시 revision 거부"를 핀으로 고정한다.
 

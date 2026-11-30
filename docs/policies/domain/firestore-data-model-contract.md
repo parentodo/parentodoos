@@ -19,7 +19,7 @@
 - `inviteLookupRateLimits/{uid}`: `lookupFamilyInvite`의 UID별 조회 횟수 창을 저장하는 서버 전용 문서다. 클라이언트 접근은 거부한다.
 - `accountDeletionRequests/{uid}`: 계정 삭제 큐이자 감사 기록이다. 빌드와 상관없이 `parentodo-prod`에만 있다. `next_attempt_at` 하나가 큐 키이자 lease이고, 완료되면 9999-12-31 sentinel이 된다. `family_cases`에는 Family ID 없이 `shared | lastParent | formerMember`만 남기며, `purge_after`(완료 후 30일)에 sweeper가 지운다. 클라이언트 접근은 거부한다.
 - `accountDeletions/{uid}`: 각 DB의 계정 삭제 fence다. `families` 맵(Family ID별 `member_ids`, `case`, `purged`)과 `database_done`을 담고, 완료 시 `families`는 `{}`가 된다. 본인만 `get`할 수 있고 list와 쓰기는 거부한다. fence가 있으면 Rules는 `users/{uid}` create·update와 Family create를 거부한다.
-- `purgedFamilies/{familyId}`: 매일 퍼지가 Family를 지운 뒤 하루 후(`recheck_after`) 같은 경로를 다시 지우기 위한 서버 전용 표식이다.
+- `purgedFamilies/{familyId}`: 퍼지된 Family ID의 영구 tombstone이다(`purged_at`). 모든 퍼지(계정 삭제 5단계와 매일 퍼지)가 첫 삭제 전에 쓰고 지우지 않는다. Rules는 tombstone이 있는 ID의 Family create를 거부하므로, 퍼지 뒤에 남은 sweep이 다시 만든 Family를 지우거나 퍼지 잔여물이 다시 읽히는 일이 없다. 매일 퍼지는 `recheck_after`(하루 뒤)도 쓰고, re-check는 경로를 다시 지운 뒤 이 필드만 지운다. 서버 전용이며 클라이언트 접근은 거부한다.
 - 계정 삭제가 남기는 필드: 다른 Parent가 남은 Family에서 삭제된 Parent의 Member는 `name: ""`, `user_id: null`, `archived_by: "system"`, `deletion_reason: "accountDeleted"`가 되고, Rules는 이 Member의 update를 거부한다. Family의 `created_by`는 null일 수 있다.
 
 ## Custom Todo
@@ -92,7 +92,7 @@ Rules가 하지 않는 항목:
 
 - `purgeExpiredArchivedTodos`: 24시간마다 실행되어 `status == archived && pending_purge_at <= now`인 Todo를 batch 삭제한다.
 - `purgeExpiredTerminalOperations`: 24시간마다 실행되어 `updated_at`이 7일보다 오래된 `acknowledged`/`rejected` operation만 청크 삭제하고 `queued` operation은 보존한다.
-- `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family를 검사한다. `active_parent_user_ids`가 남아 있으면 eligible로 판정하지 않는다. 서버는 eligible Family의 사용자 링크를 해제하고 Invite short code를 지운 뒤, Family의 모든 하위 컬렉션을 400개씩 지우고 마지막에 `recursiveDelete`로 Family 문서까지 지운다. 목록이 없으므로 `customTodoReceipts`와 `operationReceipts`도 함께 지워진다. Family 하나의 실패가 다른 Family나 다른 DB를 막지 않는다. 지운 Family마다 `purgedFamilies/{familyId}` 표식을 남기고, 하루 뒤 실행에서 경로를 다시 지운다. 근거: `functions/src/family-purge.js`의 `purgeFamily`, `recheckPurgedFamilies`.
+- `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family를 검사한다. `active_parent_user_ids`가 남아 있으면 eligible로 판정하지 않는다. 서버는 eligible Family의 사용자 링크를 해제하고 Invite short code를 지운 뒤, Family의 모든 하위 컬렉션을 400개씩 지우고 마지막에 `recursiveDelete`로 Family 문서까지 지운다. 목록이 없으므로 `customTodoReceipts`와 `operationReceipts`도 함께 지워진다. Family 하나의 실패가 다른 Family나 다른 DB를 막지 않는다. 지운 Family마다 첫 삭제 전에 `purgedFamilies/{familyId}` tombstone을 `recheck_after`와 함께 남기고, 하루 뒤 실행에서 경로를 다시 지운 뒤 `recheck_after`만 지운다(tombstone은 남는다). 근거: `functions/src/family-purge.js`의 `purgeFamily`, `recheckPurgedFamilies`.
 - Member cascade 가드: `cascadeMemberArchive`와 `cascadeMemberHardDelete`는 Family가 없거나 `scheduled_hard_delete_at <= now`이면 아무것도 쓰지 않는다. 30일 대기 중인 Family에서는 그대로 실행된다. 근거: `functions/src/member-cascade.js`.
 - `deleteAccount`: 인증된 callable 함수다. 기록이 없으면 `auth_time`이 300초보다 오래된 요청을 `failed-precondition` `reauth_required`로 거부한다. `parentodo-prod`에 요청 기록을 만들고, 모든 DB에 fence를 만든 뒤 refresh token을 폐기하고, 45초 동안 삭제를 직접 진행한다. 결과는 `{ state: "completed" | "inProgress", family_cases }`다. 근거: `functions/src/account-deletion.js`, `functions/src/account-deletion-steps.js`.
 - `sweepAccountDeletions`: 5분마다 `next_attempt_at <= now`인 요청을 이어서 진행하고, `purge_after <= now`인 기록과 fence를 지운다. `acceptJoinFamily`와 `lookupFamilyInvite`는 fence가 있는 UID를 `account_deletion_requested`로, `restoreMember`는 계정 삭제된 Member를 `member_account_deleted`로 거부한다.

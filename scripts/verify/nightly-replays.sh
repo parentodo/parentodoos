@@ -13,12 +13,15 @@
 #
 # Writes <out>/<time>.log and one line to <out>/last-result.txt (appended to <out>/results.txt):
 #   <time> PASS|FAIL <commit> <seconds>s <what happened> log=<path>
-# Exit: 0 every replay suite passed; 1 a suite or the build failed; 2 the run could not start.
+# Exit: 0 every replay suite and both calendar oracles passed; 1 a suite, the build or an oracle failed; 2 the run could
+# not start.
 #
 #   PARENTODO_NIGHTLY_BRANCH     branch to test (dev/build); the local ref, nothing is fetched
 #   PARENTODO_NIGHTLY_WORKTREE   the worktree (<worktree root>/nightly-replays)
 #   PARENTODO_NIGHTLY_DIR        <out> (<build volume>/Work/nightly-replays, else ~/parentodo-nightly-replays)
 #   PARENTODO_NIGHTLY_BUILDSLOT  the buildslot command (~/.local/bin/buildslot)
+#   PARENTODO_NIGHTLY_ORACLE_CMD the shell that runs each calendar oracle command as <shell> -c <command>, in the
+#                                worktree (bash)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -110,6 +113,16 @@ rc=0
 summary="$(grep -oE 'Replay runs passed: [0-9]+ run, [0-9]+ not run' "$LOG" | tail -1 || true)"
 case "$summary" in
   "Replay runs passed: 0 run, "*|"") finish 1 FAIL "local-build exit 0, but no replay suite ran (${summary:-no replay summary in the log})" ;;
-  *", 0 not run") finish 0 PASS "$summary" ;;
+  *", 0 not run") ;;
   *) finish 1 FAIL "local-build exit 0, but a replay suite was not run ($summary)" ;;
 esac
+
+oracle() {
+  say "Running $1"
+  local rc=0
+  (cd "$WORKTREE" && "${PARENTODO_NIGHTLY_ORACLE_CMD:-bash}" -c "$2") >> "$LOG" 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] || finish 1 FAIL "$summary, but $1 failed (exit $rc)"
+}
+oracle "calendar oracle tier B" "node functions/test/calendar-oracle/tier-b.js"
+oracle "calendar-oracle.py --check" "python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --check"
+finish 0 PASS "$summary; calendar oracle tier B and calendar-oracle.py --check passed"
