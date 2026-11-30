@@ -9,12 +9,35 @@
 #    A lane ref is checked against a tree a push of this clone already checked (run-checks.sh --range <base> <tip>):
 #    each check looks only at what differs between the two trees, however many commits the push holds. <base> is the
 #    commit the remote ref has now (from stdin), or the remote dev/build for a new ref, and only when its tree is in
-#    <git-common-dir>/parentodo-checked-trees, and only when the range changes no file of the check harness; never a
-#    merge base, which can be a commit no check ever saw (a cherry-pick runs no pre-commit). Otherwise the whole tree is
-#    checked. Each passing run adds its tree to that list, unless the working copy runs other checks than it holds.
+#    <git-common-dir>/parentodo-checked-trees, and only when the range changes no file of the check harness (isHarness
+#    in scripts/verify/lib/changed-paths.js); never a merge base, which can be a commit no check ever saw (a cherry-pick
+#    runs no pre-commit). Otherwise the whole tree is checked.
+#    Each passing run adds its tree to that list, unless the working copy runs other checks than it holds.
 #    A commit pushed to several refs gets the strongest run any of them needs, once, judged by the remote refs. dev/build, main and prod/build always get every check on the whole tree (run-checks.sh --commit).
 #    Each run gets the remote ref it goes to (PARENTODO_PUSH_REF) and, for dev/build, the remote commit it replaces
 #    (PARENTODO_PUSH_BASE), so MERGE-GATE judges "git push origin HEAD:dev/build" from any worktree or a detached HEAD.
+# 0. Before both: the push must hold the dev/build lock of this Mac (scripts/build/lib/flock-unit.sh), which
+#    scripts/build/push-std.sh takes around git push. A push that does not hold it could run beside a merge gate or
+#    another push, so it is refused. PARENTODO_DEV_LOCK_PATH moves the lock for the tests, which push to a bare repo in
+#    a folder of this Mac; with it set, a push to any other URL is refused, and so is a push into this clone itself.
+#    The path adds a lock and replaces none: such a push also asks the lock of this Mac, with the rule of
+#    scripts/build/lib/gate-hold-check.sh, and is refused beside a gate or a gate session that did not start it.
+#    A push that names its own receive side by --receive-pack, --exec or remote.<name>.receivepack is refused under any
+#    lock: it goes where that command sends it, so the URL this hook judges says nothing.
+#    So does a push under a moved lock whose git takes its programs from another folder than its own (GIT_EXEC_PATH,
+#    git --exec-path): the git-receive-pack of that folder receives it. A folder that also holds a bash of its own runs
+#    that in place of this hook, so the hook cannot refuse it: push-std.sh does, and the Bash guard refuses a raw git push.
+#    A push to refs/gates/* (a merge-gate stamp) needs the lock held with kind gate, and what it sends must be the tag a gate recorded under that name
+#    (scripts/verify/lib/gate-stamp.js): run-merge-gate.sh --push sends the stamp of the gate it ran, nobody else does.
+#    A push of a gate session (push-std.sh --session, scripts/build/gate-hold.sh) holds the member lock of that session.
+#    Only the lead pushes dev/build and main, on any remote: a lane hands its work to the lead for a train. The lead's
+#    push is scripts/build/push-std.sh --lead-dev-build <commit id> <remote> dev/build, and it passes only when that
+#    id, the pushed commit and the local dev/build are one commit. A mirror remote is refused: it writes every branch.
+#    The tests push dev/build to a bare repo of their own: a remote named fixture under a lock of their own is exempt.
+# 3. Each run of the checks holds one of the check slots of the machine (scripts/build/lib/hook-slots.sh): a long slot
+#    for every check on the whole tree (--commit), a short one for a range. A run waits while every slot of its class
+#    is busy and says who holds them. The receipt gate above takes no slot. Each run logs its time and the seconds it
+#    waited (PARENTODO_HOOK, PARENTODO_HOOK_WAIT; run-checks.sh).
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -32,20 +55,72 @@ refuse() {
   exit 1
 }
 
+stamp_tool="$hooks_dir/../../verify/lib/gate-stamp.js"
+lock_unit="$hooks_dir/../lib/flock-unit.sh"
+[ -f "$lock_unit" ] || refuse "HOOKS: scripts/build/lib/flock-unit.sh is missing, so this push cannot show that it holds the dev/build lock, at scripts/build/lib/flock-unit.sh:1. Fix: git checkout dev/build -- scripts/build/lib/flock-unit.sh"
+. "$lock_unit"
+[ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || ! own="$(git_programs_moved)" || refuse "PUSH-RECEIVER: GIT_EXEC_PATH names $GIT_EXEC_PATH, and git's own programs are in $own, so the git-receive-pack that receives this push comes from that folder and sends it anywhere, whatever remote this hook judges, at scripts/build/git-hooks/pre-push:$LINENO. Fix: unset GIT_EXEC_PATH and push without --exec-path: scripts/build/push-std.sh -u $remote HEAD"
+hold_check="$hooks_dir/../lib/gate-hold-check.sh"
+[ -f "$hold_check" ] || refuse "HOOKS: scripts/build/lib/gate-hold-check.sh is missing, so this push cannot ask whether a merge gate holds the lock of this Mac, at scripts/build/lib/gate-hold-check.sh:1. Fix: git checkout dev/build -- scripts/build/lib/gate-hold-check.sh"
+# git runs the receive side as a shell command before it runs this hook, and --receive-pack, --exec or
+# remote.<name>.receivepack choose that command. The command line of the git push that runs this hook is the kernel's
+# copy: it shows a unique prefix (--rece, --e) and the text of an alias too.
+pusher="$(ps -ww -o args= -p "$PPID" 2>/dev/null || true)"
+[ -n "$pusher" ] || refuse "PUSH-RECEIVER: ps shows no command line for pid $PPID, the git push that runs this hook, so the hook cannot see whether the push names the command that receives it, at scripts/build/git-hooks/pre-push:$LINENO. Fix: check that ps works here, then push again."
+receiver=""
+set -f
+for word in $pusher; do
+  word="${word%%=*}"
+  { [ "${#word}" -ge 6 ] && [[ --receive-pack == "$word"* ]]; } || { [ "${#word}" -ge 3 ] && [[ --exec == "$word"* ]]; } || continue
+  receiver="$word in the command line of git push"
+done
+set +f
+[ -n "$receiver" ] || [ -z "$(git config --get "remote.$remote.receivepack" 2>/dev/null || true)" ] || receiver="remote.$remote.receivepack in the git config"
+[ -z "$receiver" ] || refuse "PUSH-RECEIVER: this push names the command that receives it ($receiver), so it goes where that command sends it, whatever remote this hook judges and whatever lock it holds, at scripts/build/git-hooks/pre-push:$LINENO. Fix: push without --receive-pack and --exec, and with no remote.$remote.receivepack in the git config, the -c options or GIT_CONFIG_* of the push: scripts/build/push-std.sh -u $remote HEAD"
+url="${2:-}"
+lock_adopt_member || true
+[ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || { [[ "$url" == /* || "$url" == file:///* ]] && [ -d "${url#file://}" ]; } || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and this push goes to '$url', which is not a folder on this Mac, so it can run beside a merge gate or another push that holds the real lock, at scripts/build/git-hooks/pre-push:$LINENO. Fix: unset PARENTODO_DEV_LOCK_PATH, then push with scripts/build/push-std.sh and the same arguments. Only tests that push to a local bare repo set it."
+if [ -n "${PARENTODO_DEV_LOCK_PATH:-}" ]; then
+  same_repo() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | { read -r dir && (cd "$dir" && pwd -P); }; }
+  [ "$(same_repo "${url#file://}")" != "$(same_repo "$PWD")" ] || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and this push goes into this clone itself ('$url'), so it can move the local dev/build or main beside a merge gate, at scripts/build/git-hooks/pre-push:$LINENO. Fix: unset PARENTODO_DEV_LOCK_PATH, then push with scripts/build/push-std.sh and the same arguments. Only tests that push to a bare repo of their own set it."
+fi
+lock_mine || refuse "PUSH-LOCK: this push does not hold the dev/build lock $(lock_path), so it can run beside a merge gate or another push, at scripts/build/git-hooks/pre-push:$LINENO. Fix: push with scripts/build/push-std.sh and the same arguments (scripts/build/push-std.sh -u origin HEAD); it waits for the lock and holds it while git push runs."
+if [ -n "${PARENTODO_DEV_LOCK_PATH:-}" ]; then
+  held="$(bash "$hold_check" 2>&1 195>&-)" || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and a merge gate that did not start this push holds the lock of this Mac, so the push would run beside that gate, at scripts/build/git-hooks/pre-push:$LINENO. Fix: wait until scripts/build/gate-running.sh exits 1, then push again. Only tests set PARENTODO_DEV_LOCK_PATH; their pushes run while no gate holds the lock, or as rows of the gate." "$held"
+fi
+# The kind is what the taker wrote. It tells a stamp push of run-merge-gate.sh from a push by hand; it is no proof that a gate ran.
+lock_kind="$(sed -n 's/^kind=//p' "$(lock_path)")"
+lead_id="$(sed -n 's/^lead=//p' "$(lock_path)" | tail -1)"
+# git push keeps the lock. The checks below must not: a process one of them leaves behind would hold it after the push.
+lock_drop
+[ "$(git config --get --bool "remote.$remote.mirror" 2>/dev/null || true)" != true ] || refuse "PUSH-LEAD: the remote $remote is set up as a mirror (remote.$remote.mirror), so this push writes every branch on it, dev/build and main too, and only the lead pushes those, at scripts/build/git-hooks/pre-push:$LINENO. Fix: git config --unset remote.$remote.mirror, then push your own branch: scripts/build/push-std.sh -u $remote HEAD"
+# lead_only <remote ref> <pushed sha>: refuses a push to dev/build or main that is not the lead's.
+lead_only() {
+  local branch="${1#refs/heads/}" tip
+  [ "$remote" != fixture ] || [ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || return 0
+  [ -n "$lead_id" ] || refuse "PUSH-LEAD: this push writes $branch on $remote, and only the lead pushes dev/build and main; a lane lands through the lead's train, at $1." \
+    "Fix: push your own branch (scripts/build/push-std.sh -u $remote HEAD:refs/heads/<type>/<name>) and hand the lane to the lead. The lead pushes with scripts/build/push-std.sh --lead-dev-build <full commit id of the local dev/build> $remote dev/build."
+  tip="$(git rev-parse --verify --quiet refs/heads/dev/build || true)"
+  { [ "$2" = "$lead_id" ] && [ "$lead_id" = "$tip" ]; } || refuse "PUSH-LEAD: --lead-dev-build names $lead_id, but this push sends ${2:0:12} to $branch on $remote and the local dev/build is at ${tip:0:12}; the three must be one commit, so that what lands is the commit the lead gated, at $1." \
+    "Fix: run git rev-parse dev/build, check that it is the commit the gate passed, then run scripts/build/push-std.sh --lead-dev-build <that id> $remote dev/build."
+}
+
 # Trees on which a push of this clone ran every check, or ran the range checks against a tree already in this list.
 # Only a tree in it can be the base of a range: a remote tip can come from the GitHub editor, "Update branch", a clone
 # without hooks or --no-verify, and then no check saw it. One tree id per line, appended after a passing run. The
-# tree alone is the key: a range is run only when it changes no file of the check harness (below), so the checks that
-# judge it are the ones that judged its base.
+# tree alone is the key: a range is run only when it changes no file of the check harness (below), and run-checks.sh
+# --range runs --all every check whose own file or runner list the range changes, so a check that judges a range with
+# --staged runs as it did when it judged the base.
 checked_file="$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-checked-trees"
 checked_tree() {
   local tree
   tree="$(git rev-parse --verify --quiet "$1^{tree}")" || return 1
   [ -f "$checked_file" ] && grep -qxF "$tree" "$checked_file"
 }
-# The runner and this hook run from the working copy, the checks from the pushed commit. Only when the working copy
-# holds the same scripts/verify and scripts/build/git-hooks did the commit's own checks judge it.
-same_checks() { git diff --quiet "$1" -- scripts/verify scripts/build/git-hooks 2>/dev/null; }
+# The runner, this hook and the check slots it takes run from the working copy, the checks from the pushed commit. Only
+# when the working copy holds the same scripts/verify, scripts/build/git-hooks and scripts/build/lib/hook-slots.sh did
+# the commit's own checks judge it.
+same_checks() { git diff --quiet "$1" -- scripts/verify scripts/build/git-hooks scripts/build/lib/hook-slots.sh 2>/dev/null; }
 record_tree() {
   local tree
   tree="$(git rev-parse --verify --quiet "$1^{tree}")" || return 0
@@ -59,8 +134,8 @@ record_tree() {
 # One entry per pushed commit, "<commit>:<remote ref>:<base>:<local ref>:<range base>:<compared>" (a ref name cannot hold ":").
 # <range base> is set for a lane ref only, and is "-" when its tree cannot be trusted: not in this clone, the checks in
 # the working copy are not the pushed ones, or not in parentodo-checked-trees with the pushed checks. <compared> says
-# whose tree it is ("tip": the commit the remote ref has now, "new": the remote dev/build), with "-missing", "-disk" or
-# "-unchecked" when <range base> is "-".
+# whose tree it is ("tip": the commit the remote ref has now, "new": the remote dev/build, or the trusted ref below),
+# with "-missing", "-disk" or "-unchecked" when <range base> is "-".
 # A commit pushed to several refs is checked once, by the strongest run any of them needs: dev/build (every check plus
 # MERGE-GATE), then every check on the whole tree (main or prod/build, then a lane without a trusted base), then a
 # range. The run gets the winner's remote ref as PARENTODO_PUSH_REF, and verify/lib/landing-base.js reads it, so main
@@ -91,11 +166,22 @@ add_entry() {
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ -n "$remote_ref" ] || continue
+  case "$(printf '%s' "$remote_ref" | tr '[:upper:]' '[:lower:]')" in
+    refs/gates/*) [ "$lock_kind" = gate ] || refuse "PUSH-STAMP: this push writes the merge-gate stamp $remote_ref on $remote, and no merge gate started it (the dev/build lock is held with kind ${lock_kind:-unknown}), so the stamp would pass a tree that no gate ran on, at $remote_ref." \
+      "Fix: in the lane worktree run scripts/verify/run-merge-gate.sh --push; it runs the gate and sends the stamp of that run itself."
+      # The kind alone lets a lock taken by hand send any commit as a stamp. A deletion sends no object.
+      if ! [[ "$local_sha" =~ ^0+$ ]]; then
+        [ -f "$stamp_tool" ] || refuse "HOOKS: scripts/verify/lib/gate-stamp.js is missing, so this push cannot show that $remote_ref is a stamp a merge gate recorded, at scripts/verify/lib/gate-stamp.js:1. Fix: git checkout dev/build -- scripts/verify/lib/gate-stamp.js"
+        node "$stamp_tool" check "$remote_ref" "$local_sha" || refuse "PUSH-STAMP: this push writes $remote_ref on $remote, and what it sends (${local_sha:0:12}) is no stamp that a merge gate recorded under that name, so it would pass a tree that no gate ran on, at $remote_ref." \
+          "Fix: in the lane worktree run scripts/verify/run-merge-gate.sh --push; it runs the gate and sends the stamp of that run itself."
+      fi ;;
+  esac
+  case "$remote_ref" in refs/heads/dev/build|refs/heads/main) lead_only "$remote_ref" "$local_sha" ;; esac
   branch=""
   case "$remote_ref" in refs/heads/dev/build|refs/heads/main|refs/heads/prod/build) branch="${remote_ref#refs/heads/}" ;; esac
   if [[ "$local_sha" =~ ^0+$ ]]; then
     [ -z "$branch" ] || refuse "PUSH-PROTECTED: this push deletes $branch on $remote, and every lane builds on that branch, at $remote_ref." \
-      "Fix: do not delete it. To remove your own branch run: git push $remote --delete <type>/<name>"
+      "Fix: do not delete it. To remove your own branch run: scripts/build/push-std.sh $remote --delete <type>/<name>"
     continue
   fi
   commit="$(git rev-parse --verify --quiet "$local_sha^{commit}" || true)"
@@ -105,6 +191,15 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     compared="$remote_sha"
     whose=tip
     [[ ! "$remote_sha" =~ ^0+$ ]] || { compared="refs/remotes/$remote/dev/build"; whose=new; }
+    # The remote dev/build lags the local one by every landing since the last deploy, and a push by URL has no
+    # remote-tracking ref at all. A dev/build of this machine whose tree is recorded here is as good a base.
+    if [ "$whose" = new ]; then
+      for trusted in refs/heads/dev/build refs/remotes/local/dev-build; do
+        if git show-ref --verify --quiet "$trusted" && git merge-base --is-ancestor "$trusted" "$commit" 2>/dev/null && checked_tree "$trusted"; then
+          compared="$trusted"; whose="$trusted"; break
+        fi
+      done
+    fi
     range="$(git rev-parse --verify --quiet "$compared^{commit}" || true)"
     if [ -z "$range" ]; then
       range=-; whose="$whose-missing"
@@ -139,22 +234,46 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
   if ! bash "$checker" "$base..$local_sha"; then
     refuse "PUSH-RECEIPT: the changes listed above go to $branch without an APPROVE review receipt, and only reviewed work lands there, at $remote_ref." \
-      "Fix: push your own branch and ask for a review: git push -u $remote HEAD:refs/heads/<type>/<name> && gh pr create --base dev/build" \
+      "Fix: push your own branch and ask for a review: scripts/build/push-std.sh -u $remote HEAD:refs/heads/<type>/<name> && gh pr create --base dev/build" \
       "If a reviewer already approved this work, record the receipt (scripts/review-receipt.sh record ...) and push again." \
       "Receipts recorded in another clone: set PARENTODO_REVIEW_RECEIPTS_DIR to that clone's <git-common-dir>/parentodo-review-receipts."
   fi
 done
 
+slots=""
+if [ ${#entries[@]} -gt 0 ]; then
+  if [ -f "$hooks_dir/../lib/hook-slots.sh" ]; then
+    source "$hooks_dir/../lib/hook-slots.sh"
+    slots=1
+  else
+    echo "pre-push: scripts/build/lib/hook-slots.sh is missing, so this push runs its checks without a check slot. Fix: git checkout dev/build -- scripts/build/lib/hook-slots.sh" >&2
+  fi
+fi
+# One run of the checks for $target, in a slot of the given class. Descriptor 8 holds the slot: it is closed for the
+# runner, so nothing a check starts can keep the slot.
+run_checks() {
+  local class="$1" status=0 waited=0
+  shift
+  if [ -n "$slots" ]; then
+    hook_slot_take "$class" "$(git rev-parse --show-toplevel 2>/dev/null || pwd) $target"
+    waited="$HOOK_SLOT_WAITED"
+  fi
+  PARENTODO_HOOK=pre-push PARENTODO_HOOK_WAIT="$waited" PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" "$@" 8>&- || status=$?
+  [ -z "$slots" ] || hook_slot_release
+  return "$status"
+}
+
 for entry in ${entries[@]+"${entries[@]}"}; do
   IFS=: read -r commit target base local_ref range whose <<<"$entry"
   case "$whose" in
     tip) what="the commit $target has on $remote now" ;;
+    refs/heads/dev/build) what="the local dev/build, for a new ref" ;;
+    refs/remotes/local/dev-build) what="refs/remotes/local/dev-build, the dev/build synced to this machine, for a new ref" ;;
     *) what="$remote/dev/build, for a new ref" ;;
   esac
   if [ -n "$range" ] && [ "$range" != - ]; then
-    # A change to the check harness (isHarness in that lister: every script but its tests, the hooks, package files,
-    # agent settings, functions tooling) is judged by the checks it changes, so it gets every check on the whole tree
-    # (review r6 of hooks-targeted). Through a variable, so a lister failure stops the push instead of reading as none.
+    # A change to the check harness gets every check on the whole tree (review r6 of hooks-targeted). Through a
+    # variable, so a lister failure stops the push instead of reading as none.
     harness="$(node "$lister" --from "$range" --to "$commit" --harness)" || exit 1
     [ -z "$harness" ] || whose=harness
   fi
@@ -162,7 +281,7 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     changed="$(node "$lister" --from "$range" --to "$commit")"
     printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy), once against the tree of %s (%s): %s changed files, and each check looks only at what they can affect.\n' \
       "$local_ref" "${commit:0:12}" "${range:0:12}" "$what" "$(printf '%s' "$changed" | grep -c . || true)" >&2
-    PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" --range "$range" "$commit" || exit 1
+    run_checks short --range "$range" "$commit" || exit 1
     record_tree "$commit"
     continue
   fi
@@ -171,13 +290,13 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     *) case "$whose" in
          tip-missing) why="every check on the whole tree, because this clone does not have the commit $target has on $remote now" ;;
          new-missing) why="every check on the whole tree, because this clone does not have $remote/dev/build" ;;
-         harness) why="every check on the whole tree, because ${harness%%$'\n'*} is part of the check harness (isHarness in scripts/verify/lib/changed-paths.js), and a targeted run cannot judge a change to the checks themselves" ;;
-         *-disk) why="every check on the whole tree, because scripts/verify or scripts/build/git-hooks in your working copy differ from the commit you push, and those files run the checks; this pass is not recorded" ;;
+         harness) why="every check on the whole tree, because ${harness%%$'\n'*} is part of the check harness (isHarness in scripts/verify/lib/changed-paths.js), which decides how every check runs" ;;
+         *-disk) why="every check on the whole tree, because scripts/verify, scripts/build/git-hooks or scripts/build/lib/hook-slots.sh in your working copy differ from the commit you push, and those files run the checks; this pass is not recorded" ;;
          tip-unchecked) why="every check on the whole tree, because no push of this clone checked the tree of the commit $target has on $remote now (the GitHub editor, \"Update branch\", a clone without hooks or --no-verify can put a commit there)" ;;
          *) why="every check on the whole tree, because no push of this clone checked the tree of $remote/dev/build" ;;
        esac ;;
   esac
   printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy): %s.\n' "$local_ref" "${commit:0:12}" "$why" >&2
-  PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" --commit "$commit" || exit 1
+  run_checks long --commit "$commit" || exit 1
   record_tree "$commit"
 done

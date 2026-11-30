@@ -35,6 +35,7 @@ const TOP_WINDOW = 20;
 // pattern the line must contain. Each entry must still match a hit.
 const PREFLIGHT_SKIPS = /record \w+ info true false "skipped: (no firestore config|gcloud missing|unreadable config|no functions package|no generated project|not a git checkout|no guard|no xcrun|no checker|source plist missing|no token source|no merge base|no project\.yml)" none/;
 const ALLOW = [
+  { file: "functions/src/lifecycle-operations.js", scope: "operationManifest", line: "return { operationId, type, state: OPERATION_STATES.PREPARED, revision, payloadHash, cursor: 0, targetCount: rows.length, manifestDigest: digest(rows), createdAt: createdAt || null, updatedAt: createdAt || null, lease: null, attempt: 0, failure: null, counters: { targets: rows.length, completed: 0, skipped: 0, effects: 0, markers: 0, writes: 1, manifestDigest: digest(rows) } };", reason: "skipped is a field of the operation's counters object; no stamp, pass or cache is read" },
   { file: "scripts/build/lib/input-digest.sh", scope: "input_stamp_path", lines: [
     "input_stamp_path() {",
   ], reason: "prints a stamp path; each caller reads it under its own MERGE_GATE branch" },
@@ -101,6 +102,7 @@ const ALLOW = [
     "printf '%s\\n' \"$PARENTODO_SCRIPT_TESTS_STAMP\"",
     "input_stamp_path \"$root\" parentodo-script-tests.stamp",
   ], reason: "prints the stamp path; check_script_tests reads it under MERGE_GATE" },
+  { file: "scripts/verify/lib/changed-paths.js", scope: "(top)", line: '{ re: /^scripts\\/verify\\/check-stamps\\.js$/, why: "the pass store, whose hit skips a check" },', reason: "names the pass store in HARNESS, so a change to it runs every check; it reads no pass" },
   { file: "scripts/verify/run-checks.sh", scope: "has_stamp", lines: [
     "has_stamp() { [[ $'\\n'\"$stamps\" == *$'\\n'\"$1\"$'\\n'* ]]; }",
   ], reason: "reads the hit list lookup() builds; lookup() turns every hit into a run under MERGE_GATE=true" },
@@ -143,18 +145,19 @@ const ALLOW = [
   { file: "scripts/tools/validate-siri-artifact.js", scope: "validate", match: /^console\.error\(\x60Siri artifact check skipped: built with Xcode \$\{info\.DTXcode\}; Siri skills need Xcode 27\x60\);$|, skipped: "Siri skills need Xcode 27" \};$/, reason: "an Xcode 26 build has no Siri skills to check: a skip by toolchain, not by a pass" },
   { file: "scripts/verify/agent-command-policy.js", scope: "(top)", match: /^const REPLAY_CACHE_ENV = /, reason: "names the pass stores an agent command may not write; reads none" },
   { file: "scripts/verify/agent-command-rules.js", match: /^const (?:PASS_STORE|STAMP_NAME) = |^"parentodo-render-suites\.unit\.stamp", "last-verdict\.txt"|^if \(PASS_STORE\.test\(arg\) \|\| STAMP_NAME\.test\(arg\)\) return true;$|forgedPass\(\) : null;$/, reason: "names the pass stores an agent command may not write; reads none" },
+  { file: "scripts/verify/agent-command-base/agent-command-policy.js", scope: "(top)", match: /^const REPLAY_CACHE_ENV = /, reason: "names the pass stores an agent command may not write; reads none" },
+  { file: "scripts/verify/agent-command-base/agent-command-rules.js", match: /^const (?:PASS_STORE|STAMP_NAME) = |^"parentodo-render-suites\.unit\.stamp", "last-verdict\.txt"|^if \(PASS_STORE\.test\(arg\) \|\| STAMP_NAME\.test\(arg\)\) return true;$|forgedPass\(\) : null;$/, reason: "names the pass stores an agent command may not write; reads none" },
   { file: "scripts/verify/check-gate-no-skip.js", scope: "(top)", match: /^const (?:HIT|PREFLIGHT_SKIPS) = |^\{ file: "|^".*",$|^\], reason: "/, reason: "the check's own patterns and ALLOW table" },
   { file: "scripts/verify/check-gate-no-skip.js", match: /problems\.push\("GATE-NO-SKIP: /, reason: "a problem message" },
   { file: "scripts/verify/check-stamps.js", scope: "(top)", line: 'const refOf = (slot) => "refs/parentodo-checks/" + slot.mode + "/" + slot.tree + (slot.mode === "staged" ? "/" + slot.base : "");', reason: "the check pass store; run-checks.sh lookup() turns every hit into a run under MERGE_GATE=true" },
   { file: "scripts/verify/check-stamps.js", scope: "staleRefs", line: 'const listed = git(cwd, ["for-each-ref", "--format=%(refname) %(objectname) %(committerdate:unix)", "refs/parentodo-checks/"]);', reason: "lists old passes to prune them; skips nothing" },
   { file: "scripts/verify/check-stamps.js", scope: "main", line: 'console.error("usage: check-stamps.js lookup|record <root> <all|staged> <tree> <base|-> <check id>...");', reason: "the usage message" },
-  { file: "scripts/verify/functions-test-deps.js", scope: "select", line: 'reason: "FUNCTIONS: " + picked.length + " of " + all + " test files selected (" + shown + "), " + (all - picked.length) + " skipped: they read no changed file",', reason: "selection runs under --staged only; the gate runs check 50 with --all" },
-  { file: "scripts/verify/merge-gate.js", match: /^function stamped\(cwd, tier, tree\) \{$|^return Object\.keys\(RANK\)\.some\(.*"refs\/gates\/"|^if \(tier === "docs" \|\| stamped\(cwd, tier, tree\)\) return null;$|^"If the gate ran on another Mac, |^module\.exports = \{ checkStaged, checkPush, stamped \};$|^git\(cwd, \["update-ref", "refs\/gates\/" \+ arg|^console\.log\("refs\/gates\/" \+ arg/, reason: "admission: a merge or push needs the tier stamp the gate writes; the gate never skips on it" },
+  { file: "scripts/verify/functions-test-deps.js", scope: "select", line: 'reason: "FUNCTIONS: " + run.length + " of " + all + " test files selected (" + shown + "), " + (all - picked.length) + " skipped: they read no changed file" + left,', reason: "selection runs under --staged only; the gate runs check 50 with --all" },
+  { file: "scripts/verify/merge-gate.js", match: /^function stamped\(cwd, tier, tree\) \{$|^return Object\.keys\(RANK\)\.some\(.*"refs\/gates\/"|^const gatePassed = \(cwd, tier, tree\) => tier === "docs" \|\| stamped\(cwd, tier, tree\);$|^"If the gate ran on another Mac, |^module\.exports = \{ checkStaged, checkPush, stamped, gatePassed \};$|^git\(cwd, \["update-ref", "refs\/gates\/" \+ arg|^console\.log\("refs\/gates\/" \+ arg/, reason: "admission: a merge or push needs the tier stamp the gate writes; the gate never skips on it" },
   { file: "scripts/verify/gate-runner.js", scope: "main", lines: [
     "console.error(\"run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.\");",
     "console.error(\"run-merge-gate: row failed: \" + (failed ? failed.cmd + \" (log \" + failed.log + \")\" : \"none\") + \". Fix: make it pass, commit, and rerun; no tier stamp was written.\");",
     "console.error(\"run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.\");",
-    "console.log(\"run-merge-gate: on the merging Mac run: git fetch origin 'refs/gates/*:refs/gates/*'\");",
   ], reason: "messages about the tier stamp the gate writes, and the fetch of the stamps; it reads none" },
   { file: "scripts/verify/run-merge-gate.sh", scope: "(top)", line: "[ -z \"$(git status --porcelain)\" ] || { echo \"run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.\" >&2; exit 2; }", reason: "refuses a dirty tree; the message names the tier stamp" },
 ];
@@ -175,13 +178,16 @@ const isFile = (root, rel) => {
   }
 };
 
-// Every script a row names: a scripts/ path, or buildslot (which execs scripts/build-slot.sh's target).
+// Every script a row names: a scripts/ path, node functions/test/calendar-oracle/<name>.js, or buildslot (which execs
+// scripts/build-slot.sh's target).
 function rowScripts(row) {
   const out = [];
-  for (const token of row.split(/\s+/)) {
+  const tokens = row.split(/\s+/);
+  tokens.forEach((token, i) => {
     if (/^(\.\/)?scripts\//.test(token)) out.push(token.replace(/^\.\//, ""));
     else if (/(^|\/)buildslot$/.test(token)) out.push("scripts/build-slot.sh");
-  }
+    else if (tokens[i - 1] === "node" && /^functions\/test\/calendar-oracle\/[\w-]+\.js$/.test(token)) out.push(token);
+  });
   return out;
 }
 

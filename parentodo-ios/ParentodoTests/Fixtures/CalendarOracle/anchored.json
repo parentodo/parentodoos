@@ -1628,7 +1628,7 @@
   ],
   "generator": "calendar-oracle 1",
   "generator_sources_sha256": "f2166635aee2a62d78d20ea89907c3649dc8f5092ca868263c8ecdc15879e45e",
-  "schedule_shift_rules_sha256": "96cf206c157489c0566d5266ce683b932c5729fa5deb94ce728f40d2dee29d8c",
+  "schedule_shift_rules_sha256": "ff896767ef4d5ff11ec764469d963ae6c2109a0bf3d9372fe42af14901edd1cf",
   "tz_offsets": {
    "range": "2026-01-01T00:00:00Z..2031-01-01T00:00:00Z",
    "zones": {
