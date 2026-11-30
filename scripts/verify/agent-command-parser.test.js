@@ -94,25 +94,25 @@ test("lane commands that only look like these forms stay allowed", () => {
     ". ./env.sh && node scripts/verify/check-modularity.js",
     "git ls-files | xargs grep -n 'git push'",
     "git diff --name-only | xargs -n 1 wc -l",
-    "[ -f x ] && git push origin fix/guard-parser",
-    "[[ -n $x ]] && git push -u origin fix/guard-parser",
+    "[ -f x ] && git fetch origin fix/guard-parser",
+    "[[ -n $x ]] && git fetch origin fix/guard-parser",
     '"$W/scripts/release/tf-deploy.sh" --dry-run',
     '"$ROOT/scripts/build/push-std.sh"',
     "scripts/verify/run-merge-gate.sh --push",
     "echo '{push,}' {a,b}",
     "git log -1 HEAD@{1} && git stash show stash@{0}",
     "find . -name '*.js' -exec grep -l push {} +",
-    "for f in a b; do echo $f; done && git push origin fix/x",
+    "for f in a b; do echo $f; done && git fetch origin fix/x",
     "$EDITOR notes.txt",
     "{ git status; git log -1; }",
     "${NODE:-node} --version",
-    "git commit -m x && git push origin fix/x",
-    '"$S/unitrun.sh" --deploy-later && git push origin fix/x',
-    "exec 194>>$LOCKFILE; git push origin fix/x",
+    "git commit -m x && git fetch origin fix/x",
+    '"$S/unitrun.sh" --deploy-later && git fetch origin fix/x',
+    "exec 194>>$LOCKFILE; git fetch origin fix/x",
     "find scripts -name '*.test.js' | xargs node --test --test-name-pattern push",
     "node -e 'console.log(\"git push origin main\")' && yarn --cwd $D test",
     "find . -name '*.js' -exec grep -l deploy {} \\;",
-    "{ git status; git push origin fix/x; }",
+    "{ git status; git fetch origin fix/x; }",
   ]) {
     assert.equal(evaluate(command).allowed, true, command);
   }
@@ -168,9 +168,9 @@ test("lane forms that round 1 refused by mistake are allowed", () => {
     "hc send imac/t1 'go'; cat > /tmp/b.md <<'EOF'\nReport DONE (sha). Do not deploy anything.\nEOF",
     "hc send imac/t1 'go'; cat > /tmp/b.md <<'EOF'\nWork on the SD card (~/work). Never use --no-verify here.\nEOF",
     "ssh imac uptime; cat > /tmp/b.md <<'EOF'\nBuild it (see a.md). Then push your branch.\nEOF",
-    "F=($(git ls-files)); git push origin fix/x",
+    "F=($(git ls-files)); git fetch origin fix/x",
     "local -a F=( $(git ls-files) b ); echo $F",
-    "cd /x; F=(${(f)\"$(git ls-files 'a' | grep -v b)\"}); git push origin fix/x",
+    "cd /x; F=(${(f)\"$(git ls-files 'a' | grep -v b)\"}); git fetch origin fix/x",
   ]) {
     assert.equal(evaluate(command).allowed, true, command);
   }
@@ -180,11 +180,11 @@ test("comments, option groups and defaults that run nothing forbidden stay allow
   for (const command of [
     "echo hi # it's fine",
     "make # x | firebase deploy",
-    "git commit -m x # don't forget\ngit push origin fix/x",
+    "git commit -m x # don't forget\ngit fetch origin fix/x",
     "cat <<EOF # it's a note\nhello\nEOF",
     "echo a#b 'x # y' \"${#x}\" $#",
     "bash -Cc 'git status'",
-    "git -C ${W:-.} push origin fix/x",
+    "git -C ${W:-.} fetch origin fix/x",
     "repeat 3 echo hi",
     "taskpolicy -b git status",
     "PS4='+ ' bash -xc 'git status'",
@@ -304,7 +304,7 @@ test("round-3 lane forms stay allowed", () => {
     "F=(a # the first file\nb)\necho $F",
     "echo $(( 1 + 2 )) # it's fine",
     "echo ${#x} ${x#-} ${x%-*} ${a[-1]}",
-    "git -C ${W:-.} push origin fix/x",
+    "git -C ${W:-.} fetch origin fix/x",
     "ssh imac uptime; cat > /tmp/b.md <<'EOF'\nBuild it (see a.md). Then push your branch.\nEOF",
     "mkdir -p out/{a,b} && cp x{,.bak}",
   ]) {
@@ -340,7 +340,7 @@ test("a # after \"$${\" or glued to a \"(\" in a word does not hide what comes a
     assert.equal(evaluate(command).allowed, false, command);
   }
   const files = Array.from({ length: 60 }, (_, n) => "  f" + n + ".js # it's file " + n).join("\n");
-  for (const command of ["( # a note\ngit status )", "echo $$ # the pid", "ls *.(js|ts) # it's fine", "F=(\n" + files + "\n)\ngit push origin fix/x"]) {
+  for (const command of ["( # a note\ngit status )", "echo $$ # the pid", "ls *.(js|ts) # it's fine", "F=(\n" + files + "\n)\ngit fetch origin fix/x"]) {
     assert.equal(evaluate(command).allowed, true, command);
   }
 });
@@ -368,7 +368,7 @@ test("a redirect before the program, between program and verb or among the argum
   for (const command of [
     "git status 2>&1 | tail -5",
     ">/tmp/out.log 2>&1 node scripts/x.js",
-    "git push origin fix/x >/dev/null 2>&1",
+    "git fetch origin fix/x >/dev/null 2>&1",
     "exec 3>&-; git log -1",
     "echo a>b; cat <b",
     "cat <<< 'git push origin HEAD:main' > notes.txt",
@@ -512,7 +512,7 @@ test("a process substitution is a word of its command, so the words after it are
     "comm -13 <(sort a) <(sort b) > /tmp/c",
     "while read l; do echo $l; done < <(git log --oneline -3)",
     "gh pr view 1 --json body > >(jq .)",
-    "git push -u origin fix/x 2> >(tee /tmp/e)",
+    "git fetch origin fix/x 2> >(tee /tmp/e)",
     "git commit -F <(echo msg)",
     "F=(a b)",
     "echo a=(b)",

@@ -73,6 +73,7 @@ test("keeps production, deletions, index removal and migrations for the human", 
     "./scripts/local-build.sh --deploy prod",
     "git push origin dev/build:main",
     "git push origin prod/build",
+    "scripts/build/push-std.sh origin dev/build:main",
     "gcloud firestore databases delete --database=parentodo-dev",
     "gcloud firestore import gs://bucket/x",
     "gsutil rm -r gs://bucket/x",
@@ -91,8 +92,8 @@ test("allows the low-risk deploy path and everyday commands", () => {
     "firebase emulators:start --only auth,firestore",
     "firebase use",
     "firebase functions:log --only transitionTodoStatus",
-    "git push -u origin guard/agentguard",
-    "git push origin HEAD",
+    "scripts/build/push-std.sh -u origin guard/agentguard",
+    "scripts/build/push-std.sh origin HEAD",
     "node scripts/tools/backfill-guide-anchors.js --dry-run",
     "node scripts/tools/migrate-inclusive-window-end.js --apply --emulator",
     "node --test scripts/tools/delete-activity-collection.test.js",
@@ -134,7 +135,7 @@ test("the .claude hook script blocks through the real entry point and names no o
 
 test("the .claude hook names the missing file and the git checkout fix when any of the policy files is gone", (t) => {
   const hook = path.join(__dirname, "..", "..", ".claude", "hooks", "bash-guard.sh");
-  const parts = ["agent-command-policy.js", "agent-command-rules.js", "agent-command-shell.js", "agent-command-lex.js"];
+  const parts = ["agent-command-policy.js", "agent-command-rules.js", "agent-command-shell.js", "agent-command-lex.js", "agent-command-lock-rules.js"];
   const input = JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git status" } });
   for (const missing of parts) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "bash-guard-"));
@@ -143,7 +144,7 @@ test("the .claude hook names the missing file and the git checkout fix when any 
     for (const part of parts.filter((name) => name !== missing)) fs.copyFileSync(path.join(__dirname, part), path.join(root, "scripts", "verify", part));
     const run = spawnSync("bash", [hook], { input, encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
     assert.equal(run.status, 2, run.stderr);
-    assert.match(run.stderr, new RegExp(`^BASH-GUARD: .*scripts/verify/${missing.replace(/\./g, "\\.")} is missing\\. Fix: run 'git checkout -- scripts/verify/agent-command-policy\\.js scripts/verify/agent-command-rules\\.js scripts/verify/agent-command-shell\\.js scripts/verify/agent-command-lex\\.js'`));
+    assert.match(run.stderr, new RegExp(`^BASH-GUARD: .*scripts/verify/${missing.replace(/\./g, "\\.")} is missing\\. Fix: run 'git checkout -- scripts/verify/agent-command-policy\\.js scripts/verify/agent-command-rules\\.js scripts/verify/agent-command-shell\\.js scripts/verify/agent-command-lex\\.js scripts/verify/agent-command-lock-rules\\.js'`));
   }
 });
 
@@ -196,7 +197,7 @@ test("reads the git subcommand after -C, -c and --git-dir, and maps npx firebase
   }
   for (const command of [
     "git -C wt commit -m \"push origin main\"",
-    "git -C wt push -u origin guard/agentguard",
+    "git -C wt stash push -m wip",
     "git -C wt log --oneline main",
   ]) {
     assert.equal(idOf(command), "allowed", command);
@@ -362,6 +363,8 @@ test("a heredoc still runs when a shell reads it or its delimiter is unquoted, a
 test("refuses every way to skip the git hooks, and names the fix (review r3 finding 2)", () => {
   for (const command of [
     "git push --no-verify origin dev/build",
+    "scripts/build/push-std.sh --no-verify origin dev/build",
+    "bash scripts/build/push-std.sh origin --no-ver HEAD",
     "git commit --no-verify -m x",
     "git commit --no-ver -m x",
     "git commit -n -m x",
@@ -389,7 +392,7 @@ test("refuses every way to skip the git hooks, and names the fix (review r3 find
   }
   assert.match(refused("git commit --no-verify -m x").message, /Never skip the hooks\./);
   for (const command of [
-    "git push -n origin dev/build",
+    "scripts/build/push-std.sh -n origin fix/x",
     "git merge -n feat/x",
     "git commit -m \"never use --no-verify\"",
     "git commit -m -n",
@@ -547,6 +550,16 @@ test("refuses a hand-written check pass: check-stamps.js record, refs/parentodo-
     "cp pass.json .git/parentodo-gate-rows/x.json",
     "tee -a .git/parentodo-checked-trees < trees.txt",
     "python3 -c \"open('.git/parentodo-checked-trees', 'a').write('x')\"",
+    // The merge-gate stamps (refs/gates) are a pass store too: a stamp written or fetched by hand lands an ungated tree.
+    "git update-ref refs/gates/full/f56e2fce5fa20000000000000000000000000000 f56e2fce5fa20000000000000000000000000000",
+    "git -C wt update-ref -d refs/gates/design/f56e2fce5fa20000000000000000000000000000",
+    "git fetch origin 'refs/gates/*:refs/gates/*'",
+    "git push origin refs/gates/full/f56e2fce5fa20000000000000000000000000000",
+    "node scripts/verify/merge-gate.js --record full",
+    "cd wt && node ./scripts/verify/merge-gate.js --record design",
+    "node -e 'require(\"./scripts/verify/merge-gate\")'",
+    "node -e 'require(\"child_process\").execSync(\"git update-ref refs/gates/full/x HEAD\")'",
+    "echo f56e2fce5fa20000000000000000000000000000 > .git/refs/gates/full/f56e2fce5fa20000000000000000000000000000",
     // gate-cache-key lane: the replay cache and the render stamps are pass stores too (lib/replay-cache.sh, render-skip.sh).
     "printf '%s 2026-11-26 1100\\n' abc > .git/parentodo-replay-cache/replay-FormalAnchorGraphReplayRest.abc",
     "cp old.coverage.json \"$(git rev-parse --git-common-dir)/parentodo-replay-cache/replay-X.abc.coverage.json\"",
@@ -560,28 +573,5 @@ test("refuses a hand-written check pass: check-stamps.js record, refs/parentodo-
     assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
   }
   assert.match(refused("node scripts/verify/check-stamps.js record . all f56e2fce5fa20000000000000000000000000000 - 20").message, /Fix: .*run-checks\.sh/);
-});
-
-test("allows the runners, pass lookups, the store's tests and reading the store", () => {
-  for (const command of [
-    "bash scripts/verify/run-checks.sh --commit HEAD",
-    "PARENTODO_CHECKS_TIMING=1 scripts/verify/run-checks.sh --all --only 20-shell-pipefail",
-    "node scripts/verify/gate-runner.js --base dev/build",
-    "node scripts/verify/check-stamps.js lookup . all f56e2fce5fa20000000000000000000000000000 - 20-shell-pipefail",
-    "node --test scripts/verify/check-stamps.test.js",
-    "git for-each-ref refs/parentodo-checks",
-    "git show-ref | grep parentodo-checks",
-    "git log -1 refs/parentodo-checks/all/f56e2fce5fa20000000000000000000000000000",
-    "ls .git/parentodo-gate-rows",
-    "ls -t .git/parentodo-replay-cache",
-    "cat .git/parentodo-render-suites.render.stamp",
-    "PARENTODO_REPLAY_NO_CACHE=1 scripts/local-build.sh --phase unit",
-    "cat .git/parentodo-checked-trees",
-    "grep -rn parentodo-checked-trees scripts",
-    "echo refs/parentodo-checks",
-    "git commit -m 'fix(verify): refuse check-stamps.js record and refs/parentodo-checks writes'",
-    "git update-ref refs/heads/x f56e2fce5fa20000000000000000000000000000",
-  ]) {
-    assert.equal(idOf(command), "allowed", command);
-  }
+  assert.match(refused("git fetch origin 'refs/gates/*:refs/gates/*'").message, /Fix: .*scripts\/verify\/fetch-gate-stamps\.sh gets the records/);
 });

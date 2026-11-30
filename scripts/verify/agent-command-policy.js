@@ -4,12 +4,16 @@
 // the CLI reads the hook payload on stdin and exits 2 with the reason on a refusal.
 "use strict";
 
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const { splitCommands, unwrap, firstPositional, unreadCommand } = require("./agent-command-shell");
 const { withDefaults, withWorkBudget, ParseBudget, Unreadable, arithmeticClose, parenEnd, bracketEnd } = require("./agent-command-lex");
 const {
   refusal, hookSkip, configTrust, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
   checkConfigPrint, forgedPass, runsBuildRunner,
 } = require("./agent-command-rules");
+const { DEV_LOCK_PATH, checkDevLock, checkLockInternals, checkLeadBranch, checkLeadRefFile, checkHolderKill } = require("./agent-command-lock-rules");
 const frozenReader = require("./agent-command-base/agent-command-policy");
 
 const NODE_VALUE_FLAGS = new Set([
@@ -147,6 +151,12 @@ function outputRuns(tokens, subs, program, args, inner) {
   return bodies;
 }
 
+// The argument lists of the pgrep commands in the substitutions of args: "kill $(pgrep -f x)" kills what pgrep finds.
+function pgrepIn(args, subs) {
+  return args.flatMap((arg) => subs.get(arg) || []).flatMap((body) => splitCommands(body)).map((command) => unwrap(command.tokens))
+    .filter((command) => command.program === "pgrep").map((command) => command.args);
+}
+
 function setRefusal(setWords, keyword = false) {
   const configEnv = setWords.find((word) => GIT_CONFIG_ENV.test(word));
   if (configEnv) {
@@ -180,30 +190,37 @@ function setRefusal(setWords, keyword = false) {
 }
 
 function evaluatorFor(commitRefusal) {
-  function runPackage(args, pipedInto, depth, subs) {
+  // npx, bunx, npm exec, yarn dlx, pnpm dlx|exec: run the package's binary, firebase-tools@latest as firebase-tools.
+  function runPackage(args, pipedInto, depth, subs, redirects, world) {
     const call = args.findIndex((a) => a === "-c" || a === "--call");
     if (call !== -1) {
-      const verdict = judge(args[call + 1] || "", depth + 1);
+      const verdict = judge(args[call + 1] || "", depth + 1, false, world);
       return verdict.allowed ? null : verdict;
     }
     const rest = args.slice(firstPositional(args, PACKAGE_RUNNER_VALUE_FLAGS));
     if (rest.length) rest[0] = rest[0].replace(/(.)@[^/]*$/, "$1");
-    return evaluateTokens(rest, pipedInto, depth, subs);
+    return evaluateTokens(rest, pipedInto, depth, subs, redirects, world);
   }
 
-  function evaluateTokens(tokens, pipedInto, depth, subs = new Map(), redirects = []) {
+  function evaluateTokens(tokens, pipedInto, depth, subs = new Map(), redirects = [], world = NO_WORLD) {
     const assigns = [];
     const { program, args, inner, keyword } = unwrap(tokens, assigns);
+    if (program === "builtin") return evaluateTokens([...assigns, ...args], pipedInto, depth, subs, redirects, world);
     const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : []), ...namedBy(program, args)];
     const setVerdict = setRefusal(setWords, keyword);
     if (setVerdict) return setVerdict;
     if (assigns.some((word) => GIT_DIR_ENV.test(word)) && runsBuildRunner(program, args)) return forgedPass();
+    const locked = [...args, ...redirects];
+    const lock = checkLockInternals(program, locked, assigns) || checkDevLock(program, locked, assigns) || checkLeadRefFile(program, locked);
+    if (lock) return lock;
+    const stop = [world.session, world.testSession].filter(Boolean).map((session) => checkHolderKill(program, args, session, pgrepIn(args, subs))).find(Boolean);
+    if (stop) return stop;
     for (const script of inner) {
-      const verdict = judge(script, depth + 1);
+      const verdict = judge(script, depth + 1, false, world);
       if (!verdict.allowed) return verdict;
     }
     for (const body of outputRuns(tokens, subs, program, args, inner)) {
-      const verdict = judge(body, depth + 1, true);
+      const verdict = judge(body, depth + 1, true, world);
       if (!verdict.allowed) return verdict;
     }
     const command = tokens.join(" ");
@@ -230,30 +247,30 @@ function evaluatorFor(commitRefusal) {
           )
           : null;
       case "bundle":
-        return args[0] === "exec" ? evaluateTokens(args.slice(1), pipedInto, depth, subs) : null;
+        return args[0] === "exec" ? evaluateTokens(args.slice(1), pipedInto, depth, subs, redirects, world) : null;
       case "npx":
       case "bunx":
-        return runPackage(args, pipedInto, depth, subs);
+        return runPackage(args, pipedInto, depth, subs, redirects, world);
       case "npm":
       case "bun": {
         const at = firstPositional(args, PACKAGE_MANAGER_VALUE_FLAGS);
-        return args[at] === "exec" || args[at] === "x" ? runPackage(args.slice(at + 1), pipedInto, depth, subs) : null;
+        return args[at] === "exec" || args[at] === "x" ? runPackage(args.slice(at + 1), pipedInto, depth, subs, redirects, world) : null;
       }
       case "yarn":
       case "pnpm": {
         // Both run a package binary for "yarn firebase", "pnpm dlx firebase-tools", exec and run.
         const at = firstPositional(args, PACKAGE_MANAGER_VALUE_FLAGS);
-        return runPackage(args.slice(/^(dlx|exec|run)$/.test(args[at] || "") ? at + 1 : at), pipedInto, depth, subs);
+        return runPackage(args.slice(/^(dlx|exec|run)$/.test(args[at] || "") ? at + 1 : at), pipedInto, depth, subs, redirects, world);
       }
       case "git":
-        return checkGit(args, command, commitRefusal);
+        return checkGit(args, command, { commitRefusal }) || checkLeadBranch(args, world, assigns);
       case "gcloud":
       case "gsutil":
         return checkGcloud(program, args, command);
       case "node": {
         if (args.some((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a))) return null;
         const rest = args.slice(firstPositional(args, NODE_VALUE_FLAGS));
-        return rest.length ? evaluateTokens(rest, pipedInto, depth, subs) : null;
+        return rest.length ? evaluateTokens(rest, pipedInto, depth, subs, redirects, world) : null;
       }
       default:
         return checkScript(program, args, command);
@@ -261,27 +278,34 @@ function evaluatorFor(commitRefusal) {
   }
 
   // runsOutput: the output of command is run as a script (see splitCommands).
+  // world: dir (the folder the command starts in) and the readers of NO_WORLD, which stand in for each one not given.
   // No depth limit: the work budget in agent-command-lex.js bounds the nesting.
-  function judge(command, depth = 0, runsOutput = false) {
+  function judge(command, depth = 0, runsOutput = false, world = NO_WORLD) {
     if (typeof command !== "string") return { allowed: true };
+    const lineNames = lineMaySetNames(command);
+    // A default-assign of SHELLOPTS in the line turns on keyword mode for a bash it reaches, whatever command the words
+    // run; refuse it as SHELL-KEYWORD-ARGS before the words, whose push it would otherwise be judged as first.
+    if (lineNames.some((name) => SHELLOPTS_ENV.test(name))) return setRefusal([], true);
+    let dir = world.dir;
     for (const { tokens, pipedInto, subs, redirects } of splitCommands(command, runsOutput)) {
-      const verdict = evaluateTokens(tokens, pipedInto, depth, subs, redirects);
+      const verdict = evaluateTokens(tokens, pipedInto, depth, subs, redirects, { ...NO_WORLD, ...world, dir });
       if (verdict) return verdict;
+      if (dir && tokens.length === 2 && tokens[0] === "cd" && !tokens[1].startsWith("-")) dir = path.resolve(dir, tokens[1]);
     }
     // HOME is set in every shell, so ${HOME:=x} assigns nothing.
-    const lineNames = lineMaySetNames(command).filter((name) => name !== "HOME");
-    return setRefusal(lineNames) || (depth === 0 && unreadRefusal(command)) || { allowed: true };
+    const assigned = lineNames.filter((name) => name !== "HOME");
+    return setRefusal(assigned) || (depth === 0 && unreadRefusal(command)) || { allowed: true };
   }
 
-  function evaluate(command) {
+  function evaluate(command, world = NO_WORLD) {
     if (typeof command !== "string") return { allowed: true };
     try {
       return withWorkBudget(command.length, () => {
         // The shell drops a backslash-newline before it reads anything else, outside single quotes ("$\<newline>{x:-push}").
         for (const text of new Set([command, command.replace(/\\\n/g, "")])) {
-          const verdict = judge(text);
+          const verdict = judge(text, 0, false, world);
           const defaults = withDefaults(text);
-          const result = verdict.allowed && defaults !== text ? judge(defaults) : verdict;
+          const result = verdict.allowed && defaults !== text ? judge(defaults, 0, false, world) : verdict;
           if (!result.allowed) return result;
         }
         return { allowed: true };
@@ -300,28 +324,54 @@ function evaluatorFor(commitRefusal) {
   return evaluate;
 }
 
+// The holder of the gate session that holds the dev/build lock at lockPath, as { pid, name, args }, or null when the
+// record names no session or its holder is gone. name and args are what ps shows, which is what pkill matches.
+function sessionHolder(lockPath) {
+  let record;
+  try {
+    record = fs.readFileSync(lockPath, "utf8");
+  } catch {
+    return null;
+  }
+  const pid = /^pid=(\d+)$/m.exec(record);
+  if (!pid || !/^kind=gate-session$/m.test(record)) return null;
+  const ps = spawnSync("ps", ["-ww", "-o", "ucomm=", "-o", "args=", "-p", pid[1]], { encoding: "utf8" });
+  const shown = /^\s*(\S+)\s+(.*\S)\s*$/.exec(ps.stdout || "");
+  return ps.status === 0 && shown ? { pid: Number(pid[1]), name: shown[1], args: shown[2] } : null;
+}
+const NO_WORLD = { session: () => null, git: () => ({ status: 1, stdout: "" }) };
+const liveWorld = (dir) => ({
+  dir,
+  session: () => sessionHolder(DEV_LOCK_PATH),
+  // PARENTODO_DEV_LOCK_PATH adds the session of a test. A kill is judged against both holders, so neither hides the other.
+  testSession: () => (process.env.PARENTODO_DEV_LOCK_PATH ? sessionHolder(process.env.PARENTODO_DEV_LOCK_PATH) : null),
+  git: (at, args) => spawnSync("git", args, { cwd: at, encoding: "utf8" }),
+});
+
 function currentEvaluator(commitRefusal) {
   const evaluateWithoutCommitRefusal = evaluatorFor(null);
   if (!commitRefusal) return evaluateWithoutCommitRefusal;
   const evaluateWithCommitRefusal = evaluatorFor(commitRefusal);
-  return function pushRefusalBeforeCommitRefusal(command, depth, runsOutput) {
-    const verdict = evaluateWithoutCommitRefusal(command, depth, runsOutput);
-    return verdict.allowed ? evaluateWithCommitRefusal(command, depth, runsOutput) : verdict;
+  return function pushRefusalBeforeCommitRefusal(command, world) {
+    const verdict = evaluateWithoutCommitRefusal(command, world);
+    return verdict.allowed ? evaluateWithCommitRefusal(command, world) : verdict;
   };
 }
 
 function makeEvaluator(commitRefusal) {
   const current = currentEvaluator(commitRefusal);
   const frozen = frozenReader.makeEvaluator(commitRefusal);
-  return function bothReadersAllow(command, depth, runsOutput) {
-    const verdict = current(command, depth, runsOutput);
+  return function bothReadersAllow(command, depth, runsOutput, world) {
+    if (typeof world === "function") throw new TypeError("evaluate: the fourth argument is the world ({ session, testSession, git, dir }), not a session reader");
+    const verdict = current(command, world);
     return verdict.allowed ? frozen(command, depth, runsOutput) : verdict;
   };
 }
 
 const evaluate = makeEvaluator(null);
 
-function runHook(input, commitRefusal = null) {
+// world: as evaluate() takes it; without one the hook reads the live lock, git and files from the payload's cwd.
+function runHook(input, commitRefusal = null, world = null) {
   let payload;
   try {
     payload = JSON.parse(input);
@@ -333,11 +383,11 @@ function runHook(input, commitRefusal = null) {
   if (typeof command !== "string") {
     return { code: 2, stderr: "BASH-GUARD: Bash safety check could not run: the payload has no tool_input.command. Fix: retry the command; if this repeats, tell the owner the Claude Code hook input changed.\n" };
   }
-  const verdict = makeEvaluator(commitRefusal)(command);
+  const verdict = makeEvaluator(commitRefusal)(command, 0, false, world || liveWorld(typeof payload.cwd === "string" ? payload.cwd : process.cwd()));
   return verdict.allowed ? { code: 0, stderr: "" } : { code: 2, stderr: verdict.message + "\n" };
 }
 
-module.exports = { evaluate, makeEvaluator, splitCommands, runHook };
+module.exports = { evaluate, makeEvaluator, splitCommands, runHook, sessionHolder };
 
 if (require.main === module) {
   const at = process.argv.indexOf("--commit-refusal");

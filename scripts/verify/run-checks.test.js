@@ -6,6 +6,8 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
+// One check at a time, so the fixture checks write to $RAN in name order (scripts/verify/hook-tiers.test.js covers the runs at once).
+env.PARENTODO_CHECK_JOBS = "1";
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT"]) delete env[name];
 
 // FORBIDDEN in data.txt is the stand-in for any mistake a real check finds in a file.
@@ -240,24 +242,70 @@ test("--range: a check that declares push-range sees the pushed range as one sta
   assert.match(run("--range", base, "no-such-tip").stderr, /RUN-CHECKS: no-such-tip is not a commit in this clone/);
 });
 
-// Review r6 of hooks-targeted: a broken scripts/build/build-paths.sh passed the targeted run, because no push-range
-// check named it. A range that changes the check harness runs every check --all on the pushed commit.
+// Review r6 of hooks-targeted: a change to the code that picks how the checks run cannot be judged by a targeted run.
 test("--range: a range that changes the check harness runs every check with --all on the pushed commit", (t) => {
+  for (const [file, line] of [["scripts/verify/lib/changed-paths.js", "// a change\n"], ["scripts/verify/run-checks.sh", "# a change\n"]]) {
+    const { repo, run, git, lines } = sandbox(t, {
+      "10-whole.sh": { body: "# name: whole\n" + RECORD },
+      "50-ranged.sh": { body: "# run-checks: push-range\n" + RECORD },
+    });
+    const base = git("rev-parse", "HEAD");
+    fs.appendFileSync(path.join(repo, file), line);
+    git("commit", "-q", "-am", "fix(verify): change " + file);
+    const tip = git("rev-parse", "HEAD");
+    const result = run("--range", base, tip);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stderr.includes("run-checks: " + file + " is part of the check harness, so every check runs --all on the pushed commit."), result.stderr);
+    assert.equal(result.stdout, `run-checks: 2 checks passed (--commit on commit ${tip.slice(0, 12)})\n`);
+    assert.deepEqual(lines(), [`--all head=${tip} staged= data=clean`, `--all head=${tip} staged= data=clean`]);
+  }
+});
+
+// The imac pre-push of feat/guide-unsubscribe-script (343a161a) ran every functions test for one operator tool.
+test("--range: a range that changes only files on no push-range check's runner list runs those checks --staged", (t) => {
   const { repo, run, git, lines } = sandbox(t, {
     "10-whole.sh": { body: "# name: whole\n" + RECORD },
-    "50-ranged.sh": { body: "# run-checks: push-range\n" + RECORD },
+    "50-ranged.sh": { body: "# run-checks: push-range\n# run-checks: runner scripts/build/build-paths.sh\n" + RECORD },
   });
   const base = git("rev-parse", "HEAD");
-  fs.mkdirSync(path.join(repo, "scripts/build"), { recursive: true });
-  fs.writeFileSync(path.join(repo, "scripts/build/build-paths.sh"), 'echo "build-paths: broken" >&2; exit 1\n');
+  const changed = ["docs/a.md", "scripts/build/local-build.sh", "scripts/tools/unsubscribe-legacy-guides-order.js", "scripts/tools/unsubscribe-legacy-guides.test.js"];
+  for (const file of changed) {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), "changed\n");
+  }
   git("add", "-A");
-  git("commit", "-q", "-m", "fix(build): break build-paths");
+  git("commit", "-q", "-m", "feat(tools): an operator tool");
   const tip = git("rev-parse", "HEAD");
   const result = run("--range", base, tip);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stderr, /run-checks: scripts\/build\/build-paths\.sh is part of the check harness, so every check runs --all on the pushed commit/);
-  assert.equal(result.stdout, `run-checks: 2 checks passed (--commit on commit ${tip.slice(0, 12)})\n`);
-  assert.deepEqual(lines(), [`--all head=${tip} staged= data=clean`, `--all head=${tip} staged= data=clean`]);
+  assert.doesNotMatch(result.stderr, /part of the check harness|changes how/);
+  assert.equal(result.stdout, `run-checks: 2 checks passed (--range on range ${base.slice(0, 12)}..${tip.slice(0, 12)})\n`);
+  assert.deepEqual(lines(), [`--staged head=${base} staged=${changed.join(",")}, data=clean`, `--all head=${tip} staged= data=clean`]);
+});
+
+test("--range: a change to a push-range check or to a file on its runner list runs that check --all on the pushed commit, and the other push-range checks --staged", (t) => {
+  const named = 'echo "${0##*/} $1 head=$(git rev-parse HEAD) staged=$(git diff --cached --name-only | tr "\\n" ",")" >> "$RAN"';
+  for (const file of ["scripts/verify/checks.d/50-ranged.sh", "scripts/build/build-paths.sh"]) {
+    const { repo, run, git, lines } = sandbox(t, {
+      "10-whole.sh": { body: named },
+      "46-other.sh": { body: "# run-checks: push-range\n" + named },
+      "50-ranged.sh": { body: "# run-checks: push-range\n# run-checks: runner scripts/build/build-paths.sh\n" + named },
+    });
+    fs.mkdirSync(path.join(repo, "scripts/build"));
+    fs.writeFileSync(path.join(repo, "scripts/build/build-paths.sh"), "#!/usr/bin/env bash\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "chore: build-paths");
+    const base = git("rev-parse", "HEAD");
+    fs.appendFileSync(path.join(repo, file), "# a change\n");
+    git("commit", "-q", "-am", "fix: change " + file);
+    const tip = git("rev-parse", "HEAD");
+    const result = run("--range", base, tip);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stderr.includes("run-checks: " + file + " changes how 50-ranged runs (it is on its runner list), so 50-ranged runs --all on the pushed commit."), result.stderr);
+    assert.doesNotMatch(result.stderr, /part of the check harness/);
+    assert.equal(result.stdout, `run-checks: 3 checks passed (--range on range ${base.slice(0, 12)}..${tip.slice(0, 12)})\n`);
+    assert.deepEqual(lines(), [`46-other.sh --staged head=${base} staged=${file},`, `10-whole.sh --all head=${tip} staged=`, `50-ranged.sh --all head=${tip} staged=`]);
+  }
 });
 
 // Review r7 of hooks-targeted: S1 links parentodo-ios/Parentodo/Sources/Probe.swift to ../../Shared/Probe.swift, S2
@@ -315,30 +363,31 @@ test("a check finds the tree under check through PARENTODO_CHECK_ROOT, its own p
   fs.writeFileSync(path.join(repo, "data.txt"), "disk version\n");
   assert.equal(run("--staged").status, 0);
   const [envRoot, ownPath, toplevel, cwd, staged, data] = lines()[0].split("|");
-  assert.notEqual(envRoot, repo);
+  assert.equal(envRoot, path.join(repo, ".git", "parentodo-check-snapshot"), "the tree the worktree keeps for its checks");
   assert.deepEqual([ownPath, toplevel, cwd], [envRoot, envRoot, envRoot]);
   assert.equal(staged, "data.txt new.txt ");
   assert.equal(data, "staged version");
-  assert.equal(fs.existsSync(envRoot), false, "the temporary tree is removed");
 
   assert.equal(run("--all").status, 0);
   assert.equal(lines()[1].split("|")[0], repo, "--all runs in the checkout itself");
 });
 
-test("a run leaves the index, the files on disk and the worktree list as they were, and no message names the temporary folder", (t) => {
+test("a run leaves the index and the files on disk as they were, adds only the kept check tree to the worktree list, and no message names that tree", (t) => {
   const { repo, run, git } = sandbox(t, { "10-content.sh": { body: 'echo "DEMO: bad at $PARENTODO_CHECK_ROOT/data.txt:1. Fix: x."; exit 1' } });
   fs.writeFileSync(path.join(repo, "data.txt"), "staged\n");
   git("add", "data.txt");
   fs.writeFileSync(path.join(repo, "data.txt"), "disk\n");
   fs.writeFileSync(path.join(repo, "untracked.txt"), "u\n");
-  const before = [git("status", "--porcelain"), git("write-tree"), git("worktree", "list"), git("stash", "list")];
+  const before = [git("status", "--porcelain"), git("write-tree"), git("stash", "list")];
+  const kept = path.join(repo, ".git", "parentodo-check-snapshot");
   for (const args of [["--staged"], ["--commit", "HEAD"], ["--range", "HEAD", "HEAD"]]) {
     const result = run(...args);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /DEMO: bad at data\.txt:1\./);
-    assert.doesNotMatch(result.stdout + result.stderr, /parentodo-checks\./);
+    assert.doesNotMatch(result.stdout + result.stderr, /parentodo-check/);
   }
-  assert.deepEqual([git("status", "--porcelain"), git("write-tree"), git("worktree", "list"), git("stash", "list")], before);
+  assert.deepEqual([git("status", "--porcelain"), git("write-tree"), git("stash", "list")], before);
+  assert.deepEqual(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")), ["worktree " + repo, "worktree " + kept]);
   assert.equal(fs.readFileSync(path.join(repo, "data.txt"), "utf8"), "disk\n");
   assert.equal(git("worktree", "prune", "--dry-run", "-v"), "");
 });

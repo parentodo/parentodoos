@@ -10,6 +10,8 @@ const test = require("node:test");
 const stamps = require("./check-stamps");
 
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
+// One check at a time, so the fixture checks write to $RAN in name order (scripts/verify/hook-tiers.test.js covers the runs at once).
+env.PARENTODO_CHECK_JOBS = "1";
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT", "MERGE_GATE"]) delete env[name];
 
 // The run-checks lines of each real check: its first 10 lines that start with "# run-checks: ".
@@ -198,12 +200,18 @@ test("a hand-made ref, or a commit not made by the runner, is not a pass", (t) =
   const message = ["parentodo-checks v1", "mode: all", "tree: " + tree(), "base: -", "", "pass " + hash + " 2026-11-24T00:00:00.000Z " + id, ""].join("\n");
   git("update-ref", ref, git("commit-tree", tree(), "-m", message));
   assert.deepEqual(runs(), [id]);
-  const forged = spawnSync("git", ["commit-tree", tree(), "-p", head, "-m", message], { cwd: repo, encoding: "utf8", env: { ...env, GIT_AUTHOR_NAME: "parentodo-checks", GIT_AUTHOR_EMAIL: "parentodo-checks@localhost", GIT_COMMITTER_NAME: "parentodo-checks", GIT_COMMITTER_EMAIL: "parentodo-checks@localhost" } }).stdout.trim();
+  const identity = { GIT_AUTHOR_NAME: "parentodo-checks", GIT_AUTHOR_EMAIL: "parentodo-checks@localhost", GIT_COMMITTER_NAME: "parentodo-checks", GIT_COMMITTER_EMAIL: "parentodo-checks@localhost" };
+  const forged = spawnSync("git", ["commit-tree", tree(), "-p", head, "-m", message], { cwd: repo, encoding: "utf8", env: { ...env, ...identity } }).stdout.trim();
   git("update-ref", ref, forged);
   assert.deepEqual(runs(), [id]);
   // A blob that holds the message.
   git("update-ref", ref, spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, input: message, encoding: "utf8", env }).stdout.trim());
   assert.deepEqual(runs(), [id]);
+  // A commit shaped like the runner's, under a branch named like the ref (refs/heads/refs/parentodo-checks/...).
+  git("update-ref", "-d", ref);
+  git("branch", ref, spawnSync("git", ["commit-tree", tree(), "-m", message], { cwd: repo, encoding: "utf8", env: { ...env, ...identity } }).stdout.trim());
+  assert.deepEqual(runs(), [id], "a branch named like the ref counted as a pass");
+  git("branch", "-D", ref);
   // The runner's own pass then counts, which shows the cases above failed on their content.
   git("update-ref", "-d", ref);
   assert.deepEqual(runs(), [id]);
@@ -262,6 +270,36 @@ test("a --range or --staged pass never stands for --all or --commit: check 50 ru
   const pushed = run(["--all"]);
   assert.ok(pushed.ran.includes("50-functions-tests"), "check 50 runs on --all after a --staged pass of the same tree");
   assert.deepEqual(pushed.ran, sorted(ALL_IDS));
+});
+
+test("a --staged pass of a change to a file on a check's runner list does not stand for the --all run that --range gives the check", (t) => {
+  const { run, repo, git } = sandbox(t);
+  const runner = "scripts/build/build-paths.sh";
+  const listed = RANGE_IDS.filter((id) => TREE_IDS.includes(id) && MARKERS[id].includes("# run-checks: runner " + runner));
+  assert.ok(listed.includes("50-functions-tests"), "check 50 lists " + runner);
+  const base = git("rev-parse", "HEAD");
+  fs.mkdirSync(path.join(repo, "scripts/build"), { recursive: true });
+  fs.writeFileSync(path.join(repo, runner), "#!/usr/bin/env bash\n");
+  git("add", runner);
+  assert.equal(run(["--staged"]).status, 0);
+  git("commit", "-q", "-m", "fix(build): build-paths");
+  const ranged = run(["--range", base, "HEAD"]);
+  assert.equal(ranged.status, 0, ranged.stderr);
+  for (const id of listed) assert.ok(ranged.ran.includes(id), id + " runs --all on the pushed commit");
+  assert.ok(!hitLines(ranged.stdout).some((l) => listed.some((id) => l.endsWith(": " + id))), ranged.stdout);
+});
+
+// Check 32 --all does no work: under --all, check 11 --all reads the baseline. A range that changes 32 runs 32 --all, so
+// it must run 11 --all too, or a lowered scripts/verify/arch-ratchet-baseline.json passes the push.
+test("a range that changes check 32 runs check 11 --all on the pushed commit, since 32 --all leaves the baseline to 11", (t) => {
+  const { run, repo, git } = sandbox(t);
+  const base = git("rev-parse", "HEAD");
+  fs.appendFileSync(path.join(repo, "scripts/verify/checks.d/32-arch-baseline-sites.sh"), "# a change\n");
+  git("commit", "-q", "-am", "fix(verify): change check 32");
+  const ranged = run(["--range", base, "HEAD"]);
+  assert.equal(ranged.status, 0, ranged.stderr);
+  assert.match(ranged.stderr, /changes how 11-architecture runs/);
+  assert.match(ranged.stderr, /changes how 32-arch-baseline-sites runs/);
 });
 
 test("a prune deletes passes older than the limit and past the newest kept, and never a ref that moved since it looked", (t) => {
