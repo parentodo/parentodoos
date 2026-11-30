@@ -101,7 +101,7 @@ const RED = {
   ),
   "30-verify-arch-parity.sh": local({
     id: "VERIFY_ARCH_PARITY",
-    breaks: [{ edit: "scripts/verify/verify-arch.sh", find: "--all --only 10-swiftlint,11-architecture || status=1", replace: "--all --only 11-architecture || status=1" }],
+    breaks: [{ edit: "scripts/verify/verify-arch.sh", find: "--all --only 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans || status=1", replace: "--all --only 11-architecture,14-symlinks,15-ios-source-scans || status=1" }],
     says: "does not run 10-swiftlint through run-checks.sh",
   }),
   "31-arch-ratchet-raise.sh": local({
