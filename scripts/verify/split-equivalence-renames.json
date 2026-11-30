@@ -620,13 +620,13 @@
     "from": "js: check uses the base start recorded, and --base overrides it",
     "removed": true,
     "reason": "Pre-review attack F1: after the documented 'git merge dev/build' the recorded base reported other lanes' commits, because the merge gate classifies dev/build...HEAD (three-dot) and three-dot already finds the fork point. start no longer records a base; check uses dev/build, origin/dev/build, or --base. New tests pin the --base pass-through and the diff-risk exit code.",
-    "commit": "0000000"
+    "commit": "1c7e1f83200c6536ae2ad5a3a1b87c896b53fa57"
   },
   {
     "file": "scripts/dev/work.test.js",
     "from": "js: a what with an underscore or a slash is refused",
     "to": "js: a what with an underscore, a slash, or a bad hyphen is refused",
     "reason": "Pre-review attack N5: check's branch rule no longer accepts a trailing or doubled hyphen, so the what test adds sync- and a--b to keep start and check on the same rule.",
-    "commit": "0000000"
+    "commit": "1c7e1f83200c6536ae2ad5a3a1b87c896b53fa57"
   }
 ]
