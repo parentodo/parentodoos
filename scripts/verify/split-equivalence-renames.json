@@ -635,19 +635,5 @@
     "to": "js: pre-push holds a check slot for its checks: a second run waits, names the holder, and runs when the first ends",
     "reason": "The test runs pre-push under the dev/build lock instead of a real git push: the lock holds a whole push, so two pushes cannot stand in for two check-slot takers. It still proves the second run waits for the slot, names the holder, and runs once the first ends.",
     "commit": "09236bc070c37bc621ab1e4f8190c6139b22e59c"
-  },
-  {
-    "file": "scripts/verify/land-ff.test.js",
-    "from": "js: a higher-rank stamp covers a design change; a docs change needs the t0 gate",
-    "to": "js: a higher-rank stamp covers a design change, and a docs change needs none",
-    "reason": "Restore the dev/build title: the title change first landed in a merge commit, and a rename cannot be recorded against a merge-attributed change. The body keeps the D2 rule (a docs landing needs the t0 gate).",
-    "commit": "0000000"
-  },
-  {
-    "file": "scripts/verify/land-ff.test.js",
-    "from": "js: takes the gate from the base's tier tool, also one the path's own rule does not give",
-    "to": "js: takes tier names and ranks from diff-risk.js, also a tier the script has never heard of",
-    "reason": "Restore the dev/build title for the same reason. The body keeps the new rule (the base risk-tier.js decides the gate).",
-    "commit": "0000000"
   }
 ]
