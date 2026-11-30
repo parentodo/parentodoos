@@ -227,7 +227,9 @@ test("N9 the merge takes the lane's stale copy of a code file dev/build changed"
   ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
   const range = checkRange(repo, `${before}..HEAD`);
   assert.notEqual(range.status, 0);
-  assert.match(outputOf(range), reason);
+  // In range mode the merge-shape rule refuses the pick before any receipt lookup; the hook, with no range start,
+  // still refuses it through the chain's landing judgment.
+  assert.match(outputOf(range), new RegExp(`${reason.source}|a merge on the integration line must keep both sides[^\\n]*functions/src/z\\.js`));
 });
 
 test("N10 a chain longer than the cap", (t) => {

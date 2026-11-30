@@ -110,6 +110,7 @@ const LISTER_SCOPE = /^scripts\/(verify|review)\/.*\.(js|sh)$|^scripts\/build\/g
 const LISTER_ALLOW = [
   { file: /^scripts\/verify\/lib\/changed-paths\.js$/, reason: "the shared lister itself" },
   { file: /\.test\.js$/, reason: "a test reads what its own fixture changed" },
+  { file: /^scripts\/review\/lib\/merge-shape\.sh$/, reason: "compares git's merge tree with the merge commit's tree path by path (--no-renames), not what a change touched" },
   { file: /^scripts\/verify\/check-arch-ratchet-raise\.js$/, reason: "pairs a renamed Swift file with its baseline entry (rename detection, -M); a list of paths would lose the pair" },
 ];
 

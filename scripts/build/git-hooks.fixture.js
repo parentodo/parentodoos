@@ -62,6 +62,9 @@ function linkHooks(dir) {
   anchorEntryPoint(path.join(dir, "..", "lib", "gate-hold-check.sh"), root);
 }
 
+// Every file review-receipt.sh sources, so a new lib file needs no edit here.
+const reviewLibFiles = () => fs.readdirSync(path.join(scriptsRoot, "review/lib")).map((file) => `lib/${file}`);
+
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
 // what each hook decides. armedRepo below runs the real runner.
 function hookTree(t) {
@@ -69,7 +72,7 @@ function hookTree(t) {
   t.after(() => fs.rmSync(tree, { recursive: true, force: true }));
   linkHooks(path.join(tree, "scripts/build/git-hooks"));
   fs.mkdirSync(path.join(tree, "scripts/review/lib"), { recursive: true });
-  for (const file of ["review-receipt.sh", "check-review-receipts.sh", "legacy-receipts.txt", "lib/self-eligible.sh", "lib/covering-candidates.sh", "lib/report-rules.sh", "lib/direct-exempt.sh", "lib/receipt-chain.sh", "lib/chain-landing.js"]) {
+  for (const file of ["review-receipt.sh", "check-review-receipts.sh", "legacy-receipts.txt", ...reviewLibFiles()]) {
     fs.copyFileSync(path.join(scriptsRoot, "review", file), path.join(tree, "scripts/review", file));
   }
   fs.mkdirSync(path.join(tree, "scripts/verify"), { recursive: true });
@@ -222,7 +225,7 @@ function buildArmedRepo(dir) {
     fs.copyFileSync(path.join(scriptsRoot, file), path.join(repo, "scripts", file));
   };
   linkHooks(path.join(repo, "scripts/build/git-hooks"));
-  for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", "review/lib/self-eligible.sh", "review/lib/covering-candidates.sh", "review/lib/report-rules.sh", "review/lib/direct-exempt.sh", "review/lib/receipt-chain.sh", "review/lib/chain-landing.js",
+  for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", ...reviewLibFiles().map((file) => `review/${file}`),
     "verify/check-split-equivalence.js", "verify/lib/changed-paths.js", "verify/lib/gate-stamp.js", "verify/checks.d/README", "build/lib/hook-slots.sh"]) copy(file);
   for (const file of ["verify/run-checks.sh", "verify/checks.d/80-commit-subject.sh"]) linkScript(path.join(repo, "scripts", file), file);
   linkBody(path.join(repo, "scripts/verify/checks.d/10-data.sh"), [

@@ -273,8 +273,7 @@ test("range mode refuses a self-receipted docs lane whose merge takes the lane's
 
   const checked = checkRange(repo, `${before}..HEAD`);
   assert.notEqual(checked.status, 0, "the merge lands a code revert, which a self receipt cannot cover");
-  assert.match(outputOf(checked), /independent receipt is required/);
-  assert.ok(outputOf(checked).includes("functions/src/c.js"), outputOf(checked));
+  assert.match(outputOf(checked), /must keep both sides, but [0-9a-f]{12} does not at functions\/src\/c\.js/);
 });
 
 test("range mode refuses a self-receipted lane whose criss-cross merge lands a code revert (A2)", (t) => {

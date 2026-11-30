@@ -58,7 +58,9 @@ test("N16 a mixed chain does not land a revert of a dev/build fix through a self
   ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
   const range = checkRange(repo, `${before}..HEAD`);
   assert.notEqual(range.status, 0);
-  assert.match(outputOf(range), reason);
+  // Range mode refuses the pick through the merge-shape rule before any receipt lookup; the hook, with no range
+  // start, still refuses it through the chain's landing judgment.
+  assert.match(outputOf(range), /(not docs or tests|must keep both sides)[^\n]*functions\/src\/z\.js/);
 });
 
 test("N16b a mixed chain does not land the removal of a dev/build test through a self link", (t) => {
@@ -82,7 +84,7 @@ test("N16b a mixed chain does not land the removal of a dev/build test through a
   ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
   const range = checkRange(repo, `${before}..HEAD`);
   assert.notEqual(range.status, 0);
-  assert.match(outputOf(range), /removes or renames tests/);
+  assert.match(outputOf(range), /(removes or renames tests|must keep both sides)[^\n]*functions\/test\/t\.test\.js/);
 });
 
 // Finding 3: a chain in the plain path is judged on what lands, base..rev, as a single self receipt is. X merges the
@@ -105,7 +107,9 @@ test("N17 a train merge does not land a stale code pick through a self chain", (
   ok(link(repo, `${a}..HEAD`, { self: true }));
   const range = checkRange(repo, `${d0}..HEAD`);
   assert.notEqual(range.status, 0, outputOf(range));
-  assert.match(outputOf(range), /functions\/src\/z\.js/);
+  // The merge adds docs/m.md of its own, which the merge-shape rule refuses before any receipt lookup; the stale z
+  // it also takes would refuse later, through the chain's landing judgment.
+  assert.match(outputOf(range), /may not add content of its own[\s\S]*docs\/m\.md/);
 });
 
 test("N17b an octopus merge does not land a stale code pick through a self chain", (t) => {
@@ -156,7 +160,7 @@ for (const d1Newer of [true, false]) {
     nohook(repo, "merge", "--no-ff", "-m", "merge a", a);
     commitFiles(repo, "dev/build fixes z", { "functions/src/z.js": "v2\n" });
     assert.equal(git(repo, "merge-base", "--all", "HEAD", a2).split("\n").length, 2);
-    pickRefusedEverywhere(repo, "lane", (r) => git(r, "checkout", "lane", "--", "functions/src/z.js"), /not docs or tests:\n\s*functions\/src\/z\.js/);
+    pickRefusedEverywhere(repo, "lane", (r) => git(r, "checkout", "lane", "--", "functions/src/z.js"), /(not docs or tests|must keep both sides)[\s\S]*?functions\/src\/z\.js/);
   });
 }
 
