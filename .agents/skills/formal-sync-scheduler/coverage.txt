@@ -140,7 +140,7 @@
 # run there moves this line back to 6fb1b65f until the model is fixed.
 # 2026-11-27 (formal/sync-join-deny, review sync-d7 r2 F1): DenyChoice now also gives "permissionOther" to a status op sent
 # online by an active parent (a Rules denial of the client transaction's write: TodoRepositoryClientLifecycle.swift:99-115,
-# mapped to .permissionDenied at TodoRepositoryClientLifecycleError.swift:57-60, which the device does not end,
+# mapped to .permissionDenied at TodoRepositoryClientLifecycleError.swift:61-64, which the device does not end,
 # TodoRepositoryLifecycle.swift:93). New cfg ToggleDeny-decided and mutant 34. SANY and the parse-only mutations ran; TLC did
 # not (M4). The sync line did not move: TLC runs on opti.
 # 2026-11-27 (lane family-deleted-mapping, D7 r2 F3, server): functions/src/index-todos.js adds family_deleted to the

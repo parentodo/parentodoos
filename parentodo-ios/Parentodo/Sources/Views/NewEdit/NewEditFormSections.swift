@@ -104,6 +104,7 @@ struct NewEditDateTimeSection: View {
                         ) {
                             selectPortion(portion)
                         }
+                        .disabled(!viewModel.isPortionSelectable(portion))
                     }
                 }
                 .padding(.horizontal, DSSpacing.space24)
@@ -114,7 +115,7 @@ struct NewEditDateTimeSection: View {
 
     @ViewBuilder
     private var calendarPicker: some View {
-        if viewModel.showCalendarPicker, let scope = viewModel.monthScope {
+        if viewModel.showCalendarPicker, let scope = viewModel.datePickerRange {
             DatePicker(
                 AppStrings.todos("new_edit.date_picker.title", defaultValue: "Select Date"),
                 selection: Binding(

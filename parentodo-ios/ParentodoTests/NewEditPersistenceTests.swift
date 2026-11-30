@@ -236,7 +236,8 @@ struct NewEditPersistenceTests {
         store.activeGuides = [guide]
         store.familyId = "test-family"
 
-        let vm = NewEditViewModel(store: store)
+        // The May 2026 window must still lie ahead of the form's today (SR-074).
+        let vm = NewEditViewModel(store: store, today: Date(timeIntervalSince1970: 1_777_636_800))
         vm.title = "Guide Todo"
         vm.selectGuide(guide)
         vm.selectChip(.month(year: 2026, month: 5))

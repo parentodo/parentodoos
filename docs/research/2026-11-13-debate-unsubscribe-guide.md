@@ -75,7 +75,7 @@ NODE_PATH=/Users/jpark/parentodoos/functions/node_modules node .probe-unsubscrib
 
 ### 왜 주장이 깨지는가
 
-앱은 operation 페이로드에 `expectedSubscriptionUpdatedAt: subscription.revisionDate`를 이미 넣는다 (`TodoRepositoryGuideLifecycle.swift:40`, `revisionDate`는 `updated_at`, `TodoRepositoryGuides.swift:79`). 서버는 이 값이 현재 `updated_at`과 다르면 `stale_subscription_updated_at`으로 거부한다 (`functions/src/subscriptions.js:61-67`). 설계의 클라이언트 필드 목록에는 이 비교가 없고, 제안 Rules도 operation 문서를 읽지 않으므로 표현할 수 없다.
+앱은 operation 페이로드에 `expectedSubscriptionUpdatedAt: subscription.revisionDate`를 이미 넣는다 (`TodoRepositoryGuideLifecycle.swift:40`, `revisionDate`는 `updated_at`, `TodoRepositoryGuides.swift`의 `revisionDate`). 서버는 이 값이 현재 `updated_at`과 다르면 `stale_subscription_updated_at`으로 거부한다 (`functions/src/subscriptions.js:61-67`). 설계의 클라이언트 필드 목록에는 이 비교가 없고, 제안 Rules도 operation 문서를 읽지 않으므로 표현할 수 없다.
 
 결과적으로 큐에 남은 오래된 의도가 재구독 이후에 재생되면 재구독을 조용히 되돌린다. 두 drain이 동시에 재생되면 둘 다 성공해 `revision`이 3이 된다. 설계가 스스로 추가한 핀("`revision == oldRevision + 1`")은 이 재생에서 실패한다.
 
