@@ -69,30 +69,30 @@ to: ELSE IF \E c \in Todos : ~SortsBefore(c, t) /\ EndsBeforeToday(Moved(todo[c]
 invariant: ChainMovesExactSuffix
 pass: core
 why: tie-break inverted: a same-start Todo with a lower sort_order joins the chain
-file: ShiftCore.tla
-from: THEN sortOrder[a] < sortOrder[b]
-to: THEN sortOrder[a] > sortOrder[b]
+file: FuzzyDateScheduler.tla
+from: THEN SortOrder[a] < SortOrder[b]
+to: THEN SortOrder[a] > SortOrder[b]
 
 invariant: ChainMovesExactSuffix
 pass: core
 why: id tie-break inverted
-file: ShiftCore.tla
-from: ELSE idRank[a] < idRank[b]
-to: ELSE idRank[a] > idRank[b]
+file: FuzzyDateScheduler.tla
+from: ELSE IdRank(a) < IdRank(b)
+to: ELSE IdRank(a) > IdRank(b)
 
 invariant: ChainMovesExactSuffix
 pass: core
 why: chain ignores the subscription: another subscription's Todo and custom Todos join the chain
-file: ShiftCore.tla
-from: ChainCandidates(st, subs, t) == {c \in DOMAIN st : subs[c] = subs[t] /\ st[c].status = "pending"}
-to: ChainCandidates(st, subs, t) == {c \in DOMAIN st : st[c].status = "pending"}
+file: FuzzyDateScheduler.tla
+from: ChainCandidates(t) == {c \in Todos : sub[c] = sub[t] /\ todo[c].status = "pending"}
+to: ChainCandidates(t) == {c \in Todos : todo[c].status = "pending"}
 
 invariant: ChainMovesExactSuffix
 pass: core
 why: chain moves done Todos (the round-1 contract wording)
-file: ShiftCore.tla
-from: ChainCandidates(st, subs, t) == {c \in DOMAIN st : subs[c] = subs[t] /\ st[c].status = "pending"}
-to: ChainCandidates(st, subs, t) == {c \in DOMAIN st : subs[c] = subs[t]}
+file: FuzzyDateScheduler.tla
+from: ChainCandidates(t) == {c \in Todos : sub[c] = sub[t] /\ todo[c].status = "pending"}
+to: ChainCandidates(t) == {c \in Todos : sub[c] = sub[t]}
 
 invariant: SoloMovesOnlyTarget
 pass: core

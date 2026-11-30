@@ -112,6 +112,9 @@
 # Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
 # the train-2 block (sync 138c2281) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
 # integ fixup commit compared the covered files: each one at the merge equals the file of one side, and none changed later in the train. The sync line keeps the train-2 value, and check-formal-sync --all passes on the train head.
+# 2026-11-29 (lane fix/mutations-zero-run): the 2026-11-26 fixup pointed four chain mutants at ShiftCore.tla, but this model
+# defines SortsBefore, ChainCandidates and ChainScope itself and never EXTENDS ShiftCore, so TLC read none of those mutations
+# and they could not be killed. They name FuzzyDateScheduler.tla again (bdd2a547); mutations.sh caught 42/42.
 sync 138c228184e36e811b0c6ce78397bb5afd5c442a
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
