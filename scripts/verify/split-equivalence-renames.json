@@ -196,90 +196,6 @@
     "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
   },
   {
-    "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
-    "from": "rawSignOutIsConfined",
-    "removed": true,
-    "reason": "A pure text scan, ported to RAW_SIGN_OUT in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
-    "from": "sessionSignOutCallersAreListed",
-    "removed": true,
-    "reason": "A pure text scan, ported to SESSION_SIGN_OUT_CALLERS in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
-    "from": "noPasteboardReferencesInSources",
-    "removed": true,
-    "reason": "A pure text scan, ported to PASTEBOARD in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
-    "from": "uiTestsUseAccessibilityIdentifiersForAppElements",
-    "removed": true,
-    "reason": "A pure text scan, ported to UI_TEST_VISIBLE_COPY in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
-    "from": "identifierClassifier",
-    "removed": true,
-    "reason": "A pure text scan, ported to UI_TEST_VISIBLE_COPY (its classifier cases) in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
-    "from": "presentedDestinationsAreTracked",
-    "removed": true,
-    "reason": "A pure text scan, ported to ANALYTICS_SCREEN in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
-    "from": "allowlistMatchesReality",
-    "removed": true,
-    "reason": "A pure text scan, ported to ANALYTICS_ALLOWLIST in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
-    "from": "collectionFollowsTheEmulatorFlag",
-    "removed": true,
-    "reason": "A pure text scan, ported to ANALYTICS_COLLECTION in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
-    "from": "noRawValueConstruction",
-    "removed": true,
-    "reason": "A pure text scan, ported to ANALYTICS_RAW_VALUE in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
-    "from": "relativePathAcrossSymlinkedRoot",
-    "removed": true,
-    "reason": "A pure text scan, ported to the symlinked-root case in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/AccountDeletionContractTests.swift",
-    "from": "googleRestoreIsNeverCalled",
-    "removed": true,
-    "reason": "A pure text scan, ported to GOOGLE_SILENT_RESTORE in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
-    "file": "parentodo-ios/ParentodoTests/FirestoreFactoryTests.swift",
-    "from": "onlyTheFactoryCallsTheSDK",
-    "removed": true,
-    "reason": "A pure text scan, ported to FIRESTORE_FACTORY in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
-    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
-  },
-  {
     "file": "scripts/build/local-build.test.js",
     "from": "js: --gate adds an anchor pass after the unit pass; without it there is no anchor pass",
     "to": "js: --gate runs the merge-gate=only replay row of the anchor shards; without it that row does not run",
@@ -399,6 +315,265 @@
     "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
   },
   {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a job that passed keeps starting its own steps after a gate took the lock",
+    "to": "js: a job that ran before a gate took the lock keeps starting its own steps, under MERGE_GATE=true and in another zone too",
+    "reason": "The pass is gone; the same jobs (running, another zone, exec into build-slot.sh with nested steps) now start their later steps because an entry point above them is older than the holder, and a MERGE_GATE=true job joins them.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a pass counts only for the entry point that asked for it, not for another process above the asker",
+    "to": "js: a process older than the gate is no job when it only names an entry point, or runs a file of that name elsewhere",
+    "reason": "Same attack (R5-B2: the process that runs a whole agent session starts everything beside a gate), judged without a pass: only bash running an entry-point script in scripts/build or scripts/verify is a job.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: only the pass that the check gave a job lets its steps start beside a gate",
+    "to": "js: a forged pass starts nothing: PARENTODO_DEV_LOCK_HOLD_PASSED and a pass file beside the lock are not read",
+    "reason": "The test still proves that a pass value set by hand and a forged pass file start nothing beside a gate; no pass exists any more, so the case of the genuine pass is gone.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a pass does not count for another process that got the process id of the job",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the gate-hold pass (pass_holds, mint_pass, --pass, the .hold.<pid> files): the same user writes the variable and the pass file, so it proved nothing. This test pinned the pass file against a reused pid (mutant M61).",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: every entry point exports the pass it got, so that its own steps start beside a later gate",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the gate-hold pass (pass_holds, mint_pass, --pass, the .hold.<pid> files): the same user writes the variable and the pass file, so it proved nothing. The entry points export nothing; their later steps start by the age of the entry-point process.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: under MERGE_GATE=true a job's pass does not count beside a gate, and a row of the gate still starts",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the gate-hold pass (pass_holds, mint_pass, --pass, the .hold.<pid> files): the same user writes the variable and the pass file, so it proved nothing. A MERGE_GATE=true job that ran before the gate now keeps its steps (R5-N2), and the row case moved into the rows test.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/flock-unit.test.js",
+    "from": "js: lock_holder prints pid, kind, label and cwd while the lock is held, and nothing once the holder is gone",
+    "to": "js: lock_holder prints pid, kind, label, cwd and start time while the lock is held, and nothing once the holder is gone",
+    "reason": "lock_take writes a since line for every kind; the test proves the same record and its end, plus that line.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/gate-hold.test.js",
+    "from": "js: pre-push refuses a member push when the session holder is gone, whatever the record says",
+    "to": "js: pre-push refuses a push that holds the member lock file when the session holder is gone, whatever the record says",
+    "reason": "The push no longer names the session by PARENTODO_DEV_LOCK_SESSION, which nothing reads; the test still proves that a held member lock file and a stale record get no push through.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/gate-hold.test.js",
+    "from": "js: pre-push does not hand the session to the checks it runs",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes PARENTODO_DEV_LOCK_SESSION: the session is a flag and the held member lock, so pre-push has no variable to keep from its checks.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/push-std.test.js",
+    "from": "js: push-std.sh refuses a git config that comes in its environment, before it takes the lock",
+    "to": "js: git config in the environment of push-std.sh does not move the hooks folder: every push runs the hooks the clone names",
+    "reason": "Same attack (R5-G1: GIT_CONFIG_COUNT with core.hooksPath in the environment); push-std.sh now pins the hooks folder of the clone with git -c instead of refusing a list of names, and the test proves the hook runs under each variable.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/verify/agent-command-lock.test.js",
+    "from": "js: refuses a command that sets PARENTODO_DEV_LOCK_*",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/verify/agent-command-lock-settings.test.js",
+    "from": "js: refuses every way a command gives itself a dev/build lock or gate setting",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/verify/agent-command-lock-settings.test.js",
+    "from": "js: refuses to source a file that sets a dev/build lock or gate setting",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/verify/agent-command-lock-settings.test.js",
+    "from": "js: does not judge a sourced file that it cannot read: a missing file, a path in a variable, another folder",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts. The guard reads no sourced file any more.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a since line rewritten into the future admits no job that started after the gate",
+    "removed": true,
+    "reason": "Round 12 of fix/fast-path-lock, lead decision: a job counts as older than a gate by the since line of the holder record alone, because the kernel start time of the holder pid stopped a job that started while the gate waited for the lock. A rewritten lock file is the known open floor (A10 to A12), and the Bash guard keeps commands off the file (DEV-LOCK-TAMPER).",
+    "commit": "f72692a38d38e21584a9bd62616222e4709ef42f"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a record whose holder pid is gone admits no job by its age",
+    "removed": true,
+    "reason": "Round 12 of fix/fast-path-lock, lead decision: a job counts as older than a gate by the since line of the holder record alone, because the kernel start time of the holder pid stopped a job that started while the gate waited for the lock. A rewritten lock file is the known open floor (A10 to A12), and the Bash guard keeps commands off the file (DEV-LOCK-TAMPER).",
+    "commit": "f72692a38d38e21584a9bd62616222e4709ef42f"
+  },
+  {
+    "file": "scripts/build/push-std.test.js",
+    "from": "js: git config in the environment of push-std.sh does not move the hooks folder: every push runs the hooks the clone names",
+    "to": "js: push-std.sh refuses git config that comes in its environment, set or empty, before it takes the lock",
+    "reason": "Lead ruling of 2026-11-29 on F-N2: GIT_CONFIG_COUNT alone gave a push a remote and its helper (remote.<name>.vcs) that the config file of the clone does not name, which the core.hooksPath pin does not cover, and the Bash guard sees agent commands only. push-std.sh refuses every GIT_CONFIG_* name again; the test proves rc 2, the message and no push for each name, set or empty.",
+    "commit": "fa5fc753f5fbd8b3d31ceeda82b8dcc386cdbf85"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
+    "from": "rawSignOutIsConfined",
+    "removed": true,
+    "reason": "A pure text scan, ported to RAW_SIGN_OUT in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
+    "from": "sessionSignOutCallersAreListed",
+    "removed": true,
+    "reason": "A pure text scan, ported to SESSION_SIGN_OUT_CALLERS in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "from": "noPasteboardReferencesInSources",
+    "removed": true,
+    "reason": "A pure text scan, ported to PASTEBOARD in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "from": "uiTestsUseAccessibilityIdentifiersForAppElements",
+    "removed": true,
+    "reason": "A pure text scan, ported to UI_TEST_VISIBLE_COPY in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "from": "identifierClassifier",
+    "removed": true,
+    "reason": "A pure text scan, ported to UI_TEST_VISIBLE_COPY (its classifier cases) in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "presentedDestinationsAreTracked",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_SCREEN in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "allowlistMatchesReality",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_ALLOWLIST in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "collectionFollowsTheEmulatorFlag",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_COLLECTION in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "noRawValueConstruction",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_RAW_VALUE in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "relativePathAcrossSymlinkedRoot",
+    "removed": true,
+    "reason": "A pure text scan, ported to the symlinked-root case in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AccountDeletionContractTests.swift",
+    "from": "googleRestoreIsNeverCalled",
+    "removed": true,
+    "reason": "A pure text scan, ported to GOOGLE_SILENT_RESTORE in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/FirestoreFactoryTests.swift",
+    "from": "onlyTheFactoryCallsTheSDK",
+    "removed": true,
+    "reason": "A pure text scan, ported to FIRESTORE_FACTORY in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: isHarness takes every script but the script tests, the hooks, package files, agent settings and functions tooling",
+    "to": "js: isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that contract. The title moved again in the change that set this \"to\".",
+    "commit": "e79292a7217cc56b6621c25d3ba2789f960525ce"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: every file a check runs, sources or requires is in the harness",
+    "to": "js: every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that contract. The title moved again in the change that set this \"to\".",
+    "commit": "e79292a7217cc56b6621c25d3ba2789f960525ce"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: isHarness takes every script but the script tests and scripts/tools, the hooks, package files, agent settings and functions tooling",
+    "to": "js: isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test now lists what isHarness takes and that check helpers, scripts/tools files, agent settings and functions/tools are outside it.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: every file a check, the runner, a hook or the agent settings run, source or require is in the harness",
+    "to": "js: every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The walk now starts at the push-range checks and the runner, and a walked file passes when it is on that check's runner list, in isHarness or judged by the check.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: a scripts/tools file that no check, hook or check helper names is not harness, and one that a check runs is",
+    "removed": true,
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. No scripts/tools file is harness now, so the rule this test pinned (a named scripts/tools file is harness) is gone; the isHarness test pins that scripts/tools files are outside it, and the walk pins that a tool a push-range check runs is on its runner list.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/run-checks.test.js",
+    "from": "js: --range: a range that changes only a scripts/tools file that no check names runs the push-range checks --staged",
+    "to": "js: --range: a range that changes only files on no push-range check's runner list runs those checks --staged",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that a tools-only range runs the push-range checks --staged, and now also an ordinary script (scripts/build/local-build.sh).",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/build/git-hooks.test.js",
+    "from": "js: pre-push records the tree alone, and a lane commit that changes a check or the agent settings gets every check",
+    "to": "js: pre-push records the tree alone, and sends a lane commit that changes a check, a check helper or the agent settings to the range run",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The pre-push hook now sends such a commit to run-checks.sh --range, which runs the changed check --all; the test still proves that the tree alone is recorded after each pass.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: closed world: each load or run form of attack 4 fails the pin test",
+    "to": "js: each load or run form of attack 4 fails the pin test",
+    "reason": "harness-scope r3fix3: the pin test is a bounded written contract (scripts/verify/checks.d/README), not a closed world, so the title no longer says so. The test still proves that each load or run form of attack 4 fails.",
+    "commit": "40b97a0101095b6ec61929c8d5926d983967fae8"
+  },
+  {
     "file": "scripts/verify/run-rules-suite.test.js",
     "from": "js: a run waits while every offset is leased, and gives up at its limit",
     "to": "js: a run waits while every offset is leased, reports its wait, and never starts firebase",
@@ -418,5 +593,26 @@
     "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
     "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
     "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
+  },
+  {
+    "file": "scripts/verify/run-checks.test.js",
+    "from": "js: a run leaves the index, the files on disk and the worktree list as they were, and no message names the temporary folder",
+    "to": "js: a run leaves the index and the files on disk as they were, adds only the kept check tree to the worktree list, and no message names that tree",
+    "reason": "run-checks.sh keeps one check tree per worktree (<git-dir>/parentodo-check-snapshot) instead of a temporary one per run, so the worktree list gains that one entry; the test still proves the index, the files on disk and the stash stay as they were and now pins the list to the checkout plus the kept tree.",
+    "commit": "64c1c6f31dec28c4da666aa1a3e0dac6509d0ffc"
+  },
+  {
+    "file": "scripts/build/lib/hook-slots.test.js",
+    "from": "js: the number of slots is PARENTODO_HOOK_SLOTS, or a quarter of the logical cpus and at least one",
+    "to": "js: long slots are PARENTODO_HOOK_SLOTS_LONG or an eighth of the logical cpus, short ones PARENTODO_HOOK_SLOTS_SHORT or a quarter, each at least one",
+    "reason": "The lead's amendment of 2026-11-29 splits the check slots into a long and a short class, each with its own count; the test proves the count of both classes and that another class name is refused.",
+    "commit": "365ce86626de5d24af20c826a71214c9527e5f51"
+  },
+  {
+    "file": "scripts/build/git-hooks.test.js",
+    "from": "js: git push holds a check slot for its checks: a second push waits, names the holder, and runs when the first ends",
+    "to": "js: pre-push holds a check slot for its checks: a second run waits, names the holder, and runs when the first ends",
+    "reason": "The test runs pre-push under the dev/build lock instead of a real git push: the lock holds a whole push, so two pushes cannot stand in for two check-slot takers. It still proves the second run waits for the slot, names the holder, and runs once the first ends.",
+    "commit": "09236bc070c37bc621ab1e4f8190c6139b22e59c"
   }
 ]

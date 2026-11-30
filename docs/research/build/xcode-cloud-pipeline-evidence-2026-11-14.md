@@ -46,7 +46,7 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 
 표준 진입점은 `scripts/local-build.sh` shim이고, 구현은 `scripts/build/local-build.sh`다. 첫 동작은 빌드 슬롯 임대다. `BUILD_SLOT`이 없으면 스스로 `build-slot.sh run`으로 다시 실행한다.
 
-- 슬롯 재실행: `scripts/build/local-build.sh:91-92`
+- 슬롯 재실행: `scripts/build/local-build.sh:90-91`
 - 빌드 로그: `scripts/build/local-build.sh:148` (`/tmp/parentodo-build.log`)
 - preflight: `scripts/build/local-build.sh:255-270`
 - DerivedData 선택: `scripts/build/local-build.sh:222-244`
@@ -272,7 +272,7 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 - **얕은 클론**: `git merge-base --is-ancestor`가 리뷰 영수증 검증의 핵심이다. `scripts/review/review-receipt.sh:28,152-164`. Xcode Cloud 체크아웃이 전체 이력을 제공하는지 확인해야 한다.
 - **실기기 스모크**: `testflight-dev-smoke.sh`는 `TEST_DEVICE_UDID`와 `devicectl`을 요구한다. `scripts/release/testflight-dev-smoke.sh:312-357`. Xcode Cloud에는 연결된 실기기가 없다.
 - **보이는 시뮬레이터**: UI 테스트, 접근성 감사, 녹화는 로컬 GUI와 부팅된 시뮬레이터를 요구한다. `scripts/build/local-build.sh:438-467`, `scripts/dev/record-proof.sh:77`. Xcode Cloud의 원격 시뮬레이터로 대체할 수 없다.
-- **문서 불일치**: `.agents/skills/local-build/SKILL.md:12-13`은 `--deploy dev`, `--deploy prod`를 안내하지만, `scripts/build/local-build.sh`의 인자 처리에는 해당 옵션이 없다. 또한 `scripts/build/local-build.sh:98`는 preflight를 14개 검사라고 부르지만 `scripts/verify/preflight-doctor.sh:4`는 23개라고 부른다. 이관 작업 전에 문서를 고쳐야 한다.
+- **문서 불일치**: `.agents/skills/local-build/SKILL.md:12-13`은 `--deploy dev`, `--deploy prod`를 안내하지만, `scripts/build/local-build.sh`의 인자 처리에는 해당 옵션이 없다. 또한 `scripts/build/local-build.sh:97`는 preflight를 14개 검사라고 부르지만 `scripts/verify/preflight-doctor.sh:4`는 23개라고 부른다. 이관 작업 전에 문서를 고쳐야 한다.
 
 ## 7. 재현 명령
 

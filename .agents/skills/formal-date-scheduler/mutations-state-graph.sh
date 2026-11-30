@@ -17,7 +17,8 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 MODE="${1:-}"
 # shellcheck source=../../../scripts/build/lib/m4-simulator.sh
 source "${REPO_ROOT}/scripts/build/lib/m4-simulator.sh"
-
+# shellcheck source=../../../scripts/verify/lib/mutation-runs.sh
+source "${REPO_ROOT}/scripts/verify/lib/mutation-runs.sh"
 # Each mutant is four lines: name, file, anchor, replacement. The anchor must occur exactly once.
 NODE_MUTANTS=(
   "chain suffix off by one: the plan drops the target"
@@ -48,6 +49,9 @@ SWIFT_MUTANTS=(
   "guard rows.allSatisfy({ \$0.windowEnd > today }) else {"
 )
 
+[[ ${#NODE_MUTANTS[@]} -gt 0 && ${#SWIFT_MUTANTS[@]} -gt 0 ]] || { echo "MUTANTS: a mutant list is empty; a run that judges nothing fails" >&2; exit 1; }
+[[ $(( ${#NODE_MUTANTS[@]} % 4 )) -eq 0 && $(( ${#SWIFT_MUTANTS[@]} % 4 )) -eq 0 ]] || { echo "MUTANTS: a mutant list is not groups of four" >&2; exit 1; }
+
 mutate() {
   node - "$1" "$2" "$3" <<'NODE'
 const fs = require("node:fs");
@@ -60,8 +64,10 @@ NODE
 }
 
 survived=0
+judged=0
 case "$MODE" in
   node)
+    n_total=$(( ${#NODE_MUTANTS[@]} / 4 ))
     for ((i = 0; i < ${#NODE_MUTANTS[@]}; i += 4)); do
       name="${NODE_MUTANTS[i]}" file="${NODE_MUTANTS[i + 1]}" anchor="${NODE_MUTANTS[i + 2]}" replacement="${NODE_MUTANTS[i + 3]}"
       work="$(mktemp -d "${TMPDIR:-/tmp}/fds-graph-mutant.XXXXXX")"
@@ -81,12 +87,14 @@ case "$MODE" in
         echo "SURVIVED node: ${name} (exit ${code}, unexplained ${unexplained:-0}; log ${work}.log)"
         survived=1
       fi
+      judged=$((judged + 1))
       rm -rf "$work"
     done
     ;;
   swift)
     [[ -n "${DESTINATION:-}" && -n "${DERIVED_DATA:-}" ]] || { echo "usage: DESTINATION=... DERIVED_DATA=... $0 swift" >&2; exit 2; }
     m4_destination "formal state-graph mutants" "$DESTINATION" "set DESTINATION to the iPhone Duo id"
+    n_total=$(( ${#SWIFT_MUTANTS[@]} / 4 ))
     for ((i = 0; i < ${#SWIFT_MUTANTS[@]}; i += 4)); do
       name="${SWIFT_MUTANTS[i]}" file="${SWIFT_MUTANTS[i + 1]}" anchor="${SWIFT_MUTANTS[i + 2]}" replacement="${SWIFT_MUTANTS[i + 3]}"
       trap 'git -C "$REPO_ROOT" checkout -- "$file"' EXIT
@@ -100,6 +108,7 @@ case "$MODE" in
       set -e
       git -C "$REPO_ROOT" checkout -- "$file"
       trap - EXIT
+      judged=$((judged + 1))
       unexplained="$(grep -c 'differs from the model with no rule' "$log" || true)"
       if [[ $code -ne 0 && "$unexplained" -gt 0 ]]; then
         echo "CAUGHT swift: ${name} (${unexplained} unexplained edges reported; log ${log})"
@@ -114,4 +123,5 @@ case "$MODE" in
     exit 2
     ;;
 esac
+mutation_runs_verdict "$judged" "$n_total"
 exit "$survived"
