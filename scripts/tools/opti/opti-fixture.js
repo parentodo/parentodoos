@@ -133,7 +133,7 @@ function cleanup(fx) {
   fs.rmSync(fx.root, { recursive: true, force: true });
 }
 
-// Runs a command in its own process group; past boundMs the group is killed and timedOut is set.
+// One process group: the test can kill everything the command started, and a signal sent to the child stays in the group.
 function run(cmd, args, { env, boundMs, groups = [] }) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -161,7 +161,6 @@ function run(cmd, args, { env, boundMs, groups = [] }) {
 const optiRun = (fx, args, extraEnv = {}) =>
   run(path.join(TOOLS, "opti-run"), args, { env: { ...fx.env, ...extraEnv }, boundMs: 300_000, groups: fx.groups });
 
-// Resolves once pred() holds, polled every 200 ms; rejects past boundMs.
 function until(pred, boundMs, what) {
   return new Promise((resolve, reject) => {
     const started = process.hrtime.bigint();
@@ -220,7 +219,6 @@ function clone(fx) {
   return origin;
 }
 
-// The number of status reads (hc exec calls) opti-run has made so far.
 const polls = (fx) => {
   const p = path.join(fx.opti, "hc-argv");
   return fs.existsSync(p) ? fs.readFileSync(p, "utf8").split("\n").filter((l) => l.startsWith("exec ")).length : 0;

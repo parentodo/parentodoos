@@ -20,7 +20,6 @@ echo "# queued $(date -u +%FT%TZ) (waits for one of $SLOTS opti job slots, no ti
 mark=$J/.$id.started
 rm -f $mark
 # zsh runs a trap only after a foreground child ends, so every child runs in the background under "wait".
-# On HUP, TERM or INT the trap stops the whole child tree and still ends the log with "exit=<128+signal>".
 descendants() { local p; for p in $(pgrep -P $1); do descendants $p; done; echo $1; }
 alive() { local p; for p in "$@"; do [[ $(ps -o stat= -p $p 2>/dev/null) == [^Z]* ]] && return 0; done; return 1; }
 # The rename replaces an exit file the job itself left, even a read-only one; a failed write leaves none.
