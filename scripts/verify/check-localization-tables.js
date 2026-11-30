@@ -83,6 +83,7 @@ const USER_TEXT_FILES = [
   "App/OpenParentodoIntent.swift",
   "App/ParentodoAppShortcuts.swift",
   "Store/FamilyDataStoreActor.swift",
+  "Store/FamilyDataStore+TerminalOperationCopy.swift",
   "Store/GuideFailureCopy.swift",
   "Store/FamilyDataStoreCustomTodoCreation.swift",
   "Store/FamilyDataStore+GuideCreation.swift",
@@ -108,7 +109,7 @@ const KEYED_FALLBACKS = [
     ["store.todo.error.permission_denied", "The Todo was not saved because permission was denied."],
     ["store.todo.error.not_found", "The Todo could not be saved because it is no longer available."],
     ["store.todo.error.unauthenticated", "The Todo was not saved because you are signed out."],
-  ].map(([key, literal]) => ({ file: "Store/FamilyDataStoreActor.swift", literal, key: `Family/${key}` })),
+  ].map(([key, literal]) => ({ file: "Store/FamilyDataStore+TerminalOperationCopy.swift", literal, key: `Family/${key}` })),
   ...[
     ["added", "add"],
     ["removed", "remove", "guide_unsubscribe"],
