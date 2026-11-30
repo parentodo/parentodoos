@@ -46,20 +46,6 @@ area_known() {
   return 1
 }
 
-area_prefix_known() {
-  local rest="$1" line
-  [ -f "$areas_file" ] || return 1
-  while IFS= read -r line; do
-    line="$(trim "$line")"
-    if [ -n "$line" ]; then
-      case "$rest" in
-        "$line"-*) return 0 ;;
-      esac
-    fi
-  done < "$areas_file"
-  return 1
-}
-
 resolve_source() {
   local top list
   if [ -n "${PARENTODO_SOURCE_REPO:-}" ]; then
@@ -181,12 +167,9 @@ cmd_check() {
     refuse "HEAD is detached, so there is no lane branch" "check out the lane branch, then run check again"
   fi
   if ! [[ "$branch" =~ ^(feat|fix|docs|chore|design)/[a-z0-9]+(-[a-z0-9]+)*-[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
-    refuse "branch '$branch' is not <type>/<area>-<what>" "name it like feat/ios-sync-fix; areas are in scripts/dev/work-areas.txt"
+    refuse "branch '$branch' is not <type>/<area>-<what>" "name it like feat/ios-sync-fix (areas start takes are in scripts/dev/work-areas.txt)"
   fi
   rest="${branch#*/}"
-  if ! area_prefix_known "$rest"; then
-    refuse "branch '$branch' has an area outside the registry" "use an area from scripts/dev/work-areas.txt, or add it there"
-  fi
 
   if [ -z "$base" ]; then
     if git -C "$toplevel" rev-parse --verify --quiet "dev/build^{commit}" >/dev/null; then

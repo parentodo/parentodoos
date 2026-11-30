@@ -628,5 +628,12 @@
     "to": "js: a what with an underscore, a slash, or a bad hyphen is refused",
     "reason": "Pre-review attack N5: check's branch rule no longer accepts a trailing or doubled hyphen, so the what test adds sync- and a--b to keep start and check on the same rule.",
     "commit": "1c7e1f83200c6536ae2ad5a3a1b87c896b53fa57"
+  },
+  {
+    "file": "scripts/dev/work.test.js",
+    "from": "js: check on a branch outside the rule or the registry is refused",
+    "to": "js: check grades any well-formed lane branch and refuses one outside the rule",
+    "reason": "check answers what a diff needs, so it now applies the branch shape rule only; the area registry is start's vocabulary. The test keeps the outside-the-rule refusal and adds that an unregistered but well-formed area (feat/guide-x) is graded.",
+    "commit": "0000000"
   }
 ]

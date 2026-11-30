@@ -265,14 +265,23 @@ test("check on a detached HEAD is refused", (t) => {
   assert.equal(r.status, 2);
 });
 
-test("check on a branch outside the rule or the registry is refused", (t) => {
+test("check grades any well-formed lane branch and refuses one outside the rule", (t) => {
   const w = makeWorld(t);
-  for (const branch of ["feat/nope", "feat/nope-x"]) {
-    git(["checkout", "-q", "-b", branch], w.repo, w.home);
-    const r = work(w, ["check"]);
-    assert.equal(r.status, 2, `${branch} was accepted`);
-  }
-  assert.match(work(w, ["check"]).stderr, /scripts\/dev\/work-areas\.txt/);
+  git(["checkout", "-q", "-b", "feat/nope"], w.repo, w.home);
+  const outside = work(w, ["check"]);
+  assert.equal(outside.status, 2);
+  assert.match(outside.stderr, /is not <type>\/<area>-<what>/);
+  assert.match(outside.stderr, /scripts\/dev\/work-areas\.txt/);
+  git(["checkout", "-q", "-b", "feat/guide-x"], w.repo, w.home);
+  fs.writeFileSync(path.join(w.repo, "lane.txt"), "lane\n");
+  git(["add", "lane.txt"], w.repo, w.home);
+  git(["commit", "-q", "-m", "lane work"], w.repo, w.home);
+  const stub = path.join(w.repo, "scripts/verify/diff-risk.js");
+  fs.mkdirSync(path.dirname(stub), { recursive: true });
+  fs.writeFileSync(stub, 'console.log("DIFF-RISK tier=docs files=1");\n');
+  const unregistered = work(w, ["check"]);
+  assert.equal(unregistered.status, 0, unregistered.stderr);
+  assert.match(unregistered.stdout, /tier=docs/);
 });
 
 test("the root shim prints usage and both entry points are executable", (t) => {
