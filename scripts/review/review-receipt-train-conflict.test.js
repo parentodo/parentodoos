@@ -70,6 +70,7 @@ test("range mode refuses a lane merge of dev/build that keeps the conflict but d
   const rows = {
     "code-lane's clean hunk b reverted": ["functions/src/c.js", THREE(3, 1, 2), {}],
     "an exec bit no parent has": ["functions/src/c.js", THREE(3, 2, 2), { mode: 0o755 }],
+    "both sides' lines but an exec bit no parent has": ["functions/src/c.js", THREE(2, 2, 2).replace("const a = 2;\n", "const a = 3;\nconst a = 2;\n"), { mode: 0o755 }],
     "code-lane's exec bit, which git's merge keeps, dropped": ["functions/src/c.js", THREE(3, 2, 2), { codeLaneExec: true }],
     "the lane\'s copy whole in a decomposed (NFD) path": [`functions/src/${"가".normalize("NFD")}.js`, THREE(3, 1, 1), {}],
   };
