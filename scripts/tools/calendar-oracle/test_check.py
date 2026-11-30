@@ -492,6 +492,14 @@ def _():
     return quick[0] != 0 and data in quick[2] or (quick[0], quick[2][-400:], rows[2][-200:])
 
 
+@case("os.open on a file outside the run is refused by the open audit event, not by ENOENT")
+def _():
+    quick, rows = outside_landing('    _fd = os.open(OUTSIDE, os.O_RDONLY)\n'
+                                  '    FIRST = json.loads(os.read(_fd, 4096))["first"]\n    os.close(_fd)\n')
+    return (quick[0] != 0 and "refuses the open audit event" in quick[2] and "outside" in quick[2]
+            or (quick[0], quick[2][-400:], rows[2][-200:]))
+
+
 def outside_landing(main):
     """A landing whose main() gets main with OUTSIDE naming a file in a temp folder beside the run's
     root (first 2020-01-01, then 2021-01-01) and SIBLING that folder's name."""
