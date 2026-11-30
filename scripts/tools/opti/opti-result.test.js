@@ -120,6 +120,20 @@ describe("opti-run results", opts, () => {
     } finally { cleanup(fx); }
   });
 
+  it("a failing pipe and a failing list end non-zero under an opti-job-run that sets no shell options", async () => {
+    const fx = fixture();
+    try {
+      const env = { OPTI_JOB_RUN: path.join(fx.opti, "old-bin", "opti-job-run") };
+      for (const [cmd, out] of [["false | echo plain-piped", "plain-piped"], ["false; echo plain-listed", null]]) {
+        const s = await optiRun(fx, [out ? "plainpipe" : "plainlist", fx.sha, "--", cmd], env);
+        assert.equal(s.code, 0, s.stderr);
+        const r = await optiRun(fx, ["--wait", jobId(s)]);
+        if (out) assert.match(read(path.join(fx.logs, `${jobId(s)}.log`)), new RegExp(`^${out}$`, "m"), "the command ran");
+        assert.equal(r.code, 1, `${cmd}: ${r.stdout}`);
+      }
+    } finally { cleanup(fx); }
+  });
+
   it("opti-job called the way an older opti-run calls it refuses and ends exit=2", async () => {
     const fx = fixture();
     try {

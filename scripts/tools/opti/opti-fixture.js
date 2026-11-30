@@ -98,6 +98,7 @@ function fixture() {
   fs.writeFileSync(path.join(opti, ".zshenv"), '[ -z "${FAKE_PGREP_FAIL:-}" ] || pgrep() { return 3; }\n');
   fs.mkdirSync(path.join(opti, "old-bin"));
   fs.writeFileSync(path.join(opti, "old-bin", "opti-job"), PRE_STAMP_OPTI_JOB, { mode: 0o755 });
+  fs.writeFileSync(path.join(opti, "old-bin", "opti-job-run"), '#!/bin/zsh -f\ncd $HOME\n/bin/zsh -f -c "$3"\n', { mode: 0o755 });
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
   git("init", "-q");
   git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", `fixture ${root}`);
