@@ -567,6 +567,27 @@
     "commit": "72840adb35f45343f5abe40fb3919be7b582f6a4"
   },
   {
+    "file": "scripts/dev/work.test.js",
+    "from": "js: a what with an underscore or a slash is refused",
+    "to": "js: a what with an underscore, a slash, or a bad hyphen is refused",
+    "reason": "Pre-review attack N5: check's branch rule no longer accepts a trailing or doubled hyphen, so the what test adds sync- and a--b to keep start and check on the same rule.",
+    "commit": "1c7e1f83200c6536ae2ad5a3a1b87c896b53fa57"
+  },
+  {
+    "file": "scripts/dev/work.test.js",
+    "from": "js: check on a branch outside the rule or the registry is refused",
+    "to": "js: check grades any well-formed lane branch and refuses one outside the rule",
+    "reason": "check answers what a diff needs, so it now applies the branch shape rule only; the area registry is start's vocabulary. The test keeps the outside-the-rule refusal and adds that an unregistered but well-formed area (feat/guide-x) is graded.",
+    "commit": "277a32b4763fc11d2039fcb3d17e209b158d5959"
+  },
+  {
+    "file": "scripts/dev/work.test.js",
+    "from": "js: check uses the base start recorded, and --base overrides it",
+    "removed": true,
+    "reason": "Pre-review attack F1: after the documented 'git merge dev/build' the recorded base reported other lanes' commits, because the merge gate classifies dev/build...HEAD (three-dot) and three-dot already finds the fork point. start no longer records a base; check uses dev/build, origin/dev/build, or --base. New tests pin the --base pass-through and the diff-risk exit code.",
+    "commit": "1c7e1f83200c6536ae2ad5a3a1b87c896b53fa57"
+  },
+  {
     "file": "scripts/review/review-receipt-merge.test.js",
     "from": "js: hook: a lane may not merge a dev/build whose head merged a lane with a lane report that has no DONE-VERIFIED",
     "to": "js: hook: a lane may not merge a dev/build whose head merged a lane whose lane report no longer ends with its status line",
