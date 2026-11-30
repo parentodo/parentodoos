@@ -309,6 +309,32 @@ describe("opti-run", opts, () => {
     } finally { cleanup(fx); }
   });
 
+  it("--wait refuses a version=2 stamp, which predates the shell-option fix, even with an exit file of 0", async () => {
+    const fx = fixture();
+    try {
+      const id = "stamp2-0a0b0c";
+      fs.writeFileSync(fx.jobLog(id), `# opti-job ${id} head=x\n# version=2\n# pid=1 Thu Jan  1 00:00:00 1970\n# cmd: false | echo piped\n# ended 2026-11-27T00:00:00Z\nexit=0\n`);
+      fs.writeFileSync(exitFile(fx, id), "0\n");
+      const r = await optiRun(fx, ["--wait", id]);
+      assert.equal(r.code, 6, r.stderr);
+    } finally { cleanup(fx); }
+  });
+
+  it("--wait keeps waiting on a versioned log with no pid line while an opti-job for the id runs, then exits 5", async () => {
+    const fx = fixture();
+    try {
+      const id = "early-0a0b0c";
+      const holder = spawn("/bin/zsh", ["-f", "-c", "sleep 3600", `opti-job ${id} ${fx.sha} v2`], { detached: true, stdio: "ignore" });
+      fx.groups.push(holder.pid);
+      fs.writeFileSync(fx.jobLog(id), `# opti-job ${id} head=${fx.sha}\n# version=3\n`);
+      const waiting = optiRun(fx, ["--wait", id]);
+      await stillWaiting(fx, waiting, "the job is starting");
+      process.kill(-holder.pid, "SIGKILL");
+      const r = await waiting;
+      assert.equal(r.code, 5, r.stderr);
+    } finally { cleanup(fx); }
+  });
+
   for (const [what, args] of [["--wait", ["--wait"]], ["--log", ["--log"]]]) {
     for (const bad of ["a b", "", "../x"]) {
       it(`${what} refuses the name ${JSON.stringify(bad)}`, async () => {
@@ -372,6 +398,16 @@ describe("opti-run", opts, () => {
 });
 
 describe("opti-job", opts, () => {
+  it("the log records the command with its backslash escapes intact", async () => {
+    const fx = fixture();
+    try {
+      const cmd = "printf '%s\\n' x";
+      const { exited } = startJob(fx, "cmdesc-0a0b0c", "ok", {}, undefined, cmd);
+      await exited;
+      assert.match(fs.readFileSync(fx.jobLog("cmdesc-0a0b0c"), "utf8"), /^# cmd: printf '%s\\n' x$/m);
+    } finally { cleanup(fx); }
+  });
+
   for (const [signal, n] of [["SIGTERM", 15], ["SIGHUP", 1], ["SIGINT", 2]]) {
     it(`${signal} stops the job's children and ends the log with exit=${128 + n}`, async () => {
       const fx = fixture();

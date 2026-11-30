@@ -179,8 +179,8 @@ const alive = (pid) => {
   }
 };
 
-function startJob(fx, name, fakeJob, extraEnv = {}, jobPath = path.join(fx.optiBin, "opti-job")) {
-  const job = spawn(jobPath, [name, fx.sha, "true", "v2"], {
+function startJob(fx, name, fakeJob, extraEnv = {}, jobPath = path.join(fx.optiBin, "opti-job"), cmd = "true") {
+  const job = spawn(jobPath, [name, fx.sha, cmd, "v2"], {
     env: { ...fx.env, HOME: fx.opti, FAKE_JOB: fakeJob, ...extraEnv },
     detached: true,
     stdio: "ignore",
