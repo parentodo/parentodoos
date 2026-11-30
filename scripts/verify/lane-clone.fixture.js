@@ -89,6 +89,8 @@ function laneClone({ source = path.join(__dirname, "..", ".."), checks, branch =
       for (const name of fs.readdirSync(path.join(dir, "scripts/verify/checks.d"))) {
         if (name !== "README" && !checks.includes(name)) fs.rmSync(path.join(dir, "scripts/verify/checks.d", name));
       }
+      // check-tiers.txt names checks this clone no longer has, and run-checks.sh refuses a stale list.
+      fs.rmSync(path.join(dir, "scripts/verify/check-tiers.txt"), { force: true });
     }
     if (plant) plant(dir);
     gitIn(dir, "add", "-A");

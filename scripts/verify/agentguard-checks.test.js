@@ -28,7 +28,6 @@ for (const entry of entries) {
 }
 
 const ID = { "70-skill-references.sh": "SKILL-REFS", "71-skill-links.sh": "SKILLS-LINKED", "72-claude-settings.sh": "CLAUDE-SETTINGS", "73-raw-xcodebuild.sh": "RAW-XCODEBUILD", "74-merge-gate.sh": "MERGE-GATE" };
-
 // Past mistakes from 531a63e8, each staged where it was committed.
 const pastMistakes = [
   ["70-skill-references.sh", ".agents/skills/verify-custom-todo/SKILL.md", "verify-custom-todo-SKILL-531a63e8.md.fixture"],

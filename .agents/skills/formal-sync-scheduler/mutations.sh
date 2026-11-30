@@ -3,7 +3,7 @@
 # dir, apply one mutation to the behaviour, keep only the named invariant (or property) in the named decided cfg,
 # run TLC on it, and require TLC to stop on that name. An invariant or property of a decided cfg that no mutant
 # breaks, an anchor that does not match exactly once, or a mutant that stops for another reason fails this script.
-#   .agents/skills/formal-sync-scheduler/mutations.sh [out-dir]
+#   .agents/skills/formal-sync-scheduler/mutations.sh [out-dir] [mutant-number ...]
 # Exit codes: 0 every mutant was caught by its invariant, 1 at least one was not, 2 toolchain missing.
 set -euo pipefail
 
@@ -12,6 +12,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib.sh"
 OUT_DIR="${1:-/tmp/formal-sync-scheduler-mutations}"
 SUMMARY="${OUT_DIR}/mutations.md"
+shift || true
+ONLY=("$@")
+# shellcheck source=../../../scripts/verify/lib/mutation-runs.sh
+source "${SCRIPT_DIR}/../../../scripts/verify/lib/mutation-runs.sh"
 
 declare -a INV CFG WHY FILE FROM TO
 n=0
@@ -42,6 +46,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 done < "${SCRIPT_DIR}/mutations.txt"
 flush
 [[ $n -gt 0 ]] || { echo "mutations.txt holds no mutants" >&2; exit 1; }
+mutation_ids_check "$n" ${ONLY[@]+"${ONLY[@]}"}
 
 find_toolchain
 rm -rf "$OUT_DIR"
@@ -59,6 +64,7 @@ for cfg in "${SCRIPT_DIR}"/*-decided.cfg "${SCRIPT_DIR}"/*-live.cfg; do
 done
 
 failures=0
+ran=0
 {
   echo "# SyncScheduler mutation proof"
   echo
@@ -67,6 +73,8 @@ failures=0
 } > "$SUMMARY"
 
 for ((i = 0; i < n; i++)); do
+  mutation_selected "$((i + 1))" ${ONLY[@]+"${ONLY[@]}"} || continue
+  ran=$((ran + 1))
   copy="$(mktemp -d /tmp/sync-mutant.XXXXXX)"
   cp "${SCRIPT_DIR}"/*.tla "${SCRIPT_DIR}"/*.cfg "$copy/"
   if ! FROM="${FROM[i]}" TO="${TO[i]}" perl -0pi -e '$c = s/\Q$ENV{FROM}\E/$ENV{TO}/g; die "matched $c times\n" unless $c == 1' "${copy}/${FILE[i]}"; then
@@ -87,16 +95,17 @@ for ((i = 0; i < n; i++)); do
   rm -rf "$copy"
 done
 
-if [[ ${#missing[@]} -gt 0 ]]; then
+if [[ ${#missing[@]} -gt 0 && ${#ONLY[@]} -eq 0 ]]; then
   echo >> "$SUMMARY"
   echo "Invariants or properties with no mutant: ${missing[*]}" >> "$SUMMARY"
   failures=$((failures + ${#missing[@]}))
 fi
 echo
 cat "$SUMMARY"
+mutation_runs_verdict "$ran" "$n"
 if [[ $failures -gt 0 ]]; then
   echo "MUTATIONS: ${failures} problem(s); see ${SUMMARY}" >&2
   exit 1
 fi
-echo "MUTATIONS: all ${n} mutants caught by their invariant"
+echo "MUTATIONS: all ${ran} mutants caught by their invariant"
 exit 0

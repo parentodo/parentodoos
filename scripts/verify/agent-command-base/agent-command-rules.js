@@ -1,0 +1,343 @@
+// Per-program rules for agent-command-policy.js: what xcodebuild, firebase, fastlane, git, gcloud and
+// repo scripts may do. Each check gets the unwrapped arguments and returns a refusal or null.
+"use strict";
+
+const { firstPositional } = require("./agent-command-shell");
+
+const READ_ONLY_XCODEBUILD = new Set([
+  "-version", "-list", "-showsdks", "-showBuildSettings", "-showdestinations",
+  "-showTestPlans", "-help", "-usage", "-checkFirstLaunchStatus", "-runFirstLaunch",
+  "-resolvePackageDependencies", "-license", "-find", "-showComponent",
+]);
+const XCODEBUILD_ACTIONS = new Set([
+  "build", "test", "build-for-testing", "test-without-building", "archive",
+  "analyze", "clean", "installsrc", "install", "docbuild",
+]);
+// git subcommands that run no hooks, so "--no-verify" there is only a value ("git log --grep --no-verify").
+// Any other word, a user alias such as "git ci" included, still refuses it.
+const READ_ONLY_GIT = new Set([
+  "log", "show", "diff", "grep", "status", "blame", "annotate", "shortlog", "rev-list", "reflog", "describe", "ls-files",
+  "ls-tree", "ls-remote", "cat-file", "rev-parse", "show-ref", "for-each-ref", "name-rev", "range-diff", "whatchanged", "help", "var",
+]);
+const FASTLANE_PLATFORMS = new Set(["ios", "android", "mac"]);
+const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token", "-c", "--config"]);
+const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
+const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message", "--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup"]);
+const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
+const HOOKS_PATH_KEY = /^core\.hookspath$/i;
+const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
+const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
+const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
+// The pass stores: refs/parentodo-checks (check-stamps.js), and in <git dir> the files parentodo-gate-rows,
+// parentodo-checked-trees, parentodo-replay-cache (lib/replay-cache.sh) and the parentodo-render-suites.<group>.stamp
+// files (lib/render-skip.sh), and the nightly verdict last-verdict.txt (scripts/build/nightly-replays-job.sh), where a
+// PASS written by hand would hide a real FAIL from nightly-status.sh. The runners write them from their own processes
+// after a check or suite passed; a shell command that writes them forges a pass.
+const PASS_STORE = /parentodo-(checks|gate-rows|checked-trees|replay-cache)(?![A-Za-z0-9_-])|parentodo-render-suites\.[^/\s]*stamp|(^|[/'"=])last-verdict\.txt(?![A-Za-z0-9_.-])/;
+// A stamp, coverage report or writer log of lib/replay-cache.sh by its own name, so a write after a cd into the folder
+// (where the path names no store) is still seen.
+const STAMP_NAME = /(^|\/)replay-[A-Za-z0-9_]+\.([0-9a-f]+|[A-Za-z0-9_]+\.(coverage\.json|log))$/;
+// Names a glob in a write target is tested against: one per store, as the runners name them, and ordinary names a
+// glob that would also match is no store glob (cp logs/*.log out/ stays allowed).
+const STORE_SAMPLES = ["parentodo-checks", "parentodo-gate-rows", "parentodo-checked-trees", "parentodo-replay-cache",
+  "parentodo-render-suites.unit.stamp", "last-verdict.txt", "replay-A.0abc", "replay-A.0abc.coverage.json", "replay-A.0abc.log"];
+const ORDINARY_NAMES = ["a", "a.log", "a.json", "a.coverage.json", "a.txt", "a.status", "a.xcresult", "a.sh", "a.js", "a.swift"];
+// The root of a git folder (.git, .git/, .git/.): a copy or an archive into it can carry a whole store.
+const GIT_DIR_ROOT = /(^|\/)\.git\/*(\.\/*)?$/;
+const EXTRACTORS = new Set(["tar", "bsdtar", "unzip", "cpio", "pax", "ditto"]);
+// Running one of these with GIT_DIR or GIT_COMMON_DIR set would point its pass stores at another folder.
+const BUILD_RUNNERS = new Set(["local-build.sh", "run-merge-gate.sh", "gate-runner.js", "nightly-replays.sh", "nightly-replays-job.sh", "run-checks.sh"]);
+const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs"]);
+const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "sed", "perl", "python", "python3", "ruby"]);
+const REDIRECT = /^(\d*|&)>{1,2}\|?/;
+
+const RAW_XCODEBUILD_FIX =
+  "Fix: run named tests with scripts/build/xcodebuild-test.sh (check, build, test), " +
+  "a one-off build with scripts/build/xcodebuild-isolated.sh, or the full gate with scripts/local-build.sh, " +
+  "each under ~/.local/bin/buildslot.";
+
+function refusal(id, what, fix) {
+  return { allowed: false, id, message: id + ": " + what + ". " + fix };
+}
+
+function verbatimRefusal(id, message) {
+  return { allowed: false, id, message };
+}
+
+function checkXcodebuild(args) {
+  const hasAction = args.some((a) => XCODEBUILD_ACTIONS.has(a) || a.startsWith("-only-testing") || a === "-exportArchive");
+  const readOnly = args.some((a) => READ_ONLY_XCODEBUILD.has(a));
+  if (readOnly && !hasAction) return null;
+  return refusal(
+    "RAW-XCODEBUILD",
+    "raw xcodebuild skips the GoogleService-Info.plist copy, DerivedData isolation and the scheme checks, and five sessions crashed on launch this way",
+    RAW_XCODEBUILD_FIX,
+  );
+}
+
+const HUMAN_FIX = (command) =>
+  "Fix: do not run it. Tell the owner: 'Please run this yourself in your own terminal: " + command + "'.";
+
+function checkFirebase(args, command, pipedInto) {
+  const sub = args.includes("deploy") ? "deploy" : args[firstPositional(args, FIREBASE_VALUE_FLAGS)] || "";
+  const joined = args.join(" ");
+  if (pipedInto && /deploy|delete|remove/.test(sub)) {
+    return refusal("DEPLOY-PROMPT-ANSWERED", "this pipes an answer into a firebase prompt, which is the owner's decision", HUMAN_FIX(command));
+  }
+  if (/(^|:)(delete|remove|disable|import|clear)(:|$)/.test(sub) || /delete|remove/.test(sub)) {
+    return refusal("DEPLOY-HUMAN-ONLY", "'firebase " + sub + "' deletes or overwrites live data", HUMAN_FIX(command));
+  }
+  if (sub !== "deploy") return null;
+  if (args.includes("--force") || args.includes("-f")) {
+    return refusal("DEPLOY-HUMAN-ONLY", "'firebase deploy --force' deletes Firestore indexes, fields or functions that the files no longer list", HUMAN_FIX(command));
+  }
+  const onlyAt = args.findIndex((a) => a === "--only" || a.startsWith("--only="));
+  if (onlyAt === -1) {
+    return refusal("DEPLOY-HUMAN-ONLY", "'firebase deploy' without --only deploys every target, the parentodo-prod database rules and hosting included", HUMAN_FIX(command));
+  }
+  const only = args[onlyAt].includes("=") ? args[onlyAt].split("=")[1] : args[onlyAt + 1] || "";
+  const targets = only.split(",").map((t) => t.trim()).filter(Boolean);
+  const prod = targets.filter((t) => !/^functions(:|$)/.test(t) && t !== "firestore:parentodo-dev");
+  if (prod.length || /parentodo-prod/.test(joined)) {
+    return refusal("DEPLOY-HUMAN-ONLY", "'firebase deploy --only " + only + "' reaches production (" + (prod.join(", ") || "parentodo-prod") + ")", HUMAN_FIX(command));
+  }
+  return refusal(
+    "DEPLOY-USE-WRAPPER",
+    "a dev backend deploy must come from a tree that passed the release gate, and raw firebase deploy does not check that",
+    "Fix: run scripts/release/tf-deploy.sh --backend-only (it checks the release gate first). Add --dry-run to see the plan without deploying.",
+  );
+}
+
+function checkFastlane(args, command) {
+  const words = args.filter((a) => !a.startsWith("-") && !a.includes(":"));
+  const named = (FASTLANE_PLATFORMS.has(words[0]) ? words[1] : words[0]) || "";
+  // "fastlane run <action>" and "fastlane <action>" run a built-in action the same way a lane does.
+  const lane = named === "run" ? words[words.indexOf("run") + 1] || "" : named;
+  // "fastlane pilot list", "fastlane deliver download_metadata" only read.
+  if (/^(pilot|deliver)$/.test(lane) && /^(list|builds|find|export|init|download_[a-z_]+)$/.test(words[words.indexOf(lane) + 1] || "")) return null;
+  if (lane === "release" || /^prod/.test(lane) || args.includes("release") || /^(deliver|appstore|upload_to_app_store)$/.test(lane)) {
+    return refusal("DEPLOY-HUMAN-ONLY", "'fastlane " + lane + "' publishes the production app", HUMAN_FIX(command));
+  }
+  if (/^(pilot|testflight|upload_to_testflight)$/.test(lane)) {
+    return refusal(
+      "DEPLOY-USE-WRAPPER",
+      "'fastlane " + lane + "' uploads to TestFlight without checking the release gate",
+      "Fix: run scripts/release/tf-deploy.sh --app-only (it checks the release gate first). Add --dry-run to see the plan without uploading.",
+    );
+  }
+  if (lane === "dev") {
+    return refusal(
+      "DEPLOY-USE-WRAPPER",
+      "'fastlane dev' uploads to TestFlight without checking the release gate",
+      "Fix: run scripts/release/tf-deploy.sh --app-only (it checks the release gate first). Add --dry-run to see the plan without uploading.",
+    );
+  }
+  return null;
+}
+
+const HOOK_SKIP_FIX =
+  "Fix: run scripts/verify/run-checks.sh --staged (or --all) to see the failing check, apply its Fix line, " +
+  "then run the same git command again without the skip. Never skip the hooks.";
+
+const hookSkip = (what) =>
+  refusal("GIT-HOOK-SKIP", what + " skips the git hooks, which are the only checks between a lane and dev/build", HOOK_SKIP_FIX);
+
+// git accepts any unambiguous prefix of a long option; "--no-ve" would also match --no-verbose.
+const isNoVerify = (arg) => arg.length >= "--no-ver".length && "--no-verify".startsWith(arg);
+
+// git config writes to core.hooksPath: "git config core.hooksPath x", --unset, --add, set/unset, remove-section core.
+function writesHooksPath(args) {
+  const words = [];
+  const flags = [];
+  for (let i = 0; i < args.length; i++) {
+    if (!args[i].startsWith("-")) words.push(args[i]);
+    else {
+      flags.push(args[i]);
+      if (GIT_CONFIG_VALUE_FLAGS.has(args[i])) i++;
+    }
+  }
+  const [verb, key] = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(words[0] || "") ? words : ["", ...words];
+  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) return /^core$/i.test(key || words[0] || "");
+  if (!HOOKS_PATH_KEY.test(key || "")) return false;
+  if (verb === "set" || verb === "unset") return true;
+  if (verb) return false;
+  return words.length > 1 || flags.some((f) => /^--(unset|unset-all|add|replace-all)$/.test(f));
+}
+
+// The refusal for a git command that skips the hooks, or null.
+function skipsHooks(args, at) {
+  for (let i = 0; i < at; i++) {
+    const value = args[i] === "-c" || args[i] === "--config-env" ? args[i + 1] || "" : args[i].replace(/^--config-env=/, "");
+    if (HOOKS_PATH_KEY.test(value.split("=")[0]) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
+      return hookSkip("'git " + args[i].split("=")[0] + " " + value + "'");
+    }
+  }
+  const sub = args[at];
+  const rest = args.slice(at + 1);
+  const end = rest.indexOf("--") === -1 ? rest.length : rest.indexOf("--");
+  for (let i = 0; i < end; i++) {
+    const arg = rest[i];
+    if (sub === "commit" && COMMIT_VALUE_FLAGS.has(arg)) { i++; continue; }
+    if (isNoVerify(arg) && !READ_ONLY_GIT.has(sub)) return hookSkip("'git " + sub + " " + arg + "'");
+    if (sub === "commit" && /^-[A-Za-z]+$/.test(arg)) {
+      for (const flag of arg.slice(1)) {
+        if (flag === "n") return hookSkip("'git commit -n' (the short form of --no-verify)");
+        if (COMMIT_VALUE_FLAGS.has("-" + flag)) break;
+      }
+    }
+  }
+  if (sub === "config" && writesHooksPath(rest)) {
+    return refusal(
+      "GIT-HOOK-SKIP",
+      "changing core.hooksPath turns off the git hooks, which are the only checks between a lane and dev/build",
+      "Fix: leave core.hooksPath alone; run scripts/install-git-hooks.sh to set it back. If a check fails, apply its Fix line instead.",
+    );
+  }
+  return null;
+}
+
+// While the playbooks are unread only these verbs run: every other one, a user alias and a verb built by the shell
+// included, may make a commit. READ_ONLY_GIT cannot serve as the whole list because it also exempts --no-verify,
+// and push, fetch or add run hooks or write refs.
+const NO_COMMIT_GIT = new Set([
+  ...READ_ONLY_GIT,
+  "merge-base", "fetch", "worktree", "branch", "tag", "remote", "config", "add", "rm", "mv", "restore", "reset", "checkout", "switch",
+  "stash", "clean", "push", "apply", "init", "clone", "symbolic-ref", "update-ref", "check-ignore", "diff-tree", "diff-index", "count-objects",
+]);
+// Verbs that end a commit-making operation when --abort or --quit comes straight after them.
+const ENDS_OPERATION = new Set(["merge", "revert", "cherry-pick", "am", "rebase"]);
+const LITERAL_VERB = /^[A-Za-z][A-Za-z0-9-]*$/;
+function mayMakeCommit(args, at) {
+  const verb = args[at];
+  if (verb === undefined) return false;
+  if (!LITERAL_VERB.test(verb)) return true;
+  if (ENDS_OPERATION.has(verb) && /^--(abort|quit)$/.test(args[at + 1] || "")) return false;
+  return !NO_COMMIT_GIT.has(verb);
+}
+
+function checkGit(args, command, commitRefusal) {
+  const at = firstPositional(args, GIT_VALUE_FLAGS);
+  if (args[at] === "push") {
+    const refspecs = args.slice(at + 1).filter((a) => !a.startsWith("-")).slice(1);
+    const hits = refspecs.filter((spec) => {
+      const dst = spec.includes(":") ? spec.split(":").pop() : spec.replace(/^\+/, "");
+      return /^(refs\/heads\/)?(main|prod\/build)$/.test(dst);
+    });
+    if (hits.length) return refusal("DEPLOY-HUMAN-ONLY", "'git push' to " + hits.join(", ") + " ships to production", HUMAN_FIX(command));
+  }
+  const skip = skipsHooks(args, at);
+  if (skip || !mayMakeCommit(args, at) || !commitRefusal) return skip;
+  return verbatimRefusal("PLAYBOOK-NOT-READ", commitRefusal);
+}
+
+function checkGcloud(program, args, command) {
+  if (program === "gsutil") {
+    const sub = args[firstPositional(args, GSUTIL_VALUE_FLAGS)] || "";
+    return /^(rm|rb|mv)$/.test(sub) ? refusal("DEPLOY-HUMAN-ONLY", "'gsutil " + sub + "' deletes stored files", HUMAN_FIX(command)) : null;
+  }
+  // Command words and flag names only, so a quoted log filter such as "textPayload:delete" is not read as a command.
+  const words = args.map((a) => a.split("=")[0]).filter((a) => /^-*[a-z][a-z-]*$/.test(a));
+  if (program !== "gcloud") return null;
+  if (words.some((w) => LIVE_DATA_WORD.test(w)) || (words.includes("firestore") && words.includes("export"))) {
+    return refusal("DEPLOY-HUMAN-ONLY", "this gcloud command deletes, imports or exports live data", HUMAN_FIX(command));
+  }
+  return null;
+}
+
+function globRegex(segment) {
+  let out = "";
+  for (let i = 0; i < segment.length; i++) {
+    const c = segment[i];
+    if (c === "*") out += ".*";
+    else if (c === "?") out += ".";
+    else if (c === "[") {
+      const end = segment.indexOf("]", i + 1);
+      if (end === -1) out += "\\[";
+      else { out += "[" + segment.slice(i + 1, end).replace(/^!/, "^").replace(/\\/g, "\\\\") + "]"; i = end; }
+    } else out += c.replace(/[.+^${}()|\\]/g, "\\$&");
+  }
+  try {
+    return new RegExp("^" + out + "$");
+  } catch {
+    return null;
+  }
+}
+
+// True when a path a command writes is a pass store: by its path, by a stamp's own name, or by a glob (with at least
+// four literal characters, so rm -rf /tmp/x/* stays allowed) that would expand to one and to no ordinary name.
+function storeTarget(arg) {
+  if (PASS_STORE.test(arg) || STAMP_NAME.test(arg)) return true;
+  return arg.split("/").some((segment) => {
+    if (!/[*?[]/.test(segment) || segment.replace(/[*?[\]!]/g, "").length < 4) return false;
+    const glob = globRegex(segment);
+    return glob !== null && STORE_SAMPLES.some((name) => glob.test(name)) && !ORDINARY_NAMES.some((name) => glob.test(name));
+  });
+}
+
+const forgedPass = () => refusal(
+  "CHECK-PASS-FORGED",
+  "a check pass written by hand makes a red check print 'already passed' in the hooks and the merge gate; only run-checks.sh and gate-runner.js record a pass, after the check ran green",
+  "Fix: run the check: scripts/verify/run-checks.sh --commit HEAD (or --staged, --all); it records the pass itself. To make a check run again, set PARENTODO_GATE_NO_CACHE=1.",
+);
+
+// A command that writes a check pass store, or null. Reading the store (cat, ls, git for-each-ref) and looking a pass up
+// (check-stamps.js lookup) stay allowed. The guard is lexical: a path built from variables at run time
+// (n=parentodo-replay; ... .git/$n-cache/x) is beyond it. The runners make such a forgery visible instead: a replay
+// hit names the run, commit and writer log it came from (lib/replay-cache.sh).
+function checkPassStore(program, args) {
+  const name = program.split("/").pop();
+  // A cd into a store makes every later write there a bare file name, in this call or the next.
+  if (name === "cd" || name === "pushd") return args.some((a) => storeTarget(a)) ? forgedPass() : null;
+  if (name === "check-stamps.js") return args[0] === "record" ? forgedPass() : null;
+  if (name === "node") {
+    const at = args.findIndex((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a));
+    const script = at === -1 ? "" : args[at].includes("=") ? args[at].split("=").slice(1).join("=") : args[at + 1] || "";
+    const forged = (/check-stamps/.test(script) || PASS_STORE.test(script)) ? forgedPass() : null;
+    if (forged) return forged;
+  }
+  for (let i = 0; i < args.length; i++) {
+    const redirect = REDIRECT.exec(args[i]);
+    if (redirect && storeTarget(args[i].length > redirect[0].length ? args[i].slice(redirect[0].length) : args[i + 1] || "")) return forgedPass();
+  }
+  if (name === "git") {
+    const at = firstPositional(args, GIT_VALUE_FLAGS);
+    const rest = args.slice(at + 1);
+    if (args[at] === "update-ref" && rest.includes("--stdin")) return forgedPass();
+    return REF_WRITING_GIT.has(args[at]) && rest.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
+  }
+  if (EXTRACTORS.has(name)) return args.some((a) => storeTarget(a) || GIT_DIR_ROOT.test(a)) ? forgedPass() : null;
+  return FILE_WRITERS.has(name) && args.some((a) => storeTarget(a) || GIT_DIR_ROOT.test(a)) ? forgedPass() : null;
+}
+
+// True when a command runs a build or check runner (directly, through bash, node or buildslot).
+function runsBuildRunner(program, args) {
+  return [program, ...args.slice(0, 3)].some((word) => BUILD_RUNNERS.has(String(word).split("/").pop()));
+}
+
+function checkScript(name, args, command) {
+  if (DATA_SCRIPT.test(name) && !/\.test\.js$/.test(name)) {
+    const emulator = args.some((a) => a.startsWith("--emulator"));
+    if (args.includes("--apply") && !emulator) {
+      return refusal("DEPLOY-HUMAN-ONLY", name + " --apply writes or deletes live Firestore data (a data migration)", HUMAN_FIX(command));
+    }
+    return null;
+  }
+  if (name === "local-build.sh") {
+    const at = args.indexOf("--deploy");
+    const target = at === -1 ? (args.find((a) => a.startsWith("--deploy=")) || "").split("=")[1] : args[at + 1];
+    if (target === "prod") return refusal("DEPLOY-HUMAN-ONLY", "'local-build.sh --deploy prod' publishes the production app", HUMAN_FIX(command));
+    if (target) {
+      return refusal(
+        "DEPLOY-USE-WRAPPER",
+        "'local-build.sh --deploy " + target + "' uploads without the release gate",
+        "Fix: run scripts/release/tf-deploy.sh --app-only (it checks the release gate first).",
+      );
+    }
+  }
+  return null;
+}
+
+module.exports = {
+  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
+  runsBuildRunner,
+};

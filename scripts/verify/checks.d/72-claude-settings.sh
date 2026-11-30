@@ -10,6 +10,6 @@ case "$mode" in --staged|--all) ;; *) echo "CLAUDE-SETTINGS: unknown mode '$mode
 if [ "$mode" = --staged ]; then
   # Deletions count: removing a file a skill, a link or a hook needs is a finding.
   source scripts/verify/lib/select.sh
-  select_staged CLAUDE-SETTINGS -- .claude/ scripts/verify/agent-command-policy.js scripts/verify/agent-command-shell.js scripts/verify/agent-command-rules.js
+  select_staged CLAUDE-SETTINGS -- .claude/ .agents/playbooks/ scripts/verify/agent-command-policy.js scripts/verify/agent-command-shell.js scripts/verify/agent-command-rules.js scripts/verify/agent-command-lex.js
 fi
 exec node scripts/verify/check-claude-settings.js --root "$root"

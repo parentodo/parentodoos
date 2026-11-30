@@ -12,7 +12,8 @@ const test = require("node:test");
 const libSource = path.join(__dirname, "emulator-lib.sh");
 
 // mode: "slow" logs a new line every 5 s for 90 s, then is ready; "silent" logs once and then nothing; "spam" logs the
-// same line every second and is never ready; "exits" logs once and exits 1. stall: PARENTODO_EMULATOR_STALL_SECONDS,
+// same line every second and is never ready (both first wait FIRST_LINE_DELAY, as a fork on a loaded imac did); "mute" never writes a line;
+// "exits" logs once and exits 1. stall: PARENTODO_EMULATOR_STALL_SECONDS,
 // unset for the default. staleLock: a lock dir that many seconds old with no holder file, left by a start KILLed
 // between its mkdir and its holder write.
 function startSuite(t, { mode, stall, staleLock }) {
@@ -37,10 +38,14 @@ case "$STUB_MODE" in
     echo "All emulators ready! It is now safe to connect your app."
     exec /bin/sleep 600 ;;
   silent)
+    /bin/sleep "$FIRST_LINE_DELAY"
     echo "i  functions: Loading functions definitions"
     exec /bin/sleep 600 ;;
   spam)
+    /bin/sleep "$FIRST_LINE_DELAY"
     while :; do echo "i  functions: Loading functions definitions"; /bin/sleep 1; done ;;
+  mute)
+    exec /bin/sleep 600 ;;
   exits)
     echo "Error: the functions emulator could not load its code"
     exit 1 ;;
@@ -57,6 +62,15 @@ emulator_rules_enforced() { return 0; }
 _emu_ensure_function_deps() { :; }
 _emu_write_config() { printf '{}\\n' > "$EMU_FIREBASE_CONFIG"; }
 stop_emulator_pid() { pkill -P "$1" 2>/dev/null || true; kill "$1" 2>/dev/null || true; echo "stopped $1"; }
+# The start's stall window opens once the fake emulator has written its first line, so the stall cases test a quiet
+# log and not a slow fork: on a loaded imac that line came after a 3 s window had already run out (issue 121).
+eval "_emu_window_start() $(declare -f _emu_progress_reset | tail -n +2)"
+_emu_progress_reset() {
+  local pid
+  pid=$(cat "$EMU_PID_FILE" 2>/dev/null || true)
+  while [ "$STUB_MODE" != mute ] && [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ ! -s "$EMU_LOG_FILE" ]; do /bin/sleep 0.1; done
+  _emu_window_start
+}
 REPO="$(cd "$2" && pwd -P)"
 ( _emu_init_scope "$REPO"; rm -rf "$EMU_STATE_DIR" "$EMU_LOCK_DIR"; printf 'STATE_DIR=%s\\n' "$EMU_STATE_DIR"
   if [ -n "$STALE_LOCK" ]; then
@@ -67,7 +81,7 @@ if start_or_reuse_emulators "$REPO"; then echo START=pass; else echo START=refus
 cleanup_emulators >/dev/null 2>&1 || true
 `, { mode: 0o755 });
   const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}`, PARENTODO_EMULATOR_PORT_OFFSET: "10",
-    STUB_MODE: mode, READY_FLAG: ready, STALE_LOCK: staleLock === undefined ? "" : String(staleLock) };
+    PARENTODO_EMULATOR_LEASE_DIR: root, STUB_MODE: mode, READY_FLAG: ready, FIRST_LINE_DELAY: String(FIRST_LINE_DELAY), STALE_LOCK: staleLock === undefined ? "" : String(staleLock) };
   delete env.PARENTODO_EMULATOR_STALL_SECONDS;
   if (stall !== undefined) env.PARENTODO_EMULATOR_STALL_SECONDS = String(stall);
   return new Promise((resolve) => {
@@ -92,6 +106,8 @@ cleanup_emulators >/dev/null 2>&1 || true
 
 // Each case has a wide limit (owner order 2026-11-26) only so that a start that waits forever fails instead of hanging.
 const LIMIT = { timeout: 600000 };
+// Longer than the 3 s stall window of the two stall cases (issue 121).
+const FIRST_LINE_DELAY = 5;
 
 test("a start that takes 90 s while its log keeps growing is waited for and passes", LIMIT, async (t) => {
   const result = await startSuite(t, { mode: "slow" });
@@ -113,6 +129,13 @@ test("a start whose log repeats one line fails as stalled and names that line", 
   const result = await startSuite(t, { mode: "spam", stall: 3 });
   assert.equal(result.start, "refused", result.output);
   assert.match(result.output, /ERROR: Emulators are not ready and the last line of \S+emulators\.log has not changed for 3s, so the start is stalled; stopping it\. Its last log line: i {2}functions: Loading functions definitions/, result.output);
+  assert.match(result.output, /stopped \d+/, "the stalled emulator was not stopped");
+});
+
+test("a start whose emulator never writes a line fails as stalled with an empty log", LIMIT, async (t) => {
+  const result = await startSuite(t, { mode: "mute", stall: 3 });
+  assert.equal(result.start, "refused", result.output);
+  assert.match(result.output, /has not changed for 3s, so the start is stalled; stopping it\. Its last log line: <the log is empty>/, result.output);
   assert.match(result.output, /stopped \d+/, "the stalled emulator was not stopped");
 });
 

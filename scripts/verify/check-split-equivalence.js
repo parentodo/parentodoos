@@ -411,8 +411,9 @@ function lineOf(text, needle) {
 
 // Git-hook check (scripts/verify/checks.d/63-test-renames.sh). --staged: when the index changes a test file or the
 // rename list, the staged tree against HEAD. --all: HEAD against every merge base it has with dev/build and
-// origin/dev/build (lib/landing-base.js: the remote side of a push to dev/build, never HEAD itself; with no base it
-// fails), the range a landing checks; a finding against any base fails. One line per finding in the checks.d form.
+// origin/dev/build (lib/landing-base.js: the remote side of a push to dev/build, HEAD itself only for a lane push of a
+// landed head; with no base it fails), the range a landing checks; a finding against any base fails. One line per
+// finding in the checks.d form.
 function hookMain(mode) {
   let bases;
   let head;
