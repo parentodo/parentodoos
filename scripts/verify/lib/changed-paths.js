@@ -24,6 +24,7 @@ const { execFileSync } = require("node:child_process");
 const HARNESS = [
   { re: /^scripts\/verify\/run-checks\.sh$/, why: "the runner, which picks the mode and the tree of every check" },
   { re: /^scripts\/verify\/lib\/changed-paths\.js$/, why: "this lister and HARNESS, which pick the run of a lane push and the files a --staged check sees" },
+  { re: /^scripts\/verify\/lib\/tree-bytes\.js$/, why: "the clean-tree check, whose verdict decides whether a check runs and a pass counts" },
   { re: /^scripts\/verify\/check-stamps\.js$/, why: "the pass store, whose hit skips a check" },
   { re: /^scripts\/build\/git-hooks\//, why: "the hooks, which pick the runner mode and the base of a range" },
   { re: /^\.githooks\//, why: "the old hook folder" },
