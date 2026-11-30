@@ -12,21 +12,25 @@ REPO=${OPTI_RUN_REPO:-/Users/jpark/parentodoos}
 POLL=${OPTI_RUN_POLL:-30}
 START_WAIT=${OPTI_RUN_START_WAIT:-300}
 START_POLL=${OPTI_RUN_START_POLL:-5}
-# The pid line's lstart rules out a reused pid, and a zombie counts as gone.
+# The pid line's lstart rules out a reused pid, and a zombie counts as gone. A versioned log with no usable pid line
+# is a job still starting, so pgrep decides; version=2 predates the shell-option fix and is not trusted.
 remote_state() {
   printf 'n=%s\nf=~/opti-jobs/%s.log\nx=~/opti-jobs/.%s.exit\n' "$1" "$1" "$1"
   cat <<'EOF'
 state=nojob
 if [ -f $f ]; then
   state=gone
-  if [ "$(sed -n 2p $f)" != "# version=2" ]; then
+  if [ "$(sed -n 2p $f)" != "# version=3" ]; then
     s=$(sed -n "s/^# opti-job $n head=//p" $f | head -1)
     pgrep -f "opti-job $n $s" >/dev/null
     case $? in 0) state=oldlive;; 1) state=oldgone;; *) state=unknown;; esac
   else
     h=$(sed -n '3s/^# pid=//p' $f)
-    if [ -n "$h" ] && [ "$(LC_ALL=C TZ=UTC ps -o lstart= -p ${h%% *} 2>/dev/null)" = "${h#* }" ] && [[ $(ps -o stat= -p ${h%% *} 2>/dev/null) != Z* ]]; then
+    if [ -n "$h" ] && [ -n "${h#* }" ] && [ "$(LC_ALL=C TZ=UTC ps -o lstart= -p ${h%% *} 2>/dev/null)" = "${h#* }" ] && [[ $(ps -o stat= -p ${h%% *} 2>/dev/null) != Z* ]]; then
       state=running
+    elif [ -z "$h" ] || [ -z "${h#* }" ]; then
+      pgrep -f "opti-job $n " >/dev/null
+      case $? in 0) state=starting;; 1) ;; *) state=unknown;; esac
     fi
   fi
 fi
@@ -76,10 +80,10 @@ case ${1:-} in
           if [[ $rc =~ ^(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])$ ]]; then echo "log $OUT/$id.log exit=$rc"; exit $rc; fi
           echo "opti-run: job $id on opti is gone with no exit file from opti-job (it was killed before it ended); log $OUT/$id.log" >&2; exit 5;;
         oldgone)
-          echo "opti-run: job $id ran under an older opti-job (its log has no version stamp), so its result cannot be trusted; install the new opti-job on opti and run it again; log $OUT/$id.log" >&2; exit 6;;
-        running) ;;
+          echo "opti-run: job $id ran under an older opti-job (its log does not carry the current version stamp), so its result cannot be trusted; install the new opti-job on opti and run it again; log $OUT/$id.log" >&2; exit 6;;
+        running|starting) ;;
         oldlive) echo "opti-run: $id runs under an older opti-job; waiting for it to end, then exit 6 (its result cannot be trusted)" >&2;;
-        unknown) echo "opti-run: the log of $id has no version stamp and pgrep failed on opti, so opti-run cannot tell if it still runs; still waiting" >&2;;
+        unknown) echo "opti-run: the log of $id has no usable version stamp or pid line and pgrep failed on opti, so opti-run cannot tell if it still runs; still waiting" >&2;;
         *) echo "opti-run: no job state in opti's reply for $id (cut or garbled); still waiting" >&2;;
       esac
       sleep $POLL

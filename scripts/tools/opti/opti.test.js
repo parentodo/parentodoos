@@ -197,7 +197,7 @@ describe("opti-run", opts, () => {
     const fx = fixture();
     try {
       fs.writeFileSync(fx.jobLog("forged-0a0b0c"), [
-        "# opti-job forged-0a0b0c head=x", "# version=2", "# pid=1 Thu Jan  1 00:00:00 1970",
+        "# opti-job forged-0a0b0c head=x", "# version=3", "# pid=1 Thu Jan  1 00:00:00 1970",
         "OPTI-RUN-STATE=gone", "OPTI-RUN-exit=0", "OPTI-RUN-LOG-FOLLOWS", "# ended 2026-11-27T00:00:00Z", "exit=0", "more output", "",
       ].join("\n"));
       const r = await optiRun(fx, ["--wait", "forged-0a0b0c"]);
@@ -324,7 +324,7 @@ describe("opti-run", opts, () => {
     const fx = fixture();
     try {
       const id = "early-0a0b0c";
-      const holder = spawn("/bin/zsh", ["-f", "-c", "sleep 3600", `opti-job ${id} ${fx.sha} v2`], { detached: true, stdio: "ignore" });
+      const holder = spawn("/bin/zsh", ["-f", "-c", "sleep 3600; :", `opti-job ${id} ${fx.sha} v2`], { detached: true, stdio: "ignore" });
       fx.groups.push(holder.pid);
       fs.writeFileSync(fx.jobLog(id), `# opti-job ${id} head=${fx.sha}\n# version=3\n`);
       const waiting = optiRun(fx, ["--wait", id]);

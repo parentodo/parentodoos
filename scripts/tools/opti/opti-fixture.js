@@ -207,7 +207,7 @@ function jobId(r) {
 
 const PID_WITH_ANOTHER_START = 1;
 function finishedLog(fx, id, code, { body = "", pid = PID_WITH_ANOTHER_START } = {}) {
-  fs.writeFileSync(fx.jobLog(id), `# opti-job ${id} head=x\n# version=2\n# pid=${pid} Thu Jan  1 00:00:00 1970\n# cmd: true\n${body}# ended 2026-11-27T00:00:00Z\nexit=${code}\n`);
+  fs.writeFileSync(fx.jobLog(id), `# opti-job ${id} head=x\n# version=3\n# pid=${pid} Thu Jan  1 00:00:00 1970\n# cmd: true\n${body}# ended 2026-11-27T00:00:00Z\nexit=${code}\n`);
   fs.writeFileSync(exitFile(fx, id), `${code}\n`);
 }
 const exitFile = (fx, id) => path.join(fx.opti, "opti-jobs", `.${id}.exit`);

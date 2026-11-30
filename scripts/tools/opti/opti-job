@@ -13,9 +13,9 @@ exit_file=$J/.$id.exit
 rm -f $exit_file
 exec > $J/$id.log 2>&1
 echo "# opti-job $id head=$sha"
-echo "# version=2"
+echo "# version=3"
 echo "# pid=$$ $(LC_ALL=C TZ=UTC ps -o lstart= -p $$)"
-echo "# cmd: $cmd"
+printf '# cmd: %s\n' "$cmd"
 echo "# queued $(date -u +%FT%TZ) (waits for one of $SLOTS opti job slots, no timeout)"
 mark=$J/.$id.started
 rm -f $mark
