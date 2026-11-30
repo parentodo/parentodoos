@@ -124,7 +124,7 @@ const ALLOW = [
   { file: "scripts/verify/run-checks.sh", scope: "(top)", lines: [
     'stamp_tree=""',
     'stamp_base=""',
-    '[ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"',
+    '[ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"  # green-ok: a checkout that is not clean has no stamp tree, so no pass is read or recorded and every check runs',
     'stamp_tree="$tree"',
     'stamp_base="$(git rev-parse "$head^{tree}")"',
     'stamps=""',
@@ -133,7 +133,7 @@ const ALLOW = [
   { file: "scripts/verify/run-checks.sh", scope: "(top)", lines: [
     'record staged "$stamp_base" ${passed_staged[@]+"${passed_staged[@]}"}',
   ], reason: "writes the check passes; the merge gate still records" },
-  { file: "scripts/verify/run-checks.sh", scope: "(top)", line: 'echo "run-checks: $ran checks passed and $hits had already passed on tree ${stamp_tree:0:12} ($mode on $what)"', reason: "the summary line; under MERGE_GATE=true no check is a hit" },
+  { file: "scripts/verify/run-checks.sh", scope: "(top)", line: 'echo "run-checks: $ran checks passed and $hits had already passed on tree ${stamp_tree:0:12} ($mode on $what)$nothing"', reason: "the summary line; under MERGE_GATE=true no check is a hit" },
   { file: "scripts/verify/run-checks.sh", scope: "record", lines: [
     "node \"$home/scripts/verify/check-stamps.js\" record \"$root\" \"$slot\" \"$stamp_tree\" \"$base\" \"$@\" >/dev/null 2>&1 || true  # green-ok: a pass that is not recorded only means the check runs again",
   ], reason: "writes the check pass; the merge gate still records" },
