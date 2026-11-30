@@ -1,5 +1,7 @@
 # 개인정보 인벤토리: 실제 수집과 선언의 차이 (2026-11-25)
 
+<!-- cites-at: e4752bcd537bb6360b6d17ca8b127ce7fee74f2d -->
+
 작성일 2026-11-25. 기준 브랜치 `origin/docs/account-deletion-research` (`0d6a4782`). 대상은 미국 시장의 iPhone 앱이다. 이 문서는 리서치 기록이다. 법률 판단이나 App Store Connect 제출 결정이 아니다. 근거는 저장소 코드와 아래에 인용한 공개 문서이며, 빌드나 실기기 네트워크 캡처로는 확인하지 않았다.
 
 전제: 계정 삭제 설계([[research/2026-11-25-account-deletion]])에서 오너가 Q7을 (a)로 결정했다. 기기 식별자만 비우고 Crashlytics는 90일 보관하며, 개인정보처리방침에 보관 기간을 적는다.
@@ -61,8 +63,8 @@
 
 - 크래시 스택, 기기·OS 정보는 SDK가 항상 수집한다.
 - 앱이 붙이는 것:
-  - `setUserID(uid)`. 로그인할 때 Firebase uid 전체를 붙인다(`Sources/Store/Auth/SignInService.swift:105`). 로그아웃할 때는 빈 문자열로 바꾼다(`AuthRepository.swift:205`).
-  - 커스텀 키 `auth_provider`(`SignInService.swift:106`).
+  - `setUserID(uid)`. 로그인할 때 Firebase uid 전체를 붙인다(`Sources/ViewModels/LoginViewModel.swift:114`). 로그아웃할 때는 빈 문자열로 바꾼다(`AuthRepository.swift:205`).
+  - 커스텀 키 `auth_provider`(`LoginViewModel.swift:115`).
   - 비치명 오류(`CrashLogger.record`). `DiagnosticEvent`의 `context`에는 uid 앞 8자, 제공자, 동작 이름, `error_description`이 들어간다. SDK의 `NSError.userInfo`는 이메일이 섞일 수 있어 보내지 않는다(`Sources/Models/DiagnosticEvent.swift`).
   - breadcrumb 로그(`CrashLogger.log`). 로그인 단계, Firestore 리스너 오류 문자열, operation id, ATT 상태 같은 내용이다(`UserRepository.swift:57, 110`, `FirestoreTodoSyncStorage.swift:84, 104` 등).
 - Firebase 문서: "Usage dependent: Collects any custom keys, logs, and free-text user IDs that developers attach to crash reports." 출처: https://firebase.google.com/docs/ios/app-store-data-collection

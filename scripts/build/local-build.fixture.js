@@ -124,6 +124,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
   fs.writeFileSync(path.join(iosDir, "Parentodo.xctestplan"), "{}\n");
   fs.writeFileSync(path.join(toolsDir, "validate-siri-artifact.js"),
     'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
+  for (const name of ["privacy-code-scan.js", "privacy-files.js"]) fs.copyFileSync(path.join(__dirname, "..", "verify", name), path.join(verifyDir, name));
   if (fs.existsSync(testPassesPath)) {
     fs.cpSync(path.join(__dirname, "lib"), path.join(buildDir, "lib"), { recursive: true });
   }
@@ -260,8 +261,19 @@ elif [ "$mode" = build-for-testing ]; then
   : > "$derived_data/Build/Products/Parentodo_Parentodo_iphonesimulator26.1-arm64.xctestrun"
 else
   printf 'final-app-build\\n'
-  mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app"
-  mkdir -p "$derived_data/Build/Products/Debug-iphoneos/Parentodo.app"
+  for app in "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app" "$derived_data/Build/Products/Debug-iphoneos/Parentodo.app"; do
+    mkdir -p "$app"
+    case "\${BUILT_INFO_PLIST:-}" in
+      none) ;;
+      "") printf '%s\\n' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict/></plist>' > "$app/Info.plist" ;;
+      *) cp "$BUILT_INFO_PLIST" "$app/Info.plist" ;;
+    esac
+    case "\${BUILT_APP_BINARY:-}" in
+      none) ;;
+      "") cp "${path.join(__dirname, "..", "verify", "fixtures", "privacy-binaries", "clean")}" "$app/Parentodo" ;;
+      *) cp "$BUILT_APP_BINARY" "$app/Parentodo" ;;
+    esac
+  done
 fi
 `,
   );

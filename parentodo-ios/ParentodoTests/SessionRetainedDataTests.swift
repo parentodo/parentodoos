@@ -50,7 +50,6 @@ struct SessionRetainedDataTests {
                     familyRepository: MockFamilyRepository(),
                     todoRepository: MockTodoRepository(),
                     authRepository: auth,
-                    geoRepository: MockGeoRepository(),
                     session: session
                 )
             }
@@ -64,7 +63,7 @@ struct SessionRetainedDataTests {
         harness.auth.stubbedSessionValidationError = SessionEnded(accountGone: false)
         let session = harness.make()
         let viewModel = LoginViewModel(signIn: SignInService(
-            authRepository: harness.auth, userRepository: MockUserRepository(), geoRepository: MockGeoRepository(),
+            authRepository: harness.auth, userRepository: MockUserRepository(),
             session: session
         ))
 

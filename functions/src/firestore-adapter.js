@@ -50,6 +50,7 @@ const {
   purgeExpiredArchivedTodos,
   purgeExpiredTerminalOperations,
   purgeExpiredDeletedFamilies,
+  purgeExpiredInvites,
 } = require("./maintenance");
 const {
   createInviteToken,
@@ -114,6 +115,7 @@ module.exports = {
   dbFor,
   purgeExpiredArchivedTodos,
   purgeExpiredDeletedFamilies,
+  purgeExpiredInvites,
   purgeExpiredTerminalOperations,
   createFamilyInvite,
   lookupFamilyInvite,

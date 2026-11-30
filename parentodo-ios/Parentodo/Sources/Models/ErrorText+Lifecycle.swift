@@ -262,3 +262,13 @@ extension ErrorText {
         )
     }
 }
+
+extension ErrorText {
+    static var memberNotRestored: String {
+        String(
+            localized: "settings.member.restore_failed",
+            defaultValue: "Failed to restore member.",
+            table: "Settings"
+        )
+    }
+}

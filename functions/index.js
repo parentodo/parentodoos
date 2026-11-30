@@ -29,6 +29,7 @@ exports.sweepAccountDeletions = notifications.sweepAccountDeletions;
 exports.purgeExpiredArchivedTodos = notifications.purgeExpiredArchivedTodos;
 exports.purgeExpiredTerminalOperations = notifications.purgeExpiredTerminalOperations;
 exports.purgeExpiredDeletedFamilies = notifications.purgeExpiredDeletedFamilies;
+exports.purgeExpiredInvites = notifications.purgeExpiredInvites;
 exports.resumePendingAnchorRecalculations = notifications.resumePendingAnchorRecalculations;
 exports.purgeExpiredAnchorRecalculations = notifications.purgeExpiredAnchorRecalculations;
 exports.onTodoCreatedParentodoDev = notifications.onTodoCreatedParentodoDev;

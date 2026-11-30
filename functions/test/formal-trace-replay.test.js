@@ -40,6 +40,7 @@ const NOT_COMPLETE_OR_REVERT = {
   purgeExpiredArchivedTodos: "deletes expired archived Todos",
   purgeExpiredTerminalOperations: "deletes operation receipts",
   purgeExpiredDeletedFamilies: "deletes families",
+  purgeExpiredInvites: "deletes expired invites and their short codes; no Todo write",
   resumePendingAnchorRecalculations: "moves windows after an anchor change; writes no status",
   purgeExpiredAnchorRecalculations: "deletes anchor recalculation records",
   onTodoCreatedParentodoDev: "notification trigger",

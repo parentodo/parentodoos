@@ -141,6 +141,9 @@ fi
     path.join(bin, "bundle"),
     `#!/bin/sh
 printf 'bundle %s\\n' "$*" >> "$CALL_LOG"
+if [ -n "\${FASTLANE_LANE_STUB:-}" ]; then
+  /usr/bin/ruby "$FASTLANE_LANE_STUB" "$FASTFILE" dev >> "$CALL_LOG" || exit $?
+fi
 if [ "\${BUNDLE_REWRITES_LOCK:-}" = "1" ]; then
   printf '  x86_64-darwin-25\\n' >> "\${BUNDLE_GEMFILE:-$PWD/Gemfile}.lock"
   git status --porcelain >> "$CALL_LOG.status-during-bundle"
@@ -218,6 +221,49 @@ function runDeployArgs(fixture, args, extraEnv = {}) {
     calls: fs.readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean),
     verifierCalls: fs.readFileSync(callLog + ".verifier", "utf8"),
   };
+}
+
+// The real Fastfile runs under fastlane-lane-stub.rb, with every fastlane action stubbed and the real privacy check.
+// executable: the fixture the archived Parentodo.app runs, "no-app" for an archive with no app, or null for no archive.
+const fastfilePath = path.join(__dirname, "../..", "parentodo-ios", "fastlane", "Fastfile");
+const laneStub = path.join(__dirname, "fastlane-lane-stub.rb");
+const privacyBinaries = path.join(__dirname, "..", "verify", "fixtures", "privacy-binaries");
+const UPLOAD = /upload-symbols|upload_to_testflight/;
+
+function laneEnv(tmp, executable) {
+  const home = path.join(tmp, "home");
+  const uploader = path.join(home, "Library/Developer/Xcode/DerivedData/Parentodo-stub/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols");
+  fs.mkdirSync(path.dirname(uploader), { recursive: true });
+  fs.writeFileSync(uploader, "");
+  const archive = executable === null ? "" : path.join(tmp, "Parentodo.xcarchive");
+  if (archive) fs.mkdirSync(path.join(archive, "Products", "Applications"), { recursive: true });
+  if (archive && executable !== "no-app") {
+    const app = path.join(archive, "Products", "Applications", "Parentodo.app");
+    fs.mkdirSync(app);
+    fs.writeFileSync(path.join(app, "Info.plist"), '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict/></plist>\n');
+    fs.copyFileSync(path.join(privacyBinaries, executable), path.join(app, "Parentodo"));
+  }
+  return { HOME: home, FASTLANE_LANE_STUB: laneStub, FASTFILE: fastfilePath, STUB_ARCHIVE: archive };
+}
+
+function runLane(lane, executable) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fastlane-lane-"));
+  try {
+    const result = spawnSync("/usr/bin/ruby", [laneStub, fastfilePath, lane], { cwd: tmp, encoding: "utf8", env: { ...process.env, ...laneEnv(tmp, executable) } });
+    return { result, calls: result.stdout.trim().split("\n") };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+function assertCheckedBeforeUpload(calls, configuration) {
+  const order = [
+    calls.indexOf("fastlane build_ios_app " + configuration),
+    calls.findIndex((c) => /^privacy-code-scan: \d+ Mach-O files? in the built app link and load no CoreLocation/.test(c)),
+    calls.findIndex((c) => /^sh '\S+upload-symbols' /.test(c)),
+    calls.indexOf("fastlane upload_to_testflight"),
+  ];
+  assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), "archive, privacy check, dSYM upload, TestFlight upload in order:\n" + calls.join("\n"));
 }
 
 function mutateJson(file, mutate) {
@@ -466,4 +512,45 @@ test("unknown options and an empty plan are refused before any check", () => {
   } finally {
     disposeFixture(fixture);
   }
+});
+
+test("tf-deploy uploads the app only after the privacy check passes on the archived app", () => {
+  const fixture = createFixture();
+  try {
+    const { result, calls } = runDeployArgs(fixture, ["--app-only"], laneEnv(fixture.tmp, "clean"));
+    assert.equal(result.status, 0, result.stderr);
+    assertCheckedBeforeUpload(calls, "Debug");
+  } finally {
+    disposeFixture(fixture);
+  }
+});
+
+test("a privacy hit, an archive with no app, or no archive stops tf-deploy before any upload", () => {
+  for (const [executable, evidence] of [
+    ["loc-link.dylib", /otool -L: \/System\/Library\/Frameworks\/CoreLocation\.framework/],
+    ["no-app", /FAIL: no app binary at \S+Parentodo\.xcarchive\/Products\/Applications\/Parentodo\.app\/Parentodo/],
+    [null, /the archive step left no archive/],
+  ]) {
+    const fixture = createFixture();
+    try {
+      const { result, calls } = runDeployArgs(fixture, ["--app-only"], laneEnv(fixture.tmp, executable));
+      assert.notEqual(result.status, 0, String(executable));
+      assert.match(result.stderr, evidence);
+      assert.ok(calls.includes("fastlane build_ios_app Debug"), calls.join("\n"));
+      assert.deepEqual(calls.filter((c) => UPLOAD.test(c)), [], String(executable));
+      assert.doesNotMatch(result.stdout, /Pruning inactive worktree DerivedData|deployment completed/);
+    } finally {
+      disposeFixture(fixture);
+    }
+  }
+});
+
+test("the prod release lane checks the archived Release app before any upload", () => {
+  const clean = runLane("release", "clean");
+  assert.equal(clean.result.status, 0, clean.result.stderr);
+  assertCheckedBeforeUpload(clean.calls, "Release");
+  const hit = runLane("release", "loc-link.dylib");
+  assert.notEqual(hit.result.status, 0);
+  assert.match(hit.result.stderr, /otool -L: \/System\/Library\/Frameworks\/CoreLocation\.framework/);
+  assert.deepEqual(hit.calls.filter((c) => UPLOAD.test(c)), []);
 });

@@ -4,33 +4,11 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const { B, STALE, code, env, filler, fn, landed, repo, staleAt } = require("./check-doc-line-cites.fixture.js");
 
 // DOC_LINE_DRIFT in --all for a number the push itself wrote: it is judged against the commit that wrote its doc line.
 // Train 2 (2026-11-26): 8 stale cites in schedule-shift-rules.md passed, because the code moved inside merge 6e7928b3
 // (and in a merge of a lane that wrote its cites on an older tree) while the doc lines stayed as written.
-const SCRIPT = path.join(__dirname, "check-doc-line-cites.js");
-const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
-const code = (n) => `${Array.from({ length: n }, (_, i) => `const line${i + 1} = ${i + 1};`).join("\n")}\n`;
-const withHelper = (n) => `// helper 1\n// helper 2\n// helper 3\n${code(n)}`;
-
-function repo(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-line-written-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const sh = (...args) => { const r = spawnSync("git", args, { cwd: dir, encoding: "utf8", env }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
-  const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
-  put("scripts/verify/check-doc-line-cites.js", fs.readFileSync(SCRIPT));
-  for (const lib of ["landing-base.js", "changed-paths.js"]) put(`scripts/verify/lib/${lib}`, fs.readFileSync(path.join(__dirname, "lib", lib)));
-  sh("init", "-q", "-b", "main");
-  const commit = (message) => { sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
-  const all = () => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
-  put("src/a.js", withHelper(10));
-  put("docs/a.md", "x\n");
-  commit("base: the helper is above line1");
-  sh("update-ref", "refs/heads/dev/build", "HEAD");
-  return { dir, sh, put, commit, all };
-}
-const STALE = /DOC_LINE_DRIFT: this change moves the text that docs\/a\.md cites as src\/a\.js:10 to line 7 of src\/a\.js, at docs\/a\.md:1\./;
 
 test("--all: a cite the push wrote fails when a merge in the push moves its code, the doc line untouched (train 2, 6e7928b3)", (t) => {
   for (const inResolution of [false, true]) {
@@ -85,9 +63,6 @@ test("--all: a cite the push wrote passes while its code stays, after a fix in a
 });
 
 // Review of 31f6ca38: git blame named the commit that last touched the doc line, not the one that wrote the number.
-const staleAt = (line, cited = "src/a.js", file = "src/a.js") => new RegExp(`DOC_LINE_DRIFT: this change moves the text that docs/a\\.md cites as ${cited.replace(/[./]/g, "\\$&")}:10 to line 7 of ${file.replace(/[./]/g, "\\$&")}, at docs/a\\.md:${line}\\.`);
-const filler = Array.from({ length: 20 }, (_, i) => `filler paragraph ${i + 1}`).join("\n");
-
 test("--all: a written cite stays red after its doc line moves unedited, short and long lines (review finding 1)", (t) => {
   for (const [label, sentence] of [["short", "see src/a.js:10"], ["long", "the shift handler that this paragraph describes lives at src/a.js:10 in detail"]]) {
     const r = repo(t);
@@ -160,18 +135,6 @@ test("--all: a merge resolution that rewords a written cite line and keeps its n
 
 // Train 3 B1 (review-train3.md): 13 cites right at 99c89a97 and wrong at 34e2cd3c passed, each only a terminal note:
 // the cited text was gone (a function rewritten or grown, a line inserted inside) or now in several places.
-function landed(t, source, doc) {
-  const r = repo(t);
-  r.put("src/b.js", source);
-  r.put("docs/a.md", doc);
-  r.commit("a right cite lands");
-  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
-  r.sh("checkout", "-q", "-b", "lane");
-  return r;
-}
-const fn = (name, body) => [`function ${name}() {`, ...body, "}"];
-const B = ["// head", ...fn("quota", ["  const a = 1;", "  return a;"]), ...fn("other", ["  return 2;"])].join("\n") + "\n";
-
 test("--all: an old cite whose text left its line with no one new place fails (train 3 B1)", (t) => {
   for (const [label, after, cite, why] of [
     ["a range rewritten and moved", ["// head", "// new", ...fn("quota", ["  const a = 2;", "  return a;"]), ...fn("other", ["  return 2;"])], "src/b.js:2-5", /changed in this change; its first line is now line 3/],

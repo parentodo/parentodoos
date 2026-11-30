@@ -169,6 +169,7 @@ final class FailingMockTodoRepository: TodoRepositoryProtocol {
         onListenerEvent: @MainActor @escaping (TodoListenerEvent) -> Void
     ) -> ListenerHandle? { nil }
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] { throw MockError() }
+    func fetchMembersFromServer(familyId: String) async throws -> [FamilyMemberInfo] { throw MockError() }
     func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig { throw MockError() }
     func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws { throw MockError() }
     func createCustomTodos(

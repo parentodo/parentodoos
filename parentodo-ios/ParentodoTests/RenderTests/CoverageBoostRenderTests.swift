@@ -19,7 +19,7 @@ struct RootViewRenderTests {
             familyRepository: MockFamilyRepository(),
             loginViewModel: LoginViewModel(signIn: SignInService(
                 authRepository: auth, userRepository: MockUserRepository(),
-                geoRepository: MockGeoRepository(), session: session
+                session: session
             )),
             session: session
         ).environment(appState).environment(store).environment(coordinator)
@@ -46,11 +46,6 @@ struct RootViewRenderTests {
     @Test("renders onboarding flow")
     @MainActor func onboardingFlow() {
         #expect(Self.renderFlow(.onboarding) != nil)
-    }
-
-    @Test("renders att flow")
-    @MainActor func attFlow() {
-        #expect(Self.renderFlow(.att) != nil)
     }
 
     @Test("renders tutorial flow")

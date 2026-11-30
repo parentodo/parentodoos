@@ -103,7 +103,7 @@ struct LoginCardSurfaceTests {
         let auth = MockAuthRepository()
         let viewModel = LoginViewModel(signIn: SignInService(authRepository: auth,
             userRepository: MockUserRepository(),
-            geoRepository: MockGeoRepository(), session: MockSession(auth: auth)))
+            session: MockSession(auth: auth)))
         let appState = RenderTestHelpers.makeAppState(flow: .login)
         let view = LoginView(viewModel: viewModel).environment(appState)
         let size = CGSize(width: 951, height: 669)

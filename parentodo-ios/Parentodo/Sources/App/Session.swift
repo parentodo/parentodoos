@@ -16,7 +16,6 @@ final class SessionGraph {
         familyRepository: FamilyRepositoryProtocol,
         todoRepository: TodoRepositoryProtocol,
         authRepository: AuthRepositoryProtocol,
-        geoRepository: GeoRepositoryProtocol,
         session: SessionSigningOut
     ) {
         self.userRepository = userRepository
@@ -26,14 +25,12 @@ final class SessionGraph {
         loginViewModel = LoginViewModel(
             authRepository: authRepository,
             userRepository: userRepository,
-            geoRepository: geoRepository,
             session: session
         )
     }
 
     static func live(
         authRepository: AuthRepositoryProtocol,
-        geoRepository: GeoRepositoryProtocol,
         session: SessionSigningOut
     ) -> SessionGraph {
         let api = TodoLifecycleAPIClientRepository(clock: .device)
@@ -42,7 +39,6 @@ final class SessionGraph {
             familyRepository: FamilyRepository(),
             todoRepository: TodoRepository(lifecycleAPI: api, serverMutationAPI: api),
             authRepository: authRepository,
-            geoRepository: geoRepository,
             session: session
         )
     }

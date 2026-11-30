@@ -1,5 +1,7 @@
 # 앱 안 계정 삭제 리서치
 
+<!-- cites-at: e4752bcd537bb6360b6d17ca8b127ce7fee74f2d -->
+
 작성일 2026-11-25. 기준 커밋은 `fix/server-pinned-chain-105` 89d467d4다. 이 문서는 리서치이며 동작 계약이 아니다. 전제는 iPhone 전용, 미국 시장 출시다. 새 컬렉션·필드·callable 이름은 모두 **제안**이며 코드·Rules에는 아직 없다.
 
 ## 요약
@@ -108,7 +110,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 
 ### 3.2 가족 구조에서 중요한 사실
 
-- 가족을 만든 부모의 Member 문서 id는 uid 그 자체다(`firestore.rules:1184-1186`, `validBootstrapParentCreate`). 초대로 들어온 부모의 Member id는 무작위다(`functions/src/invites.js:164-178`). 그래서 만든 사람의 uid는 Member 경로와, 그 Member를 가리키는 Todo의 `updated_by`·`completed_by`·`archived_by`에도 들어 있다.
+- 가족을 만든 부모의 Member 문서 id는 uid 그 자체다(`firestore.rules:1184-1186`, `validBootstrapParentCreate`). 초대로 들어온 부모의 Member id는 무작위다(`functions/src/invites.js:165-179`). 그래서 만든 사람의 uid는 Member 경로와, 그 Member를 가리키는 Todo의 `updated_by`·`completed_by`·`archived_by`에도 들어 있다.
 - 소유자 역할은 없다. `created_by`는 정보용이고 아무 권한 판단도 하지 않는다. 부모 수에는 제한이 없다.
 - "가족 나가기"는 클라이언트 트랜잭션 하나다(`parentodo-ios/Parentodo/Sources/Repositories/FamilyDeletionLifecycle+Feature.swift:91-140`).
   - 가족 문서: uid를 `user_ids`·`active_parent_user_ids`에서 빼고 `archived_parent_user_ids`에 넣는다. 남은 활성 부모가 없으면 `deleted_at`, `scheduled_hard_delete_at`(30일 뒤), `deletion_requested_by`를 쓴다.
@@ -129,7 +131,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 
 ### 3.4 서버 밖 식별자
 
-- **Crashlytics.** 로그인 뒤 `setUserID(uid)`를 호출한다(`parentodo-ios/Parentodo/Sources/Store/Auth/SignInService.swift:105`). 크래시 기록은 90일 보관된다(1.6절).
+- **Crashlytics.** 로그인 뒤 `setUserID(uid)`를 호출한다(`parentodo-ios/Parentodo/Sources/ViewModels/LoginViewModel.swift:114`). 크래시 기록은 90일 보관된다(1.6절).
 - **Analytics.** `setUserID`는 쓰지 않는다. 사용자 속성 `family_id`에 가족 id를 넣는다(`parentodo-ios/Parentodo/Sources/Repositories/AnalyticsRepository.swift:20, 45-47`).
 - **Cloud Logging.** 모든 callable 로그에 uid가 찍힌다(`functions/src/callable-logging.js:21-27`). 로그 버킷 보관 기간은 확인하지 않았다.
 

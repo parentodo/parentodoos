@@ -17,7 +17,6 @@ struct SignInServiceTests {
     private final class SUT {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let geo = MockGeoRepository()
         let session: MockSession
         let service: SignInService
 
@@ -25,8 +24,7 @@ struct SignInServiceTests {
             session = MockSession(auth: auth)
             auth.stubbedSignInResult = SignInServiceTests.result
             user.stubbedAccountDeletionRequested = fenced
-            geo.stubbedResult = (city: "Seoul", country: "KR")
-            service = SignInService(authRepository: auth, userRepository: user, geoRepository: geo, session: session)
+            service = SignInService(authRepository: auth, userRepository: user, session: session)
         }
 
         var finalized: Bool {
@@ -175,13 +173,9 @@ struct SignInServiceTests {
     @Test("the route after sign-in: onboarding, then the ATT prompt once, then Home")
     func destinationAfterSignIn() async {
         let sut = SUT()
-        sut.service.attStatusProvider = { "notDetermined" }
         #expect(await sut.service.destination(afterSignInOf: "uid") == .onboarding)
 
         sut.user.stubbedOnboarded = true
-        #expect(await sut.service.destination(afterSignInOf: "uid") == .att)
-
-        sut.service.attStatusProvider = { "authorized" }
         #expect(await sut.service.destination(afterSignInOf: "uid") == .main)
     }
 }

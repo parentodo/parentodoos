@@ -24,7 +24,7 @@ PREFLIGHT_DD_HANDOFF="/tmp/parentodo-preflight-dd-path.$$"
 PREFLIGHT_DD_HANDOFF_OWNED=false
 PREFLIGHT_DD_PATH=""
 DERIVED_DATA_PATH=""
-EMULATORS_STARTED=false
+EMULATOR_CLEANUP_ARMED=false
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 DEVICE=false
@@ -112,6 +112,12 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+# The merge gate's one Xcode, recorded here and pinned for every step: the privacy check of the built app refuses another.
+if [ "$MERGE_GATE" = true ]; then
+  DEVELOPER_DIR="$(env -u DEVELOPER_DIR xcode-select -p)" || { echo "$LOG_PREFIX ERROR: xcode-select -p failed, so the gate has no Xcode. Fix: run xcode-select -s with an installed Xcode." >&2; exit 1; }
+  export DEVELOPER_DIR
+  echo "$LOG_PREFIX gate Xcode: $DEVELOPER_DIR"
+fi
 case "$GATE_ANCHOR_REPLAY_PASS" in
   on) ;;
   off) [ "$MERGE_GATE" != true ] || echo "$LOG_PREFIX ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh" ;;
@@ -172,7 +178,7 @@ cleanup_local_build() {
   local exit_status=$?
   bg_stop_all
   replay_release_simulators
-  if [ "$EMULATORS_STARTED" = true ]; then
+  if [ "$EMULATOR_CLEANUP_ARMED" = true ]; then
     cleanup_emulators || true
   fi
   cleanup_preflight_handoff
@@ -401,6 +407,7 @@ if [ "$DEVICE" = true ]; then
     exit 1
   fi
   node "$SCRIPT_DIR/../tools/validate-siri-artifact.js" "$APP_PATH" | tee "$DERIVED_DATA_PATH/siri-artifact-receipt.json"
+  MERGE_GATE="$MERGE_GATE" node "$SCRIPT_DIR/../verify/privacy-code-scan.js" --built "$APP_PATH" || exit 1
 
   log "Installing on $DEVICE_NAME..."
   xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" 2>&1
@@ -442,6 +449,7 @@ else
     exit 1
   fi
   node "$SCRIPT_DIR/../tools/validate-siri-artifact.js" "$APP_PATH" | tee "$DERIVED_DATA_PATH/siri-artifact-receipt.json"
+  MERGE_GATE="$MERGE_GATE" node "$SCRIPT_DIR/../verify/privacy-code-scan.js" --built "$APP_PATH" || exit 1
 
   # Boot simulator, install, and launch
   log "Booting simulator $SIMULATOR_ID..."
