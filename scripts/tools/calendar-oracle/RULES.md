@@ -66,7 +66,8 @@ P = primitives.py, R = rules.py, G = guide_rules.py. Examples in selfcheck.py ca
 |---|---|
 | goldens.py | G01-G46 (52 rows) with machine-readable inputs; the generator refuses to write unless rules.py reproduces every one |
 | ops.py | O1-O10 enumerations, row formats, chunk digests, the 28-year periodicity self-check, --table |
-| calendar-oracle.py | CLI: default writes parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/, --check, --rows, --table |
+| calendar-oracle.py | CLI and launcher: copies the inputs into a temp root, runs oracle.py there confined by an audit hook, writes parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/ back or compares it byte for byte (--check, --check-quick); --rows, --table |
+| oracle.py | the generator: header, shards, the fixture files, --rows and --table; runs only through calendar-oracle.py |
 | check-cleanroom-log.py | did a clean-room session read outside its folder (exit 0 / 1 / 2) |
 
 ## Primitives (brief item 1)

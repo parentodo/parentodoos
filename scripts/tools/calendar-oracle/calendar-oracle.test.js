@@ -11,7 +11,7 @@ const { spawnSync } = require('node:child_process');
 const DIR = __dirname;
 
 function py(args) {
-  const r = spawnSync('python3', ['-I', ...args], { cwd: DIR, encoding: 'utf8', timeout: 300000 });
+  const r = spawnSync('python3', ['-I', ...args], { cwd: DIR, encoding: 'utf8', timeout: 900000 });
   assert.equal(r.error, undefined, `python3 did not run: ${r.error}`);
   return r;
 }
