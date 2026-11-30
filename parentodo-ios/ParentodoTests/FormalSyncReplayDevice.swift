@@ -14,6 +14,9 @@ final class FormalSyncReplayDevice {
     let gated: FormalSyncGatedStorage
     let repo: TodoRepository
     let store: FamilyDataStore
+    /// This device's LocallyEndedOperationLog (LC5e), on its own UserDefaults suite so no edge sees another's.
+    let ledger: LocallyEndedOperationLog
+    let ledgerSuite: String
     var launches = 0
     var directTask: Task<Void, Never>?
     private(set) var tokens: [UUID: Int] = [:]
@@ -36,6 +39,13 @@ final class FormalSyncReplayDevice {
         repo.clock = { [weak driver] in driver?.repoNow ?? Date(timeIntervalSince1970: 0) }
         repo.operationDrainRetryWait = { _ in try await holds.waitRetry() }
         gated.onWriteOperation = { [weak driver] operation in driver?.name(operation) }
+        let ledgerSuite = "formal-sync.\(host)"
+        guard let defaults = UserDefaults(suiteName: ledgerSuite) else { preconditionFailure("no suite \(ledgerSuite)") }
+        defaults.removePersistentDomain(forName: ledgerSuite)
+        let ledger = LocallyEndedOperationLog(defaults: defaults)
+        repo.locallyEndedOperations = ledger
+        self.ledger = ledger
+        self.ledgerSuite = ledgerSuite
         self.name = name
         self.uid = uid
         self.memberId = FormalSyncClock.memberId(uid)
@@ -52,6 +62,18 @@ final class FormalSyncReplayDevice {
             calendar: { FormalSyncClock.calendar }
         )
         repo.drainLauncher = { [weak self] _ in self?.launches += 1 }
+        store.locallyEndedOperations = ledger
+        // firestore.rules, operations: only an active parent creates (validOperationCreate) or updates
+        // (validOperationUpdate) an op doc, so an inactive actor's create is refused and its ack and failure writes
+        // are denied. A parent who left gets only an op doc that exists and that it wrote (isOwnOperation, LC5g). The
+        // replayed graphs hold no re-join, so a parent who is not active has left.
+        let left = { [weak driver] in driver?.activeParents.contains(uid) == false }
+        let operations = FormalSyncClock.operationPath("")
+        storage.deniesWrite = { _, path in path.hasPrefix(operations) && left() }
+        storage.deniesRead = { path, document in
+            path.hasPrefix(operations) && left() && document?["actor_uid"] as? String != uid
+        }
+        storage.deniesCreate = { path in path.hasPrefix(operations) && left() }
         FormalSyncURLProtocol.register(host: host) { wire, body in
             holds.add(request: wire, body: body)
         }
@@ -116,6 +138,8 @@ enum FormalSyncClock {
     )
 
     static func todoPath(_ todo: String) -> String { "family/\(FormalSyncGraphDriver.familyId)/todos/\(todo)" }
+
+    static let familyPath = "family/\(FormalSyncGraphDriver.familyId)"
 
     static func operationPath(_ id: String) -> String {
         "family/\(FormalSyncGraphDriver.familyId)/operations/\(id)"

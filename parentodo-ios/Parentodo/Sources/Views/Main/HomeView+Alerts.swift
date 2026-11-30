@@ -70,16 +70,21 @@ extension HomeView {
         content.alert(
             AppStrings.common("app.alert.error", defaultValue: "Error"),
             isPresented: Binding(
-                get: { store.mutationError != nil },
-                set: { if !$0 { store.dismissMutationError() } }
+                get: { store.mutationError != nil || store.locallyEndedAlertMessage != nil },
+                set: { if !$0 { dismissMutationAlert() } }
             )
         ) {
             Button(AppStrings.common("app.action.ok", defaultValue: "OK"), role: .cancel) {
-                store.dismissMutationError()
+                dismissMutationAlert()
             }
         } message: {
-            Text(store.mutationError ?? "")
+            Text(store.mutationError ?? store.locallyEndedAlertMessage ?? "")
         }
+    }
+
+    /// A live error first; then an op this device ended itself (LC5e), shown once.
+    private func dismissMutationAlert() {
+        if store.mutationError != nil { store.dismissMutationError() } else { store.dismissLocallyEndedAlert() }
     }
 
     func guideUpdateAlert<Content: View>(_ content: Content) -> some View {

@@ -17447,8 +17447,8 @@
    "CR-RANGE"
   ],
   "generator": "calendar-oracle 1",
-  "python": "3.9.6",
-  "schedule_shift_rules_sha256": "94f3c398ebd85a6cb112efa5e08fad7092f81288c9ad516ceaca9f02bf27bcb7",
+  "python": "3.14.7",
+  "schedule_shift_rules_sha256": "fbdd378be7f8335f6f23a641278a43a13d1ada0767d77f7ec40b2f270a142387",
   "tz_offsets": {
    "range": "2026-01-01T00:00:00Z..2031-01-01T00:00:00Z",
    "zones": {

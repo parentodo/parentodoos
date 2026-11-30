@@ -1373,10 +1373,10 @@ test("the replay table drives the unit pass's skip flags and the replay pass's o
   }
 });
 
-test("the real replay table lists the state graph replay suite", async () => {
+test("the real replay table lists the state graph and sync graph replay suites", async () => {
   const { rows, problems } = parseTable(fs.readFileSync(path.join(__dirname, "replay-suites.txt"), "utf8"));
   assert.deepEqual(problems, []);
-  assert.deepEqual(rows.map((row) => row.suite), ["FormalStateGraphReplayTests", "FormalAnchorGraphReplayTests"]);
+  assert.deepEqual(rows.map((row) => row.suite), ["FormalStateGraphReplayTests", "FormalSyncGraphReplayTests", "FormalAnchorGraphReplayTests"]);
   const anchor = rows.find((row) => row.id === "FormalAnchorGraphReplayRest");
   assert.deepEqual([anchor.fields["merge-gate"], anchor.fields.unit, anchor.fields.env], [["only"], ["keep"], ["TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest"]],
     "the anchor shards run in the merge gate only, beside the unit pass's every-16th shards");

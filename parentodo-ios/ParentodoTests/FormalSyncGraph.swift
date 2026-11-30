@@ -46,7 +46,15 @@ struct FormalSyncGraph: Sendable {
         var words: [Substring] { action.split(separator: " ", omittingEmptySubsequences: false) }
     }
 
-    static let scenarios = ["ShiftOnly", "ToggleOnly", "ScopeChange", "MissedShift", "Reorder"]
+    /// Fixture directories. A directory names its graph; the header's scenario is the cfg's Scenario constant.
+    static let scenarios = ["ShiftOnly", "ToggleOnly", "ScopeChange", "MissedShift", "Reorder", "Deactivate"]
+
+    /// The header scenario of each directory whose landed cfg runs another scenario's script (landed/Deactivate.cfg
+    /// is ShiftOnly plus one Deactivate step).
+    static let modelScenario = ["Deactivate": "ShiftOnly"]
+
+    /// The fixture directory this graph was loaded from; plans, shards and fixture entries are keyed by it.
+    let name: String
 
     let header: Header
     let states: [Substring]
@@ -95,7 +103,7 @@ struct FormalSyncGraph: Sendable {
             witnessEdge[state] = edge
         }
         return FormalSyncGraph(
-            header: header, states: states, edges: edges, edgesBySource: bySource, depth: depth,
+            name: scenario, header: header, states: states, edges: edges, edgesBySource: bySource, depth: depth,
             witnessEdge: witnessEdge
         )
     }

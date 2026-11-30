@@ -249,6 +249,39 @@ test("a row's env reaches its own run alone, is part of its key, and a row may r
   assert.doesNotMatch(callFor(fixture, "unit"), new RegExp(`-skip-testing:ParentodoTests/${A}`), "unit=keep leaves the type in the unit pass");
 });
 
+test("a row's @digest env value becomes the run's input digest, so a tree with other inputs gets another seed", async (t) => {
+  const seed = "TEST_RUNNER_FORMAL_SYNC_REPLAY_SEED";
+  const fixture = replayFixture(t, [A], { [A]: ["tier=sample", "env=TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=sample", seed + "=@digest"].map((c, i) => (i === 2 ? "env=" + c : c)) });
+  const envLog = path.join(fixture.root, "xcodebuild-env.log");
+  const seedOf = () => /TEST_RUNNER_FORMAL_SYNC_REPLAY_SEED=(\S+)/.exec(envByBundle(envLog)[`Parentodo-replay-${A}.xcresult`])?.[1];
+  const first = await fixture.build({ XCODEBUILD_ENV_LOG: envLog, PARENTODO_REPLAY_NO_CACHE: "1" });
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  const one = seedOf();
+  assert.match(one ?? "", /^[0-9a-f]{40}$/, "the seed is the run's input digest");
+  assert.match(first.stdout, new RegExp(`replay-${A} seed ${one.slice(0, 12)}`));
+  fs.rmSync(envLog, { force: true });
+  fs.appendFileSync(path.join(fixture.root, "parentodo-ios", "ParentodoTests", A + ".swift"), "// another tree\n");
+  assert.equal((await fixture.build({ XCODEBUILD_ENV_LOG: envLog, PARENTODO_REPLAY_NO_CACHE: "1" })).status, 0);
+  assert.notEqual(seedOf(), one, "an input edit gives another seed");
+  const failed = await fixture.build({ XCODEBUILD_FAIL_BUNDLE: "replay-" + A, PARENTODO_REPLAY_NO_CACHE: "1" });
+  assert.equal(failed.status, 1, "a failing shard of the seeded row fails the build: " + failed.stdout);
+  assert.match(failed.stdout, new RegExp(`replay-${A} tests FAILED`));
+});
+
+test("the repo's table runs the sync graph replay at a seeded sample tier: a 20-minute budget with a wide timeout", () => {
+  const table = fs.readFileSync(path.join(__dirname, "replay-suites.txt"), "utf8").replace(/#.*$/gm, "").replace(/\\\n/g, " ");
+  const row = table.split("\n").find((line) => /^FormalSyncGraphReplayTests\s/.test(line));
+  assert.ok(row, "a FormalSyncGraphReplayTests row");
+  const columns = row.trim().split(/\s+/);
+  assert.ok(columns.includes("env=TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=sample"), row);
+  assert.ok(columns.includes("env=TEST_RUNNER_FORMAL_SYNC_REPLAY_SEED=@digest"), row);
+  assert.ok(!columns.includes("unit=keep"), "the sample run replaces the unit tier");
+  const seconds = Number((columns.find((c) => c.startsWith("seconds=")) ?? "").slice(8));
+  const limit = Number((columns.find((c) => c.startsWith("timeout=")) ?? "").slice(8).split("/")[0]);
+  assert.ok(seconds > 0 && seconds <= 1200, "the sample's estimate fits the 20-minute budget: " + seconds);
+  assert.ok(limit >= 3 * seconds, "the timeout is several times the estimate (owner order 2026-11-26): " + limit);
+});
+
 test("a row's timeout column limits its run, per CPU, and TEST_TIMEOUT still overrides it", async (t) => {
   const fixture = replayFixture(t, [A, B], { [A]: ["timeout=77/99"] });
   for (const [environment, a, b] of [

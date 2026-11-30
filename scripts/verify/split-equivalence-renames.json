@@ -266,6 +266,13 @@
     "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
   },
   {
+    "file": "parentodo-ios/ParentodoTests/SyncDefectPinTests.swift",
+    "from": "d7InternalCallableErrorStaysQueuedForRetry",
+    "to": "d7MembershipRefusalIsRejected",
+    "reason": "D7 (LC-S5) landed the server fix the old pin named: membership refusals are permission-denied now, so the pin flips as its comment said, from a retryable .server to a terminal .permissionDenied and a rejection.",
+    "commit": "51f9b7116a4abe8a26b3bad3348a9cf6058936a8"
+  },
+  {
     "file": "parentodo-ios/ParentodoTests/TodoLifecycleRequestContractTests.swift",
     "from": "queuedShiftSendsDrainDay",
     "to": "queuedShiftSendsSendTimeZone",
@@ -502,6 +509,13 @@
     "to": "js: a hidden UI viewer refuses before preflight and every suite, and never runs prepare",
     "reason": "The 2 s wall-clock bound failed at 2193 ms under load ~100 although nothing slow ran; the body still proves exit 2, the refusal message, no prepare, no preflight.log and no xcodebuild calls.",
     "commit": "802cbb98274ed853275f71b9eef54a13ac80c386"
+  },
+  {
+    "file": "scripts/build/local-build.test.js",
+    "from": "js: the real replay table lists the state graph replay suite",
+    "to": "js: the real replay table lists the state graph and sync graph replay suites",
+    "reason": "review sync-s2b r1: the same test now also pins the table's second row (FormalSyncGraphReplayTests); it still proves the state graph row.",
+    "commit": "7118c4104333128af803575148a6de1efb1b6bd6"
   },
   {
     "file": "scripts/build/push-std.test.js",

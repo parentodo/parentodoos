@@ -3,6 +3,11 @@
 # changes both). TLC runs on opti; results in SKILL.md. r1 (2026-11-26): the code moved to the model.
 # parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits") and the tombstone
 # guard in validFamilyCreate (ForgedRecreate), which scripts/verify/rules-test-account-deletion.js pins instead.
+# 2026-11-27 (formal/sync-join, merge of fix/lc5-deactivation): 955cb244 adds sweepDepartedParentOperations to the
+# member-update trigger (functions/src/member-triggers.js, functions/src/departed-operations.js). Read against the model,
+# TLC not rerun: the sweep only updates the state of an op doc that exists and is queued, in a transaction that re-reads
+# it, so it writes nothing under a purged family and creates no doc; actor_uid is unchanged, so the "op" references
+# the model counts are the same; it runs before the S0 guard and the cascade and catches its own error.
 # r7 (2026-11-27): step 6 logs deleted_user_dangling_family before it deletes a user linked to a missing family. A log
 # line only: no state or step order the model holds changes.
 # fix/op-identity-mismatch: member-cascade.js now drives an existing epoch archive operation instead of throwing
@@ -39,7 +44,10 @@
 # Merge 931238fb (dev/build 84ad1ebc7 into fix/invite-k8): both sides' notes are kept, and each still holds for the
 # merged code: dev/build's members.js change is r5's, and the lane's account-deletion-steps.js, family-purge.js,
 # invites.js and maintenance.js changes are the #140/F6 note's. No model action changes. TLC was not rerun for this merge.
-sync 931238fbc467b86c6e4a7062cc29f57b98a69e62
+# fix/sync-join-k8 (2026-11-30): merge of dev/build 84ad1ebc7 into formal/sync-join. The joined code holds both
+# sides' covered changes; each note above reads its own change against the model and says no model action changes.
+# TLC was not rerun for the join.
+sync 88ab96487f2d48f2bdb8fefe3a336a4220864139
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js

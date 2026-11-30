@@ -20,7 +20,7 @@
 
 - iOS Sources, `functions/src`, `firestore.rules`에서 `CFBundleShortVersionString|CFBundleVersion|appVersion|buildNumber|minVersion|RemoteConfig|forceUpdate`를 grep하면 0건이다.
 - Firebase Remote Config SDK는 링크하지 않는다(`parentodo-ios/project.yml`의 dependencies에 없음).
-- 앱 설정용 Firestore 문서도 없다. Rules에 `config` 같은 match가 없고, 마지막 `match /{document=**}`(`firestore.rules:1543`)이 나머지를 막는다.
+- 앱 설정용 Firestore 문서도 없다. Rules에 `config` 같은 match가 없고, 마지막 `match /{document=**}`(`firestore.rules:1552`)이 나머지를 막는다.
 - 쓰기에 앱 버전이나 빌드 번호를 싣지 않는다. callable 요청 헤더도 `Content-Type`과 `Authorization`뿐이다(`Sources/Repositories/TodoLifecycleAPIClientTransport.swift:13-14`).
 
 ### 1.2 빌드 번호는 단조 증가가 아니다
@@ -40,7 +40,7 @@
 - 운영 빌드는 `PersistentCacheSettings()`를 쓴다(`Sources/App/FirestoreCachePolicy.swift:4-6`). Firebase 문서: "This optional feature caches a copy of the Cloud Firestore data that your app actively uses, which lets your app access the data while the device is offline. You can write, read, listen to, and query the cached data". 출처: https://firebase.google.com/docs/firestore/manage-data/enable-offline
 - 앱 업데이트는 앱 컨테이너 데이터를 지우지 않으므로 캐시와 대기 쓰기도 남는다고 본다(iOS 일반 동작에서 추론. 실기기로 확인하지 않았다).
 - **새 빌드가 읽지 못하는 작업은 조용히 빠진다.** 작업 목록은 `compactMap`으로 디코드한다(`TodoMutationOperationCodec.swift:95-101`). `schema_version`이 앱의 `TodoMutationOperationSchema.version`(현재 1)과 다르거나, `type`, `actor_member_id`, `state` 같은 필드를 못 읽으면 `nil`이 되어 목록에서 사라진다(`TodoMutationOperationCodec.swift:14-25, 70-79`). 오류도 로그도 없다. 그래서 작업 문서 모양을 바꾸는 릴리스는 예전 모양도 계속 디코드해야 한다. 그렇지 않으면 업데이트 직후 대기 작업이 drain되지 않고 남는다.
-- drain(`TodoMutationQueueRepository.swift:137-163`)은 캐시의 `queued` 작업을 읽어 순서대로 처리한다. Todo 생성 두 경로는 `runTransaction`으로 Todo를 쓴다(`guideCreate`: `TodoMutationQueueRepository.swift:225-240`, `customTodoCreate`: `TodoRepositoryOperationTransactions.swift:11-34, 95-107`). Firebase 문서: "Transactions will fail when the client is offline." 출처: https://firebase.google.com/docs/firestore/manage-data/transactions . 그래서 Todo 문서 쓰기는 온라인일 때만 일어난다.
+- drain(`TodoMutationQueueRepository.swift:137-163`)은 캐시의 `queued` 작업을 읽어 순서대로 처리한다. Todo 생성 두 경로는 `runTransaction`으로 Todo를 쓴다(`guideCreate`: `TodoMutationQueueRepository.swift:233-248`, `customTodoCreate`: `TodoRepositoryOperationTransactions.swift:11-34, 95-107`). Firebase 문서: "Transactions will fail when the client is offline." 출처: https://firebase.google.com/docs/firestore/manage-data/transactions . 그래서 Todo 문서 쓰기는 온라인일 때만 일어난다.
 - 사용자 정의 Todo 생성은 수령증(`customTodoReceipts`)이 없으면 Todo 쓰기 전에 callable `resolveCustomTodoWindow`를 먼저 부른다(`TodoRepositoryOperationTransactions.swift:21-30, 72-84`).
 
 ### 1.5 거부된 작업은 어떻게 되는가
@@ -57,12 +57,12 @@
 
 근거:
 
-- 오류 코드 분류는 `operationErrorCode` 한 곳이다. `TodoLifecycleAPIError`가 아닌 오류는 모두 `.network`다: `guard let lifecycleError = error as? TodoLifecycleAPIError else { return .network }`(`TodoMutationOperationFailure.swift:81-82`).
-- Firestore 오류 코드를 `TodoLifecycleAPIError`로 바꾸는 `clientLifecycleError`는 두 곳에서만 불린다. `TodoRepositoryClientLifecycle.swift:88`과 `TodoRepositoryCustomTodoEdit.swift:90`이다. 두 Todo 생성 drain은 `syncStorage.runTransaction`이 던진 오류를 그대로 올린다(`FirestoreTodoSyncStorage.swift:47-60`, `TodoMutationQueueRepository.swift:181-190`).
-- `network`는 재시도 대상이다(`TodoMutationOperation.swift:29-34`). `TodoMutationTerminalMapper`는 `.remainQueued`를 고르고(`:42-45`), `persistOperationFailure`가 `attempt_count + 1`로 `queued`를 다시 쓴다(`TodoMutationOperationFailure.swift:5-23, 66-68`).
+- 오류 코드 분류는 `operationErrorCode` 한 곳이다. `TodoLifecycleAPIError`가 아닌 오류는 모두 `.network`다: `guard let lifecycleError = error as? TodoLifecycleAPIError else { return .network }`(`TodoMutationOperationFailure.swift:104-105`).
+- Firestore 오류 코드를 `TodoLifecycleAPIError`로 바꾸는 `clientLifecycleError`는 두 곳에서만 불린다. `TodoRepositoryClientLifecycle.swift:88`과 `TodoRepositoryCustomTodoEdit.swift:90`이다. 두 Todo 생성 drain은 `syncStorage.runTransaction`이 던진 오류를 그대로 올린다(`FirestoreTodoSyncStorage.swift:47-60`, `TodoMutationQueueRepository.swift:182-191`).
+- `network`는 재시도 대상이다(`TodoMutationOperation.swift:29-34`). `TodoMutationTerminalMapper`는 `.remainQueued`를 고르고(`:42-45`), `persistOperationFailure`가 `attempt_count + 1`로 `queued`를 다시 쓴다(`TodoMutationOperationFailure.swift:28-46, 89-91`).
 - 재시도 횟수에 상한이 없다. 지연만 최대 16초로 묶인다: `min(... + 1, 5)`, `Duration.seconds(1 << (attempt - 1))`(`TodoOperationDrainState.swift:30-34`). 재시도마다 Rules 평가와 문서 읽기가 다시 일어난다(비용 미측정).
 - **머리 막힘(head-of-line blocking).** drain은 확인되지 않은 첫 작업에서 멈추고 나머지를 처리하지 않는다(`TodoMutationQueueRepository.swift:153-158`). 그래서 거부된 Todo 생성 하나가 같은 사용자의 뒤 작업(완료, 수정, 삭제)을 모두 막는다.
-- callable 오류 분류(`TodoLifecycleAPIErrorMapping.swift:4-29`):
+- callable 오류 분류(`TodoLifecycleAPIErrorMapping.swift` `TodoLifecycleAPIError`):
   - 401/`UNAUTHENTICATED` → `unauthenticated`(남김).
   - 403/`PERMISSION_DENIED` → `permissionDenied`(종료).
   - 404/`NOT_FOUND` → `notFound`(종료).
@@ -90,7 +90,7 @@
 - **비용.** 앱 쪽 판정 하나, 화면 하나, Rules match 하나. 읽기는 실행할 때마다 1회와 리스너다. 새 SDK는 없다.
 - **망가뜨리는 법.**
   - 화면만 막고 drain 게이트를 빼먹는다.
-  - drain 게이트를 `drainOperations`에만 두고 `replay`(`TodoMutationQueueRepository.swift:172-179`)나 Siri 경로에는 두지 않는다.
+  - drain 게이트를 `drainOperations`에만 두고 `replay`(`TodoMutationQueueRepository.swift:173-180`)나 Siri 경로에는 두지 않는다.
   - `writeLevel`을 올리지 않고 쓰기 모양을 바꾼다.
   - 작업 디코더가 예전 모양을 버리게 바꾼다.
   - 업데이트 화면이 로그아웃·계정 삭제까지 막는다(제품 판단, Q4).
@@ -248,4 +248,4 @@ App Review Guidelines(https://developer.apple.com/app-store/review/guidelines/) 
 - **Q4.** (b) 차단 화면은 App Store 버튼, 로그아웃, 계정 삭제를 허용한다.
 - **Q5.** (a) 예전 모양 쓰기가 14일 연속 0건이면 6단계(필수화)로 간다.
 - **Q6.** 둘 다 한다. 앱 drain이 채우고, 서버 트리거가 보정한다(리드 결정).
-- **Q7.** (a) 지금 동작(거부된 Todo 생성은 `queued`로 남아 재시도)을 유지하고 이슈로 기록한다. 에뮬레이터 시험으로 확인한다(6절 첫 줄). 다른 세션(t5h)이 코드 읽기로 같은 결론을 확인했다(`TodoMutationOperationFailure.swift:82`).
+- **Q7.** (a) 지금 동작(거부된 Todo 생성은 `queued`로 남아 재시도)을 유지하고 이슈로 기록한다. 에뮬레이터 시험으로 확인한다(6절 첫 줄). 다른 세션(t5h)이 코드 읽기로 같은 결론을 확인했다(`TodoMutationOperationFailure.swift:105`).

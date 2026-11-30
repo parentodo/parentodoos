@@ -8,11 +8,18 @@ extension FormalSyncGraphDriver {
     /// Waits until every device's code is parked at the holds the target names and no released drain pass or retry
     /// wait is still on its way to its next hold or its end. Matching holds alone are not enough: an ack or a load
     /// that ends a pass removes the device's last hold before the pass commits and finishes, and on a loaded host the
-    /// pass's own awaits can let any number of this loop's yields run first. The deadline bounds a failure.
-    func settle(_ target: FormalSyncState) async -> [String] {
+    /// pass's own awaits can let any number of this loop's yields run first. The deadline bounds a failure only: a step
+    /// that settles returns at once, so the deadline costs a green run nothing. It is 60 s, because a loaded or cold host
+    /// held a step's code off the CPU for more than the old 2 s (a gate sample run failed four shards and two tests in its
+    /// first two minutes; settleWaitsOutASlowHost pins it). Owner order 2026-11-26: wide bounds, never shorter ones.
+    static let settleDeadline: Duration = .seconds(60)
+
+    func settle(
+        _ target: FormalSyncState, within wait: Duration = FormalSyncGraphDriver.settleDeadline
+    ) async -> [String] {
         let expected = expectedHolds(target)
         let clock = ContinuousClock()
-        let deadline = clock.now + .seconds(60)
+        let deadline = clock.now + wait
         var stable = 0
         while true {
             if actualHolds() == expected, !devices.values.contains(where: { isWorking($0) }) {
@@ -22,11 +29,13 @@ extension FormalSyncGraphDriver {
                 stable = 0
             }
             if clock.now > deadline {
+                deadlineHits += 1
                 let actual = actualHolds()
                 let working = devices.filter { isWorking($0.value) }.keys.sorted().map { "\($0) never parked" }
-                return working + Set(actual.keys).union(expected.keys).sorted().compactMap { name in
+                let differences = Set(actual.keys).union(expected.keys).sorted().compactMap { name in
                     actual[name] == expected[name] ? nil : "\(name).holds \(actual[name] ?? []) want \(expected[name] ?? [])"
                 }
+                return ["settle reached its deadline with \(stable) of 4 stable samples"] + working + differences
             }
             await Task.yield()
         }
@@ -64,17 +73,15 @@ extension FormalSyncGraphDriver {
         }
     }
 
-    /// The model splits the drain loop into DrainPick steps the code takes without a suspension: after a load the
-    /// code has already picked the first listed op, and at the end of the list it has already reloaded (again) or
-    /// finished. Compare the model's drain in the code's terms.
+    /// The model picks each listed op in its own DrainPick step, which the code takes without a suspension: after a load
+    /// or after an op returns, the code has already picked the next listed op. Compare the model's drain in the code's
+    /// terms. The model ends a pass in the step where the code does (S2b), so a running model drain is never past its list.
     static func drainView(_ drain: FormalSyncDrain, state: FormalSyncState) -> (run: Bool, again: Bool, hold: String?) {
         guard drain.run else { return (false, drain.again, nil) }
         if !drain.slot.isEmpty { return (true, drain.again, slotHold(drain.slot, origin: "drain", state: state)) }
         if !drain.loaded { return (true, drain.again, "load") }
-        if let next = drain.list.subtracting(drain.confirmed).min() {
-            return (true, drain.again, "\(callKind(next, state)) op\(next) drain")
-        }
-        return drain.again ? (true, false, "load") : (false, false, nil)
+        let next = drain.list.subtracting(drain.confirmed).min()
+        return (true, drain.again, next.map { "\(callKind($0, state)) op\($0) drain" })
     }
 
     private static func slotHold(_ slot: FormalSyncSlot, origin: String, state: FormalSyncState) -> String? {
@@ -96,6 +103,8 @@ extension FormalSyncGraphDriver {
             let code = FormalSyncClock.row(of: server.documents[FormalSyncClock.todoPath(todo)])
             if code != row { found.append("srv.\(todo) \(code.map(String.init(describing:)) ?? "missing") want \(row)") }
         }
+        let active = activeParents
+        if active != target.active { found.append("active \(active.sorted()) want \(target.active.sorted())") }
         let ids = Dictionary(uniqueKeysWithValues: opNumbers.map { ($0.value, $0.key) })
         for op in 1..<target.nextOp {
             let document = ids[op].flatMap { server.documents[FormalSyncClock.operationPath($0)] }
@@ -142,13 +151,19 @@ extension FormalSyncGraphDriver {
         let pending = device.storage.pendingWritePaths.map { opNumber($0.documentID) }
         if pending != model.pending { found.append("pend \(pending) want \(model.pending)") }
         for op in 1..<target.nextOp {
+            // LC5e: the model's cacheOps "ended" is the device's LocallyEndedOperationLog entry, and an ended op's
+            // cached doc is no longer tracked; a pending op still reads "queued" (cacheOp).
+            let ended = ids[op].map { device.ledger.contains(familyId: Self.familyId, operationId: $0) } ?? false
+            let modelEnded = model.cacheOps[op - 1] == "ended"
+            if ended != modelEnded { found.append("cacheOps.op\(op) ended \(ended) want \(modelEnded)") }
+            guard model.cacheOp(op) != "ended" else { continue }
             let cached = ids[op].flatMap { device.storage.cache[FormalSyncClock.operationPath($0)] }
             let state = cached?["state"] as? String ?? "absent"
             if state != model.cacheOp(op) { found.append("cacheOps.op\(op) \(state) want \(model.cacheOp(op))") }
         }
         let reported = Set(store.reportedTerminalOperationIDs.map { opNumber($0) })
         if reported != model.reported { found.append("reported \(reported.sorted()) want \(model.reported.sorted())") }
-        if device.launches != (model.scheduled ? 1 : 0) { found.append("sched \(device.launches) want \(model.scheduled)") }
+        if device.launches != model.scheduled { found.append("sched \(device.launches) want \(model.scheduled)") }
         let retry = device.repo.operationDrainRetries[Self.familyId] != nil
         if retry != model.retry { found.append("retry \(retry) want \(model.retry)") }
         let drain = Self.drainView(model.drain, state: target)
@@ -195,7 +210,7 @@ extension FormalSyncGraphDriver {
 
     /// Answers a held commitChainShift request with the edge's wire reply, in the callable protocol's shape: 200
     /// {result: {ok, updatedTodoIds, updatedTodos, updatedAt, acknowledgedAt}} (callableTodoSnapshot rows, dates as
-    /// ISO strings), or {error: {status, message}} with the HTTP status.
+    /// ISO strings), or {error: {status, message, details: {reason}}} with the HTTP status.
     func answer(_ wire: FormalSyncURLProtocol, _ outcome: Substring, target: FormalSyncState) {
         let reply = Self.reply(outcome, documents: server.documents, rev: target.rev)
         problems += reply.problems
@@ -208,7 +223,11 @@ extension FormalSyncGraphDriver {
         let status = Int(words.first ?? "") ?? 500
         guard status == 200 else {
             let callable = (words.count > 1 ? words[1] : "internal").uppercased().replacingOccurrences(of: "-", with: "_")
-            return (status, ["error": ["status": callable, "message": words.dropFirst(2).joined(separator: " ")]], [])
+            let message = words.dropFirst(2).joined(separator: " ")
+            // callableError sends a mapped reason as details.reason too (index-shared.js); internal has none.
+            var error: [String: Any] = ["status": callable, "message": message]
+            if status != 500 { error["details"] = ["reason": message] }
+            return (status, ["error": error], [])
         }
         var snapshots: [[String: Any]] = []
         var problems: [String] = []

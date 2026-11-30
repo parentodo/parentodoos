@@ -4,7 +4,10 @@
 # run TLC on it, and require TLC to stop on that name. An invariant or property of a decided cfg that no mutant
 # breaks, an anchor that does not match exactly once, or a mutant that stops for another reason fails this script.
 #   .agents/skills/formal-sync-scheduler/mutations.sh [out-dir] [mutant-number ...]
-# Exit codes: 0 every mutant was caught by its invariant, 1 at least one was not, 2 toolchain missing.
+# MUTATIONS_PARSE_ONLY=1 stops before TLC: it applies each mutant, checks that its invariant is listed in its cfg, and
+# runs SANY (the parser) on the mutated model. That proves the anchors and the syntax, not that a mutant is caught.
+# Exit codes: 0 every mutant was caught by its invariant (or parsed, in parse-only mode), 1 at least one was not,
+# 2 toolchain missing.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,8 +27,9 @@ flush() {
   [[ ${#block[@]} -eq 0 ]] && return 0
   local line key value inv="" cfg="" why="" file="" from="" to=""
   for line in "${block[@]}"; do
-    key="${line%%: *}"
-    value="${line#*: }"
+    key="${line%%:*}"
+    value="${line#*:}"
+    value="${value# }"
     case "$key" in
       invariant) inv="$value" ;; cfg) cfg="$value" ;; why) why="$value" ;;
       file) file="$value" ;; from) from="$value" ;; to) to="$value" ;;
@@ -84,11 +88,26 @@ for ((i = 0; i < n; i++)); do
     continue
   fi
   one_cfg="${copy}/mutant.cfg"
+  if [[ "${MUTATIONS_PARSE_ONLY:-0}" == 1 ]]; then
+    parsed=yes
+    listed="$(cfg_names "${copy}/${CFG[i]}")"
+    grep -q -E -e "^(INVARIANTS|PROPERTIES) ${INV[i]}\$" <<<"$listed" || parsed="no (not in that cfg)"
+    sany="${OUT_DIR}/$((i + 1))-${INV[i]}.sany"
+    set +e
+    (cd "$copy" && "$JAVA" -cp "$TLA2TOOLS" tla2sany.SANY SyncScheduler.tla SyncGraph.tla) > "$sany" 2>&1
+    code=$?
+    set -e
+    if [[ $code -ne 0 ]] || grep -q -E '^(\*\*\* Errors|Fatal errors|Parse Error|Semantic errors)' "$sany"; then parsed="no (SANY)"; fi
+    [[ $parsed == yes ]] || failures=$((failures + 1))
+    echo "| $((i + 1)) | ${INV[i]} | ${CFG[i]} | ${WHY[i]} | parse-only | parsed ${parsed} |" >> "$SUMMARY"
+    echo "mutant $((i + 1))/${n}: ${INV[i]} on ${CFG[i]} -> parsed ${parsed}"
+    rm -rf "$copy"
+    continue
+  fi
   keep_only "${copy}/${CFG[i]}" "$one_cfg" "${INV[i]}"
   run_tlc "${copy}/SyncScheduler.tla" "$one_cfg" "${OUT_DIR}/$((i + 1))-${INV[i]}"
   caught=no
-  # The run checks one name only, so a liveness counterexample ("temporal") is that property's.
-  [[ "$TLC_VIOLATED" == "${INV[i]}" || "$TLC_VIOLATED" == temporal ]] && caught=yes
+  stopped_on "${INV[i]}" && caught=yes
   [[ $caught == yes ]] || failures=$((failures + 1))
   echo "| $((i + 1)) | ${INV[i]} | ${CFG[i]} | ${WHY[i]} | ${TLC_VIOLATED:-nothing} | ${caught} |" >> "$SUMMARY"
   echo "mutant $((i + 1))/${n}: ${INV[i]} on ${CFG[i]} -> stopped on ${TLC_VIOLATED:-nothing} (${TLC_SECS} s), caught ${caught}"
@@ -107,5 +126,6 @@ if [[ $failures -gt 0 ]]; then
   echo "MUTATIONS: ${failures} problem(s); see ${SUMMARY}" >&2
   exit 1
 fi
+if [[ "${MUTATIONS_PARSE_ONLY:-0}" == 1 ]]; then echo "MUTATIONS: all ${ran} mutants apply and parse (parse-only: TLC did not run)"; exit 0; fi
 echo "MUTATIONS: all ${ran} mutants caught by their invariant"
 exit 0
