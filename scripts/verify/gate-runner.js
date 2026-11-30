@@ -20,9 +20,8 @@ const { cleanEnv } = require("../build/lib/clean-env");
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
 const KILL_GRACE_MS = 180000;
 
-// A row sees only what clean-env.allow passes, a config home of its own, and MERGE_GATE. It never sees a dev/build lock
-// setting: node passes no inherited fd to a child, so a row holds no lock, and with the gate's lock path it would wait
-// for its own gate.
+// A row never sees a dev/build lock setting: node passes no inherited fd to a child, so it holds no lock, and with the
+// gate's lock path it would wait for its own gate.
 const rowEnv = (env, configHome) => {
   const clean = Object.fromEntries(Object.entries(cleanEnv(env, "row")).filter(([name]) => !name.startsWith("PARENTODO_DEV_LOCK_")));
   return { ...clean, XDG_CONFIG_HOME: configHome, MERGE_GATE: "true" };
