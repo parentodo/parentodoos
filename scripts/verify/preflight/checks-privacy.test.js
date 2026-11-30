@@ -1,5 +1,5 @@
-// check_privacy_code (checks-privacy.sh) runs whatever the script-test stamp says: that stamp's digest leaves app
-// Sources out, and the privacy scan reads them.
+// check_privacy_code (checks-privacy.sh) runs whatever the script-test stamp says: the privacy scan reads app Sources,
+// and a skipped script-test pass must never stand in for it.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -38,9 +38,13 @@ test("after a stamped script-test pass, a Sources-only tracking change skips the
   assert.ok(fs.existsSync(stamp), "the first pass left no stamp");
   writeFile(root, "parentodo-ios/Parentodo/Sources/App/W.swift", "import CoreLocation\n");
   const second = run();
-  assert.match(second.stdout, /record: script_tests info true false skipped: inputs unchanged since the last pass/, "the Sources-only change reran the script tests, so this case proves nothing about the stamp");
-  assert.match(second.stdout, /record: privacy_code refuse false false/, "the privacy check rode the script-test stamp: " + second.stdout);
-  assert.equal(second.status, 2, second.stdout + second.stderr);
+  assert.equal(second.status, 2, "a Sources change is a script-test digest input, so it reruns the tests once: " + second.stdout + second.stderr);
+  // Sources is a digest input (418a9a08b), so the change reruns the tests once and stamps the new tree; the third run
+  // is the one that skips. The privacy scan must refuse there too: it never rides that stamp.
+  const third = run();
+  assert.match(third.stdout, /record: script_tests info true false skipped: inputs unchanged since the last pass/, "the Sources-only change reran the script tests, so this case proves nothing about the stamp");
+  assert.match(third.stdout, /record: privacy_code refuse false false/, "the privacy check rode the script-test stamp: " + third.stdout);
+  assert.equal(third.status, 2, third.stdout + third.stderr);
 });
 
 test("check_privacy_code runs the xcodegen PREFLIGHT_XCODEGEN names, as check_xcodegen_sources does", (t) => {
