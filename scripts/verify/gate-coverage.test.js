@@ -228,7 +228,7 @@ test("an order entry whose row is in no tier, or whose awaited row is missing fr
   assert.throws(() => afterFor("full", gates, { a: "b" }), /'a' waits for 'b', which GATES\.design lacks/);
 });
 
-// A tier ranked above full (calendar) gates what full gates plus its own rows, so a calendar-only train still runs
+// A tier ranked above full (calendar) gates every full row plus its own rows, so a calendar-only train still runs
 // every full row, the run-checks --all row among them, or 14-doc-line-cites would never run on it.
 test("every tier ranked at or above full runs every full row", () => {
   const { RANK } = require("./diff-risk");
