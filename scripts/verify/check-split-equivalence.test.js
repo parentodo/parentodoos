@@ -89,25 +89,6 @@ const { spawnSync } = require("node:child_process");
 
 const SCRIPT = path.join(__dirname, "check-split-equivalence.js");
 
-test("JS test titles in all quote styles are extracted, keyed by title", () => {
-  const files = {
-    "scripts/a.test.js": [
-      'test("double", () => {});',
-      "  it('single', () => {});",
-      "test(`tick`, () => {});",
-      "test(`tick ${1}`, () => {});",
-      "test(",
-      '  "wrapped",',
-      "  () => {},",
-      ");",
-      "  await t.test('sub', () => {});",
-      "const fixture = 'test(\"inside string\", 1)';",
-    ].join("\n"),
-  };
-  const names = [...testNames(files).keys()].sort();
-  assert.deepEqual(names, ["js: double", "js: single", "js: sub", "js: tick", "js: wrapped"]);
-});
-
 test("a JS title moved to another file is not reported missing, a vanished one is", () => {
   const base = { "scripts/a.test.js": 'test("one", () => {});\ntest("two", () => {});' };
   const moved = { "scripts/a.test.js": 'test("one", () => {});', "scripts/b.test.js": 'test("two", () => {});' };
@@ -350,6 +331,7 @@ function hookRepo(t) {
   copy(path.join(verify, "run-checks.sh"), "scripts/verify/run-checks.sh");
   copy(SCRIPT, "scripts/verify/check-split-equivalence.js");
   copy(path.join(verify, "lib", "changed-paths.js"), "scripts/verify/lib/changed-paths.js");
+  copy(path.join(verify, "../../functions/tools/js-tokens.js"), "functions/tools/js-tokens.js");
   copy(path.join(verify, "checks.d", "README"), "scripts/verify/checks.d/README");
   for (const name of fs.readdirSync(path.join(verify, "checks.d")).filter((n) => /rename|split/.test(n))) {
     copy(path.join(verify, "checks.d", name), `scripts/verify/checks.d/${name}`);

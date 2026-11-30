@@ -42,9 +42,12 @@
 # and the trusted refs are writable by the local user. The push run (--range) and the merge gate judge the merged commit
 # in full, so they are the backstop.
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
+# A check with nothing staged to judge records one "skipped: <ID>: ..." line through select_staged
+# (scripts/verify/lib/select.sh) in a folder of this run (PARENTODO_CHECK_SKIP_DIR, one file named PARENTODO_CHECK_NAME per
+# check), and the summary line names those checks ("; 3 had nothing staged to judge: 10, 11, 12").
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
-# run-checks: dynamic scripts/verify/run-checks.sh:337 "$check" -> scripts/verify/checks.d/*.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:409 "$check" -> scripts/verify/checks.d/*.sh
 # run-checks: dynamic scripts/verify/check-stamps.js:89 command -> none
 set -euo pipefail
 
@@ -64,7 +67,7 @@ log_run() {
   [ -n "$hook" ] || return 0
   [[ "$waited" =~ ^[0-9]+(\.[0-9]+)?$ ]] || waited=0
   common="${PARENTODO_HOOK_TIMING_LOG:-}"
-  [ -n "$common" ] || common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/parentodo-hook-timing.log" || return 0
+  [ -n "$common" ] || common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/parentodo-hook-timing.log" || return 0  # green-ok: the hook timing log only measures; a git call that cannot name the common dir skips that log and judges nothing
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$hook" "$(printf '%s' "${tree:--}" | cut -c1-12)" "$asked" "$ran" \
     "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began_at")" "$waited" "$status" >>"$common" || true
 }
@@ -103,11 +106,15 @@ esac
 # The checks verify the repo that holds this runner. Git exports GIT_DIR and GIT_INDEX_FILE to a hook; when another
 # repo's hook calls the runner (an absolute core.hooksPath), those would point at that repo's index.
 home="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-[ "$(git rev-parse --show-toplevel 2>/dev/null || true)" = "$home" ] || unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+caller_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"  # green-ok: git failing reads as "another repo called", which unsets the variables below; the checks then read this repo
+[ "$caller_top" = "$home" ] || unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+# A pathspec switch the caller exports changes what a check's own git pathspec matches: under GIT_LITERAL_PATHSPECS a
+# "*.md" lists nothing, and the check passes with nothing judged.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 cd "$home"
 [ "$mode" != --all ] || [ ! -f scripts/build/lib/gate-hold-check.sh ] || /bin/bash -p scripts/build/lib/gate-hold-check.sh || exit $?
 # A red or stale nightly run is loud here too (never fails the run).
-if [ "$mode" != --commit-msg ] && [ -f "$home/scripts/verify/nightly-status.sh" ]; then /bin/bash -p "$home/scripts/verify/nightly-status.sh" >&2 || true; fi
+if [ "$mode" != --commit-msg ] && [ -f "$home/scripts/verify/nightly-status.sh" ]; then /bin/bash -p "$home/scripts/verify/nightly-status.sh" >&2 || true; fi  # green-ok: nightly-status.sh only prints the NIGHTLY-RED and NIGHTLY-STALE lines; it judges no check, and every check below still runs
 
 root="$home"
 what="the files on disk"
@@ -117,12 +124,15 @@ stamp_base=""
 clean_tree() {
   [ -z "$(git status --porcelain --untracked-files=normal 2>/dev/null || echo dirty)" ] && git rev-parse --verify --quiet 'HEAD^{tree}'
 }
-[ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"
+[ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"  # green-ok: a checkout that is not clean has no stamp tree, so no pass is read or recorded and every check runs
 args=("$mode")
 snapshot=""
 scratch=""
 kept=""
+skips="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-skips.XXXXXX")"
 cleanup() {
+  rm -rf "$skips"
+  [ -n "$scratch" ] || return 0
   [ -z "$snapshot" ] || [ "$snapshot" = "$kept" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
   rm -rf "$scratch"
 }
@@ -199,7 +209,7 @@ if [ "$mode" != --all ]; then
     index="${GIT_INDEX_FILE:-$(git rev-parse --git-path index)}"
     [ ! -f "$index" ] || cp "$index" "$scratch/index"
     tree="$(GIT_INDEX_FILE="$scratch/index" git write-tree)" || refuse "RUN-CHECKS: the staged content cannot be read (git write-tree failed, see the line above), at scripts/verify/run-checks.sh:1. Fix: run git status, finish or abort the merge or rebase it names, then commit again."
-    head="$(git rev-parse --verify --quiet 'HEAD^{commit}' || true)"
+    head="$(git rev-parse --verify --quiet 'HEAD^{commit}' || true)"  # green-ok: no readable HEAD means the empty base below, against which every staged file is new, so the checks judge more, not less
     what="the staged content"
     if [ "$mode" = --staged ] && [ -n "$head" ] && merged="$(merge_scope "$head")"; then
       head="$merged"
@@ -236,7 +246,7 @@ if [ "$mode" != --all ]; then
     if command -v lockf >/dev/null 2>&1; then lockf -s -t 0 9 || return $?
     elif command -v flock >/dev/null 2>&1; then flock -n 9 || return 75
     else return 1; fi
-    ! fill >/dev/null 2>&1 || return 0
+    if fill >/dev/null 2>&1; then return 0; fi
     git worktree remove --force "$kept" >/dev/null 2>&1 || true
     rm -rf "$kept"
     # --force takes the path over from a registration whose folder is gone. Never "git worktree prune": that drops
@@ -305,10 +315,12 @@ declares() { grep -qx "# run-checks: $2" <<<"$(sed -n '1,10p' "$1")"; }
 all_on_pushed=","
 if [ "$mode" = --range ]; then
   for check in "$dir"/[0-9][0-9]-*.sh; do
-    declares "$check" push-range || continue
+    declares "$check" push-range || continue  # green-ok: a check whose declaration cannot be read is no push-range check, so it runs --all on the pushed commit, which judges more
     id="$(basename "$check" .sh)"
     [ -z "$only" ] || [[ "$only" == *",$id,"* ]] || continue
-    hit="$(grep -m 1 -Fxf <(printf '%s\n' "scripts/verify/checks.d/$id.sh"; sed -n '1,10s/^# run-checks: runner //p' "$check") "$scratch/changed")" || [ $? -eq 1 ] || hit="its runner list"
+    rc=0
+    hit="$(grep -m 1 -Fxf <(printf '%s\n' "scripts/verify/checks.d/$id.sh"; sed -n '1,10s/^# run-checks: runner //p' "$check") "$scratch/changed")" || rc=$?
+    case "$rc" in 0|1) ;; *) hit="its runner list" ;; esac
     [ -n "$hit" ] || continue
     printf 'run-checks: %s changes how %s runs (it is on its runner list), so %s runs --all on the pushed commit.\n' "$hit" "$id" "$id" >&2
     all_on_pushed+="$id,"
@@ -323,7 +335,7 @@ lookup() {
   local slot="$1" base="$2" out kind id
   shift 2
   [ -n "$stamp_tree" ] && [ $# -gt 0 ] || return 0
-  out="$(node "$home/scripts/verify/check-stamps.js" lookup "$root" "$slot" "$stamp_tree" "$base" "$@" 2>/dev/null)" || return 0
+  out="$(node "$home/scripts/verify/check-stamps.js" lookup "$root" "$slot" "$stamp_tree" "$base" "$@" 2>/dev/null)" || return 0  # green-ok: no pass read means every check runs
   while read -r kind id; do
     [ -n "$id" ] || continue
     [ "$kind" != hit ] || [ "${MERGE_GATE:-false}" != true ] || kind=tree
@@ -348,6 +360,7 @@ passed_all=()
 passed_staged=()
 
 hits=0
+skipped=()
 failed=""
 # --all: the tree checks without a pass, which run on the snapshot below and not on the files on disk.
 fresh=()
@@ -359,10 +372,16 @@ fi
 delegated=",$(IFS=,; printf '%s' "${fresh[*]-}"),"
 if [ ${#fresh[@]} -gt 0 ]; then
   ran=$((ran + ${#fresh[@]}))
-  "$home/scripts/verify/run-checks.sh" --commit HEAD --only "${delegated:1:${#delegated}-2}" || failed="$failed (the tree checks on HEAD above)"
+  if ! "$home/scripts/verify/run-checks.sh" --commit HEAD --only "${delegated:1:${#delegated}-2}"; then failed="$failed (the tree checks on HEAD above)"; fi
 fi
 jobs="${PARENTODO_CHECK_JOBS:-}"
-[[ "$jobs" =~ ^[1-9][0-9]*$ ]] || jobs=$(( $(sysctl -n hw.logicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2) / 2 ))
+if [[ ! "$jobs" =~ ^[1-9][0-9]*$ ]]; then
+  cores=2
+  if ! cores="$(sysctl -n hw.logicalcpu 2>/dev/null)"; then
+    if ! cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null)"; then cores=2; fi
+  fi
+  jobs=$(( cores / 2 ))
+fi
 [ "$jobs" -ge 1 ] || jobs=1
 # One check with the given arguments, in the given slot (all or staged), in two stages so that checks can run at once
 # and still report in name order. "start" runs it and leaves its output, exit code and seconds in $scratch/out;
@@ -379,19 +398,22 @@ run_check() {
   fi
   if [ "$stage" = start ]; then
     [ "${PARENTODO_CHECKS_TIMING:-}" != 1 ] || began="$(now)"
-    # Descriptor 3 is the terminal: a check writes a progress line there before slow work. GIT_OPTIONAL_LOCKS=0: a
-    # "git status" of one check must not hold the index lock of the tree while another check needs it.
-    (cd "$root" && GIT_OPTIONAL_LOCKS=0 PARENTODO_CHECK_ROOT="$root" "$check" "$@" >"$scratch/out/$name.out" 3>&2 2>&1 9>&-) || status=$?
+    rm -f "$skips/${name%.sh}"
+    # Descriptor 3 is the terminal: a check writes a progress line there before slow work. A check with nothing staged
+    # records its skip file in $skips, named here. GIT_OPTIONAL_LOCKS=0: a "git status" of one check must not hold the
+    # index lock of the tree while another check needs it.
+    (cd "$root" && GIT_OPTIONAL_LOCKS=0 PARENTODO_CHECK_ROOT="$root" PARENTODO_CHECK_SKIP_DIR="$skips" PARENTODO_CHECK_NAME="${name%.sh}" "$check" "$@" >"$scratch/out/$name.out" 3>&2 2>&1 9>&-) || status=$?
     [ -z "$began" ] || perl -e 'printf "%.2f\n", $ARGV[0] - $ARGV[1]' "$(now)" "$began" >"$scratch/out/$name.seconds"
     echo "$status" >"$scratch/out/$name.exit"
     return 0
   fi
   ran=$((ran + 1))
-  status="$(cat "$scratch/out/$name.exit" 2>/dev/null || echo 99)"
-  output="$(cat "$scratch/out/$name.out" 2>/dev/null || true)"
+  status="$(cat "$scratch/out/$name.exit" 2>/dev/null || echo 99)"  # green-ok: a check that left no exit file reports 99 and fails the run, so a read failure is louder, never quieter
+  output="$(cat "$scratch/out/$name.out" 2>/dev/null || true)"  # green-ok: a missing output file leaves the report empty; the exit status still decides the check
   [ ! -f "$scratch/out/$name.seconds" ] || printf '%s %ss\n' "$name" "$(cat "$scratch/out/$name.seconds")" >&2
   rm -f "$scratch/out/$name".*
   if [ "$status" -eq 0 ]; then
+    [ ! -f "$skips/${name%.sh}" ] || skipped+=("${name%%-*}")
     if has_stamp "$slot tree ${name%.sh}"; then
       if [ "$slot" = staged ]; then passed_staged+=("${name%.sh}"); else passed_all+=("${name%.sh}"); fi
     fi
@@ -436,7 +458,7 @@ shopt -s nullglob dotglob
 for check in "$dir"/*; do
   name="${check##*/}"
   [ "$name" != README ] || continue
-  wanted "${name%.sh}" || continue
+  wanted "${name%.sh}" || continue  # green-ok: wanted is the --only/--except predicate itself; a check it leaves out was asked not to run, and it cannot fail on an error
   [[ "$delegated" != *",${name%.sh},"* ]] || continue
   if [[ ! "$name" =~ ^[0-9][0-9]-[a-z0-9-]+\.sh$ ]] || [ ! -f "$check" ]; then
     printf 'RUN-CHECKS: %s is not a check named <NN>-<name>.sh (two digits, a dash, lowercase letters, digits and dashes, then .sh), so it would never run, at scripts/verify/checks.d/%s:1. Fix: rename it to that form, or move it out of checks.d when it is a helper, a fixture or a test.\n' "$name" "$name" >&2
@@ -474,7 +496,7 @@ record() {
   local slot="$1" base="$2"
   shift 2
   [ $# -gt 0 ] || return 0
-  node "$home/scripts/verify/check-stamps.js" record "$root" "$slot" "$stamp_tree" "$base" "$@" >/dev/null 2>&1 || true
+  node "$home/scripts/verify/check-stamps.js" record "$root" "$slot" "$stamp_tree" "$base" "$@" >/dev/null 2>&1 || true  # green-ok: a pass that is not recorded only means the check runs again
 }
 record all - ${passed_all[@]+"${passed_all[@]}"}
 record staged "$stamp_base" ${passed_staged[@]+"${passed_staged[@]}"}
@@ -490,10 +512,12 @@ if [ $((ran + hits)) -eq 0 ]; then
   fi
   refuse "RUN-CHECKS: no check ran, so nothing was verified, at scripts/verify/checks.d. Fix: restore the checks with git checkout dev/build -- scripts/verify/checks.d && git add scripts/verify/checks.d"
 fi
+nothing=""
+[ ${#skipped[@]} -eq 0 ] || nothing="; ${#skipped[@]} had nothing staged to judge: $(IFS=,; printf '%s' "${skipped[*]}" | sed 's/,/, /g')"
 if [ "$hits" -gt 0 ]; then
-  echo "run-checks: $ran checks passed and $hits had already passed on tree ${stamp_tree:0:12} ($mode on $what)"
+  echo "run-checks: $ran checks passed and $hits had already passed on tree ${stamp_tree:0:12} ($mode on $what)$nothing"
 else
-  echo "run-checks: $ran checks passed ($mode on $what)"
+  echo "run-checks: $ran checks passed ($mode on $what)$nothing"
 fi
 
-# run-checks: dynamic scripts/verify/run-checks.sh:99 scripts/build/lib/gate-hold-check.sh -> scripts/build/lib/gate-hold-check.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:119 scripts/build/lib/gate-hold-check.sh -> scripts/build/lib/gate-hold-check.sh

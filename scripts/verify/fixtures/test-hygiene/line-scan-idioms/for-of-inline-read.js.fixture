@@ -1,0 +1,6 @@
+const fs = require("fs");
+test("a", () => {
+  let n = 0;
+  for (const line of fs.readFileSync(__dirname + "/x.js", "utf8").split("\n")) if (line.includes("foo(")) n++;
+  assert.equal(n, 1);
+});

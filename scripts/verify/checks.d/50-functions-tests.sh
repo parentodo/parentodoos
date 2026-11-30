@@ -23,10 +23,10 @@
 # --warm (make setup) only fills that cache; it links nothing, selects nothing and runs no test.
 # --link (run-merge-gate.sh, before any gate row) fills the cache when needed and links it, and runs no test.
 # Usage: $(basename "$0") --staged | --all | --warm | --link   (exit 0 pass, 1 violation)
-# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:64 "$deps" -> scripts/verify/functions-test-deps.js
-# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:148 "$deps" -> scripts/verify/functions-test-deps.js
-# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:149 tools/unit-tests.js -> functions/tools/unit-tests.js
-# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:150 "$deps" -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:68 "$deps" -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:159 "$deps" -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:160 tools/unit-tests.js -> functions/tools/unit-tests.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:161 "$deps" -> scripts/verify/functions-test-deps.js
 # run-checks: dynamic scripts/verify/functions-test-deps.js:156 --require -> scripts/verify/functions-test-trace.js
 # run-checks: dynamic scripts/verify/functions-test-deps.js:157 '...tests.map((test) => path.relative("functions", test))' -> functions/test/*.test.js
 # run-checks: dynamic scripts/verify/functions-test-trace.js:24 "node:module" -> none
@@ -40,6 +40,9 @@ root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
 mode="${1:---all}"
 case "$mode" in --staged|--all|--warm|--link) ;; *) echo "usage: $0 --staged|--all|--warm|--link" >&2; exit 2 ;; esac
 deps="$root/scripts/verify/functions-test-deps.js"
+# Every "source" comes before the first EXIT trap: /bin/bash 3.2 ends a script whose "source" names a missing file
+# with the status of its EXIT trap, which is 0.
+source "$root/scripts/build/lib/functions-deps.sh"
 # Set by an outer node --test (a script test that commits): with it, the node --test below runs no test and exits 0.
 unset NODE_TEST_CONTEXT
 # One line for the person at the terminal: the runner shows a check's output only when it fails.
@@ -48,12 +51,13 @@ say() { { printf '%s\n' "$1" >&3; } 2>/dev/null || printf '%s\n' "$1" >&2; }
 plan=all
 selected=()
 if [ "$mode" = "--staged" ]; then
+  source "$root/scripts/verify/lib/select.sh"
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
   # Every staged path, deletions included: a deleted module changes the tests that load it. Through a file, because a
   # shell variable cannot hold the NUL separators and a git failure must stop the check.
-  (cd "$root" && node scripts/verify/lib/changed-paths.js --staged -z) > "$work/changed"
-  [ -s "$work/changed" ] || exit 0
+  PARENTODO_CHECK_ROOT="$root" select_staged FUNCTIONS
+  printf '%s\0' "${SELECTED[@]}" > "$work/changed"
 fi
 if [ "$mode" != --warm ] && ! command -v node >/dev/null 2>&1; then
   echo "FUNCTIONS:NODE_MISSING: node is not installed, so the Cloud Functions tests cannot run, at functions/package.json:1. Fix: brew install node, or run: make setup INSTALL=1" >&2
@@ -61,10 +65,12 @@ if [ "$mode" != --warm ] && ! command -v node >/dev/null 2>&1; then
 fi
 if [ "$mode" = "--staged" ]; then
   # A selector that cannot answer (missing, crashed, unknown answer) means the full set, never no test.
-  answer="$(node "$deps" --select < "$work/changed" 2> "$work/why")" || answer=""
+  answer="$(node "$deps" --select < "$work/changed" 2> "$work/why")" || answer=""  # green-ok: an empty answer is the broken plan below, which runs the full set
   plan="${answer%%$'\n'*}"
+  if [ "$SELECT_SCOPE" = all ] && [ "$plan" != full ]; then plan=own; fi
   case "$plan" in
-    none) say "$(cat "$work/why")"; exit 0 ;;
+    own) say "FUNCTIONS: full set: the commit changes a script this check runs, sources or loads, or deletes the test beside one" ;;
+    none) say "$(cat "$work/why")"; exit 0 ;;  # green-ok: the selector read the staged paths and found no test that reads one; its line, printed here, says so
     full) say "$(cat "$work/why")" ;;
     some)
       rest=""
@@ -78,9 +84,8 @@ if [ "$mode" = "--staged" ]; then
       if [ "$plan" = broken ] || [ "${#selected[@]}" -eq 0 ]; then plan=broken; else say "$(cat "$work/why")"; fi ;;
     *) plan=broken ;;
   esac
-  [ "$plan" != broken ] || say "FUNCTIONS: full set: selector error: scripts/verify/functions-test-deps.js --select gave no usable answer ($(tail -n 1 "$work/why" 2>/dev/null || true))"
+  [ "$plan" != broken ] || say "FUNCTIONS: full set: selector error: scripts/verify/functions-test-deps.js --select gave no usable answer ($(tail -n 1 "$work/why" 2>/dev/null || true))"  # green-ok: only the selector's last line for this message; the full set runs either way
 fi
-source "$root/scripts/build/lib/functions-deps.sh"
 modules="$root/functions/node_modules"
 lock="$root/functions/package-lock.json"
 cache=""
@@ -137,21 +142,28 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules" \
     fi
     # Two runs can install at once; the first one to finish stays. A rename fails when the target exists, where mv
     # would move the second copy inside the first.
-    node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$stage" "$cache" 2>/dev/null || rm -rf "$stage"
+    if ! node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$stage" "$cache" 2>/dev/null; then
+      rm -rf "$stage"
+      if ! functions_deps_installed "$cache/node_modules"; then
+        echo "FUNCTIONS:NODE_MODULES_MISSING: the installed functions dependencies could not be moved to $cache, and no other run left an install there, at functions/package-lock.json:1. Fix: rm -rf $cache, then run the same git command again." >&2
+        exit 1
+      fi
+    fi
   fi
   functions_install_turn_end "$cache.lock"
   [ "$mode" = --warm ] || ln -sfn "$cache/node_modules" "$modules"
 fi
-case "$mode" in --warm|--link) exit 0 ;; esac
+case "$mode" in --warm|--link) exit 0 ;; esac  # green-ok: --warm and --link fill and link the dependency cache and run no test; the runner never passes them
 status=0
 case "$plan" in
   some) out="$(node "$deps" --run "${selected[@]}" 2>&1)" || status=$? ;;
   broken) out="$(cd "$root/functions" && node tools/unit-tests.js 2>&1)" || status=$? ;;
   *) out="$(node "$deps" --check 2>&1)" || status=$? ;;
 esac
-[ "$status" -ne 0 ] || exit 0
-printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | sed -n '1,20p' >&2 || true
-if ! printf '%s\n' "$out" | grep -E '^FUNCTIONS:' >&2; then
-  echo "FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed (listed above) at functions/test:1. Fix: run cd functions && npm test, then fix each failing test." >&2
+if [ "$status" -ne 0 ]; then
+  printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | sed -n '1,20p' >&2 || true  # green-ok: prints the failing test names when there are any; the check has failed already
+  if ! printf '%s\n' "$out" | grep -E '^FUNCTIONS:' >&2; then
+    echo "FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed (listed above) at functions/test:1. Fix: run cd functions && npm test, then fix each failing test." >&2
+  fi
+  exit 1
 fi
-exit 1

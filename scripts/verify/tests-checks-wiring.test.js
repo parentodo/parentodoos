@@ -19,7 +19,9 @@ const FILES = [
   "scripts/verify/check-test-hygiene.js",
   "scripts/verify/check-pinned-test-values.js",
   "scripts/verify/test-hygiene-lib.js",
+  "scripts/verify/test-line-scan.js",
   "scripts/verify/lib/changed-paths.js",
+  "scripts/verify/lib/select.js",
   "scripts/verify/test-skip-baseline.json",
   "scripts/verify/test-hygiene-baseline.json",
 ];

@@ -257,7 +257,7 @@ test("the rollout wait is the timeoutSeconds of deleteAccount and the account de
   assert.equal(exportedTimeout("index-notifications.js", "sweepAccountDeletions"), ROLLOUT_WAIT_SECONDS);
   const index = fs.readFileSync(path.join(REPO, "functions/index.js"), "utf8");
   for (const [name, line] of [["deleteAccount", "exports.deleteAccount = account.deleteAccount;"], ["sweepAccountDeletions", "exports.sweepAccountDeletions = notifications.sweepAccountDeletions;"], ["purgeExpiredDeletedFamilies", "exports.purgeExpiredDeletedFamilies = notifications.purgeExpiredDeletedFamilies;"]]) {
-    assert.ok(index.split("\n").includes(line), `functions/index.js deploys the export this test reads: ${line}`);
+    assert.ok(index.includes(line), `functions/index.js deploys the export this test reads: ${line}`);
     assert.equal(index.match(new RegExp(`\\bexports\\s*(?:\\.\\s*${name}\\b|\\[\\s*["'\`]${name}["'\`]\\s*\\])`, "g")).length, 1, `functions/index.js assigns ${name} once`);
   }
   assert.doesNotMatch(index, /module\.exports|Object\.assign\(\s*exports/, "functions/index.js binds its exports one assignment at a time");

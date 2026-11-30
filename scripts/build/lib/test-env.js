@@ -19,6 +19,8 @@ const SEALED = [
   "PARENTODO_CHECKS_TIMING",
   // The hook check pool's size, like GATE_JOBS: a test child that inherits it runs a different number of check processes.
   "PARENTODO_CHECK_JOBS",
+  "PARENTODO_CHECK_NAME",
+  "PARENTODO_CHECK_SKIP_DIR",
   // clean-env.sh's restart mark: a child that inherits it is refused as a second restart instead of being cleaned.
   "PARENTODO_CLEAN_ENV_RESTARTED",
   "PARENTODO_CPU_ARCH",

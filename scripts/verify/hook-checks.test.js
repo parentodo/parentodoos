@@ -31,7 +31,7 @@ function sandbox(t, check, files, copies = []) {
   git("init", "-q", "-b", "lane");
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
-  for (const file of [`scripts/verify/checks.d/${check}`, "scripts/verify/lib/changed-paths.js", ...copies]) {
+  for (const file of [`scripts/verify/checks.d/${check}`, "scripts/verify/lib/changed-paths.js", "scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", ...copies]) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.copyFileSync(path.join(root, file), path.join(repo, file));
   }
@@ -113,6 +113,12 @@ test("10-swiftlint --staged lints every tracked file when .swiftlint.yml or the 
   fs.appendFileSync(path.join(repo, "scripts/verify/checks.d/10-swiftlint.sh"), "# an edit\n");
   git("add", "-A");
   assert.equal(run("--staged").status, 1, "a staged copy of the check");
+  git("reset", "-q", "--hard");
+  fs.appendFileSync(path.join(repo, "scripts/verify/lib/changed-paths.js"), "// an edit\n");
+  git("add", "-A");
+  const helper = run("--staged");
+  assert.equal(helper.status, 1, "a staged copy of the listing the select helper loads: " + helper.stdout + helper.stderr);
+  assert.match(helper.stdout, /SWIFTLINT: Line Length Violation: .*LongLine\.swift:5\. Fix: /);
 });
 
 // Review misc-r2 blocker 1: .swiftlint.yml excludes the generated DSColor.swift, so a token commit, whose only staged
@@ -156,6 +162,17 @@ test("12-project-yml refuses bundleIdPrefix, a missing bundle id, and broken YAM
 
 // project.yml:69 at 1156a385: the key was typed at the end of the comment line, so YAML read it as comment text and the
 // phase fell back to dependency analysis. A text match for "basedOnDependencyAnalysis: false" passed it.
+test("12-project-yml fails when grep cannot search project.yml, where a read error passed as no match", (t) => {
+  const { run } = sandbox(t, "12-project-yml.sh", { "parentodo-ios/project.yml": `name: Parentodo\noptions:\n  bundleIdPrefix: com.parentodo\n${YML_OK.slice(16)}` });
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hook-checks-grep-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  const grep = spawnSync("bash", ["-c", "command -v grep"], { encoding: "utf8" }).stdout.trim();
+  fs.writeFileSync(path.join(bin, "grep"), `#!/bin/bash\ncase "$*" in *bundleIdPrefix*) echo "grep: parentodo-ios/project.yml: Input/output error" >&2; exit 2 ;; esac\nexec ${grep} "$@"\n`, { mode: 0o755 });
+  const result = run("--all", { PATH: `${bin}${path.delimiter}${process.env.PATH}` });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /^PROJECT-YML: .*could not be searched \(grep ended with exit 2\).* at parentodo-ios\/project\.yml:1\. Fix: \S/m);
+});
+
 test("12-project-yml refuses the arm phase of 1156a385, whose basedOnDependencyAnalysis sat inside a comment, and a removed arm phase", (t) => {
   const swallowed = ARM_PHASE("        # A fresh clone runs no git hook until something arms it, so this runs on every build.        basedOnDependencyAnalysis: false\n");
   const base = YML_OK.slice(0, YML_OK.indexOf("targetTemplates:"));
@@ -202,11 +219,32 @@ test("13-doc-source-paths passes when the named file exists, and on today's tree
   assert.equal(real.status, 0, real.stdout + real.stderr);
 });
 
+const CRASH = /^(?:Node\.js v\d|(?:\w+)?Error\b.*:)|^\s+at .+:\d+:\d+\)?$|node:internal|Cannot find module|ENOENT|:PARSER_/m;
+function assertVerdict(result, id, label) {
+  const text = result.stdout + result.stderr;
+  assert.equal(result.status, 1, `${label}: ${text}`);
+  assert.match(text, new RegExp(`^${id}: `, "m"), label);
+  assert.doesNotMatch(text, CRASH, `${label} crashed after its finding: ${text}`);
+}
+
+test("assertVerdict refuses a checker that prints its finding and then crashes", () => {
+  const finding = "SHELL-PIPEFAIL: scripts/tools/count.sh runs a pipeline at scripts/tools/count.sh:2. Fix: add set -o pipefail.\n";
+  const crashes = [
+    "node:internal/modules/cjs/loader:1228\n  throw err;\nError: Cannot find module '/x/scripts/verify/shell-parser/package.json'\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1225:15)\n\nNode.js v22.0.0\n",
+    "Error: ENOENT: no such file or directory, open '/x/scripts/verify/shell-parser/package.json'\n",
+    "SHELL-EARLY-EXIT:PARSER_MISSING: npm ci could not install the pinned shell parser\n",
+  ];
+  for (const stderr of crashes) assert.throws(() => assertVerdict({ status: 1, stdout: finding, stderr }, "SHELL-PIPEFAIL", "mutant"), assert.AssertionError, stderr);
+  assert.throws(() => assertVerdict({ status: 0, stdout: finding, stderr: "" }, "SHELL-PIPEFAIL", "wrong exit"), assert.AssertionError);
+  assert.doesNotThrow(() => assertVerdict({ status: 1, stdout: finding, stderr: "" }, "SHELL-PIPEFAIL", "clean"));
+});
+
 // --- the tree under check ---
 // Review finding 1 (2026-11-21): only the pipefail check read the index; the others read the files on disk. The runner
 // now hands every check the tree to read, and each check has to read that tree and no other.
 test("10, 12, 13, 20 and 52 read the tree that PARENTODO_CHECK_ROOT names, not the checkout that holds the check", (t) => {
-  const copies = ["parentodo-ios/.swiftlint.yml", "scripts/verify/check-doc-source-paths.sh", "scripts/verify/check-shell-pipefail.js", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js",
+  const copies = ["parentodo-ios/.swiftlint.yml", "scripts/verify/check-doc-source-paths.sh", "scripts/verify/check-shell-pipefail.js", "scripts/verify/lib/shell-ast.js", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js",
+    "scripts/verify/shell-parser/package.json", "scripts/verify/shell-parser/package-lock.json", "scripts/verify/shell-parser/manifest.sha256", "scripts/build/build-paths.sh",
     ...["10-swiftlint.sh", "13-doc-source-paths.sh", "20-shell-pipefail.sh", "52-require-exports.sh"].map((name) => `scripts/verify/checks.d/${name}`)];
   const tree = sandbox(t, "12-project-yml.sh", {
     "parentodo-ios/project.yml": "name: Parentodo\noptions:\n  bundleIdPrefix: com.parentodo\n",
@@ -220,8 +258,7 @@ test("10, 12, 13, 20 and 52 read the tree that PARENTODO_CHECK_ROOT names, not t
   tree.git("update-index", "--chmod=+x", "scripts/tools/count.sh");
   for (const [check, id] of [["10-swiftlint.sh", "SWIFTLINT"], ["12-project-yml.sh", "PROJECT-YML"], ["13-doc-source-paths.sh", "DOC-PATH"], ["20-shell-pipefail.sh", "SHELL-PIPEFAIL"], ["52-require-exports.sh", "REQUIRE:MISSING_EXPORT"]]) {
     const result = spawnSync("bash", [path.join(root, "scripts/verify/checks.d", check), "--all"], { cwd: root, encoding: "utf8", env: { ...baseEnv, PARENTODO_CHECK_ROOT: tree.repo } });
-    assert.equal(result.status, 1, `${check}: ${result.stdout}${result.stderr}`);
-    assert.match(result.stdout + result.stderr, new RegExp(`^${id}: `, "m"), check);
+    assertVerdict(result, id, check);
     const here = realCheck(check, "--all");
     assert.equal(here.status, 0, `${check} on today's tree: ${here.stdout}${here.stderr}`);
   }
@@ -443,6 +480,17 @@ test("50-functions-tests --staged runs the full set, never none, on a harness ch
   }
 });
 
+test("50-functions-tests --staged runs the full set when only the check or the helper that selects for it is staged", (t) => {
+  const { staged, repo } = stagedSandbox(t);
+  for (const file of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/verify/lib/changed-paths.js"]) {
+    const mark = file.endsWith(".js") ? "// touched" : "# touched";
+    const result = staged(file, fs.readFileSync(path.join(repo, file), "utf8") + "\n" + mark + "\n");
+    assert.equal(result.status, 0, file + ": " + result.stdout + result.stderr);
+    assert.deepEqual(result.ran, ["a", "b"], file);
+    assert.match(result.stderr, new RegExp("^FUNCTIONS: full set \\(2\\): " + file.replace(/\./g, "\\.") + " changed"), file);
+  }
+});
+
 // A lane push ran every check with --all on its tip: the whole functions suite, whatever the push changed.
 test("a lane push (run-checks.sh --range) runs no functions test for a docs range and only the selected ones for a functions change", (t) => {
   const { repo, git, mark } = stagedSandbox(t);
@@ -514,6 +562,22 @@ test("50-functions-tests installs when functions/node_modules or its cache has n
   assert.ok(fs.existsSync(path.join(modules, "dep")), "a folder with files is left as it is");
 });
 
+test("50-functions-tests fails when the installed copy cannot be moved into the cache and no other run left one there", (t) => {
+  const { run, repo } = sandbox(t, "50-functions-tests.sh", {
+    "functions/package.json": '{ "name": "functions" }\n',
+    "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
+    "functions/test/a.test.js": 'require("node:test")("a test", () => {});\n',
+    [DEPS_LIST]: A_TEST_LINES,
+  }, FUNCTIONS_COPIES);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(bin, "npm"), '#!/usr/bin/env bash\nmkdir -p node_modules/firebase-admin && echo "{}" > node_modules/firebase-admin/package.json && echo "{}" > node_modules/.package-lock.json\nmkdir -p "${PWD%.tmp.*}/left-by-a-broken-run"\n', { mode: 0o755 });
+  fs.mkdirSync(path.join(repo, "volume"));
+  const result = run("--all", { PATH: `${bin}:${process.env.PATH}`, PARENTODO_BUILD_VOLUME_ROOT: path.join(repo, "volume") });
+  assert.equal(result.status, 1, "the check passed on a functions/node_modules link that points at no install: " + result.stdout + result.stderr);
+  assert.match(result.stderr, /^FUNCTIONS:NODE_MODULES_MISSING: the installed functions dependencies could not be moved to .*functions-node-modules\/\w+, and no other run left an install there, at functions\/package-lock\.json:1\. Fix: \S/m);
+});
+
 // An interrupted npm ci can leave firebase-admin extracted with no hidden lockfile; the tests then died with
 // MODULE_NOT_FOUND under FUNCTIONS:TESTS_FAILED, which names the wrong fix.
 test("50-functions-tests does not count firebase-admin without npm's .package-lock.json as installed", (t) => {
@@ -546,11 +610,4 @@ test("50-functions-tests does not count firebase-admin without npm's .package-lo
   const partialCache = run("--all", env);
   assert.equal(partialCache.status, 0, partialCache.stdout + partialCache.stderr);
   assert.equal(installs(), 2, "a cache copy without .package-lock.json is installed again");
-});
-
-// --- 80-commit-subject ---
-test("80-commit-subject reads only a commit message: it passes --staged and --all, and declares itself to the runner", () => {
-  assert.equal(realCheck("80-commit-subject.sh", "--staged").status, 0);
-  assert.equal(realCheck("80-commit-subject.sh", "--all").status, 0);
-  assert.match(fs.readFileSync(path.join(root, "scripts/verify/checks.d/80-commit-subject.sh"), "utf8").split("\n").slice(0, 10).join("\n"), /^# run-checks: commit-msg$/m);
 });

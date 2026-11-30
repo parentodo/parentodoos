@@ -454,8 +454,7 @@ test("a failing run leaves no pass stamp, so the next run tests again", (t) => {
   assert.doesNotMatch(second.stdout, /skipped/);
 });
 
-test("every app or test source a script test names is a digest input", () => {
-  const repo = path.join(__dirname, "..", "..");
+function scriptTestsDigestInputs(repo) {
   const listed = spawnSync(
     "bash",
     ["-c", `set -euo pipefail; source "${checksScriptsPath}"; script_tests_digest_inputs "$1"`, "_", repo],
@@ -464,6 +463,29 @@ test("every app or test source a script test names is a digest input", () => {
   assert.equal(listed.status, 0, listed.stderr);
   const inputs = new Set(listed.stdout.split("\n").filter(Boolean));
   assert.ok(inputs.has("scripts/verify/preflight/checks-scripts.sh"), "the digest misses the scripts tree");
+  return inputs;
+}
+
+test("every app or test source a break of the red table edits or removes is a digest input", () => {
+  const repo = path.join(__dirname, "..", "..");
+  const inputs = scriptTestsDigestInputs(repo);
+  const { RED } = require("./red-fixtures");
+  const broken = new Set();
+  for (const entry of Object.values(RED)) {
+    for (const red of entry.reds || []) {
+      for (const step of [...(red.given || []), ...red.breaks]) {
+        const target = step.edit || step.remove || step.to;
+        if (target && /^parentodo-ios\/(Parentodo\/Sources|ParentodoTests|ParentodoUITests)\//.test(target) && fs.existsSync(path.join(repo, target))) broken.add(target);
+      }
+    }
+  }
+  assert.ok(broken.has("parentodo-ios/ParentodoTests/DSMetricTests.swift"), "the rows were not read: row 62 edits DSMetricTests.swift");
+  assert.deepEqual([...broken].filter((target) => !inputs.has(target)), [], "script_tests_digest_inputs must list every file a break changes, read from the table");
+});
+
+test("every app or test source a script test names is a digest input", () => {
+  const repo = path.join(__dirname, "..", "..");
+  const inputs = scriptTestsDigestInputs(repo);
 
   const testFiles = spawnSync("git", ["ls-files", "*.test.js"], { cwd: repo, encoding: "utf8" })
     .stdout.split("\n")

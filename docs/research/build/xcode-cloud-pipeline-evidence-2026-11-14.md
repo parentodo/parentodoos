@@ -113,7 +113,7 @@ dSYM 업로드는 `~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePacka
 | xcodebuild watchdog | `scripts/build/lib/test-pass.sh` (`run_test_pass`의 `kill -0` 감시) | `/tmp` PID 파일과 `kill -0` | 작업 타임아웃으로 대체 가능 |
 | 살아 있는 xcodebuild 탐지 | `scripts/build/xcodebuild-isolated.sh:50-68` | `ps -ww`로 같은 DerivedData 사용자 확인 | VM 안에서만 의미 있음 |
 | 테스트 실행기 탐지 | `scripts/build/xcodebuild-test.sh:138-140` | `pgrep -f`로 같은 DerivedData 사용자 확인 | VM 안에서만 의미 있음 |
-| preflight 프로세스 검사 | `scripts/verify/preflight/checks.sh:261-292`, `checks-scripts.sh:12-79` | DD lock, 오래된 빌드, 시뮬레이터, recorder 위생 | 로컬 검사는 클라우드에서 제외 |
+| preflight 프로세스 검사 | `scripts/verify/preflight/checks.sh:261-292`, `checks-scripts.sh:14-81` | DD lock, 오래된 빌드, 시뮬레이터, recorder 위생 | 로컬 검사는 클라우드에서 제외 |
 
 ### 2.2 워크트리와 DerivedData
 

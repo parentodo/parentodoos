@@ -11,6 +11,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { GATES, afterFor } = require("./diff-risk");
+const { stripComments: stripJsComments } = require("../../functions/tools/js-tokens");
 
 const ROOT = path.resolve(__dirname, "../..");
 const LOCAL_BUILD = "scripts/build/local-build.sh";
@@ -20,14 +21,34 @@ const FUNCTIONS_DEPS = "scripts/verify/functions-test-deps.js";
 const FUNCTIONS_CHECK = "scripts/verify/checks.d/50-functions-tests.sh";
 const VERIFY_ARCH_ROW = /(^|\s)scripts\/verify\/verify-arch\.sh(\s|$)/;
 
-const code = (text) => text.split("\n").filter((l) => !/^\s*(#|\/\/)/.test(l)).join("\n");
+// The file without its comments, whole-line or trailing: a gate row's line inside a comment is not wired. .js goes
+// through the repo's tokenizer, which knows strings, backtick strings and regex literals; everything else is shell.
+const code = (text, rel = "") => (rel.endsWith(".js") ? stripJsComments(text) : stripShellComments(text));
+
+// A "#" starts a comment when it begins a word: at the start of a line or after blank, ";", "|", "&", "(" or "`". Not inside
+// quotes, and not as $#, ${#x} or \#.
+function stripShellComments(text) {
+  return text.split("\n").map((line) => {
+    let quote = null;
+    for (let i = 0; i < line.length; i += 1) {
+      const c = line[i];
+      if (quote) {
+        if (c === "\\" && quote === '"') i += 1;
+        else if (c === quote) quote = null;
+      } else if (c === "\\") i += 1;
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === "#" && (i === 0 || /[\s;|&(`]/.test(line[i - 1]))) return line.slice(0, i);
+    }
+    return line;
+  }).join("\n");
+}
 
 // local-build.sh with every script it sources or runs through "$SCRIPT_DIR/..." inlined after the line that names it,
 // so a check stays found when it moves into a lib file, and the order of the lines is the order they run in.
 function localBuildCode(repo, rel = LOCAL_BUILD, seen = new Set()) {
   if (seen.has(rel)) return "";
   seen.add(rel);
-  return code(repo.read(rel) || "")
+  return code(repo.read(rel) || "", rel)
     .split("\n")
     .map((line) => {
       const named = /"\$SCRIPT_DIR\/([A-Za-z0-9_./-]+\.sh)"/.exec(line);
@@ -108,7 +129,7 @@ function holds(check, rows, repo) {
     expanded.set(repo, { lines: all, fns: shellFunctions(all) });
   }
   // check_script_tests is a function of checks-scripts.sh that preflight-doctor.sh calls; its own check asserts the call.
-  const { lines, fns } = check.file === LOCAL_BUILD ? expanded.get(repo) : { lines: code(repo.read(check.file) || "").split("\n"), fns: [] };
+  const { lines, fns } = check.file === LOCAL_BUILD ? expanded.get(repo) : { lines: code(repo.read(check.file) || "", check.file).split("\n"), fns: [] };
   const from = check.after ? lines.findIndex((l) => check.after.test(l)) : 0;
   const memo = new Map();
   return from !== -1 && lines.some((l, i) => check.line.test(l) && reached(lines, i, from, fns, 0, memo));
@@ -183,6 +204,36 @@ test("deleting any one check is reported by name", () => {
     if (check.executable) assert.deepEqual(missingChecks(GATES.full, { ...disk, executable: (rel) => rel !== check.executable && disk.executable(rel) }), [check.name], check.name + " not executable");
   }
 });
+
+test("a check's line that survives only in a trailing comment is reported missing", () => {
+  let mutated = 0;
+  for (const check of CHECKS.filter((c) => c.line)) {
+    const cut = { ...disk, read: (rel) => commentOut(disk.read(rel), check.line, rel.endsWith(".js") ? "//" : "#") };
+    const before = [...new Set([check.file, ...(check.file === LOCAL_BUILD ? localBuildFiles() : [])])].filter((rel) => commentOut(disk.read(rel), check.line, "#") !== disk.read(rel));
+    if (!before.length) continue;
+    mutated += 1;
+    assert.deepEqual(missingChecks(GATES.full, cut), [check.name], check.name);
+  }
+  assert.ok(mutated >= 10, "only " + mutated + " checks had a line to move into a comment");
+});
+
+function commentOut(text, pattern, marker) {
+  if (text === null) return text;
+  const lines = text.split("\n");
+  const out = [];
+  for (const line of lines) {
+    if (!pattern.test(line)) { out.push(line); continue; }
+    let host = out.length - 1;
+    while (host >= 0 && (/^\s*($|#|\/\/|\}\s*$)/.test(out[host]) || /\\$/.test(out[host]))) host -= 1;
+    if (host < 0) return text;
+    out[host] += " " + marker + " " + line.trim();
+  }
+  return out.join("\n");
+}
+
+function localBuildFiles() {
+  return fs.readdirSync(path.join(ROOT, "scripts/build"), { recursive: true }).filter((n) => n.endsWith(".sh")).map((n) => "scripts/build/" + n);
+}
 
 test("dropping a phase from the local-build row, or the row itself, reports the checks that phase runs", () => {
   const row = GATES.full.find((r) => LOCAL_BUILD_ROW.test(r));

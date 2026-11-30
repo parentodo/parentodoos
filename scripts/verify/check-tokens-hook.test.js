@@ -19,6 +19,8 @@ const FILES = [
   "scripts/tools/token-contrast-baseline.json",
   "scripts/verify/checks.d/41-tokens.sh",
   "scripts/verify/lib/changed-paths.js",
+  "scripts/verify/lib/select.js",
+  "scripts/verify/lib/select.sh",
 ];
 const g = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8" });
 
@@ -48,7 +50,8 @@ test("staged: tokens.json staged while the generated files are not fails and nam
   g(root, "add", "tokens/tokens.json");
   const r = hook(root, "--staged");
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stderr, /DSFont\.swift is generated\. Do not edit it\. Change tokens\/tokens\.json, then run: node scripts\/tools\/generate-tokens\.js/);
+  assert.match(r.stderr, new RegExp(`^TOKENS: ${TOKEN_DIR}/DSFont\\.swift does not match tokens/tokens\\.json.* at ${TOKEN_DIR}/DSFont\\.swift:1\\. Fix: .*[Cc]hange tokens/tokens\\.json, then run: node scripts/tools/generate-tokens\\.js`, "m"));
+  assert.doesNotMatch(r.stderr, /^error: \[TOKENS\]/m);
 });
 
 test("staged: a working-tree regeneration that is not staged does not hide the stale index", (t) => {
@@ -79,7 +82,41 @@ test("staged: a stale token commit with thousands of other staged files is still
   execFileSync("git", ["update-index", "--index-info"], { cwd: root, input: many });
   const r = hook(root, "--staged");
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stderr, /DSFont\.swift is generated/);
+  assert.match(r.stderr, /^TOKENS: .*DSFont\.swift does not match tokens\/tokens\.json/m);
+});
+
+test("staged: a tokens.json the generator cannot read fails with the generator's own words", (t) => {
+  const root = repoWithTokens(t);
+  fs.writeFileSync(path.join(root, "tokens/tokens.json"), "{\n");
+  g(root, "add", "tokens/tokens.json");
+  const r = hook(root, "--staged");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /SyntaxError/);
+  assert.match(r.stderr, /^TOKENS: the generator stopped before it compared the token files \(SyntaxError: .*\) at tokens\/tokens\.json:1\. Fix: \S/m);
+});
+
+function crash(t, generator) {
+  const root = repoWithTokens(t);
+  fs.writeFileSync(path.join(root, "scripts/tools/generate-tokens.js"), generator);
+  g(root, "add", "scripts/tools/generate-tokens.js");
+  const r = hook(root, "--staged");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  return r.stderr;
+}
+const stopped = (why) => new RegExp("^TOKENS: the generator stopped before it compared the token files \\(" + why + "\\) at tokens/tokens\\.json:1\\. Fix: \\S", "m");
+
+test("staged: a generator crash is named by its own error line, whatever the error is called", (t) => {
+  const coded = crash(t, 'require("node:fs").readFileSync(undefined);\n');
+  assert.match(coded, stopped('TypeError \\[ERR_INVALID_ARG_TYPE\\]: The "path" argument must be .*'));
+  assert.doesNotMatch(coded, /it printed no error line|must be valid JSON/);
+
+  const named = crash(t, 'class TokensProblem extends Error {}\nTokensProblem.prototype.name = "TokensProblem";\nthrow new TokensProblem("no palette");\n');
+  assert.match(named, stopped("TokensProblem: no palette"));
+});
+
+test("staged: a generator that stops with no stack trace is named by its exit status", (t) => {
+  assert.match(crash(t, "process.exit(7);\n"), stopped("exit 7, and it printed nothing"));
+  assert.match(crash(t, 'console.error("palette missing");\nprocess.exit(9);\n'), stopped("exit 9 with no stack trace; its last line: palette missing"));
 });
 
 test("staged: an unrelated commit is not checked", (t) => {

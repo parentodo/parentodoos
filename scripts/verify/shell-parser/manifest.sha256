@@ -1,4 +1,4 @@
-# sha256 of every file check-shell-pipefail.js loads from the installed sh-syntax 0.8.7 (paths under node_modules/sh-syntax).
+# sha256 of every file scripts/verify/lib/shell-ast.js loads from the installed sh-syntax 0.8.7 (paths under node_modules/sh-syntax).
 # The lint checks each before it loads the parser; a missing or different file is refused.
 0e015f45976e309b602e5f70368978361de7411008ac7050894b7c7201415840  package.json
 a6fdf3c0c60db9517728c45c47b7c651bc4d651f24671c8cb9fd3d5408ee73e7  lib/sync/index.cjs

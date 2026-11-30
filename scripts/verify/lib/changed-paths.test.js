@@ -85,6 +85,20 @@ test("the command line prints the same list, one per line or NUL-separated, and 
   assert.equal(cli("--from", "NOT-A-REV").status, 2, "a git failure is an error, never an empty list");
 });
 
+// Review round 1 of silent-green-guards: with GIT_NOGLOB_PATHSPECS or GIT_LITERAL_PATHSPECS exported, a pathspec with a
+// "*" named one file, the list came back empty, and checks 41 and 70 skipped --staged where the base judged.
+test("an exported git pathspec switch does not change what a pathspec matches", (t) => {
+  const { root } = repo(t);
+  const list = (name, ...paths) => {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "changed-paths.js"), "--staged", "--", ...paths], { cwd: root, encoding: "utf8", env: { ...env, [name]: "1" } });
+    assert.equal(run.status, 0, name + ": " + run.stderr);
+    return run.stdout;
+  };
+  for (const name of ["GIT_NOGLOB_PATHSPECS", "GIT_LITERAL_PATHSPECS"]) assert.equal(list(name, "*.md", "Sources/*.swift"), "Sources/A.swift\nb.md\nc.md\n", name);
+  assert.equal(list("GIT_GLOB_PATHSPECS", "*.swift"), "Moved/A.swift\nSources/A.swift\n", "a * still crosses folders");
+  assert.equal(list("GIT_ICASE_PATHSPECS", "SOURCES/*.swift", "b.md"), "b.md\n", "case still counts");
+});
+
 // Review r6 of hooks-targeted: a change to the code that picks how the checks run cannot be judged by a targeted run.
 // The imac pre-push of feat/guide-unsubscribe-script (343a161a) ran every functions test for one operator tool.
 test("isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files", () => {
@@ -99,11 +113,16 @@ test("isHarness takes only the runner, the lister, the pass store, the hooks, th
   }
 });
 
+// The staged-selection helper decides which files every selecting check judges, so a change to it is harness too.
+test("isHarness takes the staged-selection helper the selecting checks load", () => {
+  for (const rel of ["scripts/verify/lib/select.js", "scripts/verify/lib/select.sh"]) assert.ok(isHarness(rel), rel);
+});
+
 const JUDGED = {
   "scripts/verify/run-checks.sh": [
-    { re: /^scripts\/verify\/checks\.d\/\d\d-[a-z0-9-]+\.sh$/, why: "the checks: a push-range one is on its own runner list, any other runs --all on every lane push", via: ["scripts/verify/run-checks.sh:337"], opaque: "each check is a seed of its own, walked by this test with its own lists" },
-    { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit", via: ["scripts/verify/run-checks.sh:101"], opaque: "it reads the nightly records and sets no verdict" },
-    { re: /^scripts\/build\/lib\/gate-hold-check\.sh$/, why: "the gate-hold probe before a --all run; it only reads this Mac's dev/build lock and starts no work", via: ["scripts/verify/run-checks.sh:99"], opaque: "it reads the lock state and runs nothing else" },
+    { re: /^scripts\/verify\/checks\.d\/\d\d-[a-z0-9-]+\.sh$/, why: "the checks: a push-range one is on its own runner list, any other runs --all on every lane push", via: ["scripts/verify/run-checks.sh:409"], opaque: "each check is a seed of its own, walked by this test with its own lists" },
+    { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit", via: ["scripts/verify/run-checks.sh:121"], opaque: "it reads the nightly records and sets no verdict" },
+    { re: /^scripts\/build\/lib\/gate-hold-check\.sh$/, why: "the gate-hold probe before a --all run; it only reads this Mac's dev/build lock and starts no work", via: ["scripts/verify/run-checks.sh:119"], opaque: "it reads the lock state and runs nothing else" },
   ],
   "scripts/verify/checks.d/43-formal-model.sh": [
     { re: /^\.agents\/skills\/formal-date-scheduler\//, why: "the model folder, whose scripts the checker runs; any change there triggers its --staged (check-formal-model.js triggers)", via: ["scripts/verify/check-formal-model.js:93"] },

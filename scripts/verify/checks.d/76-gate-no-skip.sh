@@ -10,7 +10,8 @@ cd "$root"
 mode="${1:---all}"
 case "$mode" in --staged|--all) ;; *) echo "GATE-NO-SKIP: unknown mode '$mode' at scripts/verify/checks.d/$(basename "$0"):1. Fix: pass --staged or --all." >&2; exit 1 ;; esac
 if [ "$mode" = --staged ]; then
-  staged="$(node scripts/verify/lib/changed-paths.js --staged -- scripts parentodo-ios/scripts parentodo-ios/project.yml .agents/skills functions/tools)"
-  [ -n "$staged" ] || exit 0
+  # Deletions count: removing a file the gate follows is a finding.
+  source scripts/verify/lib/select.sh
+  select_staged GATE-NO-SKIP -- scripts parentodo-ios/scripts parentodo-ios/project.yml .agents/skills functions/tools
 fi
 exec node scripts/verify/check-gate-no-skip.js --root "$root"

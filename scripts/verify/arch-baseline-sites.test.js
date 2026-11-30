@@ -22,6 +22,8 @@ function scratchRepo(t, { withArch = true } = {}) {
       env: cleanEnv,
     });
   fs.mkdirSync(path.join(root, "scripts/verify/checks.d"), { recursive: true });
+  fs.mkdirSync(path.join(root, "scripts/verify/lib"));
+  for (const lib of ["changed-paths.js", "select.js", "select.sh"]) fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(root, "scripts/verify/lib", lib));
   fs.writeFileSync(path.join(root, BASELINE), '{"rules": {"NO_RAW_NOW": {"Models/A.swift": {"count": 2, "reason": "old"}}}}\n');
   if (withArch) {
     fs.writeFileSync(path.join(root, ARCH), '#!/usr/bin/env bash\necho "ran 11 $1"\nexit 1\n', { mode: 0o755 });
