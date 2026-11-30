@@ -1799,4 +1799,109 @@ test("the exit stop leaves the emulators it started to cleanup_emulators", async
   assert.equal(fs.readFileSync(emulatorLog, "utf8"), "running\n");
 });
 
+
+test("a TERM while the emulators start stops the emulator suite the run spawned", async (t) => {
+  const fixture = makeFixture(t);
+  const emulatorLog = path.join(fixture.root, "emulator.log");
+  const pidFile = path.join(fixture.root, "emulator.pid");
+  const startedFile = path.join(fixture.root, "emulator.started");
+  fs.writeFileSync(path.join(fixture.root, "scripts", "dev", "emulator-lib.sh"), [
+    'start_or_reuse_emulators() {',
+    '  ( exec /bin/sleep 300 ) > /dev/null 2>&1 & echo "$!" > "$EMU_PID_FILE"; _EMU_I_STARTED=true',
+    '  : > "$EMU_STARTED_FILE"',
+    '  while :; do /bin/sleep 0.1; done',
+    '}',
+    "cleanup_emulators() {",
+    '  local pid; pid="$(cat "$EMU_PID_FILE")"',
+    '  case "$(ps -o stat= -p "$pid")" in ""|Z*) echo gone ;; *) echo running; kill "$pid" ;; esac >> "$EMULATOR_LOG"',
+    "}",
+    "emulators_running() { return 1; }",
+    "emulator_probe() { return 0; }",
+    "",
+  ].join("\n"));
+  let child;
+  const run = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "integration"],
+    environment: { EMU_PID_FILE: pidFile, EMULATOR_LOG: emulatorLog, EMU_STARTED_FILE: startedFile },
+    onSpawn: (spawned) => { child = spawned; },
+  });
+  const ended = run.then(() => true, () => true);
+  while (!fs.existsSync(startedFile)) {
+    assert.equal(await Promise.race([ended, new Promise((r) => setTimeout(r, 50))]), undefined, "local-build.sh ended before the emulator start");
+  }
+  process.kill(child.pid, "SIGTERM");
+  const result = await run;
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.equal(fs.existsSync(emulatorLog) ? fs.readFileSync(emulatorLog, "utf8") : "", "running\n", "the exit cleanup stopped the starting emulator suite");
+  const pid = Number(fs.readFileSync(pidFile, "utf8").trim());
+  assert.throws(() => process.kill(pid, 0), "the emulator suite outlived the TERM");
+});
+
+test("a TERM in the real emulator-lib readiness wait stops the firebase it spawned", async (t) => {
+  const fixture = makeFixture(t);
+  const devDir = path.join(fixture.root, "scripts", "dev");
+  for (const name of fs.readdirSync(path.join(__dirname, "..", "dev"))) {
+    if (/^emulator-.*\.sh$/.test(name)) fs.copyFileSync(path.join(__dirname, "..", "dev", name), path.join(devDir, name));
+  }
+  // The real emulator-lib.sh takes the machine-wide port lease the suites share, so the fixture carries that library too.
+  fs.mkdirSync(path.join(fixture.root, "scripts", "verify", "lib"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "..", "verify", "lib", "emulator-lease.sh"), path.join(fixture.root, "scripts", "verify", "lib", "emulator-lease.sh"));
+  const leaseDir = path.join(fixture.root, "leases");
+  fs.mkdirSync(leaseDir, { recursive: true });
+  fs.writeFileSync(path.join(fixture.root, "firebase.json"), '{"firestore":{"rules":"firestore.rules"}}\n');
+  fs.writeFileSync(path.join(fixture.root, ".firebaserc"), '{"projects":{"default":"parentodo-4e4c6"}}\n');
+  t.after(() => {
+    for (const name of fs.readdirSync("/tmp")) {
+      if (name.startsWith(`parentodo-emulators-${path.basename(fixture.root)}`)) fs.rmSync(path.join("/tmp", name), { recursive: true, force: true });
+    }
+  });
+  writeExecutable(path.join(fixture.binDir, "lsof"), [
+    "#!/bin/bash",
+    'case " $* " in *" -d cwd "*) exec /usr/sbin/lsof "$@" ;; esac',
+    "exit 1",
+    "",
+  ].join("\n"));
+  const spawnedFile = path.join(fixture.root, "firebase.spawned");
+  writeExecutable(path.join(fixture.binDir, "firebase"), [
+    "#!/bin/bash",
+    'echo "fake firebase $*"',
+    'echo "$$" > "$FAKE_FIREBASE_SPAWNED.tmp" && mv "$FAKE_FIREBASE_SPAWNED.tmp" "$FAKE_FIREBASE_SPAWNED"',
+    "for _ in $(/usr/bin/seq 1 300); do /bin/sleep 1; done",
+    "",
+  ].join("\n"));
+  let child;
+  let firebasePid;
+  t.after(() => { if (firebasePid) { try { process.kill(firebasePid, "SIGKILL"); } catch {} } });
+  let live = "";
+  const run = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "integration"],
+    environment: {
+      FAKE_FIREBASE_SPAWNED: spawnedFile,
+      PARENTODO_EMULATOR_LEASE_DIR: leaseDir,
+      PARENTODO_EMULATOR_PORT_OFFSET: "",
+      PARENTODO_EMULATOR_STALL_SECONDS: "600",
+    },
+    onSpawn: (spawned) => { child = spawned; spawned.stdout.on("data", (chunk) => { live += chunk; }); },
+  });
+  const ended = run.then(() => true, () => true);
+  while (!fs.existsSync(spawnedFile) || !/Waiting for emulators to be ready/.test(live)) {
+    assert.equal(await Promise.race([ended, new Promise((r) => setTimeout(r, 50))]), undefined, `local-build.sh ended before the readiness wait:\n${live}`);
+  }
+  firebasePid = Number(fs.readFileSync(spawnedFile, "utf8").trim());
+  const command = execFileSync("/bin/ps", ["-p", String(firebasePid), "-o", "command="], { encoding: "utf8" });
+  assert.match(command, /firebase.*emulators:start.*--project.*parentodo-4e4c6/, "the fake firebase has the command line of a real start");
+  process.kill(child.pid, "SIGTERM");
+  const result = await run;
+  const output = result.stdout + result.stderr;
+  assert.notEqual(result.status, 0, output);
+  assert.doesNotMatch(output, /Emulators ready|died before it was ready|start is stalled|Failed to start Firebase emulators/, "the TERM landed in the readiness wait");
+  let alive = true;
+  for (let waited = 0; alive && waited < 5000; waited += 50) {
+    try { process.kill(firebasePid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; }
+  }
+  assert.equal(alive, false, `the firebase the run spawned outlived the TERM:\n${output}`);
+  assert.match(output, /Stopping Firebase emulators/);
+  assert.doesNotMatch(output, /Refusing to signal|Skipping emulator cleanup/);
+});
+
 runCases();
