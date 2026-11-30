@@ -17,21 +17,12 @@ runner="$hooks_dir/../../verify/run-checks.sh"
 
 top="$(git rev-parse --show-toplevel)"
 branch="$(git symbolic-ref --quiet --short HEAD || true)"
-case "$branch" in
-  main|dev/build)
-    if [ "${PARENTODO_LANDING:-}" != 1 ]; then
-      printf 'BRANCH-PROTECTED: this commit is on %s, which takes commits only from the landing tool, and PARENTODO_LANDING=1 is not set, at %s.\n' "$branch" "$top" >&2
-      printf 'Fix: commit on a branch named feat/, fix/, docs/, chore/ or design/ and land it through a reviewed merge. The landing tool sets PARENTODO_LANDING=1 for the commits it makes on %s. Do not use --no-verify.\n' "$branch" >&2
-      exit 1
-    fi ;;
-  prod/build|"") ;;
-  *)
-    [[ "$branch" =~ ^(feat|fix|docs|chore|design)/[a-z0-9-]+$ ]] || {
-      printf 'BRANCH-NAME: the branch %s is not in the agreed form ^(feat|fix|docs|chore|design)/[a-z0-9-]+$, so no commit can be made on it, at %s.\n' "$branch" "$top" >&2
-      printf 'Fix: rename it with git branch -m <type>/<kebab-name>, where <type> is feat, fix, docs, chore or design and the name holds only lowercase letters, digits and dashes. Do not use --no-verify.\n' >&2
-      exit 1
-    } ;;
-esac
+[ -f "$hooks_dir/branch-policy.sh" ] || {
+  printf 'HOOKS: scripts/build/git-hooks/branch-policy.sh is missing, so this commit cannot be judged on its branch name, at scripts/build/git-hooks/branch-policy.sh:1. Fix: git checkout dev/build -- scripts/build/git-hooks/branch-policy.sh\n' >&2
+  exit 1
+}
+. "$hooks_dir/branch-policy.sh"
+branch_policy_check "$branch" "$top"
 
 if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
   command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }

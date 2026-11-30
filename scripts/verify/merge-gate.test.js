@@ -278,17 +278,19 @@ test("git merge into dev/build is refused by the pre-merge-commit hook until the
   const repo = repoWithLane(["functions/src/index.js"], {
     ...GATE_TOOLING,
     "scripts/build/git-hooks/pre-merge-commit": here("..", "build", "git-hooks", "pre-merge-commit"),
+    "scripts/build/git-hooks/branch-policy.sh": here("..", "build", "git-hooks", "branch-policy.sh"),
   });
   put(repo, "scripts/review/review-receipt.sh", "exit 0\n");
   git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
+  const landing = { ...process.env, PARENTODO_LANDING: "1" };
   const before = git(repo, "rev-parse", "HEAD");
-  const refused = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8" });
+  const refused = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8", env: landing });
   assert.notEqual(refused.status, 0, "the merge went through");
   assert.match(refused.stderr, /^MERGE-GATE: this merge into dev\/build changes .*functions\/src\/index\.js/m);
   git(repo, "merge", "--abort");
   assert.equal(git(repo, "rev-parse", "HEAD"), before);
   stamp(repo, "full", "HEAD", git(repo, "merge-tree", "--write-tree", "dev/build", "lane"));
-  const merged = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8" });
+  const merged = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8", env: landing });
   assert.equal(merged.status, 0, merged.stderr);
 });
 

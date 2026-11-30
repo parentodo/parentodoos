@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const { recordSelf } = require("../review/review-receipt.fixture.js");
 
 // The real hooks and the scripts they call, in a copy with a stub run-checks.sh. The real runner checks the repo that holds
 // it, so running the hook from this checkout wrote a snapshot of the whole checkout (111 MB) for every allowed commit.
@@ -37,6 +38,7 @@ function makeRepo(t) {
 }
 
 const runHook = (cwd, runEnv = {}) => spawnSync("sh", ["-c", `"${hookPath}"`], { cwd, encoding: "utf8", env: { ...process.env, ...runEnv } });
+const output = (result) => `${result.stdout}${result.stderr}`;
 
 function commitWithHook(fixture, file, contents, runEnv = {}) {
   const full = path.join(fixture.root, file);
@@ -188,4 +190,65 @@ test("a merge commit on dev/build is refused without the landing flag", (t) => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /BRANCH-PROTECTED: this commit is on dev\/build/);
   assert.doesNotMatch(result.stderr, /no receipt for/);
+});
+
+// A clean merge runs pre-merge-commit, not pre-commit, so the policy must live in both (review of 8f80ad22, finding 1).
+// The lane is docs-only and self-receipted, so the receipt gate passes and only the branch policy can refuse it.
+function receiptedMerge(t, dest) {
+  const fixture = makeRepo(t);
+  fs.appendFileSync(path.join(fixture.root, ".git", "info", "exclude"), "/report.md\n/lane-*.md\n");
+  fs.writeFileSync(path.join(fixture.root, "report.md"), "# independent review\n\n- recommendation: APPROVE\n\n## DONE-VERIFIED\n\nok\n");
+  fixture.git("checkout", "-q", "-b", "docs/side");
+  fs.writeFileSync(path.join(fixture.root, "docs/side.md"), "side\n");
+  fixture.git("add", ".");
+  fixture.git("commit", "-q", "-m", "docs: side");
+  const side = fixture.git("rev-parse", "HEAD").stdout.trim();
+  const base = fixture.git("rev-parse", "HEAD~1").stdout.trim();
+  const recorded = recordSelf(fixture.root, `${base}..${side}`);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  fixture.git("checkout", "-q", "dev/build");
+  if (dest !== "dev/build") fixture.git("checkout", "-q", "-b", dest);
+  fixture.git("config", "core.hooksPath", path.join(hookTree, "scripts/build/git-hooks"));
+  const merge = (runEnv = {}) => spawnSync("git", ["merge", "--no-ff", "--no-edit", "docs/side"], { cwd: fixture.root, encoding: "utf8", env: { ...process.env, ...runEnv } });
+  return { fixture, merge };
+}
+
+test("a clean merge on dev/build is refused without the landing flag", (t) => {
+  const { merge } = receiptedMerge(t, "dev/build");
+  const result = merge();
+  assert.equal(result.status, 1, output(result));
+  assert.match(output(result), /BRANCH-PROTECTED: this commit is on dev\/build, which takes commits only from the landing tool/);
+  assert.doesNotMatch(output(result), /BRANCH-NAME/);
+});
+
+test("the landing flag allows a clean merge on dev/build", (t) => {
+  const { merge } = receiptedMerge(t, "dev/build");
+  const result = merge({ PARENTODO_LANDING: "1" });
+  assert.equal(result.status, 0, output(result));
+});
+
+test("a clean merge on main is refused without the landing flag", (t) => {
+  const { merge } = receiptedMerge(t, "main");
+  const result = merge();
+  assert.equal(result.status, 1, output(result));
+  assert.match(output(result), /BRANCH-PROTECTED: this commit is on main, which takes commits only from the landing tool/);
+});
+
+test("the landing flag allows a clean merge on main", (t) => {
+  const { merge } = receiptedMerge(t, "main");
+  const result = merge({ PARENTODO_LANDING: "1" });
+  assert.equal(result.status, 0, output(result));
+});
+
+test("a clean merge on a branch outside the pattern is refused", (t) => {
+  const { merge } = receiptedMerge(t, "lane2");
+  const result = merge();
+  assert.equal(result.status, 1, output(result));
+  assert.match(output(result), /BRANCH-NAME: the branch lane2 is not in the agreed form/);
+});
+
+test("a clean merge on a feature branch is allowed", (t) => {
+  const { merge } = receiptedMerge(t, "fix/merge-target");
+  const result = merge();
+  assert.equal(result.status, 0, output(result));
 });
