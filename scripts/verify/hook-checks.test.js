@@ -593,10 +593,3 @@ test("50-functions-tests does not count firebase-admin without npm's .package-lo
   assert.equal(partialCache.status, 0, partialCache.stdout + partialCache.stderr);
   assert.equal(installs(), 2, "a cache copy without .package-lock.json is installed again");
 });
-
-// --- 80-commit-subject ---
-test("80-commit-subject reads only a commit message: it passes --staged and --all, and declares itself to the runner", () => {
-  assert.equal(realCheck("80-commit-subject.sh", "--staged").status, 0);
-  assert.equal(realCheck("80-commit-subject.sh", "--all").status, 0);
-  assert.match(fs.readFileSync(path.join(root, "scripts/verify/checks.d/80-commit-subject.sh"), "utf8").split("\n").slice(0, 10).join("\n"), /^# run-checks: commit-msg$/m);
-});

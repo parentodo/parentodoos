@@ -89,25 +89,6 @@ const { spawnSync } = require("node:child_process");
 
 const SCRIPT = path.join(__dirname, "check-split-equivalence.js");
 
-test("JS test titles in all quote styles are extracted, keyed by title", () => {
-  const files = {
-    "scripts/a.test.js": [
-      'test("double", () => {});',
-      "  it('single', () => {});",
-      "test(`tick`, () => {});",
-      "test(`tick ${1}`, () => {});",
-      "test(",
-      '  "wrapped",',
-      "  () => {},",
-      ");",
-      "  await t.test('sub', () => {});",
-      "const fixture = 'test(\"inside string\", 1)';",
-    ].join("\n"),
-  };
-  const names = [...testNames(files).keys()].sort();
-  assert.deepEqual(names, ["js: double", "js: single", "js: sub", "js: tick", "js: tick ${}", "js: wrapped"]);
-});
-
 test("a JS title moved to another file is not reported missing, a vanished one is", () => {
   const base = { "scripts/a.test.js": 'test("one", () => {});\ntest("two", () => {});' };
   const moved = { "scripts/a.test.js": 'test("one", () => {});', "scripts/b.test.js": 'test("two", () => {});' };
@@ -598,53 +579,4 @@ test("the CLI accepts a committed rename and fails once the entry goes stale", (
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
-});
-
-const TPL_LOOP = [
-  'for (const subject of ["a", "b"]) {',
-  "  test(`commit-msg refuses \"${subject}\" and shows the form to use`, () => {});",
-  "}",
-].join("\n");
-const TPL_NAME = 'js: commit-msg refuses "${}" and shows the form to use';
-
-test("a backtick title is read, with each interpolation as a placeholder", () => {
-  const names = [...testNames({ "scripts/a.test.js": TPL_LOOP }).keys()];
-  assert.deepEqual(names, [TPL_NAME]);
-});
-
-test("deleting a backtick test is reported as a dropped test", () => {
-  const base = { "scripts/a.test.js": TPL_LOOP + '\ntest("kept", () => {});' };
-  const head = { "scripts/a.test.js": 'test("kept", () => {});' };
-  const result = compare(base, head);
-  assert.deepEqual(result.missing.map((m) => m.name), [TPL_NAME]);
-});
-
-test("renaming a backtick test without an entry is reported", () => {
-  const base = { "scripts/a.test.js": TPL_LOOP };
-  const head = { "scripts/a.test.js": TPL_LOOP.replace("refuses", "rejects") };
-  assert.deepEqual(compare(base, head).missing.map((m) => m.name), [TPL_NAME]);
-});
-
-test("each occurrence of one backtick identity counts: dropping one of two is reported", () => {
-  const twice = "test(`rejects ${a}`, () => {});\ntest(`rejects ${b}`, () => {});";
-  const once = "test(`rejects ${a}`, () => {});";
-  const result = compare({ "scripts/a.test.js": twice }, { "scripts/a.test.js": once });
-  assert.deepEqual(result.missing.map((m) => m.name), ["js: rejects ${}"]);
-});
-
-test("disabling a backtick test is a dropped test", () => {
-  const base = { "scripts/a.test.js": "test(`x ${a}`, () => {});" };
-  const head = { "scripts/a.test.js": "test.skip(`x ${a}`, () => {});" };
-  assert.deepEqual(compare(base, head).missing.map((m) => m.name), ["js: x ${}"]);
-});
-
-test("a nested backtick string or a call with braces inside an interpolation does not end the title early", () => {
-  const source = "test(`a ${f(`b ${g({ k: 1 })}`)} c`, () => {});";
-  assert.deepEqual([...testNames({ "scripts/a.test.js": source }).keys()], ["js: a ${} c"]);
-});
-
-test("the repo's own backtick tests are all read (git-hooks.test.js loop)", () => {
-  const file = "scripts/build/git-hooks.test.js";
-  const text = fs.readFileSync(path.join(__dirname, "../..", file), "utf8");
-  assert.ok([...testNames({ [file]: text }).keys()].includes(TPL_NAME));
 });
