@@ -6,7 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, LOCK_LIB, PUSH_STD, prePush, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
 const { fifo, firstText, nudge, told } = require("./lib/test-wait");
-const { asLockOfThisMac } = require("./lib/lock-fixture");
+const { setLockOfThisMac } = require("./lib/lock-fixture");
 const gateStamp = require("../verify/lib/gate-stamp");
 
 // A merge gate row gives its tests MERGE_GATE=true, under which pre-push counts no stamp.
@@ -446,7 +446,7 @@ function onThisMac(t) {
   const fixture = armed(t);
   const dir = path.dirname(fixture.repo);
   const lib = path.join(fixture.hooks, "../lib/flock-unit.sh");
-  asLockOfThisMac(lib, path.join(dir, "this-mac.lock"));
+  setLockOfThisMac(lib, path.join(dir, "this-mac.lock"));
   const pushStd = path.join(fixture.hooks, "../push-std.sh");
   fs.copyFileSync(PUSH_STD, pushStd);
   const noPath = { ...lockEnv };

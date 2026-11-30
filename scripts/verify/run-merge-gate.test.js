@@ -8,7 +8,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { hookTree } = require("../build/git-hooks.fixture.js");
 const { firstText, fifo, told } = require("../build/lib/test-wait");
-const { asLockOfThisMac, scratchLockScripts, lockScriptNames, hostileValues, outputOf } = require("../build/lib/lock-fixture");
+const { setLockOfThisMac, anchorEntryPoint, scratchLockScripts, lockScriptNames, hostileValues, outputOf } = require("../build/lib/lock-fixture");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -39,6 +39,10 @@ function lane(t, rows, after = {}, { functions } = {}) {
     fs.mkdirSync(path.dirname(path.join(repo, "scripts/build", f)), { recursive: true });
     fs.copyFileSync(path.join(__dirname, "../build", f), path.join(repo, "scripts/build", f));
   }
+  // The lock of this Mac and the entry points are this lane's own: a merge gate holds the real lock, and its row is an
+  // ancestor of this test.
+  setLockOfThisMac(path.join(repo, "scripts/build/lib/flock-unit.sh"), path.join(dir, "this-mac.lock"));
+  anchorEntryPoint(path.join(repo, "scripts/build/lib/gate-hold-check.sh"), repo);
   if (functions !== undefined) {
     for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]) {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
@@ -343,8 +347,6 @@ test("gate-runner.js --push is refused, with the script that pushes the stamp", 
 
 test("a gate on a lock path of its own runs no row beside the gate that holds the lock of this Mac", async (t) => {
   const l = lane(t, ["touch ../ran"]);
-  asLockOfThisMac(path.join(l.repo, "scripts/build/lib/flock-unit.sh"), path.join(l.dir, "this-mac.lock"));
-  git(l.repo, "commit", "-qam", "the lock of this Mac is a scratch file");
   const noPath = { ...l.env };
   delete noPath.PARENTODO_DEV_LOCK_PATH;
   const holder = spawn("bash", ["-c", '. scripts/build/lib/flock-unit.sh; lock_take gate "the gate of this Mac" && echo held && exec sleep 600'], { cwd: l.repo, env: noPath, stdio: ["ignore", "pipe", "inherit"] });
