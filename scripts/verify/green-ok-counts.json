@@ -35,7 +35,10 @@
         "count": 3
       },
       "scripts/verify/run-checks.sh": {
-        "count": 11
+        "count": 9
+      },
+      "scripts/verify/lib/run-check.sh": {
+        "count": 3
       }
     }
   }

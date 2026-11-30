@@ -362,8 +362,18 @@ test("no script a git hook or the CLAUDE.md fallback runs starts a bash without 
     "build/lib/check-inputs.sh",
     "verify/run-checks.sh",
   ].filter((f) => fs.statSync(path.join(scriptsRoot, f)).isFile() && !/\.(js|txt)$|README$/.test(f));
-  const plain = files.flatMap((f) => fs.readFileSync(path.join(scriptsRoot, f), "utf8").split("\n")
-    .flatMap((line, i) => (!/^\s*#/.test(line) && /(^|[\s;(&|`])(\/bin\/)?bash[ \t]+(?!-p\b)/.test(line) ? [f + ":" + (i + 1) + ": " + line.trim()] : [])));
+  const plain = files.flatMap((f) => {
+    const text = fs.readFileSync(path.join(scriptsRoot, f), "utf8");
+    const found = [];
+    for (const m of text.matchAll(/(^|[\s;(&|`])(?:\/bin\/)?bash[ \t]+(?!-p\b)/g)) {
+      const lineStart = text.lastIndexOf("\n", m.index) + 1;
+      const lineEnd = text.indexOf("\n", m.index);
+      const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd);
+      if (/^\s*#/.test(line)) continue;
+      found.push(f + ":" + ((text.slice(0, lineStart).match(/\n/g) || []).length + 1) + ": " + line.trim());
+    }
+    return found;
+  });
   assert.deepEqual(plain, []);
 });
 

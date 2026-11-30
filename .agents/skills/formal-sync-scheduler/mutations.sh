@@ -13,6 +13,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "${SCRIPT_DIR}/lib.sh"
+# lib.sh sources scripts/verify/lib/tla-toolchain.sh: the jar and Java (for TLC and SANY) come from there.
 OUT_DIR="${1:-/tmp/formal-sync-scheduler-mutations}"
 SUMMARY="${OUT_DIR}/mutations.md"
 shift || true

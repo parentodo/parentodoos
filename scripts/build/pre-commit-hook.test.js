@@ -15,6 +15,9 @@ const hookTree = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-pre-commit-hoo
 test.after(() => fs.rmSync(hookTree, { recursive: true, force: true }));
 // The whole scripts tree (2 MB), so every script the hooks call is the real one; only the runner is a stub.
 fs.cpSync(path.join(__dirname, ".."), path.join(hookTree, "scripts"), { recursive: true, filter: (src) => path.basename(src) !== "node_modules" });
+// check-split-equivalence.js reads functions/tools/js-tokens.js, so the direct-exempt verdict on a test commit needs it.
+fs.mkdirSync(path.join(hookTree, "functions/tools"), { recursive: true });
+fs.copyFileSync(path.join(__dirname, "..", "..", "functions", "tools", "js-tokens.js"), path.join(hookTree, "functions", "tools", "js-tokens.js"));
 const runnerLog = path.join(hookTree, "runner.log");
 fs.writeFileSync(path.join(hookTree, "scripts/verify/run-checks.sh"), `#!/usr/bin/env bash\necho "$*" >> "${runnerLog}"\n`, { mode: 0o755 });
 const hookPath = path.join(hookTree, "scripts/build/git-hooks/pre-commit");

@@ -1,3 +1,4 @@
+#!/bin/bash -p
 # The branch policy, sourced by pre-commit and pre-merge-commit so a clean merge cannot drift from a plain commit.
 #   main and dev/build take commits only from the landing tool, which sets PARENTODO_LANDING=1.
 #   Every branch but the long-lived prod/build is named (feat|fix|docs|chore|design)/[a-z0-9-]+.

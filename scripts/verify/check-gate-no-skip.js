@@ -118,9 +118,9 @@ const ALLOW = [
   { file: "scripts/verify/run-checks.sh", scope: "has_stamp", lines: [
     "has_stamp() { [[ $'\\n'\"$stamps\" == *$'\\n'\"$1\"$'\\n'* ]]; }",
   ], reason: "reads the hit list lookup() builds; lookup() turns every hit into a run under MERGE_GATE=true" },
-  { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'if has_stamp "$slot hit ${name%.sh}"; then', reason: "under MERGE_GATE=true lookup() leaves no hit to find" },
-  { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'echo "already passed on tree ${stamp_tree:0:12}: ${name%.sh}"', reason: "the message of that hit" },
-  { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'if has_stamp "$slot tree ${name%.sh}"; then', reason: "a check with no pass yet: it runs and gets recorded" },
+  { file: "scripts/verify/lib/run-check.sh", scope: "run_check", line: 'if has_stamp "$slot hit ${name%.sh}"; then', reason: "under MERGE_GATE=true lookup() leaves no hit to find" },
+  { file: "scripts/verify/lib/run-check.sh", scope: "run_check", line: 'echo "already passed on tree ${stamp_tree:0:12}: ${name%.sh}"', reason: "the message of that hit" },
+  { file: "scripts/verify/lib/run-check.sh", scope: "run_check", line: 'if has_stamp "$slot tree ${name%.sh}"; then', reason: "a check with no pass yet: it runs and gets recorded" },
   { file: "scripts/verify/run-checks.sh", scope: "(top)", lines: [
     'stamp_tree=""',
     'stamp_base=""',

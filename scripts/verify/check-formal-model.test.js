@@ -519,19 +519,19 @@ test("r9b F1: an exported FORMAL_RECONCILER_GATE_RAN or FORMAL_POLICY_BASE does 
 // the real formal-step.sh and check-formal-model.js.
 const LANE_STEP = 'if [ "$FORMAL_CHECKED_BY_GATE" = true ]; then run_formal_scheduler_step gate; else run_formal_scheduler_step || exit 1; fi';
 function runLaneFormalStep(root, passes, extra = {}) {
-  const lines = passes.split("\n");
-  const start = lines.indexOf("if phases_need_emulators; then");
-  const end = lines.findIndex((l, i) => i > start && l.trim() === "");
-  assert.ok(start !== -1 && end !== -1, "test-passes.sh has its formal step block");
+  const start = passes.indexOf("if phases_need_emulators; then");
+  const blank = passes.slice(start).search(/\n[^\S\n]*\n/);
+  assert.ok(start !== -1 && blank !== -1, "test-passes.sh has its formal step block");
+  const block = passes.slice(0, start + blank);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lane-formal-step-"));
   const scriptDir = path.join(dir, "build");
   fs.mkdirSync(path.join(scriptDir, "lib"), { recursive: true });
   fs.symlinkSync(path.join(REPO, "scripts/verify"), path.join(dir, "verify"));
-  for (const [, lib] of lines.slice(0, end).join("\n").matchAll(/source "\$SCRIPT_DIR\/lib\/([A-Za-z0-9_.-]+)"/g)) {
+  for (const [, lib] of block.matchAll(/source "\$SCRIPT_DIR\/lib\/([A-Za-z0-9_.-]+)"/g)) {
     if (lib === "formal-step.sh") fs.copyFileSync(path.join(REPO, "scripts/build/lib/formal-step.sh"), path.join(scriptDir, "lib", lib));
     else fs.writeFileSync(path.join(scriptDir, "lib", lib), "");
   }
-  fs.writeFileSync(path.join(dir, "block.sh"), lines.slice(0, end).join("\n") + "\nfi\n");
+  fs.writeFileSync(path.join(dir, "block.sh"), block + "\nfi\n");
   const script = 'log() { echo "LOG $1"; }; phases_need_emulators() { return 0; }; FORMAL_CHECKED_BY_GATE=false; source "$1"';
   const env = { ...process.env, REPO_DIR: root, SCRIPT_DIR: scriptDir, ...extra };
   for (const k of ["FORMAL_POLICY_BASE", "FORMAL_RECONCILER_GATE_RAN", "FORMAL_CHECKED_BY_GATE"]) delete env[k];
@@ -559,7 +559,10 @@ test("a lane local-build stops when check.sh fails after a model change, as test
 test("only local-build.sh sets FORMAL_CHECKED_BY_GATE, and only formal-step.sh defines run_formal_scheduler_step", () => {
   const shell = execFileSync("git", ["ls-files", "-z", "--", "*.sh"], { cwd: REPO, encoding: "utf8" }).split("\0").filter(Boolean);
   const uses = (name) =>
-    shell.flatMap((f) => fs.readFileSync(path.join(REPO, f), "utf8").split("\n").filter((l) => !/^\s*#/.test(l) && l.includes(name)).map((l) => f + ": " + l.trim()));
+    shell.flatMap((f) => {
+      const text = fs.readFileSync(path.join(REPO, f), "utf8");
+      return [...text.matchAll(new RegExp("^.*" + name + ".*$", "gm"))].filter((m) => !/^\s*#/.test(m[0])).map((m) => f + ": " + m[0].trim());
+    });
   assert.deepEqual(uses("FORMAL_CHECKED_BY_GATE"), [
     "scripts/build/lib/test-passes.sh: " + LANE_STEP,
     "scripts/build/local-build.sh: FORMAL_CHECKED_BY_GATE=false",

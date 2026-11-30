@@ -214,6 +214,11 @@ const RED = {
     breaks: [{ copy: "red-fixtures/tight-bound.test.js.fixture", to: TOOLS + "red-fixture-bound.test.js" }],
     says: "is 1 s, below the floor of 5 min",
   }),
+  "65-lock-hermetic.sh": local({
+    id: "LOCK_HERMETIC",
+    breaks: [{ write: "scripts/verify/zz-red-fixture-lock.test.js", text: "const fs = require(\"node:fs\");\nfs.readFileSync(\"/tmp/parentodo-dev-build.lock\", \"utf8\");\n" }],
+    says: "names this Mac's dev/build lock",
+  }),
   "65-red-fixtures.sh": local(
     {
       id: "RED-FIXTURE",

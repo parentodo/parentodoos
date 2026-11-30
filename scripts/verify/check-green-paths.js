@@ -13,7 +13,7 @@ const ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../.."
 const CHECKS = "scripts/verify/checks.d/*.sh";
 const SCOPE = {
   "GREEN-PATH": [CHECKS],
-  "SWALLOWED-RESULT": [CHECKS, "scripts/verify/run-checks.sh", "scripts/verify/run-merge-gate.sh", "scripts/build/local-build.sh", "scripts/verify/lib/select.sh", "scripts/verify/preflight/script-test-files.sh", "scripts/verify/check-doc-source-paths.sh"],
+  "SWALLOWED-RESULT": [CHECKS, "scripts/verify/run-checks.sh", "scripts/verify/lib/run-check.sh", "scripts/verify/run-merge-gate.sh", "scripts/build/local-build.sh", "scripts/verify/lib/select.sh", "scripts/verify/preflight/script-test-files.sh", "scripts/verify/check-doc-source-paths.sh"],
 };
 const COUNTS = "scripts/verify/green-ok-counts.json";
 const SELF = ["scripts/verify/check-green-paths.js", "scripts/verify/lib/shell-ast.js", "scripts/verify/shell-parser"];
