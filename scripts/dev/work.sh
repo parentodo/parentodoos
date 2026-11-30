@@ -107,8 +107,8 @@ cmd_start() {
   if ! area_known "$area"; then
     refuse "unknown area '$area'" "add it to scripts/dev/work-areas.txt, one name per line, or pick a listed area"
   fi
-  if ! [[ "$area" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-    refuse "the area '$area' in scripts/dev/work-areas.txt is not lowercase letters, digits and hyphens" "rename that registry line, then run start again"
+  if ! [[ "$area" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+    refuse "the area '$area' in scripts/dev/work-areas.txt is not lowercase words joined by single hyphens" "rename that registry line, then run start again"
   fi
   if ! [[ "$what" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
     refuse "the what '$what' is not lowercase words joined by single hyphens" "write it like 'sync-fix' (no slash, no uppercase, no leading, trailing or doubled hyphen)"
