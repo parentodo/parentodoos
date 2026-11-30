@@ -14,4 +14,4 @@ runner="$hooks_dir/../../verify/run-checks.sh"
 }
 
 ! git rev-parse --verify --quiet MERGE_HEAD >/dev/null || exit 0
-exec "$runner" --commit-msg "$1"
+PARENTODO_HOOK=commit-msg exec "$runner" --commit-msg "$1"

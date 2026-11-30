@@ -76,6 +76,6 @@ test("normal lane commands with the same redirects stay allowed", () => {
     "</dev/null git diff --stat",
     "&>/tmp/o git status",
     "git commit -m x 2>&1",
-    "git push origin fix/x &>/dev/null",
+    "git fetch origin fix/x &>/dev/null",
   ]) assert.equal(evaluate(c).allowed, true, c);
 });

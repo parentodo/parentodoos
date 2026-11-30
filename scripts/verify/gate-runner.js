@@ -6,7 +6,8 @@
 // variables scripts/build/lib/clean-env.allow passes, its credential fence, and PATH and HOME from this Mac, so what
 // it runs (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the passes
 // lane builds read.
-//   node scripts/verify/gate-runner.js --base <branch> [--push]     run-merge-gate.sh calls this on a clean tree
+//   node scripts/verify/gate-runner.js --base <branch> [--record-out <file>]     run-merge-gate.sh calls this on a clean tree
+// --record-out: the file that gets the name of the recorded tier ref; run-merge-gate.sh --push pushes that ref.
 // PARENTODO_GATE_JOBS: rows at once (default: all).
 "use strict";
 const { spawn, spawnSync } = require("node:child_process");
@@ -19,7 +20,13 @@ const { cleanEnv } = require("../build/lib/clean-env");
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
 const KILL_GRACE_MS = 180000;
 
-const rowEnv = (env, configHome) => ({ ...cleanEnv(env, "row"), XDG_CONFIG_HOME: configHome, MERGE_GATE: "true" });
+// A row sees only what clean-env.allow passes, a config home of its own, and MERGE_GATE. It never sees a dev/build lock
+// setting: node passes no inherited fd to a child, so a row holds no lock, and with the gate's lock path it would wait
+// for its own gate.
+const rowEnv = (env, configHome) => {
+  const clean = Object.fromEntries(Object.entries(cleanEnv(env, "row")).filter(([name]) => !name.startsWith("PARENTODO_DEV_LOCK_")));
+  return { ...clean, XDG_CONFIG_HOME: configHome, MERGE_GATE: "true" };
+};
 
 function sh(cwd, cmd, args, env = process.env) {
   const r = spawnSync(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -179,7 +186,11 @@ function nightlyStatus() {
 async function main(argv) {
   const base = argv[argv.indexOf("--base") + 1];
   if (!argv.includes("--base") || !base) {
-    console.error("usage: gate-runner.js --base <branch> [--push]");
+    console.error("usage: gate-runner.js --base <branch> [--record-out <file>]");
+    return 2;
+  }
+  if (argv.includes("--push")) {
+    console.error("gate-runner: --push is not an option of gate-runner.js any more: the push of the tier record needs the dev/build lock, and only the shell that holds it can hand it to git. Fix: run scripts/verify/run-merge-gate.sh --push");
     return 2;
   }
   nightlyStatus();
@@ -239,10 +250,7 @@ async function main(argv) {
   const ref = mergeGate("--record", plan.tier);
   if (!ref) return 1;
   console.log("run-merge-gate: recorded " + ref);
-  if (argv.includes("--push")) {
-    if (spawnSync("git", ["push", "origin", ref], { cwd, stdio: "inherit" }).status !== 0) return 1;
-    console.log("run-merge-gate: on the merging Mac run: git fetch origin 'refs/gates/*:refs/gates/*'");
-  }
+  if (argv.includes("--record-out")) fs.writeFileSync(argv[argv.indexOf("--record-out") + 1], ref + "\n");
   return 0;
 }
 

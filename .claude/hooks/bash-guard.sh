@@ -8,14 +8,14 @@ set -uo pipefail
 root="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 policy="$root/scripts/verify/agent-command-policy.js"
 # The policy requires the other files at load time, so all of them must be on disk.
-parts=(agent-command-policy.js agent-command-rules.js agent-command-shell.js agent-command-lex.js)
+parts=(agent-command-policy.js agent-command-rules.js agent-command-shell.js agent-command-lex.js agent-command-lock-rules.js)
 if ! command -v node >/dev/null 2>&1; then
   echo "BASH-GUARD: Bash safety check could not run: node is not installed or not on PATH. Fix: install Node.js (brew install node), then retry the command." >&2
   exit 2
 fi
 for part in "${parts[@]}"; do
   if [ ! -f "$root/scripts/verify/$part" ]; then
-    echo "BASH-GUARD: Bash safety check could not run: $root/scripts/verify/$part is missing. Fix: run 'git checkout -- scripts/verify/agent-command-policy.js scripts/verify/agent-command-rules.js scripts/verify/agent-command-shell.js scripts/verify/agent-command-lex.js' in this checkout, then retry." >&2
+    echo "BASH-GUARD: Bash safety check could not run: $root/scripts/verify/$part is missing. Fix: run 'git checkout -- scripts/verify/agent-command-policy.js scripts/verify/agent-command-rules.js scripts/verify/agent-command-shell.js scripts/verify/agent-command-lex.js scripts/verify/agent-command-lock-rules.js' in this checkout, then retry." >&2
     exit 2
   fi
 done

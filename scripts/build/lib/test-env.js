@@ -3,6 +3,9 @@
 // render-stamp cases saw "render suites run: --no-skip" (2026-11-24). A case that wants a switch sets it in extra.
 // Machine and slot context (simulator, ports, lease and config folders, the checked root and ratchet base) passes
 // through: only these switches go.
+const os = require("node:os");
+const path = require("node:path");
+
 const SEALED = [
   // A nested node --test with it skips its files and exits 0.
   "NODE_TEST_CONTEXT",
@@ -14,6 +17,8 @@ const SEALED = [
   "PARENTODO_BUILD_NO_SLOT",
   // run-checks.sh adds a "<check> <seconds>s" line per check, which a test that reads the runner output does not expect.
   "PARENTODO_CHECKS_TIMING",
+  // The hook check pool's size, like GATE_JOBS: a test child that inherits it runs a different number of check processes.
+  "PARENTODO_CHECK_JOBS",
   // clean-env.sh's restart mark: a child that inherits it is refused as a second restart instead of being cleaned.
   "PARENTODO_CLEAN_ENV_RESTARTED",
   "PARENTODO_CPU_ARCH",
@@ -22,6 +27,11 @@ const SEALED = [
   "PARENTODO_FIGMA_NODE",
   "PARENTODO_GATE_JOBS",
   "PARENTODO_GATE_NO_CACHE",
+  // The hook slot pool: a caller's hook name, held slot or timing log path would reach the hook scripts a test starts,
+  // make a child believe it already holds a slot, or write into the caller's timing log.
+  "PARENTODO_HOOK",
+  "PARENTODO_HOOK_SLOT_HELD",
+  "PARENTODO_HOOK_TIMING_LOG",
   // The nightly job, its installer and its status line: a caller's command, folder or timing would reach the fakes a
   // test sets up, or point the status line at the caller's results.
   "PARENTODO_LAUNCHCTL",
@@ -64,10 +74,21 @@ const SEALED = [
   "TEST_RUNNER_PARENTODO_ANCHOR_REPLAY",
 ];
 
+// The dev/build lock settings (lib/flock-unit.sh). A child gets a lock path of this test process, which nothing holds,
+// so a child that takes the lock (a push, a gate) never takes the lock of this Mac; a test that takes a lock names its
+// own in extra. The path adds a lock and replaces none: build-slot.sh, local-build.sh and the other heavy commands
+// still ask the lock of this Mac (lib/gate-hold-check.sh), so a test that starts one fails with GATE-HOLD when it is
+// run by hand beside a merge gate. As a row of that gate it starts.
+const SEALED_PREFIX = "PARENTODO_DEV_LOCK";
+const FREE_LOCK = path.join(os.tmpdir(), "parentodo-test-free-lock." + process.pid);
+// git config of the caller: push-std.sh refuses every one of these names, so a caller's GIT_CONFIG_NOSYSTEM=1 failed the
+// --push rows. A case that wants one sets it in extra.
+const GIT_CONFIG_PREFIX = "GIT_CONFIG";
+
 function sealedEnv(extra = {}) {
   const env = { ...process.env };
-  for (const name of SEALED) delete env[name];
-  return { ...env, ...extra };
+  for (const name of Object.keys(env)) if (SEALED.includes(name) || name.startsWith(SEALED_PREFIX) || name.startsWith(GIT_CONFIG_PREFIX)) delete env[name];
+  return { ...env, PARENTODO_DEV_LOCK_PATH: FREE_LOCK, ...extra };
 }
 
-module.exports = { SEALED, sealedEnv };
+module.exports = { SEALED, SEALED_PREFIX, sealedEnv };

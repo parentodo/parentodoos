@@ -1,23 +1,31 @@
-Git-hook checks. scripts/verify/run-checks.sh runs every file in this folder except this README, in name order.
+Git-hook checks. scripts/verify/run-checks.sh runs every file in this folder except this README, and reports them in name order.
 
 Who calls it, and on what content
-- pre-commit runs "run-checks.sh --staged": the content of the index, which is what the commit will hold.
-- commit-msg runs "run-checks.sh --commit-msg <file>": only the checks that read commit messages (see below).
+- pre-commit runs "run-checks.sh --staged": the content of the index, which is what the commit will hold. It runs the
+  commit tier only (see "Tiers" below): no test, no build, and it waits for no other run.
+- commit-msg runs "run-checks.sh --commit-msg <file>": only the checks that read commit messages (see below), commit
+  tier only.
 - pre-push runs the checks once per pushed ref, on the commit that ref gets, however many commits the push holds.
   A lane ref: "run-checks.sh --range <base> <sha>", where <base> is the commit the remote ref has now (the remote sha
   git gives the hook), or the remote dev/build for a new ref, and only when a push of this clone checked its tree:
   each passing pre-push run adds the tree to <git-common-dir>/parentodo-checked-trees, and a base whose tree is not
   listed there is not trusted. A range that changes any file of the check harness gets every check on the whole tree
-  instead: isHarness in scripts/verify/lib/changed-paths.js, which takes everything under scripts/ but the *.test.js
-  files (the hooks, the runner, the checks and every helper they run or load, scripts/build and scripts/tools
-  included), .githooks, the root and scripts package.json and lockfiles, .claude/settings*.json and functions/tools.
-  changed-paths.test.js walks the scripts a check names by path and fails when one is outside it; inputs a check reads
-  by other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder) are covered by that
-  check's own --staged triggers. So a targeted run only ever judges a change with the checks that judged its base, and
-  the record keys on the tree alone. The record belongs to this clone and its hooks: never copy
+  instead: isHarness in scripts/verify/lib/changed-paths.js, which takes the runner (run-checks.sh), that lister,
+  the pass store (check-stamps.js), the hooks, the hook installers, .githooks, and the root package.json and lockfile
+  and every one under scripts/. Any other change gets the range run, an operator tool under scripts/tools or a check
+  helper included: run-checks.sh runs a push-range check --all on the pushed commit when the range changes the
+  check's own file or a file on its runner list (below), and --staged otherwise. changed-paths.test.js walks what
+  each push-range check and the runner run, source or require, and fails when a walked file is on no runner list,
+  not in isHarness and not judged by the check, or is no file. A site whose file the text does not name (a path held
+  in a variable, a computed require, import() or spawn argument, a cd and then a relative name) fails the test too,
+  unless the check lists it on a "# run-checks: dynamic" line (below). The walk does not read data files. Inputs
+  a check reads by other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder) are
+  covered by that check's own --staged triggers. So a check judges a range with --staged only while it runs as it
+  did when it judged the base, and the record keys on the tree alone. The record belongs to this clone and its hooks: never copy
   parentodo-checked-trees between clones or keep one written by older hooks.
-  A push whose working copy holds other scripts/verify or scripts/build/git-hooks files than the pushed commit (the
-  runner and the hooks run from the working copy) also gets every check, and records nothing. A remote tip can come from the GitHub editor, "Update branch", a clone
+  A push whose working copy holds other scripts/verify, scripts/build/git-hooks or scripts/build/lib/hook-slots.sh
+  files than the pushed commit (the runner, the hooks and their check slots run from the working copy) also gets every
+  check, and records nothing. A remote tip can come from the GitHub editor, "Update branch", a clone
   without hooks or --no-verify, and then no check saw it. Never a merge base either: that can be a commit no check saw
   (a cherry-pick runs no pre-commit). dev/build, main, prod/build, and a lane whose <base> is missing or not trusted:
   "run-checks.sh --commit <sha>", so a fresh clone pays one whole-tree run per lane. The list does not key on the
@@ -25,18 +33,65 @@ Who calls it, and on what content
   unchanged files, so such a failure shows only at the next whole-tree run of that check (a push of dev/build, main
   or prod/build, or a merge gate row that runs it, below), not at the push. A commit pushed to several refs at once gets the strongest run any of them needs, once:
   dev/build, then --commit, then --range.
-- By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
-- Known limits of the targeted lane push (by design). The merge gate does not close them: through run-checks.sh it
-  runs only checks 10, 11, 14 and 15 (verify-arch.sh, design and full tiers) and 50 (local-build's functions phase, full
-  tier) on the tree that lands, and a push of dev/build runs every check only after the landing: a push-range check sees only the inputs its --staged trigger list or the harness list
-  names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
+  Each run of the checks of a push holds one of the check slots of the machine (scripts/build/lib/hook-slots.sh), in
+  one of two classes: long for every check on the whole tree (--commit), short for a range. Long slots:
+  PARENTODO_HOOK_SLOTS_LONG, or an eighth of the logical cpus and at least 1. Short slots: PARENTODO_HOOK_SLOTS_SHORT,
+  or a quarter and at least 1. A slot is a kernel lock on a file under
+  ${PARENTODO_HOOK_SLOT_DIR:-/tmp/parentodo-hook-slots}, held for that run. A run that finds every slot of its class
+  busy prints "pre-push: waiting for a long check slot (N of N busy): slot <i> held by <pid> <worktree> <ref> since
+  <time>", once and then every 60 seconds; a busy long slot never holds up a short run. The receipt gate takes no
+  slot, and neither does a commit. Without lockf or flock a push runs without a slot and says so.
+  A lane's other heavy jobs use the same slots: "scripts/build/hook-slot.sh run --class long|short -- <command...>"
+  (long: run-checks.sh --all or --commit, TLC, a build; short: a small node run). It waits the same way, hands the
+  command its stdin, gives back its exit code and logs a timing line with the hook "slot:<class>".
+- The merge gate runs every check on the tree that lands, in the design and the full tier: the row
+  "run-checks.sh --commit HEAD --except <ids>" of diff-risk.js GATES runs each check that no other row of the tier
+  runs (verify-arch.sh runs 10, 11, 14 and 15; the functions phase of the full local-build row is check 50; the design
+  tier has no functions phase, so its row runs check 50 with every test). hook-tiers.test.js computes what the rows
+  of each tier reach and fails unless that is every file in this folder. A docs-tier landing has no gate.
+- By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout. "--only <id>[,<id>...]" after
+  any mode but --commit-msg runs only those checks, "--except <id>[,<id>...]" every check but those; an id with no
+  check fails the run.
+- Known limits of the targeted lane push (by design). The design and full merge gates close them, because their
+  rows run every check with --all on the tree that lands; a docs-tier landing has no gate, and a push of dev/build
+  runs every check only after the landing. Nothing makes that push come before a deploy: tf-deploy.sh runs from the
+  local dev/build, and its release gate (release-verify.sh) runs only swiftlint, check 11, local-build --gate, the
+  emulator suite and an app build. So a miss can sit on the LOCAL dev/build, and tf-deploy.sh can deploy it from
+  there, until a remote dev/build, main or prod/build push runs every check. The limits: a push-range check sees only
+  the inputs its --staged trigger list, its runner list or the harness list names; a tool upgrade (swiftlint, node) is
+  not part of any key; check 43 under --commit compares with HEAD^ only;
   the CHANGED_PATHS guard reads one line at a time. Symlinks are limited to two shapes (check 14, below) so that no
   check has to follow a link.
 
+Tiers
+- scripts/verify/check-tiers.txt lists the checks the commit hook leaves to pre-push, one "<check-id><TAB><reason>"
+  per line, "#" for a comment. Today it names the checks that build, run the checker over the whole tree, run TLC or
+  run tests; hook-tiers.test.js pins that set.
+- A check that is not listed is commit tier and runs at every commit, so a new check loses nothing by default. List a
+  check only when it is too slow for a commit and no docs-tier change can trigger it: a docs-tier landing has no gate.
+- The tiers nest. --staged runs the commit tier and prints "run-checks: pre-push runs <ids>
+  (scripts/verify/check-tiers.txt)"; --commit-msg runs only the checks that declare commit-msg. --commit, --range and
+  --all run every check, and so does the merge gate. "--only" with --staged runs the named checks whatever their tier.
+- The runner reads the list from the tree under check. A line of another form, or an id with no check, fails the run.
+- Commit-tier checks of a batch run at once, up to PARENTODO_CHECK_JOBS (default: half the logical cpus, at least 1);
+  a listed check runs alone, after them. A --range run has two batches, the push-range checks and then the rest.
+  Output, the FAILED list and the PARENTODO_CHECKS_TIMING lines stay in name order. So a commit-tier check must not
+  write into the tree under check, and must not need the index lock (git add, git stash): another check reads the
+  same tree at that moment.
+
 The tree under check
-- For --staged, --commit-msg, --commit and --range the runner writes the content to a temporary git worktree and runs the
-  checks that this content holds, from there. An unstaged edit, an untracked file or another checked-out branch
+- For --staged, --commit-msg, --commit and --range the runner writes the content to a git worktree of its own and runs
+  the checks that this content holds, from there. An unstaged edit, an untracked file or another checked-out branch
   cannot change the result, and a commit is judged by the checks it contains.
+- That tree is kept between runs, one per worktree, at <git-dir>/parentodo-check-snapshot ("git worktree list" shows
+  it). Each run sets its HEAD, brings the index and the files to the content under check with "git read-tree --reset
+  -u" from the tree object (never from the files you edit), removes every other file with "git clean -ffdx", and
+  checks that nothing differs from the index; a tree that fails this is removed and made again. So a run writes only
+  the files that differ from the last one. One run at a time holds the tree (a kernel lock on
+  parentodo-check-snapshot.lock). A second run in the same worktree, a machine without lockf or flock, and a tree git
+  cannot fill get a temporary worktree instead, removed when the run ends, and the run says so in one line. The
+  merge gate (MERGE_GATE=true) always checks a temporary worktree: a tool may keep results by file path and time, as
+  SwiftLint does, and the kept tree has the same paths in every run.
 - PARENTODO_CHECK_ROOT is the top of the tree under check. It is also the working directory of the check, the
   answer of "git rev-parse --show-toplevel", and "$(dirname "$0")/../../.." (in node: __dirname of a file in it).
 - Read files only under PARENTODO_CHECK_ROOT. Never read the checkout the user works in.
@@ -84,7 +139,8 @@ A check runs once per tree
 - Each record also prunes the store: a ref whose last pass is older than 14 days, and every ref past the newest
   1000, goes. A pruned pass only means the check runs again.
 - The merge gate records the same passes and reads none (MERGE_GATE=true): local-build's functions phase is check 50
-  and verify-arch.sh runs checks 10, 11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]".
+  and verify-arch.sh runs checks 10, 11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]", and the
+  run-checks.sh row runs the rest through "--commit HEAD --except <ids>".
 
 Contract for one check
 - Path: scripts/verify/checks.d/<NN>-<name>.sh, two digits, lowercase name, executable bit committed (git add --chmod=+x).
@@ -103,6 +159,135 @@ Contract for one check
   set of changed files, everything --all finds: a deleted file, a changed rule file or baseline, and a change to the
   checker itself must all make --staged do the work. Today: 10, 11, 32, 43, 46, 50. Every other check runs --all on
   every push, as before, so a new check loses nothing by default.
+- A push-range check lists each file it runs, sources or requires, other than itself and the isHarness files, on a
+  line "# run-checks: runner <repo path>" in its first 10 lines. A lane push that changes one of them runs that check
+  --all on the pushed commit. changed-paths.test.js fails when the check reaches a file on no list. A check whose
+  --all leaves its --staged work to another check (32 leaves the baseline to 11 --all) is on that check's list too.
+  A runner line must match git ls-files with the exact case, since run-checks.sh compares it exactly.
+- The pin test is a bounded, written contract. changed-paths.test.js holds the tests, JUDGED and MUST_REACH;
+  scripts/verify/lib/pin-walk.js holds the walk, scripts/verify/lib/pin-rules.js holds ALLOW. The walk reads these forms, and only these:
+  - Shell: each file is parsed with the pinned sh-syntax parser (the one check 20 uses). A command word passes when
+    it is on ALLOW (each entry has its reason; some have a form that still fails: sed with f in a short option or
+    --file, or the e command; awk with an option other than -F or -v, system(), getline or a pipe to a string; perl
+    without -e or with -I (F below); npm other than ci or install with --ignore-scripts (E below); swift other than build or --version;
+    sort with a --co option; tee to a name with no extension, a runnable extension or a file the walk reaches; chmod that adds
+    x, or sets a mode that is not a literal, on a file the walk does not follow; plutil in any form but -lint, -p, -type,
+    -extract ... raw, and -convert or -extract with -o -, since the others write a file; plutil with a brace
+    expansion, or with a word that is not a literal anywhere but its last operand, its file, which must be one
+    double-quoted $name or ${name} (in JS: an identifier or a call); a $'...' word is read with its escapes decoded,
+    as bash gives it, and a word with a $'...' part holding \u, \U or a NUL, which bash 3.2 and 5 read apart,
+    fails each of these forms),
+    when it is a function defined
+    anywhere in a file of the same bash process (J1-J3 below), or when it names a repo file. The same process is the
+    file, the file that sources it while only one does and the file is not also run (and up), and every file those
+    source; a command in the code of bash -c or of an exec string sees only the functions that code defines (a file
+    that code sources, J5 below), and a word that exec, command or xcrun starts is never a function. exec, command and xcrun are read through to the program they start. The program after find -exec,
+    -execdir, -ok or -okdir is read as a command of its own, from the folder of the find line (D below). The operand
+    of bash, sh, zsh, source, . and node names the file that runs or loads; node --test with no file fails as
+    dynamic, since node then runs every test file under its folder. node takes only the options of NODE_SAFE in pin-rules.js (test name and skip
+    patterns, concurrency, timeout, a built-in --test-reporter, coverage, warning and memory options, --check); any
+    other option fails as dynamic, --env-file and a reporter file included. A word with a "/" or a leading "." is a
+    site.
+  - Code operands: the code of bash -c, trap and node -e or -p, in single quotes, double quotes or none, is read
+    as shell or JS code of that line. In shell code a plain $name inside double quotes stays a variable reference.
+    A relative require in node code resolves from the repo top, and after a cd it fails as dynamic.
+  - Folders: "$(dirname "$0")", "$(dirname "${BASH_SOURCE[0]}")", "${BASH_SOURCE[0]%/*}" and $SCRIPT_DIR name
+    the file's own folder. Any other variable does so only when each assignment of it in that file is
+    x="$(cd "$(dirname "$0")" && pwd)" or with pwd -P, or the same with "${BASH_SOURCE[0]}". A $VAR/ prefix of any
+    other variable is read as the repo top.
+  - cd: a cd to "$PARENTODO_CHECK_ROOT", "${PARENTODO_CHECK_ROOT:-...}", "$(git rev-parse --show-toplevel)" or a
+    variable that each assignment in the file sets to one of those keeps the repo top. After any other cd word (C below), up to
+    the end of its ( ), $( ) or <( ), or else of the file, a relative name fails as dynamic, and each file run or
+    sourced there is walked with every relative name dynamic (in JS: every spawn operand). A sourced file whose cd
+    is outside a subshell fails, since the rest of the file that sources it runs in the new folder.
+  - JS: each file is read on its code, with comments and string text blanked. require, require.resolve and
+    import() of one relative string literal ("./", "../", "." or ".."), and a static import or export ... from a
+    relative string at the start of a line (I below), are loads, resolved as node does: the file, with .js or .json, then a folder's package.json
+    main, then its index.js. A bare module name is not a repo file. child_process,
+    taken as const { spawnSync, ... } = require(...) under its own names (execFileSync, execFile, execSync, exec,
+    spawnSync, spawn, fork), gives run sites; their program and operands are read like shell words, from the repo
+    top as node's cwd is. With the option { cwd: __dirname } alone they are read from the file's folder; with any
+    other cwd, an options value that is not an object literal, a spread, or in a file that calls process.chdir or
+    runs after a cd, a relative one fails as dynamic.
+  - Text: a repo path under scripts/, functions/, .githooks/ or .claude/ that a walked file names as text, with a
+    runnable extension or none, joins the walk.
+  - The runner lines, the JUDGED entries, and the dynamic and toolchain lines (below).
+- The walk fails closed on each of these unless a dynamic line (below) answers it: a command word that is not on
+  ALLOW and no function of the check; a site whose file is not one literal (a variable, a computed name, a cd and then a relative name, an expansion in node code); a require
+  of node:module, node:vm or node:worker_threads; every createRequire, Worker, eval (called or as a value), Function(, vm., module[,
+  module.require, process.dlopen, process.binding and process.execve (G, H1-H3 below are outside this list); child_process taken in any other form, or a call of
+  it whose options name shell, hold an escape outside a string value or a computed key, or whose operand list
+  is not one array literal; a --require,
+  --import or --loader inside JS text; a node --eval=, --print=, --require=, --import= or --loader= operand, or any node option not on NODE_SAFE
+  (-v, -h, --help and --version run no code only before the script or the first --test file, so a node line ends
+  its sites there and nowhere else; under --test a -e, -p, --eval= or --print= fails); a file the shell parser
+  refuses. It always fails on a .py, .rb or .pl file, a sourced file that changes the folder outside a subshell,
+  a dynamic line whose site moved, changed or is gone or that answers two sites, and a runner or dynamic path with
+  the wrong case.
+- Scope cut: the pin test does not infer value flow or dynamic paths. The backstop: every check runs --all only at
+  the pre-push of a push to the remote dev/build, main or prod/build. The full-tier train gate runs only
+  verify-arch.sh, check-formal-model.js --gate, local-build --gate and the emulator suite (a design-tier gate runs
+  verify-arch.sh and local-build --gate --phase unit too, plus generate-tokens.js --check, part of check 41, and
+  check-localization-tables.js; a docs-tier gate runs nothing). Of checks.d, only 10, 11, 14-symlinks, 15 and 50
+  run through run-checks.sh inside them, and the scripts of checks 31 and 45 (--all) and 43 (--gate) run there
+  directly; local-build's preflight (scripts/verify/preflight/checks.sh) runs the scripts of checks 21 and 63 and that
+  part of 41 too. No other check runs there.
+  On a lane push only the six push-range checks (10, 11, 32, 43, 46, 50) are narrowed to the range; every check runs
+  --all on the exact head at the pre-push of a remote dev/build, main or prod/build push, and also on a lane push with
+  no trusted base, a harness change, or a working copy whose checks differ from the pushed commit. Nothing makes
+  that push come before a deploy: tf-deploy.sh runs from the local dev/build with no run of every check, and its
+  release gate runs only swiftlint, check 11, local-build --gate, the emulator suite and an app build. Check 46 (the
+  swiftlint ratchet), for one, runs in no gate and no release step. A form that this contract does not
+  name needs a dynamic line, or that pre-push catches it. A miss can sit on the LOCAL dev/build, and tf-deploy.sh can
+  deploy it from there, until a remote dev/build, main or prod/build push runs every check. Known limits under this
+  cut (the classes of pre-review attack 5):
+  - Class 1: a shell value is checked for its literal form only and never computed. A $VAR/ prefix is read as the
+    repo top, $SCRIPT_DIR is trusted by its name, "$(dirname "$0")" stays the file's folder after a cd, and
+    printf -v, mapfile, readarray, ${v:=} and declare -n set it unseen.
+  - Class 2: a listed command word in a variable ("$NODE") hides its operands and the heredoc on its stdin, and so
+    does a function whose body runs "$@" or "$1" behind such a line for the operands of each call of it.
+  - Class 4: JS forms outside the matcher: promisify(execFile), spawnSync.call, require.main.require,
+    process.mainModule, node:cluster, node:test run(), import "x" without from, named child_process imports, -r
+    inside a NODE_OPTIONS string, and a child_process options object held in a variable or built with a spread
+    (it can set shell, so a shell runs the operands). A JS find -exec (only the shell walk reads find).
+  - Class 5: a prefix assignment or an export of NODE_OPTIONS, BASH_ENV, PATH or kin changes what runs, unread.
+  - Class 6: an ALLOW "unless" form is a partial check: awk print | var, the code of perl -e, perl -M,
+    git -c alias.x='!...', and a swift --package-path other than the one check 11 watches. An operand that is not a
+    literal reaches the sort, sed, awk, tee and chmod rules as its text, not its value, so sort "$opt" or a JS
+    [opt] with opt = "--compress-program=sh" passes; refusing every such operand turns many honest sed, tee and
+    chmod lines red (attack r4d, finding 3).
+  - Class 7: a JS value is read from declarations only, so a reassignment or a shadowing const gives a wrong value.
+  - Attack 7 and 8 forms, each passing the walk today. The pre-push of a remote dev/build, main or prod/build push
+    runs every check --all on the exact head, and there each form runs inside its check, so the file it hides runs
+    and a failure fails that push. A deploy by tf-deploy.sh from the local dev/build before that push does not run it:
+    - Folder: C "command cd" is not read as a cd. D find -execdir and -okdir run their program in the folder of each
+      match.
+    - ALLOW unless forms: E npm reads the value of an option it does not know as the command (npm --tag ci run x).
+      F perl runs a program file named before the -e (perl FILE -e 1). L1-L3 git runs a program through
+      -c core.fsmonitor and kin, grep -O and --exec-path.
+    - Shell: J1-J3 a function defined under a false branch, after the call or inside ( ) still counts. J5 a file that
+      bash -c code sources takes the functions of the outer file. O2 a [[ ]] arithmetic test runs a $( ) held in an
+      array subscript of a variable's value.
+    - JS: G process.getBuiltinModule, H1 module.constructor._load, H2 .constructor(...) and H3 globalThis["eval"]
+      run code. I a second static import on one line is not read. K a static ESM import of child_process, vm or
+      module, in any form, is not read. N a / after k++ or k-- is read as a regex start and blanks the line up to a
+      // comment.
+    - Attack 8: cp writes over a file the walk reads (plutil fails in each form that writes, but a double-quoted
+      variable as its last operand is read as its file); perl -d:Module and a
+      PERL5LIB prefix load modules unread; O1 ${x@P} runs a $( ) held in a value (bash 4.4 or newer).
+- A site that the walk cannot read, in the check or in a file it reaches, is listed in the check's file
+  on a line "# run-checks: dynamic <file>:<line> <arg> -> <paths>" (anywhere in the file; run-checks.sh does not read
+  it). <arg> is the site's argument as written, in single quotes when it holds a space, so an edit of the site turns
+  the line stale. <paths> are the repo paths that site loads or runs, with exact case and * within one path segment,
+  or "none" for a site that runs no repo file. They join the walk, so each must be on a list too. A line whose site
+  moved, changed or is gone, and a line whose site holds a second such call, fail the test. For a listed site, each
+  value it uses must be a literal or be listed the same way: a shell assignment of its variable in the same file, and
+  in JS a constant of its scope or the argument of each call of the function whose parameter it is.
+  "# run-checks: toolchain" commands are read as shell of the check. A JUDGED entry covers a file that a
+  node --test site of the check runs, that the check names as text, or that a run site the entry lists in "via"
+  names; a source or a require is judged only when a judged run file makes it inside the same entry. A judged file
+  that is run (by a node --test site of the check, a via site or a judged file), and each file inside the entry that it sources or requires, is still walked for what it loads or
+  runs outside the entry, unless the entry is opaque, and then its reason says who judges what that file runs.
 - A check that reads the commit message puts the line "# run-checks: commit-msg" in its first 10 lines. The
   commit-msg hook then calls it with two arguments, "--commit-msg <file>", and the staged content as the tree. It
   still gets --staged and --all like every check, and exits 0 there when it has nothing to say. Checks without that
@@ -159,11 +344,21 @@ Slow checks (the rest take under a second; measured on the M4)
 - 43-formal-model.sh: about 5 seconds on an idle M4 (TLC trace export and diff; 23 to 27 s measured under heavy load),
   only when the change touches the formal date scheduler model, its coverage.txt files or its trace fixtures. The full
   model check (about 22 s idle, 2 to 4 minutes under heavy load) runs in the merge gate only.
-- Each run also writes the temporary tree: about 0.5 seconds.
+- Each run also brings the kept tree to its content. Measured on the Intel i7 (4 cores, 8 threads) under other lanes'
+  load (load average 7 to 15), "run-checks.sh --staged" for a one-file docs change, 31 checks, median of 5 runs each:
+  28 s with a fresh temporary tree and one check at a time, 15 s with the kept tree, 12 s with the kept tree and 4
+  checks at once.
 - PARENTODO_CHECKS_TIMING=1 makes the runner print "<check> <seconds>s" for every check, to find a slow one.
+- Every hook run appends one line to <git-common-dir>/parentodo-hook-timing.log: time (UTC), hook (pre-commit,
+  commit-msg, pre-push), tree (12 hex), mode, checks run, seconds, seconds waited for a check slot, exit code,
+  tab-separated. The hooks set PARENTODO_HOOK and the runner writes the line as it ends, also when it fails; a log
+  that cannot be written never fails the hook. PARENTODO_HOOK_TIMING_LOG names another file (a test that commits
+  through the real hooks sets it). "node scripts/verify/hook-timing.js report [--log <file>]" prints, per
+  hook, the runs and the p50 and p95 of the seconds and of the slot wait. A commit that ends in the merge or
+  protected-branch branch of pre-commit never reaches the runner and logs nothing.
 - make setup (scripts/setup.sh) calls 11-architecture.sh and 50-functions-tests.sh with --warm, so a
   fresh clone pays these costs once, before its first commit. --warm fills the cache and exits 0; the runner never
-  passes it. 10-swiftlint.sh has no --warm: SwiftLint keys its cache by file path and time, and a hook lints a fresh
+  passes it. 10-swiftlint.sh has no --warm: SwiftLint keys its cache by file path and time, and a hook lints the
   snapshot folder, so a warm-up in the clone would never be read (measured: 0.67 s in a new folder, 0.21 s in the warmed one). Missing-tool Fix lines say "or run: make setup INSTALL=1".
 
 The runner fails when
@@ -171,6 +366,8 @@ The runner fails when
 - a check is not executable,
 - a file or folder here, other than README, is not named <NN>-<name>.sh,
 - scripts/verify/checks.d is missing from the tree under check,
+- scripts/verify/check-tiers.txt in that tree has a line that is not "<check-id><TAB><reason>" or names no check,
+- --only or --except names no check,
 - no check ran at all (for a commit message: no check declares "# run-checks: commit-msg").
 
 Number ranges in use
