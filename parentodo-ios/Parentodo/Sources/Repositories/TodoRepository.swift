@@ -180,30 +180,7 @@ extension TodoRepository {
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] {
         let query = db.collection("family").document(familyId).collection("members")
         let snapshot = try await query.getDocuments()
-        return snapshot.documents.compactMap { document in
-            let data = document.data()
-            guard let name = data["name"] as? String,
-                  let role = data["role"] as? String,
-                  let gender = data["gender"] as? String else { return nil }
-            return FamilyMemberInfo(
-                id: document.documentID,
-                name: name,
-                role: role,
-                gender: gender,
-                isBorn: data["is_born"] as? Bool ?? true,
-                birthDate: MemberBirthDate.localDate(
-                    civilDate: data["birth_civil_date"] as? String,
-                    timestamp: (data["birth_date"] as? Timestamp)?.dateValue()
-                ),
-                birthCivilDate: data["birth_civil_date"] as? String,
-                anchors: decodeMemberAnchors(data["anchors"]),
-                archivedAt: (data["archived_at"] as? Timestamp)?.dateValue(),
-                archivedBy: data["archived_by"] as? String,
-                deletedAt: (data["deleted_at"] as? Timestamp)?.dateValue(),
-                scheduledHardDeleteAt: (data["scheduled_hard_delete_at"] as? Timestamp)?.dateValue(),
-                userId: data["user_id"] as? String
-            )
-        }
+        return snapshot.documents.compactMap { decodeMember(id: $0.documentID, data: $0.data()) }
     }
 
     func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig {
@@ -284,5 +261,11 @@ extension TodoRepository {
             withinAMonth = BriefingConfig.systemDefault.withinAMonth
         }
         return BriefingConfig(today: today, thisWeek: thisWeek, nextWeek: nextWeek, withinAMonth: withinAMonth)
+    }
+
+    func fetchMembersFromServer(familyId: String) async throws -> [FamilyMemberInfo] {
+        let query = db.collection("family").document(familyId).collection("members")
+        let snapshot = try await query.getDocuments(source: .server)
+        return snapshot.documents.compactMap { decodeMember(id: $0.documentID, data: $0.data()) }
     }
 }

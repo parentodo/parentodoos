@@ -105,6 +105,9 @@ final class FamilyDataStore {
 
     // Callbacks removed — ParentodoApp uses .onChange(of: todosRevision) instead
     var members: [FamilyMemberInfo] = []
+    /// Members whose re-read after an archive or restore failed, so their revision may be stale.
+    @ObservationIgnored
+    var membersWithUnreadRevision: Set<String> = []
     var activeGuides: [GuideRecord] = []
     var availableGuides: [Guide] = []
     var selectedFilterMemberIds: Set<String> = []

@@ -47,6 +47,7 @@ final class FormalSyncStoreRepository: TodoRepositoryProtocol {
     }
 
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] { members }
+    func fetchMembersFromServer(familyId: String) async throws -> [FamilyMemberInfo] { members }
     func fetchGuides(familyId: String) async throws -> [GuideRecord] { [] }
 
     func createFromGuide(

@@ -283,10 +283,23 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         return MockTodoListenerHandle()
     }
 
+    /// The server's Members. `cachedMembers`, when set, is what a read that may fall back to the cache returns.
     var stubbedMembers: [FamilyMemberInfo] = []
+    var cachedMembers: [FamilyMemberInfo]?
+    var fetchMembersError: Error?
+    var onFetchMembers: (() -> Void)?
 
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] {
         fetchMembersCallCount += 1
+        onFetchMembers?()
+        if let fetchMembersError { throw fetchMembersError }
+        return cachedMembers ?? stubbedMembers
+    }
+
+    func fetchMembersFromServer(familyId: String) async throws -> [FamilyMemberInfo] {
+        fetchMembersCallCount += 1
+        onFetchMembers?()
+        if let fetchMembersError { throw fetchMembersError }
         return stubbedMembers
     }
 

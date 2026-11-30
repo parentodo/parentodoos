@@ -1004,13 +1004,15 @@ test("restoreMember restores member-only and cascaded Todos with revision and re
     memberId: childId, restoreTodos: false, expectedMemberRevision: 4,
   });
   assert.equal(first.response.ok, true, JSON.stringify(first.body));
-  assert.ok(first.body.data, JSON.stringify(first.body));
+  assert.strictEqual(first.body.result?.ok, true, JSON.stringify(first.body));
+  assert.strictEqual(first.body.result?.replayed, false, JSON.stringify(first.body));
   assert.equal((await read(memberRef)).archived_at, null);
   const replay = await callable("restoreMember", user.idToken, {
     memberId: childId, restoreTodos: false, expectedMemberRevision: 4,
   });
   assert.equal(replay.response.ok, true, JSON.stringify(replay.body));
-  assert.equal(replay.body.data.replayed, true);
+  assert.strictEqual(replay.body.result?.ok, true, JSON.stringify(replay.body));
+  assert.strictEqual(replay.body.result?.replayed, true, JSON.stringify(replay.body));
   assert.equal(replay.body.data.revision, 5);
   assert.equal((await read(memberRef)).archived_by, null);
 
@@ -1027,6 +1029,8 @@ test("restoreMember restores member-only and cascaded Todos with revision and re
     memberId: cascade.childId, restoreTodos: true, expectedMemberRevision: 2,
   });
   assert.equal(restore.response.ok, true, JSON.stringify(restore.body));
+  assert.strictEqual(restore.body.result?.ok, true, JSON.stringify(restore.body));
+  assert.strictEqual(restore.body.result?.replayed, false, JSON.stringify(restore.body));
   assert.equal(restore.body.data.revision, 3);
   const restoredMember = await read(cascadeMemberRef);
   const restoredTodo = await read(cascade.familyRef.collection("todos").doc(archivedTodoId));
@@ -1039,7 +1043,8 @@ test("restoreMember restores member-only and cascaded Todos with revision and re
     memberId: cascade.childId, restoreTodos: true, expectedMemberRevision: 2,
   });
   assert.equal(restoreReplay.response.ok, true, JSON.stringify(restoreReplay.body));
-  assert.equal(restoreReplay.body.data.replayed, true);
+  assert.strictEqual(restoreReplay.body.result?.ok, true, JSON.stringify(restoreReplay.body));
+  assert.strictEqual(restoreReplay.body.result?.replayed, true, JSON.stringify(restoreReplay.body));
   assert.equal((await cascade.familyRef.collection("activities").get()).empty, true);
 });
 
