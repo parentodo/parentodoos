@@ -34,9 +34,6 @@
 # r4 (2026-11-28): merge 75bd37f9 of dev/build 70570070 keeps restorable() after the accountDeleted check on both
 # restoreTodos paths, next to restoreSubject(); the model has no restoreMember, so it is unchanged. check.sh on the M4:
 # same results.
-# Merge 3ffddfb4 (dev/build into fix/family-id-tombstone): the tombstone and log changes touch family-purge.js,
-# account-deletion-steps.js and the rules; the dev/build changes touch member-cascade.js and members.js. No covered
-# function is in both, and each side's note above holds for the merged code, so no model action changes.
 # r5 (2026-11-29): merge fea2e647 of dev/build 86291acb into fix/restore-member-role-m. dev/build does not change
 # members.js. In members.js the model holds only the assertTransactionAuthority calls (the fence read); the lane adds
 # restorable() in restoreMember and changes none of those calls. The lane also maps member_not_restorable in
