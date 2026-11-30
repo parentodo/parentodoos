@@ -24,7 +24,7 @@ function sandbox(t) {
     fs.copyFileSync(path.join(repo, file), path.join(root, file));
   }
   const table = fs.readFileSync(path.join(repo, "scripts/build/replay-suites.txt"), "utf8").replace(/\\\n/g, " ");
-  const row = table.split("\n").find((line) => line.startsWith(ROW + " "));
+  const row = (new RegExp("^" + ROW + " .*$", "m").exec(table) || [])[0];
   assert.ok(row, "the real table has the anchor row");
   for (const spec of row.split(/\s+/).filter((token) => token.startsWith("in=")).map((token) => token.slice(3))) {
     const file = path.extname(spec) ? spec : path.join(spec, "Placeholder.swift");

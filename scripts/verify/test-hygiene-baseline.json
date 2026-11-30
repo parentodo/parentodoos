@@ -532,10 +532,6 @@
       }
     },
     "TEST_LINE_SCAN": {
-      "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift": {
-        "count": 1,
-        "reason": "grepSwift tests each split line of every Swift source for a pattern, so a match that spans two lines is missed. Migrate it to SwiftSourceScan(source).matches(of:), then lower the count."
-      },
       "scripts/build/gate-running.test.js": {
         "count": 1,
         "reason": "reads one header line of gate-running.sh (the documented wait loop) with find(startsWith) over the whole split file. It judges a documented comment, not code structure; read it with a header slice, then lower the count."
@@ -547,6 +543,18 @@
       "scripts/verify/functions-test-deps.test.js": {
         "count": 1,
         "reason": "strips whole-line // comments of every functions source line by line, then tests each line for import( and fs reassignment, so a trailing comment or a call split over two lines is misjudged. Rewrite on functions/tools/js-tokens.js, then lower the count."
+      },
+      "scripts/build/gate-hold.test.js": {
+        "count": 1,
+        "reason": "reads each tracked shell file's lines to find the one that references the lock library outside a full-line comment; the line that sources a library is the unit the test names, and a reference split over two lines is a shell error. Kept line-based by design (merge with dev/build 84ad1ebc7)."
+      },
+      "scripts/verify/check-ios-source-scans.test.js": {
+        "count": 1,
+        "reason": "lineOfTool computes the line number of a needle in the checker's own text for a message, so any split gives the same number and it judges no source. Kept (merge with dev/build 84ad1ebc7)."
+      },
+      "scripts/verify/hook-tiers.test.js": {
+        "count": 1,
+        "reason": "shellCode returns a shell file's code lines so a runner call can be placed inside the shell function that holds it; a function body and its braces are lines, and a call split over two lines is a shell error at the call. Kept line-based (merge with dev/build 84ad1ebc7)."
       }
     }
   }
