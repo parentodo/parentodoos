@@ -35,14 +35,17 @@ usage() {
   cat <<'EOF'
 usage: build-slot.sh <command> [options]  (--help)
 
-  acquire [--simulator UDID] [--slots N] [--json]   lease the lowest free slot
-      (--slots, else $PARENTODO_BUILD_SLOTS, else 2) and print the four variables.
+  acquire [--simulator UDID] [--slots N] [--json]   lease a slot while fewer than N live
+      leases exist on this machine, whatever their slot numbers, and print the four
+      variables. N is --slots, else $PARENTODO_BUILD_SLOTS capped at 2, else 2: only
+      the flag allows more than 2 concurrent builds.
 
-  run [--keep-derived-data] [--ui] [--no-wait] -- <command> [args...]   lease, export
-      the four variables, run the command, release; --keep-derived-data keeps DerivedData.
-      A simulator another live lane leases is waited for ($BUILD_SLOT_WAIT_SECONDS,
-      default 18000 s, polled every $BUILD_SLOT_WAIT_POLL_SECONDS, default 15 s), printing
-      who holds it; --no-wait refuses at once (exit 2). Waiters take a simulator
+  run [--keep-derived-data] [--ui] [--no-wait] [--slots N] -- <command> [args...]   lease,
+      export the four variables, run the command, release; --keep-derived-data keeps
+      DerivedData. A simulator another live lane leases, or a full slot count, is waited
+      for ($BUILD_SLOT_WAIT_SECONDS, default 18000 s, polled every
+      $BUILD_SLOT_WAIT_POLL_SECONDS, default 15 s), printing who holds it; --no-wait
+      refuses at once (exit 2), and so does --ui for a full slot count. Waiters take a simulator
       in arrival order. A run's lease lives while its build-slot process or its command lives;
       a dead one is reclaimed.
       --ui first waits for a machine UI-run slot (ui-test-max-concurrent) holding
@@ -60,7 +63,7 @@ usage: build-slot.sh <command> [options]  (--help)
   status [--json]   show every slot as free or leased, and every lease above the count.
 
 Exit codes: 2 no free slot/offset/simulator/lock; 3 low DerivedData disk
-(default 12 GB); 4 usage; 5 release refused (a live xcodebuild uses DerivedData, or
+(default 12 GB), or a merge gate holds this Mac (GATE-HOLD, lib/gate-hold-check.sh); 4 usage; 5 release refused (a live xcodebuild uses DerivedData, or
 the slot is not this shell's).
 EOF
 }
@@ -198,6 +201,9 @@ acquire_cleanup() {
   release_lock
 }
 
+# The M4 reached load average 86 under five concurrent xcodebuild runs (2026-11-27), and the installed ~/.local/bin/buildslot
+# sets PARENTODO_BUILD_SLOTS to its simulator count (scripts/build/buildslot.sh, its source, no longer does). So an
+# environment value is capped at 2; only an explicit --slots exceeds it.
 resolve_max_slots() {
   local raw="${1:-${PARENTODO_BUILD_SLOTS:-2}}"
   case "$raw" in
@@ -205,6 +211,10 @@ resolve_max_slots() {
   esac
   raw=$((10#$raw))
   [ "$raw" -ge 1 ] || return 1
+  if [ -z "${1:-}" ] && [ "$raw" -gt 2 ]; then
+    echo "build-slot: PARENTODO_BUILD_SLOTS=$raw is capped at 2 concurrent build slots on this machine; pass --slots $raw to allow more" >&2
+    raw=2
+  fi
   printf '%s' "$raw"
 }
 
@@ -225,8 +235,8 @@ check_disk() {
   fi
 }
 
-# Every slot number with a lease dir on disk. Callers disagree on the slot count (a list edit under ~/.local/bin/buildslot,
-# local-build.sh run directly), so every scan of existing leases reads these; the count only caps a new slot number.
+# Every slot number with a lease dir on disk. Callers disagree on the slot count (an explicit --slots, local-build.sh run
+# directly), so every scan of existing leases reads these, whatever the caller's count.
 leased_slots() {
   local dir n
   for dir in "$STATE_DIR"/slot-*; do
@@ -243,15 +253,27 @@ reclaim_dead_slots() {
   done
 }
 
+# The lowest slot number no lease holds, when fewer than $1 leases are live machine-wide. Called under the lock after
+# reclaim_dead_slots, so every lease dir left is live.
 lowest_free_slot() {
-  local max="$1" n
-  for ((n = 1; n <= max; n++)); do
-    if ! slot_is_live "$n"; then
-      printf '%s' "$n"
-      return 0
-    fi
+  local max="$1" held n count=0
+  held="$(leased_slots)"
+  for n in $held; do count=$((count + 1)); done
+  [ "$count" -lt "$max" ] || return 1
+  for ((n = 1; ; n++)); do
+    case $'\n'"$held"$'\n' in *$'\n'"$n"$'\n'*) continue ;; esac
+    printf '%s' "$n"
+    return 0
   done
-  return 1
+}
+
+# The live leases, as "slot N (pid P, repo R, held for As)", for a run that finds every slot taken.
+slot_holders() {
+  local n out=""
+  for n in $(leased_slots); do
+    out="${out}${out:+, }slot $n (pid $(slot_field "$n" owner), repo $(slot_field "$n" repo), held for $(slot_age "$n")s)"
+  done
+  printf '%s' "$out"
 }
 
 slot_field_list() {
@@ -367,7 +389,7 @@ write_slot() {
 }
 
 cmd_acquire() {
-  local simulator="" slots_arg="" json=false wait=false max n offset sim derived claimed busy began holder who ahead
+  local simulator="" slots_arg="" json=false wait=false slot_wait=true fix max n offset sim derived claimed busy began holder who ahead
   while [ $# -gt 0 ]; do
     case "$1" in
       --simulator)
@@ -386,6 +408,10 @@ cmd_acquire() {
         ;;
       --wait)
         wait=true
+        shift
+        ;;
+      --no-slot-wait)
+        slot_wait=false
         shift
         ;;
       *)
@@ -425,24 +451,34 @@ cmd_acquire() {
         [ -z "$ahead" ] || who="promised to pid $ahead, which has waited for it longer"
       fi
     fi
-    [ -n "$who" ] || break
-    if [ "$wait" = false ]; then
-      echo "build-slot: simulator $simulator is already $who. Fix: run the same command again when it ends (build-slot.sh run without --no-wait waits for it)" >&2; exit 2
+    if [ -n "$who" ]; then
+      if [ "$wait" = false ]; then
+        echo "build-slot: simulator $simulator is already $who. Fix: run the same command again when it ends (build-slot.sh run without --no-wait waits for it)" >&2; exit 2
+      fi
+      queue_join "$simulator"
+      if [ $((SECONDS - began)) -ge "$WAIT_SECONDS" ]; then
+        echo "build-slot: gave up after $((SECONDS - began))s waiting for simulator $simulator, $who. Fix: run the same command again when that run ends; if it has held the simulator for longer than a full build takes, report that pid to the owner; or raise BUILD_SLOT_WAIT_SECONDS" >&2
+        exit 2
+      fi
+      echo "build-slot: simulator $simulator is $who; waiting for simulator, $((SECONDS - began))s of ${WAIT_SECONDS}s" >&2
+    else
+      n="$(lowest_free_slot "$max")" && break
+      who="$(slot_holders)"
+      if [ "$wait" = false ] || [ "$slot_wait" = false ]; then
+        fix="build-slot.sh run without --no-wait waits for one"
+        [ "$slot_wait" = true ] || fix="run --ui never waits for one, since it would hold the UI-run ticket a slot holder's own UI step needs"
+        echo "build-slot: no free build slot, all $max are leased ($who). Fix: run the same command again when one ends ($fix)" >&2; exit 2
+      fi
+      if [ $((SECONDS - began)) -ge "$WAIT_SECONDS" ]; then
+        echo "build-slot: gave up after $((SECONDS - began))s waiting for a build slot, all $max are leased ($who). Fix: run the same command again when one of them ends; if one has held its slot for longer than a full build takes, report that pid to the owner; or raise BUILD_SLOT_WAIT_SECONDS" >&2
+        exit 2
+      fi
+      echo "build-slot: all $max build slots are leased ($who); waiting for a build slot, $((SECONDS - began))s of ${WAIT_SECONDS}s" >&2
     fi
-    queue_join "$simulator"
-    if [ $((SECONDS - began)) -ge "$WAIT_SECONDS" ]; then
-      echo "build-slot: gave up after $((SECONDS - began))s waiting for simulator $simulator, $who. Fix: run the same command again when that run ends; if it has held the simulator for longer than a full build takes, report that pid to the owner; or raise BUILD_SLOT_WAIT_SECONDS" >&2
-      exit 2
-    fi
-    echo "build-slot: simulator $simulator is $who; waiting for simulator, $((SECONDS - began))s of ${WAIT_SECONDS}s" >&2
     release_lock
     sleep "$WAIT_POLL_SECONDS"
   done
   queue_leave
-  n="$(lowest_free_slot "$max")" || {
-    echo "build-slot: no free build slot, all $max are leased" >&2
-    exit 2
-  }
   claimed="$(slot_field_list offset)"
   offset="$(choose_offset "$claimed")" || {
     echo "build-slot: no free emulator port offset in $OFFSET_MIN..$OFFSET_MAX" >&2
@@ -709,12 +745,13 @@ cmd_hold() {
 }
 
 cmd_run() {
-  local lease keep=false wait=--wait sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
+  local lease keep=false wait=--wait slot_wait="" slots="" sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
   while :; do
     case "${1:-}" in
       --keep-derived-data) keep=true; shift ;;
       --ui) UI_RUN=true; shift ;;
       --no-wait) wait=""; shift ;;
+      --slots) [ $# -ge 2 ] || usage_error "--slots needs a count"; slots="$2"; shift 2 ;;
       *) break ;;
     esac
   done
@@ -727,9 +764,10 @@ cmd_run() {
     source "$SCRIPT_DIR/lib/ui-test-lock.sh"
     ui_run_enter "build-slot run --ui" || exit $?
     export BUILD_SLOT_DEVICE_TYPE="iPhone-12"
+    slot_wait=--no-slot-wait
   fi
   LEASE_BY_RUN=true
-  lease="$(trap acquire_cleanup EXIT; cmd_acquire $wait ${sim:+--simulator} ${sim:+"$sim"})" || exit $?
+  lease="$(trap acquire_cleanup EXIT; cmd_acquire $wait $slot_wait ${slots:+--slots} ${slots:+"$slots"} ${sim:+--simulator} ${sim:+"$sim"})" || exit $?
   eval "$lease"
   export BUILD_SLOT PARENTODO_EMULATOR_PORT_OFFSET
   export PARENTODO_SIMULATOR_ID="${sim:-$PARENTODO_SIMULATOR_ID}" XCODEBUILD_DERIVED_DATA_PATH="${derived:-$XCODEBUILD_DERIVED_DATA_PATH}"
@@ -740,11 +778,11 @@ cmd_run() {
       echo "build-slot: could not record the command in the lease $2" >&2; exit 2; }
     shift 2; exec "$@"' build-slot-command "$SCRIPT_DIR/lib/proc-start.sh" "$STATE_DIR/slot-$BUILD_SLOT" "$@"
 }
-
 main() {
   [ $# -ge 1 ] || usage_error "missing command"
   local command="$1"
   shift
+  [[ ! "$command" =~ ^(acquire|run)$ ]] || [ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || bash "$SCRIPT_DIR/lib"/gate-hold-check.sh || exit $?
   case "$command" in
     acquire) cmd_acquire "$@" ;;
     run) cmd_run "$@" ;;

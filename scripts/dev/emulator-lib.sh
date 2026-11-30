@@ -19,6 +19,8 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-discovery-timeout.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-lock.sh"
 # shellcheck source=scripts/build/lib/functions-deps.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/../build/lib/functions-deps.sh"
+# shellcheck source=scripts/verify/lib/emulator-lease.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/../verify/lib/emulator-lease.sh"
 EMU_SLUG=""
 EMU_PORT_OFFSET=0
 EMU_STATE_DIR=""
@@ -267,6 +269,22 @@ clean_stale_emulator_ports() {
   fi
 }
 
+# Takes the machine-wide lease of this start's port offset, the lease the functions and rules suites take too. A
+# worktree on the default offset 0 by its own choice moves to its hashed offset when another run leases 0; any other
+# offset is refused at once, as an occupied port is.
+_emu_take_port_lease() {
+  local label="local emulators ($EMU_SLUG)"
+  emulator_lease_try "$EMU_PORT_OFFSET" "$label" && return 0
+  if [ -z "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ] && [ "$EMU_SLUG" != "parentodoos" ] && [ "$EMU_PORT_OFFSET" -eq 0 ]; then
+    EMU_PORT_OFFSET=$(_emu_port_offset "$EMU_SLUG")
+    _emu_apply_ports
+    _emu_log "Port offset 0 is leased by another run; using offset $EMU_PORT_OFFSET"
+    emulator_lease_try "$EMU_PORT_OFFSET" "$label" && return 0
+  fi
+  _emu_log "ERROR: Refusing to start: port offset $EMU_PORT_OFFSET is leased by another run on this Mac ($(cat "$(emulator_lease_path "$EMU_PORT_OFFSET")" 2>/dev/null || true)). Retry once it ends."
+  return 1
+}
+
 start_or_reuse_emulators() {
   local repo_dir="$1"
   local canonical_repo config_identity
@@ -348,13 +366,19 @@ start_or_reuse_emulators() {
     fi
     rm -f "$EMU_PID_FILE" "$EMU_OWNER_FILE" "$EMU_REPO_FILE" "$EMU_CONFIG_FILE"
   fi
+  if ! _emu_take_port_lease; then
+    release_emulator_lock
+    return 1
+  fi
   if ! clean_stale_emulator_ports; then
+    emulator_lease_drop
     release_emulator_lock
     return 1
   fi
 
   if ! _emu_write_config "$canonical_repo"; then
     _emu_log "ERROR: Could not write the per-worktree emulator config"
+    emulator_lease_drop
     release_emulator_lock
     return 1
   fi
@@ -366,6 +390,8 @@ start_or_reuse_emulators() {
   _emu_log "Starting Firebase emulators..."
   (cd "$canonical_repo" && FUNCTIONS_DISCOVERY_TIMEOUT="$(emulator_functions_discovery_timeout)" exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 --config "$EMU_FIREBASE_CONFIG" > "$EMU_LOG_FILE" 2>&1) &
   local emu_pid=$!
+  # firebase holds the lease from here; local-build's later children must not.
+  emulator_lease_drop
   printf '%s\n' "$EMU_PORT_OFFSET" > "$EMU_STATE_DIR/offset"
   echo "$emu_pid" > "$EMU_PID_FILE"
   echo "$$" > "$EMU_OWNER_FILE"
