@@ -497,6 +497,13 @@
     "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
+    "file": "scripts/build/local-build-fresh-worktree.test.js",
+    "from": "js: the fixture's git calls and the gate read no global git config",
+    "to": "js: the fixture's git calls read no git config, ignore or attributes file from HOME or XDG_CONFIG_HOME",
+    "reason": "Pre-review attack A4 of gate-setup-config: the local-build.sh child runs no git on this path, so the test guards the fixture's git calls only; it now also plants ignore and attributes files under HOME and XDG_CONFIG_HOME and still proves status 0 and no hook run.",
+    "commit": "6b4e19c6d93a32f2198f5569f7bbc7bcab107501"
+  },
+  {
     "file": "scripts/build/local-build-replay.test.js",
     "from": "js: a hand-rewritten stamp with a made-up commit is no merge-gate hit: the gate runs the suite",
     "removed": true,

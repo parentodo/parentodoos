@@ -14,7 +14,7 @@ function prerequisites(t, pathDirs) {
   t.after(() => fs.rmSync(ios, { recursive: true, force: true }));
   fs.mkdirSync(path.join(ios, "Parentodo", "Resources"), { recursive: true });
   fs.writeFileSync(path.join(ios, "Parentodo", "Resources", "GoogleService-Info.plist"), "{}\n");
-  const script = 'IOS_DIR="$1"; log() { printf "%s\\n" "$1"; }; source "$2"; xcode_build_prerequisites; echo ready';
+  const script = 'IOS_DIR="$1"; REPO_DIR="$(dirname "$1")"; log() { printf "%s\\n" "$1"; }; source "$2"; xcode_build_prerequisites; echo ready';
   return spawnSync("/bin/bash", ["-c", script, "bash", ios, LIB], { encoding: "utf8", env: sealedEnv({ PATH: pathDirs.join(":") }) });
 }
 

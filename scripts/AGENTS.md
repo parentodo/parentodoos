@@ -98,6 +98,7 @@
 - `-parallel-testing-enabled NO`(unit·integration pass)는 제거하지 않는다 → `docs/policies/operations/build-traps.md`.
 - Firebase emulator 연결 실패를 테스트 실패로 둔갑시키지 않는다. blocked로 분류한다.
 - DerivedData 선택은 `find | head -1`이 아니라 최신 경로 기준(`ls -td | head -1`)을 쓴다.
+- 새 worktree에는 git에서 제외된 `parentodo-ios/Parentodo/Resources/GoogleService-Info.plist`가 없다. `build/local-build.sh`(머지 게이트의 `--gate` 포함)는 슬롯을 기다리기 전에 그 파일을 같은 체크아웃의 추적 파일 `parentodo-ios/GoogleService-Info-dev.plist` 하나에서 복사한다(`build/lib/xcode-project.sh`의 `provision_google_service_plist`). 원본이 없으면 원본 경로를 적고 exit 1로 멈춘다. 메인 체크아웃이나 다른 경로에서 복사하지 않고, 복사한 파일은 커밋하지 않는다.
 - 실기기 설치는 `build/xcodebuild-isolated.sh build … -destination 'platform=iOS,id=<UDID>'`로 돌리고, 빌드 로그에 `[Firebase] Copied`가 있는지 확인한다(`skipping plist copy` 경고면 앱이 실행 즉시 죽는다).
 
 ## 도메인 예산 (modularity budget)

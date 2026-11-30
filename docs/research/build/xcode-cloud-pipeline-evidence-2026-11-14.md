@@ -35,7 +35,7 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 | TestFlight 실기기 스모크 | `devicectl`로 실제 기기 확인 | 다른 러너 또는 로컬 | `scripts/release/testflight-dev-smoke.sh:312-357` |
 | Firebase Functions와 Rules 배포 | `firebase deploy` | 다른 러너 | `scripts/release/tf-deploy.sh:90-94` |
 | Firestore rules suite | 오프셋 300 에뮬레이터와 Node 테스트 | 다른 러너 | `scripts/verify/run-rules-suite.sh:12,114` |
-| Functions 단위 테스트 | `npm test` | 다른 러너 | `scripts/build/local-build.sh:277` |
+| Functions 단위 테스트 | `npm test` | 다른 러너 | `scripts/build/local-build.sh:324-332` |
 | TLA+ 형식 검증 | TLA+ Toolbox jar와 Java 17 | 다른 러너 | `.agents/skills/formal-scheduler/check.sh:16-17` |
 | 리뷰 영수증 게이트 | Git common dir와 로컬 보고서 경로 | 어댑터 필요, 외부 증거 저장소 | `scripts/review/review-receipt.sh:19-20,77-93` |
 | 화면 증거 녹화 | 로컬 시뮬레이터 `recordVideo` | 이관 불가, 사용자 제약 | `scripts/dev/record-proof.sh:77,83-103` |
@@ -48,16 +48,16 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 
 표준 진입점은 `scripts/local-build.sh` shim이고, 구현은 `scripts/build/local-build.sh`다. 첫 동작은 빌드 슬롯 임대다. `BUILD_SLOT`이 없으면 스스로 `build-slot.sh run`으로 다시 실행한다.
 
-- 슬롯 재실행: `scripts/build/local-build.sh:90-91`
-- 빌드 로그: `scripts/build/local-build.sh:149` (`/tmp/parentodo-build.log`)
-- preflight: `scripts/build/local-build.sh:256-271`
-- DerivedData 선택: `scripts/build/local-build.sh:223-245`
-- Firestore rules suite: `scripts/build/local-build.sh:332`
-- Functions 단위 테스트: `scripts/build/local-build.sh:277`
-- plist 확인과 XcodeGen: `scripts/build/lib/xcode-project.sh`(`require_google_service_plist`, `regenerate_project_if_stale`; local-build.sh sources it)
-- 테스트 pass 진입: `scripts/build/local-build.sh:349`
-- 앱 빌드와 시뮬레이터 실행: `scripts/build/local-build.sh:415-449`
-- 접근성 감사: `scripts/build/local-build.sh:477-485`
+- 슬롯 재실행: `scripts/build/local-build.sh:141-142`
+- 빌드 로그: `scripts/build/local-build.sh:300` (`$DERIVED_DATA_PATH/logs/local-build.log`)
+- preflight: `scripts/build/local-build.sh:255-270`
+- DerivedData 선택: `scripts/build/local-build.sh:222-244`
+- Firestore rules suite: `scripts/build/local-build.sh:331`
+- Functions 단위 테스트: `scripts/build/local-build.sh:324-332`
+- plist 확인과 XcodeGen: `scripts/build/lib/xcode-project.sh`(`provision_google_service_plist`, `regenerate_project_if_stale`; local-build.sh sources it)
+- 테스트 pass 진입: `scripts/build/local-build.sh:348`
+- 앱 빌드와 시뮬레이터 실행: `scripts/build/local-build.sh:414-448`
+- 접근성 감사: `scripts/build/local-build.sh:476-484`
 
 `--help`는 14개 preflight 검사라고 말하지만, `scripts/verify/preflight-doctor.sh:4`는 23개 검사라고 말한다. 문서가 코드보다 오래됐다. 실제 실행 목록은 `scripts/verify/preflight-doctor.sh:167-202`이다.
 
@@ -157,7 +157,7 @@ Xcode Cloud VM의 `<git-common-dir>`와 `/tmp`는 빌드가 끝나면 사라진�
 
 | 경로 | 생산자 | 용도 |
 |---|---|---|
-| `/tmp/parentodo-build.log` | `scripts/build/local-build.sh:149` | 빌드와 테스트 로그, 실패 tail |
+| `$DERIVED_DATA_PATH/logs/local-build.log` | `scripts/build/local-build.sh:300` | 빌드와 테스트 로그, 실패 tail |
 | `/tmp/parentodo-preflight.json` | `scripts/verify/preflight-doctor.sh:64` | preflight 결과 |
 | `/tmp/parentodo-build-slots` | `scripts/build/build-slot.sh:14` | 슬롯 상태와 PID |
 | `/tmp/parentodo-sim-guard` | `scripts/build/sim-guard.sh:25` | 부팅 스탬프 |
@@ -170,13 +170,13 @@ Xcode Cloud는 빌드 로그와 `CI_RESULT_BUNDLE_PATH`를 제공하지만, 위 
 
 ### 2.6 시뮬레이터와 DerivedData 슬롯
 
-- `local-build.sh`는 `PARENTODO_SIMULATOR_ID`가 없으면 실패한다. `scripts/build/local-build.sh:252-253`.
+- `local-build.sh`는 `PARENTODO_SIMULATOR_ID`가 없으면 실패한다. `scripts/build/local-build.sh:304-308`.
 - 빌드 슬롯은 사용 가능한 iPhone 시뮬레이터 중 하나를 고른다. 기종을 iPhone 18 Pro로 강제하지 않는다. `scripts/build/sim-pool.sh`의 `choose_simulator`.
 - `sim-guard.sh`는 동시에 부팅된 시뮬레이터를 최대 2대로 제한한다. `scripts/build/sim-guard.sh:30,158`.
 - 부팅 후 90초 안에는 캡처와 녹화를 거절한다. `scripts/build/sim-guard.sh:29,133-134`.
 - 빌드가 실행 중이면 캡처와 녹화를 거절한다. `scripts/build/sim-guard.sh:127-140`.
 - UI pass는 지정된 UDID의 Keychain을 초기화한다. `scripts/build/lib/test-passes.sh:255`.
-- 로컬 빌드는 시뮬레이터 GUI를 열려고 시도한다. `scripts/build/local-build.sh:439-441`, `scripts/build/open-simulator-gui.sh:1-20`.
+- 로컬 빌드는 시뮬레이터 GUI를 열려고 시도한다. `scripts/build/local-build.sh:449`, `scripts/build/open-simulator-gui.sh:1-20`.
 
 현재 코드는 "iPhone 18 Pro 한 대"를 강제하지 않는다. UDID만 요구한다. 사용자 제약은 운영 절차로만 지켜진다. 이 제약을 코드로 고정하려면 UDID의 device type을 검사하는 가드가 필요하다. Xcode Cloud의 테스트 액션은 원격 VM의 시뮬레이터를 쓰므로, 이 제약과 근본적으로 충돌한다.
 
@@ -187,7 +187,7 @@ Xcode Cloud는 빌드 로그와 `CI_RESULT_BUNDLE_PATH`를 제공하지만, 위 
 - 생성된 `Parentodo/Resources/GoogleService-Info.plist`는 Git에서 제외된다. `.gitignore:82`.
 - 원본 `GoogleService-Info-dev.plist`와 `GoogleService-Info-prod.plist`는 Git에 포함되어 있다. `git ls-files | grep -i 'plist'` 결과.
 - 새 워크트리에는 생성된 plist가 없으므로 preflight가 메인 체크아웃에서 복사한다. `scripts/verify/preflight/checks.sh:86-104`.
-- `local-build.sh`는 plist가 없으면 빌드를 거절한다. `scripts/build/local-build.sh:309-325`.
+- `local-build.sh`는 plist가 없으면 같은 체크아웃의 추적 dev plist에서 복사하고, 이상한 상태에서만 거절한다. `scripts/build/lib/xcode-project.sh:70`의 `provision_google_service_plist`, 호출은 `scripts/build/local-build.sh:140`.
 - 빌드 phase가 `CONFIGURATION`에 따라 dev 또는 prod plist를 복사한다. `parentodo-ios/project.yml:72-91`.
 - `Fastfile`도 빌드 전에 plist를 복사한다. `parentodo-ios/fastlane/Fastfile:49,123`.
 

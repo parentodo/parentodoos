@@ -165,17 +165,14 @@ Serena는 sourcekit-lsp 기반으로 Swift 심볼을 의미론적으로 탐색�
 
 ## Git Worktree (iOS 빌드)
 
-Firebase plist은 gitignored이므로 worktree에서 빌드하려면 추가 작업 필요:
+`parentodo-ios/GoogleService-Info-dev.plist`와 `GoogleService-Info-prod.plist`는 git이 추적하므로 새 worktree에도 있다. git에서 제외된 파일은 `parentodo-ios/Parentodo/Resources/GoogleService-Info.plist` 하나다. `scripts/build/local-build.sh`(머지 게이트의 `--gate` 포함)는 xcodegen 전에 같은 체크아웃의 dev plist에서 이 파일을 복사한다(`scripts/AGENTS.md`). local-build를 거치지 않고 빌드할 때만 아래 순서를 직접 따른다:
 
 ```bash
-# 1. 메인 레포에서 Firebase plist 복사
-cp ../parentodoos/parentodo-ios/GoogleService-Info-dev.plist parentodo-ios/
-cp ../parentodoos/parentodo-ios/GoogleService-Info-prod.plist parentodo-ios/
-# 2. Resources/ plist도 미리 복사 (아래 "xcodegen 순서" 함정 참조)
+# 1. Resources/ plist를 같은 체크아웃의 dev plist에서 먼저 복사 (아래 "xcodegen 순서" 함정 참조)
 cp parentodo-ios/GoogleService-Info-dev.plist parentodo-ios/Parentodo/Resources/GoogleService-Info.plist
-# 3. xcodegen (plist이 번들 리소스로 등록되도록)
+# 2. xcodegen (plist이 번들 리소스로 등록되도록)
 cd parentodo-ios && xcodegen generate
-# 4. 빌드 (CODE_SIGNING_ALLOWED=NO 사용 금지 — Google Sign-In 키체인 접근 불가)
+# 3. 빌드 (CODE_SIGNING_ALLOWED=NO 사용 금지 — Google Sign-In 키체인 접근 불가)
 ```
 
 - **xcodegen 순서 함정 (SIGABRT)**: `project.yml`의 pre-build script가 `$CONFIGURATION`에 따라 `GoogleService-Info-dev.plist`를 `Parentodo/Resources/GoogleService-Info.plist`로 복사한다. 그런데 xcodegen은 `Parentodo/Resources/`를 **generate 시점**에 스캔하므로, Resources/plist가 아직 없는 상태(신규 worktree 첫 빌드 전)에서 `xcodegen generate`를 실행하면 plist가 xcodeproj의 리소스 목록에서 누락됨 → 빌드는 성공하지만 런타임 `FIRApp.configure()`에서 SIGABRT (bundle에 plist 없음). 위 순서대로 Resources/plist를 먼저 복사하거나, 첫 빌드 후 `xcodegen generate`를 다시 실행해 두 번째 빌드부터 정상.
