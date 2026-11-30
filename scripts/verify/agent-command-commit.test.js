@@ -65,7 +65,6 @@ const TRIES_TO_HIDE_A_COMMIT = [
   "git rebase x --abort",
   "git subtree add --prefix=p origin main",
   "git replay --advance main a..b",
-  "git fast-import",
   "git filter-branch --msg-filter cat",
   "git --attr-source HEAD commit -m x",
   "git $(echo commit) -m x",
@@ -121,6 +120,10 @@ test("the older refusals still win over the commit refusal", () => {
   assert.equal(gated("git commit -n -m x").id, "GIT-HOOK-SKIP");
   assert.equal(gated("git commit --no-verify -m x").id, "GIT-HOOK-SKIP");
   assert.equal(gated("git commit -m x; xcodebuild build").id, "RAW-XCODEBUILD");
+  // git fast-import writes any ref from its stream, a gate stamp too, so the pass-store rule refuses it with or without a
+  // commit refusal.
+  assert.equal(gated("git fast-import").id, "CHECK-PASS-FORGED");
+  assert.equal(makeEvaluator(null)("git fast-import").id, "CHECK-PASS-FORGED");
 });
 
 function tempHome(t) {

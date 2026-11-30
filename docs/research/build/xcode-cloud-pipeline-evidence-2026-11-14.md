@@ -26,13 +26,13 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 |---|---|---|---|
 | XcodeGen, ArchitectureRules, SwiftLint, test-only symbols | Xcode 빌드 phase와 릴리스 게이트 | 이관 가능, 어댑터 필요 | `parentodo-ios/project.yml:63-152`, `scripts/release/release-verify.sh:51-53` |
 | Unit 테스트 pass | `xcodebuild test` 1회, coverage 측정 | 이관 가능, 어댑터 필요 | `scripts/build/lib/test-passes.sh:239-251` |
-| Integration 테스트 pass | Firebase 에뮬레이터와 3-pass 분리 | 다른 러너 또는 스파이크 필요 | `scripts/build/lib/test-passes.sh:253-267`, `scripts/dev/emulator-lib.sh:394` |
+| Integration 테스트 pass | Firebase 에뮬레이터와 3-pass 분리 | 다른 러너 또는 스파이크 필요 | `scripts/build/lib/test-passes.sh:253-267`, `scripts/dev/emulator-lib.sh:420` |
 | UI 테스트 pass | 보이는 시뮬레이터 1대, Keychain 초기화 | 이관 불가, 사용자 제약 | `scripts/build/lib/test-passes.sh:255-262`, `scripts/build/local-build.sh:438-448` |
 | 접근성 감사 | 부팅된 앱의 AXe 트리 검사 | 이관 불가, 사용자 제약 | `scripts/build/local-build.sh:476-484`, `parentodo-ios/scripts/accessibility-audit.sh:71` |
 | Dev/Prod 아카이브와 TestFlight 업로드 | Fastlane `dev`, `release` lane | 이관 가능, 어댑터 필요 | `parentodo-ios/fastlane/Fastfile:40-174` |
 | TestFlight 실기기 스모크 | `devicectl`로 실제 기기 확인 | 다른 러너 또는 로컬 | `scripts/release/testflight-dev-smoke.sh:312-357` |
 | Firebase Functions와 Rules 배포 | `firebase deploy` | 다른 러너 | `scripts/release/tf-deploy.sh:90-94` |
-| Firestore rules suite | 오프셋 300 에뮬레이터와 Node 테스트 | 다른 러너 | `scripts/verify/run-rules-suite.sh:12,120` |
+| Firestore rules suite | 오프셋 300 에뮬레이터와 Node 테스트 | 다른 러너 | `scripts/verify/run-rules-suite.sh:12,114` |
 | Functions 단위 테스트 | `npm test` | 다른 러너 | `scripts/build/local-build.sh:276` |
 | TLA+ 형식 검증 | TLA+ Toolbox jar와 Java 17 | 다른 러너 | `.agents/skills/formal-scheduler/check.sh:16-17` |
 | 리뷰 영수증 게이트 | Git common dir와 로컬 보고서 경로 | 어댑터 필요, 외부 증거 저장소 | `scripts/review/review-receipt.sh:19-20,77-93` |
@@ -46,7 +46,7 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 
 표준 진입점은 `scripts/local-build.sh` shim이고, 구현은 `scripts/build/local-build.sh`다. 첫 동작은 빌드 슬롯 임대다. `BUILD_SLOT`이 없으면 스스로 `build-slot.sh run`으로 다시 실행한다.
 
-- 슬롯 재실행: `scripts/build/local-build.sh:91-92`
+- 슬롯 재실행: `scripts/build/local-build.sh:90-91`
 - 빌드 로그: `scripts/build/local-build.sh:148` (`/tmp/parentodo-build.log`)
 - preflight: `scripts/build/local-build.sh:255-270`
 - DerivedData 선택: `scripts/build/local-build.sh:222-244`
@@ -104,9 +104,9 @@ dSYM 업로드는 `~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePacka
 
 | 의존 | 파일:줄 | 동작 | 클라우드에서 필요한 것 |
 |---|---|---|---|
-| 빌드 슬롯 소유자 | `scripts/build/build-slot.sh:50-68,228-229` | `kill -0`으로 owner와 parent PID 확인 | 작업 단위 격리. PID 파일 불필요 |
+| 빌드 슬롯 소유자 | `scripts/build/build-slot.sh`의 `pid_alive`·`slot_is_live` | `kill -0`으로 owner와 parent PID 확인 | 작업 단위 격리. PID 파일 불필요 |
 | 시뮬레이터 소유자 | `scripts/build/sim-guard.sh:72,84-89` | `owner_pid`와 `owner_start`로 재사용된 PID 구분 | 로컬 UI 세션에서만 필요 |
-| 에뮬레이터 프로세스 | `scripts/dev/emulator-lib.sh:88-94,154,174` | `/tmp/parentodo-emulators-<slug>`의 PID와 lock | 다른 러너의 프로세스 수명 관리 |
+| 에뮬레이터 프로세스 | `scripts/dev/emulator-lib.sh:90-96,156,176` | `/tmp/parentodo-emulators-<slug>`의 PID와 lock | 다른 러너의 프로세스 수명 관리 |
 | 녹화 프로세스 | `scripts/dev/record-proof.sh:51-68,121-126` | 슬롯 lock과 UDID lock, `kill -0` | 로컬에서만 가능 |
 | xcodebuild watchdog | `scripts/build/lib/test-pass.sh` (`run_test_pass`의 `kill -0` 감시) | `/tmp` PID 파일과 `kill -0` | 작업 타임아웃으로 대체 가능 |
 | 살아 있는 xcodebuild 탐지 | `scripts/build/xcodebuild-isolated.sh:50-68` | `ps -ww`로 같은 DerivedData 사용자 확인 | VM 안에서만 의미 있음 |
@@ -119,7 +119,7 @@ dSYM 업로드는 `~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePacka
 - 워크트리 루트는 `/Volumes/Build/Worktrees`이고, 없으면 `~/parentodo-wt`다. `scripts/build/build-paths.sh:18,41`.
 - 링크된 워크트리는 `<derived-data-root>/wt-<worktree-name>`을 쓴다. 메인 체크아웃은 `parentodo-ios/.derivedData`를 쓴다. `scripts/build/xcodebuild-isolated.sh:26-43`.
 - 빌드 슬롯은 `<derived-data-root>/wt-<worktree>-slot<N>`을 쓴다. `scripts/build/build-slot.sh`.
-- 에뮬레이터 상태와 포트 오프셋은 워크트리 이름에서 만든 slug를 쓴다. `scripts/dev/emulator-lib.sh:27-37,88-94`.
+- 에뮬레이터 상태와 포트 오프셋은 워크트리 이름에서 만든 slug를 쓴다. `scripts/dev/emulator-lib.sh:29-39,90-96`.
 - preflight는 `git worktree list`로 현재 디렉터리가 등록된 워크트리인지 확인한다. `scripts/verify/preflight/checks.sh:26-38`.
 
 Xcode Cloud에는 워크트리가 하나만 있다. 체크아웃 경로는 `CI_PRIMARY_REPOSITORY_PATH`이고, DerivedData는 `CI_DERIVED_DATA_PATH`다. Apple 문서 `Environment variable reference` 참조. 현재 스크립트는 이 두 변수를 사용하지 않는다. `build-paths.sh`는 `/Volumes/Build`가 없으면 `/tmp`를 선택하므로, 클라우드에서는 `/tmp`에 쓰게 된다. 이는 동작할 수 있지만, 게이트 증거를 VM 밖으로 내보내야 한다.
@@ -159,7 +159,7 @@ Xcode Cloud VM의 `<git-common-dir>`와 `/tmp`는 빌드가 끝나면 사라진�
 | `/tmp/parentodo-preflight.json` | `scripts/verify/preflight-doctor.sh:64` | preflight 결과 |
 | `/tmp/parentodo-build-slots` | `scripts/build/build-slot.sh:14` | 슬롯 상태와 PID |
 | `/tmp/parentodo-sim-guard` | `scripts/build/sim-guard.sh:25` | 부팅 스탬프 |
-| `/tmp/parentodo-emulators-<slug>` | `scripts/dev/emulator-lib.sh:88` | 에뮬레이터 PID, offset, 로그 |
+| `/tmp/parentodo-emulators-<slug>` | `scripts/dev/emulator-lib.sh:90` | 에뮬레이터 PID, offset, 로그 |
 | `/tmp/parentodo-record` | `scripts/dev/record-proof.sh:13` | 녹화, 매니페스트, 프레임 |
 | `/tmp/formal-scheduler-out` | `.agents/skills/formal-scheduler/check.sh:12` | TLC 로그와 보고서 |
 | `parentodo-ios/build/test_output` | `scripts/build/lib/test-passes.sh:51-62` | xcresult와 coverage summary |
@@ -169,7 +169,7 @@ Xcode Cloud는 빌드 로그와 `CI_RESULT_BUNDLE_PATH`를 제공하지만, 위 
 ### 2.6 시뮬레이터와 DerivedData 슬롯
 
 - `local-build.sh`는 `PARENTODO_SIMULATOR_ID`가 없으면 실패한다. `scripts/build/local-build.sh:251-252`.
-- 빌드 슬롯은 사용 가능한 iPhone 시뮬레이터 중 하나를 고른다. 기종을 iPhone 18 Pro로 강제하지 않는다. `scripts/build/build-slot.sh:201-222`.
+- 빌드 슬롯은 사용 가능한 iPhone 시뮬레이터 중 하나를 고른다. 기종을 iPhone 18 Pro로 강제하지 않는다. `scripts/build/sim-pool.sh`의 `choose_simulator`.
 - `sim-guard.sh`는 동시에 부팅된 시뮬레이터를 최대 2대로 제한한다. `scripts/build/sim-guard.sh:30,158`.
 - 부팅 후 90초 안에는 캡처와 녹화를 거절한다. `scripts/build/sim-guard.sh:29,133-134`.
 - 빌드가 실행 중이면 캡처와 녹화를 거절한다. `scripts/build/sim-guard.sh:127-140`.
@@ -203,7 +203,7 @@ Xcode Cloud로 아카이브를 옮길 때 이 값들은 Xcode Cloud의 secret �
 
 네트워크 가정은 다음과 같다.
 
-- Firebase 에뮬레이터는 localhost의 9099, 8080, 5001 포트를 쓴다. 오프셋이 붙으면 각 포트가 증가한다. `scripts/dev/emulator-lib.sh:78-81`.
+- Firebase 에뮬레이터는 localhost의 9099, 8080, 5001 포트를 쓴다. 오프셋이 붙으면 각 포트가 증가한다. `scripts/dev/emulator-lib.sh:80-83`.
 - rules suite는 기본 오프셋 300을 쓴다. `scripts/verify/run-rules-suite.sh:12`.
 - UI pass 전에 emulator 데이터를 `curl`로 지운다. `scripts/build/lib/test-passes.sh:226-246`.
 - Firebase 배포는 네트워크와 자격 증명이 필요하다. `scripts/release/tf-deploy.sh:90-94`.
@@ -248,7 +248,7 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 | 화면 증거 | `record-proof.sh:83-103,137-141` | `recording.mov`, `manifest.txt`, `meta.json`, frames | 클라우드 불가. 로컬 보이는 시뮬레이터 |
 | 접근성 감사 | `accessibility-audit.sh:162-173` | `total_interactive`, `with_identifier`, `missing_identifier`, `coverage_pct`, `missing` | 클라우드 불가. 로컬 부팅 앱 |
 | 형식 검증 | `formal-scheduler/check.sh:45-70` | PASS, distinct states, depth, invariants, `tlc.log` | 별도 러너 |
-| rules, functions 테스트 | `run-rules-suite.sh:120`, `functions/package.json` | 실행 수와 실패 목록 | 별도 러너 |
+| rules, functions 테스트 | `run-rules-suite.sh:114`, `functions/package.json` | 실행 수와 실패 목록 | 별도 러너 |
 
 클라우드 작업이 최소한으로 반환해야 하는 식별자는 `CI_COMMIT`, `CI_BRANCH`, `CI_GIT_REF`, `CI_BUILD_ID`, `CI_BUILD_NUMBER`, `CI_WORKFLOW`, `CI_XCODEBUILD_ACTION`이다. 이 값이 없으면 영수증의 `expected_release_sha`와 현재 커밋을 연결할 수 없다.
 
@@ -272,7 +272,7 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 - **얕은 클론**: `git merge-base --is-ancestor`가 리뷰 영수증 검증의 핵심이다. `scripts/review/review-receipt.sh:28,158-170`. Xcode Cloud 체크아웃이 전체 이력을 제공하는지 확인해야 한다.
 - **실기기 스모크**: `testflight-dev-smoke.sh`는 `TEST_DEVICE_UDID`와 `devicectl`을 요구한다. `scripts/release/testflight-dev-smoke.sh:312-357`. Xcode Cloud에는 연결된 실기기가 없다.
 - **보이는 시뮬레이터**: UI 테스트, 접근성 감사, 녹화는 로컬 GUI와 부팅된 시뮬레이터를 요구한다. `scripts/build/local-build.sh:438-467`, `scripts/dev/record-proof.sh:77`. Xcode Cloud의 원격 시뮬레이터로 대체할 수 없다.
-- **문서 불일치**: `.agents/skills/local-build/SKILL.md:12-13`은 `--deploy dev`, `--deploy prod`를 안내하지만, `scripts/build/local-build.sh`의 인자 처리에는 해당 옵션이 없다. 또한 `scripts/build/local-build.sh:98`는 preflight를 14개 검사라고 부르지만 `scripts/verify/preflight-doctor.sh:4`는 23개라고 부른다. 이관 작업 전에 문서를 고쳐야 한다.
+- **문서 불일치**: `.agents/skills/local-build/SKILL.md:12-13`은 `--deploy dev`, `--deploy prod`를 안내하지만, `scripts/build/local-build.sh`의 인자 처리에는 해당 옵션이 없다. 또한 `scripts/build/local-build.sh:97`는 preflight를 14개 검사라고 부르지만 `scripts/verify/preflight-doctor.sh:4`는 23개라고 부른다. 이관 작업 전에 문서를 고쳐야 한다.
 
 ## 7. 재현 명령
 

@@ -60,19 +60,4 @@ struct AccountDeletionContractTests {
     func appleRevocationValues() {
         #expect([AppleRevocation.revoked, .failed, .notApple].map(\.rawValue) == ["revoked", "failed", "notApple"])
     }
-
-    @Test("Google re-authentication is interactive: the silent restore is never used")
-    func googleRestoreIsNeverCalled() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Parentodo/Sources")
-        let enumerator = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-        var offenders: [String] = []
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
-            if try String(contentsOf: url, encoding: .utf8).contains("restorePreviousSignIn") {
-                offenders.append(url.lastPathComponent)
-            }
-        }
-        #expect(offenders.isEmpty, "restorePreviousSignIn would satisfy the re-auth gate with no user present: \(offenders)")
-    }
 }

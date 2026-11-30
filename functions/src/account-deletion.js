@@ -56,7 +56,7 @@ async function deleteAuthUser(deps, uid) {
 }
 
 async function runClaimed(deps, uid, recordRef, now, deadline) {
-  const afterStep = (name) => deletionHooks.afterStep(name, { uid });
+  const afterStep = (name, context = {}) => deletionHooks.afterStep(name, { ...context, uid });
   for (const databaseId of deps.databases) {
     const db = deps.dbFor(databaseId);
     const ctx = {
