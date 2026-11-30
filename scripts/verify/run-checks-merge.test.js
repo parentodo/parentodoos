@@ -38,10 +38,12 @@ function repo(t) {
   const edit = (file, change) => put(file, change(read(file)));
   const commit = (message) => { ok("add", "-A"); ok("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message); return ok("rev-parse", "HEAD"); };
   const verify = path.join(__dirname);
-  for (const file of ["check-doc-line-cites.js", "check-split-equivalence.js", "check-stamps.js", "lib/landing-base.js", "lib/changed-paths.js", "checks.d/README"]) {
+  for (const file of ["check-doc-line-cites.js", "check-split-equivalence.js", "check-stamps.js", "lib/landing-base.js", "lib/changed-paths.js", "lib/run-check.sh", "lib/doc-cites-parse.js", "lib/doc-cites-drift.js", "lib/doc-cites-history.js", "lib/doc-cites-stamps.js", "checks.d/README"]) {
     put("scripts/verify/" + file, fs.readFileSync(path.join(verify, file)));
   }
   put("scripts/verify/run-checks.sh", fs.readFileSync(path.join(verify, "run-checks.sh")));
+  fs.mkdirSync(path.join(dir, "functions/tools"), { recursive: true });
+  fs.copyFileSync(path.join(verify, "..", "..", "functions/tools/js-tokens.js"), path.join(dir, "functions/tools/js-tokens.js"));
   for (const check of ["14-doc-line-cites.sh", "63-test-renames.sh", "80-commit-subject.sh"]) linkScript(path.join(dir, "scripts/verify/checks.d", check), "verify/checks.d/" + check);
   linkBody(path.join(dir, "scripts/verify/checks.d/10-data.sh"), DATA_CHECK);
   for (const name of ["AppState", "Store", "Session", "Untouched"]) put(SWIFT + name + ".swift", code(30, name.toLowerCase()));

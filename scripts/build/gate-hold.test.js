@@ -216,7 +216,7 @@ test("LOCK_SCRIPTS names every shell script that reads flock-unit.sh", () => {
   assert.equal(tracked.status, 0, tracked.stderr);
   // A comment that names the lock library reads nothing; a reader runs or sources it on a line of its own.
   const reads = (file) => fs.readFileSync(path.join(root, file), "utf8").split("\n").some((line) => !/^\s*#/.test(line) && line.includes("flock-unit.sh"));
-  const readers = tracked.stdout.split("\n").filter((file) => file && !/\.(js|json|md|pl)$/.test(file) && fs.existsSync(path.join(root, file)))
+  const readers = tracked.stdout.split("\n").filter((file) => file && !/\.(js|json|md|pl|txt)$/.test(file) && fs.existsSync(path.join(root, file)))
     .filter((file) => file.endsWith("/flock-unit.sh") || reads(file));
   assert.deepEqual(readers.sort(), LOCK_SCRIPTS.map((file) => "scripts/" + file).sort());
 });

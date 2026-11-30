@@ -71,6 +71,8 @@ JAVA                                     dropped a caller-chosen java binary a r
 TLA2TOOLS                                dropped a caller-chosen jar the TLC rows would run; they look in ~/.local/share/tla and the TLA+ Toolbox themselves
 PARENTODO_CLEAN_ENV_RESTARTED            dropped clean-env.sh sets it on its one restart and unsets it; an env still not clean with it set is refused
 PARENTODO_LANDING                        hook   the landing tool marks a commit on main or dev/build; the branch policy refuses that commit without it
+PARENTODO_RELEASE                        hook   the release script marks a push of main or prod/build; pre-push refuses that ref without it
+PARENTODO_RELEASE_TAG                    hook   the tag the release script sends in the same push; pre-push refuses the push without it
 PARENTODO_DEV_LOCK_PATH                  all    names the lock a test takes; a hook or a gate run always asks this Mac's lock too, and gate-runner.js drops it from a row
 PARENTODO_DEV_LOCK_POLL_SECONDS          all    how often the lock wait prints its holder; limits no work
 PARENTODO_DEV_LOCK_WAIT_SECONDS          all    how long a hook or a gate run waits for the lock; a short value fails it, it skips nothing

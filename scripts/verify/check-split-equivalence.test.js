@@ -331,6 +331,7 @@ function hookRepo(t) {
   copy(path.join(verify, "run-checks.sh"), "scripts/verify/run-checks.sh");
   copy(SCRIPT, "scripts/verify/check-split-equivalence.js");
   copy(path.join(verify, "lib", "changed-paths.js"), "scripts/verify/lib/changed-paths.js");
+  copy(path.join(verify, "lib", "run-check.sh"), "scripts/verify/lib/run-check.sh");
   copy(path.join(verify, "../../functions/tools/js-tokens.js"), "functions/tools/js-tokens.js");
   copy(path.join(verify, "checks.d", "README"), "scripts/verify/checks.d/README");
   for (const name of fs.readdirSync(path.join(verify, "checks.d")).filter((n) => /rename|split/.test(n))) {

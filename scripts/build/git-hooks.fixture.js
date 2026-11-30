@@ -238,7 +238,7 @@ function buildArmedRepo(dir) {
   };
   linkHooks(path.join(repo, "scripts/build/git-hooks"));
   for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", ...REVIEW_LIB.map((lib) => "review/" + lib),
-    "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/lib/changed-paths.js", "verify/lib/gate-stamp.js", "verify/checks.d/README", "build/lib/hook-slots.sh"]) copy(file);
+    "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/lib/changed-paths.js", "verify/lib/run-check.sh", "verify/lib/gate-stamp.js", "verify/checks.d/README", "build/lib/hook-slots.sh"]) copy(file);
   fs.mkdirSync(path.join(repo, "functions/tools"), { recursive: true });
   fs.copyFileSync(path.join(scriptsRoot, "../functions/tools/js-tokens.js"), path.join(repo, "functions/tools/js-tokens.js"));
   for (const file of ["verify/run-checks.sh", "verify/checks.d/80-commit-subject.sh"]) linkScript(path.join(repo, "scripts", file), file);
