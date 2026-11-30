@@ -7,6 +7,7 @@ const { spawnSync } = require("node:child_process");
 const scriptPath = path.join(__dirname, "review-receipt.sh");
 const checkerPath = path.join(__dirname, "check-review-receipts.sh");
 const hooksPath = path.join(__dirname, "..", "build", "git-hooks");
+const lockLib = path.join(__dirname, "..", "build", "lib", "flock-unit.sh");
 
 function gitEnv(extra = {}) {
   return {
@@ -224,12 +225,25 @@ function prePushTree(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const hooks = path.join(dir, "build", "git-hooks");
   fs.mkdirSync(hooks, { recursive: true });
+  fs.mkdirSync(path.join(dir, "build", "lib"), { recursive: true });
   fs.mkdirSync(path.join(dir, "verify", "lib"), { recursive: true });
   for (const hook of ["pre-push", "post-merge"]) fs.copyFileSync(path.join(hooksPath, hook), path.join(hooks, hook));
+  // pre-push sources the lock unit and asks gate-hold-check before it runs a check.
+  for (const lib of ["flock-unit.sh", "gate-hold-check.sh"]) fs.copyFileSync(path.join(hooksPath, "..", "lib", lib), path.join(dir, "build", "lib", lib));
+  fs.copyFileSync(path.join(__dirname, "..", "verify", "lib", "gate-stamp.js"), path.join(dir, "verify", "lib", "gate-stamp.js"));
   fs.writeFileSync(path.join(dir, "verify", "run-checks.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   fs.writeFileSync(path.join(dir, "verify", "lib", "changed-paths.js"), "\n");
   fs.symlinkSync(__dirname, path.join(dir, "review"));
   return hooks;
 }
 
-module.exports = { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo, prePushTree, landCopiesRule, legacyBefore };
+// A push under the dev/build lock of a test, as every real push runs: pre-push refuses one that does not hold it.
+function pushUnderLock(t, repo, args) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-lock-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const hooks = prePushTree(t);
+  const script = '. "$0"; lock_take push "pre-push in review-receipt tests" && exec git -c core.hooksPath="$1" push "${@:2}"';
+  return spawnSync("bash", ["-c", script, lockLib, hooks, ...args], { cwd: repo, encoding: "utf8", env: gitEnv({ PARENTODO_DEV_LOCK_PATH: path.join(dir, "dev-build.lock") }) });
+}
+
+module.exports = { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo, prePushTree, pushUnderLock, landCopiesRule, legacyBefore };

@@ -5,7 +5,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const { gitEnv, git, run, makeRepo, commit, commitFiles, record, receiptDir, copyPath, checkRange, checkerPath, outputOf, prePushTree } = require("./review-receipt.fixture.js");
+const { gitEnv, git, run, makeRepo, commit, commitFiles, record, receiptDir, copyPath, checkRange, checkerPath, outputOf, pushUnderLock } = require("./review-receipt.fixture.js");
 
 const tmpDir = (t, name) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), name));
@@ -61,16 +61,16 @@ test("pre-push does not let main take an unreceipted commit that a replace ref p
   const repo = makeRepo(t);
   const remote = tmpDir(t, "receipt-remote-");
   git(remote, "init", "-q", "--bare");
-  git(repo, "remote", "add", "origin", remote);
+  git(repo, "remote", "add", "fixture", remote);
   const base = git(repo, "rev-parse", "HEAD");
   git(repo, "checkout", "-q", "-b", "dev/build");
   const docs = commitFiles(repo, "docs on dev/build", { "docs/a.md": "a\n" });
-  git(repo, "-c", "core.hooksPath=/dev/null", "push", "-q", "origin", "main", "dev/build");
-  git(repo, "fetch", "-q", "origin");
+  git(repo, "-c", "core.hooksPath=/dev/null", "push", "-q", "fixture", "main", "dev/build");
+  git(repo, "fetch", "-q", "fixture");
   git(repo, "checkout", "-q", "main");
   const unreviewed = commit(repo, "unreviewed code on main");
   git(repo, "replace", "--graft", docs, base, unreviewed);
-  const pushed = spawnSync("git", ["-c", "core.hooksPath=" + prePushTree(t), "push", "origin", "main"], { cwd: repo, encoding: "utf8", env: gitEnv() });
+  const pushed = pushUnderLock(t, repo, ["fixture", "main"]);
   assert.notEqual(pushed.status, 0, outputOf(pushed));
   assert.match(outputOf(pushed), /PUSH-RECEIPT: /);
   assert.equal(git(remote, "rev-parse", "refs/heads/main"), base);

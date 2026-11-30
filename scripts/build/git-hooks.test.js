@@ -509,12 +509,12 @@ test("pre-push refuses every push while a grafts file can rewrite which commits 
   const { repo, ok, commit } = repoWithRemote(t);
   const base = ok("rev-parse", "HEAD");
   const tip = commit("docs/note.md", "note\n", "docs: note");
-  ok("push", "-q", "origin", "dev/build");
+  ok("push", "-q", "fixture", "dev/build");
   ok("checkout", "-q", "-b", "lane", base);
   const head = commit("functions/src/a.js", "module.exports = 1;\n", "feat(functions): a");
   fs.writeFileSync(path.join(repo, ".git/info/grafts"), `${tip} ${base} ${head}\n`);
   for (const branch of ["main", "prod/build"]) {
-    const result = spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], {
+    const result = spawnSync("bash", [path.join(hooks, "pre-push"), "fixture", "unused-url"], {
       cwd: repo, encoding: "utf8", env, input: `refs/heads/lane ${head} refs/heads/${branch} ${base}\n`,
     });
     assert.equal(result.status, 1, output(result));
