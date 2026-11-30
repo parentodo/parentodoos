@@ -126,6 +126,6 @@ if [[ $failures -gt 0 ]]; then
   echo "MUTATIONS: ${failures} problem(s); see ${SUMMARY}" >&2
   exit 1
 fi
-if [[ "${MUTATIONS_PARSE_ONLY:-0}" == 1 ]]; then echo "MUTATIONS: all ${n} mutants apply and parse (parse-only: TLC did not run)"; exit 0; fi
+if [[ "${MUTATIONS_PARSE_ONLY:-0}" == 1 ]]; then echo "MUTATIONS: all ${ran} mutants apply and parse (parse-only: TLC did not run)"; exit 0; fi
 echo "MUTATIONS: all ${ran} mutants caught by their invariant"
 exit 0
