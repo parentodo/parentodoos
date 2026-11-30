@@ -17,9 +17,10 @@ function run(cmd, args, opts = {}) {
   return r;
 }
 
-// A caller inside a git hook exports GIT_DIR and friends; the throwaway repos must not inherit them.
+// A caller inside a git hook exports GIT_DIR and friends, and a caller's lane settings must not
+// steer the throwaway worlds, so both are dropped.
 function envFor(home, extra = {}) {
-  const kept = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+  const kept = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_") && !key.startsWith("PARENTODO_")));
   return { ...kept, GIT_CONFIG_NOSYSTEM: "1", HOME: home, ...extra };
 }
 
@@ -128,9 +129,9 @@ test("a type outside the five is refused, and the Fix names all five", (t) => {
   assert.match(r.stderr, /feat, fix, docs, chore, design/);
 });
 
-test("a what with an underscore or a slash is refused", (t) => {
+test("a what with an underscore, a slash, or a bad hyphen is refused", (t) => {
   const w = makeWorld(t);
-  for (const what of ["Sync_Fix", "sync/fix"]) {
+  for (const what of ["Sync_Fix", "sync/fix", "sync-", "a--b"]) {
     const r = work(w, ["start", "ios", what]);
     assert.equal(r.status, 2, `${what} was accepted`);
   }
@@ -220,25 +221,32 @@ test("check with no diff-risk in the checkout refuses, and the Fix names the mer
   assert.match(r.stderr, /merge dev\/build/);
 });
 
-test("check uses the base start recorded, and --base overrides it", (t) => {
+test("check passes --base through to diff-risk, and a failing diff-risk fails check", (t) => {
   const w = makeWorld(t);
-  const first = git(["rev-parse", "HEAD"], w.repo, w.home).stdout.trim();
-  fs.writeFileSync(path.join(w.repo, "second.txt"), "two\n");
-  git(["add", "second.txt"], w.repo, w.home);
-  git(["commit", "-q", "-m", "second"], w.repo, w.home);
-  assert.equal(work(w, ["start", "ios", "sync-fix", "--base", first]).status, 0);
-  const lane = path.join(w.wt, "ios-sync-fix");
-  fs.writeFileSync(path.join(lane, "lane.txt"), "lane\n");
-  git(["add", "lane.txt"], lane, w.home);
-  git(["commit", "-q", "-m", "lane work"], lane, w.home);
-  fs.mkdirSync(path.join(lane, "scripts/verify"), { recursive: true });
-  fs.writeFileSync(path.join(lane, "scripts/verify/diff-risk.js"), 'console.log("RANGE " + process.argv.slice(2).join(" "));\n');
-  const recorded = work(w, ["check"], { cwd: lane });
-  assert.equal(recorded.status, 0, recorded.stderr);
-  assert.match(recorded.stdout, new RegExp(`RANGE --range ${first}\\.\\.HEAD`));
-  const overridden = work(w, ["check", "--base", "dev/build"], { cwd: lane });
-  assert.equal(overridden.status, 0, overridden.stderr);
-  assert.match(overridden.stdout, /RANGE --range dev\/build\.\.HEAD/);
+  git(["checkout", "-q", "-b", "feat/ios-sync-fix"], w.repo, w.home);
+  fs.writeFileSync(path.join(w.repo, "lane.txt"), "lane\n");
+  git(["add", "lane.txt"], w.repo, w.home);
+  git(["commit", "-q", "-m", "lane work"], w.repo, w.home);
+  const stub = path.join(w.repo, "scripts/verify/diff-risk.js");
+  fs.mkdirSync(path.dirname(stub), { recursive: true });
+  fs.writeFileSync(stub, 'console.log("RANGE " + process.argv.slice(2).join(" "));\n');
+  const passed = work(w, ["check", "--base", "dev/build"]);
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stdout, /RANGE --range dev\/build\.\.HEAD/);
+  fs.writeFileSync(stub, "process.exit(7);\n");
+  assert.equal(work(w, ["check"]).status, 7);
+});
+
+test("an area that check would refuse is refused from the registry", (t) => {
+  const w = makeWorld(t);
+  const dir = path.join(w.base, "copied");
+  fs.mkdirSync(path.join(dir, "scripts/dev"), { recursive: true });
+  fs.copyFileSync(WORK, path.join(dir, "scripts/dev/work.sh"));
+  fs.writeFileSync(path.join(dir, "scripts/dev/work-areas.txt"), "# areas\nios\nmy_area\n");
+  const r = run("bash", [path.join(dir, "scripts/dev/work.sh"), "start", "my_area", "x"], { cwd: w.repo, env: envFor(w.home, { PARENTODO_WORKTREE_ROOT: w.wt }) });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /my_area/);
+  assert.match(r.stderr, /work-areas\.txt/);
 });
 
 test("check on a branch with no commits says so and exits 0", (t) => {

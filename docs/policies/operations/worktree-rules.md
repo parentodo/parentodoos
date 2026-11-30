@@ -13,5 +13,5 @@
 
 - worktree는 `/Volumes/Build/Worktrees/<name>`에 만든다. Build 볼륨이 없거나 쓰기 불가면 `~/parentodo-wt/<name>`으로 떨어진다.
 - 경로를 손으로 쓰지 않고 `./scripts/build/build-paths.sh worktree-root`가 출력하는 위치를 쓴다. DerivedData 기본 위치는 `./scripts/build/build-paths.sh derived-data-root`가 출력한다.
-- 레인은 `scripts/work.sh start <area> <what> [--type feat|fix|docs|chore|design] [--base <ref>]`로 만든다. 브랜치는 `<type>/<area>-<what>`, worktree는 위 worktree root, 보고서는 `~/lane-<area>-<what>.md`다. 소스는 깨끗해야 하고 베이스는 로컬 `dev/build`이며, 영역 이름은 `scripts/dev/work-areas.txt`에 있다. 커밋 뒤 `scripts/work.sh check`가 그 레인의 머지 게이트 등급과 단계를 출력한다.
+- 레인은 `scripts/work.sh start <area> <what> [--type feat|fix|docs|chore|design] [--base <ref>]`로 만든다. 브랜치는 `<type>/<area>-<what>`, worktree는 위 worktree root, 보고서는 `~/lane-<area>-<what>.md`다. 소스는 깨끗해야 하고 베이스는 로컬 `dev/build`이며, 영역 이름은 `scripts/dev/work-areas.txt`에 있다. 커밋 뒤 `scripts/work.sh check`가 그 레인의 머지 게이트 등급과 단계를 출력한다(기본 베이스는 `check`를 돌리는 체크아웃의 로컬 `dev/build`, 없으면 `origin/dev/build`, `--base`로 바꾼다).
 - 메인 체크아웃의 기본 DerivedData는 에디터 인덱스 스토어 때문에 `parentodo-ios/.derivedData`로 남는다(`.vscode/settings.json`, `parentodo-ios/buildServer.json`).

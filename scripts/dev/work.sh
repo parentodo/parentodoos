@@ -77,9 +77,11 @@ resolve_source() {
       refuse "could not find the main worktree of '$top'" "run 'git worktree list' there, or set PARENTODO_SOURCE_REPO"
     fi
   fi
-  if ! git -C "$src" rev-parse --git-dir >/dev/null 2>&1; then
+  local resolved
+  if ! resolved="$(git -C "$src" rev-parse --show-toplevel 2>/dev/null)"; then
     refuse "the source '$src' is not a git checkout" "point PARENTODO_SOURCE_REPO at the repository root"
   fi
+  src="$resolved"
 }
 
 resolve_root() {
@@ -122,8 +124,11 @@ cmd_start() {
   if ! area_known "$area"; then
     refuse "unknown area '$area'" "add it to scripts/dev/work-areas.txt, one name per line, or pick a listed area"
   fi
-  if ! [[ "$what" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-    refuse "the what '$what' is not lowercase letters, digits and hyphens" "write it like 'sync-fix' (no slash, no uppercase, no leading hyphen)"
+  if ! [[ "$area" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+    refuse "the area '$area' in scripts/dev/work-areas.txt is not lowercase letters, digits and hyphens" "rename that registry line, then run start again"
+  fi
+  if ! [[ "$what" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+    refuse "the what '$what' is not lowercase words joined by single hyphens" "write it like 'sync-fix' (no slash, no uppercase, no leading, trailing or doubled hyphen)"
   fi
 
   local branch="$type/$area-$what"
@@ -147,12 +152,8 @@ cmd_start() {
     refuse "base '$base' does not resolve in '$src'" "pass --base with a ref that exists there, for example dev/build"
   fi
 
-  local base_sha
-  base_sha="$(git -C "$src" rev-parse "$base^{commit}")"
-
   mkdir -p "$root"
   git -C "$src" worktree add -b "$branch" "$lane_path" "$base" >&2
-  git -C "$lane_path" config "branch.$branch.workBase" "$base_sha"
 
   printf 'work: lane ready\n'
   printf '  branch:   %s\n' "$branch"
@@ -182,7 +183,7 @@ cmd_check() {
   if ! branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null)"; then
     refuse "HEAD is detached, so there is no lane branch" "check out the lane branch, then run check again"
   fi
-  if ! [[ "$branch" =~ ^(feat|fix|docs|chore|design)/[a-z0-9][a-z0-9-]*-[a-z0-9][a-z0-9-]*$ ]]; then
+  if ! [[ "$branch" =~ ^(feat|fix|docs|chore|design)/[a-z0-9]+(-[a-z0-9]+)*-[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
     refuse "branch '$branch' is not <type>/<area>-<what>" "name it like feat/ios-sync-fix; areas are in scripts/dev/work-areas.txt"
   fi
   rest="${branch#*/}"
@@ -191,15 +192,12 @@ cmd_check() {
   fi
 
   if [ -z "$base" ]; then
-    base="$(git -C "$toplevel" config --get "branch.$branch.workBase" || true)"
-  fi
-  if [ -z "$base" ]; then
     if git -C "$toplevel" rev-parse --verify --quiet "dev/build^{commit}" >/dev/null; then
       base="dev/build"
     elif git -C "$toplevel" rev-parse --verify --quiet "origin/dev/build^{commit}" >/dev/null; then
       base="origin/dev/build"
     else
-      refuse "no base ref resolves, neither the recorded base, dev/build nor origin/dev/build" "pass --base with a ref that exists here"
+      refuse "no base ref resolves, neither dev/build nor origin/dev/build" "pass --base with a ref that exists here"
     fi
   elif ! git -C "$toplevel" rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
     refuse "base '$base' does not resolve in '$toplevel'" "pass --base with a ref that exists here"
