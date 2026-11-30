@@ -20,7 +20,7 @@ A signed-in parent with no family starts on the invite prompt, chooses to start 
 - Choose a child count, then Next.
 - Fill the child profile, then Next.
 - Confirm at least one Guide, then `onboarding-guide-next`.
-- Page through the tutorial, tap `tutorial-start`, then `att-continue`, and land on Home.
+- Page through the tutorial and tap `tutorial-start`, which lands on Home.
 
 ## Driving it with XCUITest
 
@@ -42,7 +42,7 @@ One command: `./.agents/skills/verify-onboarding/scripts/verify-onboarding.sh ru
   Proof: `onboarding-guide-next` becomes enabled.
 - **Submit.** Tap `onboarding-guide-next`. The Guide button stays and shows its own Saving state until the write returns (`TodoSetSelectionView.swift:127-134`); then the completion screen appears and auto-advances.
 - **Tutorial.** Loop waiting for `tutorial-start`, tapping `tutorial-next` when it is absent, up to about 8 pages.
-- **Tutorial to Home.** Tap `tutorial-start`, then `att-continue`. `att-continue` is unconditional: `tutorial-start` always routes to the ATT step.
+- **Tutorial to Home.** Tap `tutorial-start`. It sets `appState.currentFlow` to `.main` in `TutorialView.swift`, so it always lands on Home; there is no ATT step.
 - **Home.** `tab-home` exists and at least one `todo-row-` element appears (swipe up to four times before calling it missing).
 - **Proof.** `summary.txt` carries `verdict=pass`, `families=`; the Firestore dump carries `family.json`, `members.json`, `todos.json`.
 
