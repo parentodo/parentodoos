@@ -70,6 +70,9 @@ GITHUB_TOKEN                             dropped the same as GH_TOKEN
 JAVA                                     dropped a caller-chosen java binary a row would run: the same threat as a caller PATH; the formal scripts find java on PATH themselves
 TLA2TOOLS                                dropped a caller-chosen jar the TLC rows would run; they look in ~/.local/share/tla and the TLA+ Toolbox themselves
 PARENTODO_CLEAN_ENV_RESTARTED            dropped clean-env.sh sets it on its one restart and unsets it; an env still not clean with it set is refused
+PARENTODO_DEV_LOCK_PATH                  hook   names the lock a test takes; a hook always asks this Mac's lock, and this only adds one (docs/policies/operations/local-build-deploy)
+PARENTODO_DEV_LOCK_POLL_SECONDS          hook   how often the lock wait prints its holder; limits no work
+PARENTODO_DEV_LOCK_WAIT_SECONDS          hook   how long a hook waits for the lock; a short value fails it, it skips nothing
 PARENTODO_REVIEW_RECEIPTS_DIR            hook   the receipt folder of another clone, named in the pre-push refusal; a receipt there still needs its lane report
 AI_AGENT                                 dropped only review-receipt.sh record reads it, to refuse an agent recording a person; no row or hook records a receipt
 CLAUDECODE                               dropped the same as AI_AGENT
@@ -92,10 +95,18 @@ PARENTODO_REPLAY_SIMULATOR_IDS           dropped the replay pass takes its simul
 PARENTODO_REPLAY_OWN_HEAD_SECONDS        dropped test tuning of the replay pass
 PARENTODO_UI_TEST_MAX_CONCURRENT         dropped ~/.config/parentodo/ui-test-max-concurrent holds this Mac's value
 PARENTODO_CHECKS_TIMING                  hook   prints the seconds of each check (checks.d/README); output only
+PARENTODO_CHECK_JOBS                     hook   how many checks run-checks.sh runs at once; a check does not read it
 PARENTODO_CHECK_ROOT                     dropped points a check at another tree
 PARENTODO_FIGMA_NODE                     hook   the Figma node a changed pinned test value comes from; the check 62 refusal says to set it on git commit
 PARENTODO_GATE_JOBS                      runner  how many rows gate-runner.js runs at once; a row does not read it
 PARENTODO_GATE_NO_CACHE                  dropped a cache switch; a row has MERGE_GATE=true, which turns every cache off, and a hook checks as a lane does
+PARENTODO_HOOK                           dropped a hook names its own run in it, for the timing line; a caller's label is not the hook
+PARENTODO_HOOK_SLOT_DIR                  dropped another slot folder lets a run take a slot beside this Mac's pool
+PARENTODO_HOOK_SLOT_HELD                 dropped set, a run takes no check slot at all; only hook-slot.sh run sets it
+PARENTODO_HOOK_SLOTS_LONG                hook   how many long check slots this Mac has (hook-slots.sh); like PARENTODO_BUILD_SLOTS, a lane tunes its own machine's pool
+PARENTODO_HOOK_SLOTS_SHORT               hook   the same, for a short slot
+PARENTODO_HOOK_TIMING_LOG                dropped moves the hook timing line away from the log in the git common dir
+PARENTODO_HOOK_WAIT                      dropped the seconds a hook waited for its check slot, printed on the next line
 PARENTODO_NIGHTLY_BRANCH                 dropped the nightly job's own setting; no row runs it
 PARENTODO_NIGHTLY_BUILDSLOT              dropped the same as PARENTODO_NIGHTLY_BRANCH
 PARENTODO_NIGHTLY_DIR                    dropped the same as PARENTODO_NIGHTLY_BRANCH
