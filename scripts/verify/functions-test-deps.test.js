@@ -119,10 +119,10 @@ test("a graph replay is a unit test whose name ends in -graph-replay.test.js, an
 test("a changed functions/src module runs its readers and leaves the graph replays that read it to the merge gate, in one printed line", () => {
   const plan = picked("functions/src/custom-todos.js");
   assert.equal(plan.kind, "some");
-  assert.deepEqual(plan.tests, ["anchor-discovery", "callable-wiring", "check-functions", "client-civil-today", "commit-chain-shift-errors", "custom-todos", "lifecycle", "shift-time-zone", "sync-defect-pins"].map((name) => T(name + ".test.js")), plan.reason);
+  assert.deepEqual(plan.tests, ["anchor-discovery", "callable-membership-refusals", "callable-wiring", "check-functions", "client-civil-today", "commit-chain-shift-errors", "custom-todos", "deleted-family-callables", "lifecycle", "shift-time-zone", "sync-defect-pins"].map((name) => T(name + ".test.js")), plan.reason);
   assert.deepEqual(plan.deferred, [T("formal-anchor-graph-replay.test.js"), T("formal-sync-graph-replay.test.js")]);
   assert.equal(plan.skip, "FUNCTIONS: graph replays left to the merge gate, which runs every test (node scripts/verify/functions-test-deps.js --check): formal-anchor-graph-replay.test.js, formal-sync-graph-replay.test.js");
-  assert.equal(plan.reason, "FUNCTIONS: 9 of " + TESTS.length + " test files selected (anchor-discovery.test.js reads functions/src/custom-todos.js; callable-wiring.test.js reads functions/src/custom-todos.js; check-functions.test.js reads functions/src/custom-todos.js; and 6 more), " + (TESTS.length - 11) + " skipped: they read no changed file, 2 graph replays left to the merge gate");
+  assert.equal(plan.reason, "FUNCTIONS: 11 of " + TESTS.length + " test files selected (anchor-discovery.test.js reads functions/src/custom-todos.js; callable-membership-refusals.test.js reads functions/src/custom-todos.js; callable-wiring.test.js reads functions/src/custom-todos.js; and 8 more), " + (TESTS.length - 13) + " skipped: they read no changed file, 2 graph replays left to the merge gate");
 });
 
 test("a change only graph replays read runs none and prints the skip line", () => {
