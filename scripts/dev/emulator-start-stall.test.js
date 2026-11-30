@@ -81,7 +81,7 @@ if start_or_reuse_emulators "$REPO"; then echo START=pass; else echo START=refus
 cleanup_emulators >/dev/null 2>&1 || true
 `, { mode: 0o755 });
   const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}`, PARENTODO_EMULATOR_PORT_OFFSET: "10",
-    STUB_MODE: mode, READY_FLAG: ready, FIRST_LINE_DELAY: String(FIRST_LINE_DELAY), STALE_LOCK: staleLock === undefined ? "" : String(staleLock) };
+    PARENTODO_EMULATOR_LEASE_DIR: root, STUB_MODE: mode, READY_FLAG: ready, FIRST_LINE_DELAY: String(FIRST_LINE_DELAY), STALE_LOCK: staleLock === undefined ? "" : String(staleLock) };
   delete env.PARENTODO_EMULATOR_STALL_SECONDS;
   if (stall !== undefined) env.PARENTODO_EMULATOR_STALL_SECONDS = String(stall);
   return new Promise((resolve) => {

@@ -77,6 +77,7 @@ async function restoreMember(
       if (!memberSnap.exists) throw new Error("member_not_found");
       const member = memberSnap.data() || {};
       if (member.deletion_reason === "accountDeleted") throw new Error("member_account_deleted");
+      restorable(member);
       if (member.deleted_at != null) throw new Error("member_not_archived");
       if ([expectedMemberRevision + 1, expectedMemberRevision + 2].includes(Number(member.revision || 0))
           && member.archived_at == null) {
@@ -142,6 +143,7 @@ async function restoreMember(
   });
   const archivedRevision = Number(member.revision || 0);
   if (member.deletion_reason === "accountDeleted") throw new Error("member_account_deleted");
+  restorable(member);
   if (archivedRevision !== expectedMemberRevision && archivedRevision !== expectedMemberRevision + 1) {
     throw new Error("stale_member_revision");
   }
@@ -229,6 +231,15 @@ async function restoreMember(
     state: result.state,
     replayed: result.state === "completed" && member.archived_at == null,
   };
+}
+
+// Only a Member archiveMember can archive (a child) can be restored. A parent's Member is archived by the parent's
+// own departure or account deletion; restoring it from another parent's device would make it active again while its
+// users doc no longer points at the family (the review lc5-deact F1 state). Client writes cannot clear archived_at
+// (validMemberSafeUpdate), so this callable is the only path.
+function restorable(member) {
+  if (member.role === "parent") throw new Error("member_not_restorable");
+  return member;
 }
 
 // #123: each archive gives the Member a new revision, so the archived revision names the archive a restore undoes.

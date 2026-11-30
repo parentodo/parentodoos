@@ -18,6 +18,8 @@ ONLY=("$@")
 SUMMARY="${OUT_DIR}/mutations.md"
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
+# shellcheck source=../../../scripts/verify/lib/mutation-runs.sh
+source "${SCRIPT_DIR}/../../../scripts/verify/lib/mutation-runs.sh"
 
 declare -a INV CFG WHY FILE PAIRS
 n=0
@@ -51,6 +53,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 done < "${SCRIPT_DIR}/mutations.txt"
 flush
 [[ $n -gt 0 ]] || { echo "mutations.txt holds no mutants" >&2; exit 1; }
+mutation_ids_check "$n" ${ONLY[@]+"${ONLY[@]}"}
 
 # The checks a cfg lists under INVARIANTS and PROPERTIES.
 checks_of() { awk '/^(INVARIANTS|PROPERTIES)/{on=1; next} /^[^ \t]/{on=0} on && NF == 1 {print $1}' "$1"; }
@@ -67,6 +70,7 @@ done
 if [[ ${#missing[@]} -gt 0 ]]; then missing=($(printf '%s\n' "${missing[@]}" | sort -u)); fi
 
 failures=0
+ran=0
 {
   echo "# AnchorReplay mutation proof"
   echo
@@ -76,7 +80,8 @@ failures=0
 
 for ((i = 0; i < n; i++)); do
   num=$((i + 1))
-  if [[ ${#ONLY[@]} -gt 0 ]] && ! grep -qx -- "$num" <<<"$(printf '%s\n' "${ONLY[@]}")"; then continue; fi
+  mutation_selected "$num" ${ONLY[@]+"${ONLY[@]}"} || continue
+  ran=$((ran + 1))
   copy="$(mktemp -d "${TMPDIR:-/tmp}/anchor-mutant.XXXXXX")"
   cp "${SCRIPT_DIR}"/*.tla "${SCRIPT_DIR}"/*.cfg "${SCRIPT_DIR}/check.sh" "$copy/"
   target="${copy}/${FILE[i]}"
@@ -136,9 +141,10 @@ if [[ ${#missing[@]} -gt 0 && ${#ONLY[@]} -eq 0 ]]; then
 fi
 echo
 cat "$SUMMARY"
+mutation_runs_verdict "$ran" "$n"
 if [[ $failures -gt 0 ]]; then
   echo "MUTATIONS: ${failures} problem(s); see ${SUMMARY}" >&2
   exit 1
 fi
-echo "MUTATIONS: every mutant run was caught by its named check"
+echo "MUTATIONS: all ${ran} mutants caught by their named check"
 exit 0

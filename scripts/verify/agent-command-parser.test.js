@@ -94,25 +94,25 @@ test("lane commands that only look like these forms stay allowed", () => {
     ". ./env.sh && node scripts/verify/check-modularity.js",
     "git ls-files | xargs grep -n 'git push'",
     "git diff --name-only | xargs -n 1 wc -l",
-    "[ -f x ] && git push origin fix/guard-parser",
-    "[[ -n $x ]] && git push -u origin fix/guard-parser",
+    "[ -f x ] && git fetch origin fix/guard-parser",
+    "[[ -n $x ]] && git fetch origin fix/guard-parser",
     '"$W/scripts/release/tf-deploy.sh" --dry-run',
     '"$ROOT/scripts/build/push-std.sh"',
     "scripts/verify/run-merge-gate.sh --push",
     "echo '{push,}' {a,b}",
     "git log -1 HEAD@{1} && git stash show stash@{0}",
     "find . -name '*.js' -exec grep -l push {} +",
-    "for f in a b; do echo $f; done && git push origin fix/x",
+    "for f in a b; do echo $f; done && git fetch origin fix/x",
     "$EDITOR notes.txt",
     "{ git status; git log -1; }",
     "${NODE:-node} --version",
-    "git commit -m x && git push origin fix/x",
-    '"$S/unitrun.sh" --deploy-later && git push origin fix/x',
-    "exec 194>>$LOCKFILE; git push origin fix/x",
+    "git commit -m x && git fetch origin fix/x",
+    '"$S/unitrun.sh" --deploy-later && git fetch origin fix/x',
+    "exec 194>>$LOCKFILE; git fetch origin fix/x",
     "find scripts -name '*.test.js' | xargs node --test --test-name-pattern push",
     "node -e 'console.log(\"git push origin main\")' && yarn --cwd $D test",
     "find . -name '*.js' -exec grep -l deploy {} \\;",
-    "{ git status; git push origin fix/x; }",
+    "{ git status; git fetch origin fix/x; }",
   ]) {
     assert.equal(evaluate(command).allowed, true, command);
   }
@@ -168,9 +168,9 @@ test("lane forms that round 1 refused by mistake are allowed", () => {
     "hc send imac/t1 'go'; cat > /tmp/b.md <<'EOF'\nReport DONE (sha). Do not deploy anything.\nEOF",
     "hc send imac/t1 'go'; cat > /tmp/b.md <<'EOF'\nWork on the SD card (~/work). Never use --no-verify here.\nEOF",
     "ssh imac uptime; cat > /tmp/b.md <<'EOF'\nBuild it (see a.md). Then push your branch.\nEOF",
-    "F=($(git ls-files)); git push origin fix/x",
+    "F=($(git ls-files)); git fetch origin fix/x",
     "local -a F=( $(git ls-files) b ); echo $F",
-    "cd /x; F=(${(f)\"$(git ls-files 'a' | grep -v b)\"}); git push origin fix/x",
+    "cd /x; F=(${(f)\"$(git ls-files 'a' | grep -v b)\"}); git fetch origin fix/x",
   ]) {
     assert.equal(evaluate(command).allowed, true, command);
   }
@@ -180,11 +180,11 @@ test("comments, option groups and defaults that run nothing forbidden stay allow
   for (const command of [
     "echo hi # it's fine",
     "make # x | firebase deploy",
-    "git commit -m x # don't forget\ngit push origin fix/x",
+    "git commit -m x # don't forget\ngit fetch origin fix/x",
     "cat <<EOF # it's a note\nhello\nEOF",
     "echo a#b 'x # y' \"${#x}\" $#",
     "bash -Cc 'git status'",
-    "git -C ${W:-.} push origin fix/x",
+    "git -C ${W:-.} fetch origin fix/x",
     "repeat 3 echo hi",
     "taskpolicy -b git status",
     "PS4='+ ' bash -xc 'git status'",
@@ -304,7 +304,7 @@ test("round-3 lane forms stay allowed", () => {
     "F=(a # the first file\nb)\necho $F",
     "echo $(( 1 + 2 )) # it's fine",
     "echo ${#x} ${x#-} ${x%-*} ${a[-1]}",
-    "git -C ${W:-.} push origin fix/x",
+    "git -C ${W:-.} fetch origin fix/x",
     "ssh imac uptime; cat > /tmp/b.md <<'EOF'\nBuild it (see a.md). Then push your branch.\nEOF",
     "mkdir -p out/{a,b} && cp x{,.bak}",
   ]) {
@@ -340,7 +340,237 @@ test("a # after \"$${\" or glued to a \"(\" in a word does not hide what comes a
     assert.equal(evaluate(command).allowed, false, command);
   }
   const files = Array.from({ length: 60 }, (_, n) => "  f" + n + ".js # it's file " + n).join("\n");
-  for (const command of ["( # a note\ngit status )", "echo $$ # the pid", "ls *.(js|ts) # it's fine", "F=(\n" + files + "\n)\ngit push origin fix/x"]) {
+  for (const command of ["( # a note\ngit status )", "echo $$ # the pid", "ls *.(js|ts) # it's fine", "F=(\n" + files + "\n)\ngit fetch origin fix/x"]) {
     assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+// Round 4: a redirect is not a word of the command, and the "#" rule is one rule wherever the parser reads.
+const REDIRECTS = [">x", "> x", "2>x", "2>&1", ">&2", "&>x", "&>>x", ">>x", "<x", "< x", "<&0", ">|x", "2>&-", "0<<<x", ">>&x", ">>& x", ">&|x", ">&!x", "&>|x", "&>>|x"];
+test("a redirect before the program, between program and verb or among the arguments does not hide the command", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    const [program, ...rest] = words;
+    for (const redirect of REDIRECTS) {
+      for (const command of [
+        redirect + " " + line(words),
+        line([program, redirect, ...rest]),
+        line([...words.slice(0, -1), redirect, words[words.length - 1]]),
+        "env " + redirect + " " + line(words),
+        "bash -c " + quote(redirect + " " + line(words)),
+      ]) {
+        assert.equal(evaluate(command).allowed, false, command);
+      }
+    }
+  }
+  for (const command of [">x xcodebuild test -scheme P", "2>&1 echo x > .git/parentodo-gate-rows", ">| .git/parentodo-checked-trees echo x"]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  for (const command of [
+    "git status 2>&1 | tail -5",
+    ">/tmp/out.log 2>&1 node scripts/x.js",
+    "git fetch origin fix/x >/dev/null 2>&1",
+    "exec 3>&-; git log -1",
+    "echo a>b; cat <b",
+    "cat <<< 'git push origin HEAD:main' > notes.txt",
+  ]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a # in nested quotes, $[ ], $(( )) or a substitution body follows the same comment rule", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    const w = line(words);
+    for (const command of [
+      'echo "${x:-" # "}" ; ' + w,
+      'echo "${x:-"\'"}" ; ' + w + ' ; echo "\'"',
+      "x=A; echo $[ #x ]; " + w,
+      'x=A; echo "$(echo $(( #x )))"; ' + w + '; echo "\'"',
+      'echo "$(: /tm(#x|p))"; ' + w + '; echo "\'"',
+      'echo "$(echo ${x:-a # b})"; ' + w + '; echo "\'"',
+      'echo "$(echo $[ #x ])"; ' + w + '; echo "\'"',
+      "x=A; echo $(( #x + $(" + w + ") ))",
+      "x=A; echo $(( #x + `" + w + "` ))",
+    ]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+  for (const command of ['echo "${x:-" # "}"; git status', "echo $[ 1 + 2 ] # it's", "echo $(( 16#ff )) # it's", 'echo "$(echo a # it\'s\n)"']) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a non-ASCII assignment name and a pattern substitution do not hide the command", () => {
+  for (const [name, words] of Object.entries(FORBIDDEN)) {
+    for (const command of ["é=1 " + line(words), atKey(words, KEY[name], (x) => "${x/#/" + x + "}"), atKey(words, KEY[name], (x) => "${x//y/" + x + "}")]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+  for (const command of ["é=1 git status", "echo ${x/#/a} ${p//\\//-}"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a $(( that is not pure arithmetic is a command substitution of a subshell, as in zsh and bash", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    const w = line(words);
+    for (const command of [
+      "echo $((" + w + ");(true))",
+      "x=$((cd functions && npm run build) && (" + w + "))",
+      "echo $((" + w + ")|(cat))",
+      'echo "$((' + w + ');(true))"',
+      "echo $((" + w + ") # it's\n)",
+      'echo "$((true) # it\'s\n)"; ' + w + '; echo "\'"',
+    ]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+  for (const command of ["echo $(( (1+2)*3 ))", "echo $(( (1) + (2) ))", "n=$(( $(wc -l < f) + 1 ))", "y=$(( (x+1) ))", "echo $( (echo a); (echo b) )"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a # right after a subshell ( inside $( ) is a comment, and the line after it is judged", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    const w = line(words);
+    for (const command of [
+      'echo "$( (# don\'t\n echo x) )"; ' + w + '; echo "\'"',
+      'echo "$( (#\'\n echo x) )"; ' + w + '; echo "\'"',
+      'echo "$(true; (#x\'\n echo y) )"; ' + w + '; echo "\'"',
+      'echo "$( (# note\n ' + w + ') )"',
+      'echo "$(echo "${x:-" # "}")"; ' + w + '; echo "\'"',
+      'echo "$(echo (#x) )"; ' + w,
+      'echo "$(ls (#i)readme*)"; ' + w,
+      'x="$(print -l (#q) )"; ' + w,
+      'echo "$( (#x) )"; ' + w,
+      'echo "$(true; (#x) )"; ' + w,
+    ]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+  for (const command of ["x=$( (cd functions && npm ls) 2>&1 )", 'echo "$( (# a note\n echo x) )"']) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a quoted or escaped digit glued to a redirect is an argument, and a redirect alone into a check-pass store is refused", () => {
+  for (const command of [
+    'git commit -m "1">/dev/null --no-verify',
+    "git commit -m \\1>/dev/null --no-verify",
+    'nice -n "5">/dev/null git push origin HEAD:main',
+    "sudo -u '501'>/dev/null git push origin HEAD:main",
+    'repeat "2">/dev/null firebase deploy',
+    'git config core.hooksPath "0">/dev/null',
+    "> .git/parentodo-gate-rows",
+    "2> .git/parentodo-gate-rows",
+  ]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  for (const command of ["git status 2>/dev/null", "npm test 2>&1 | tail -20", "tail -f x &>> y", "cmd <&- ; echo ok", "ls >| /tmp/l"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a bash subscript with nested brackets or blanks in front of a command is an assignment, and the command is judged", () => {
+  const plain = [...Object.values(FORBIDDEN).map(line), "fastlane release", "xcodebuild test -scheme P", "gsutil rm -r gs://parentodo-prod"];
+  for (const w of plain) {
+    const id = evaluate(w).id;
+    for (const command of ["a[b[1]]=x " + w, "a[1 + 1]=x " + w, "a[$(x)]=y " + w, "a[b[c[1]] + 2]=x " + w, "X=1 a[1 + 1]=x b[2]+=y " + w]) {
+      assert.equal(evaluate(command).id, id, command);
+    }
+  }
+  for (const command of ['printf "[%s]" a[1 + 1]', "a[1 + 1]=x echo hi", "a[b[1]]=x; git status"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a backslash-newline inside double quotes is removed before the words are judged", () => {
+  for (const command of ['git commit "--no-ver\\\nify" -m x', 'git push origin "HEAD:ma\\\nin"', 'firebase "dep\\\nloy"']) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  assert.equal(evaluate('echo "a\\\nb"').allowed, true);
+});
+
+test("a process substitution is a word of its command, so the words after it are judged with the program", () => {
+  for (const command of [
+    "git commit -F <(echo msg) --no-verify",
+    "git commit -F <(printf 'fix: x\\n') -n",
+    "git commit -m x < <(true) --no-verify",
+    "git commit -m x >(true) --no-verify",
+    "git commit -m x 2>(true) --no-verify",
+    "git commit =(true) --no-verify",
+    "git push origin <(true) HEAD:main",
+    "git push 2> >(tee /tmp/e) origin HEAD:main",
+    "npx firebase-tools --token <(cat t) deploy",
+    "firebase <(true) deploy",
+    "git update-ref <(true) refs/parentodo-checks/x HEAD",
+    "cat <(firebase deploy)",
+  ]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  for (const command of [
+    "diff <(git show a:f) <(git show b:f) 2>&1 | head",
+    "comm -13 <(sort a) <(sort b) > /tmp/c",
+    "while read l; do echo $l; done < <(git log --oneline -3)",
+    "gh pr view 1 --json body > >(jq .)",
+    "git fetch origin fix/x 2> >(tee /tmp/e)",
+    "git commit -F <(echo msg)",
+    "F=(a b)",
+    "echo a=(b)",
+  ]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a long open subscript in front of a command spends the work budget instead of taking quadratic time", () => {
+  for (const command of ["a[" + "1 ".repeat(20000) + "; git status", "a=1 ".repeat(2000) + "b[" + "1 ".repeat(3000) + "; git status"]) {
+    assert.equal(evaluate(command).id, "PARSE-BUDGET", command.slice(0, 40));
+  }
+  assert.equal(evaluate("git add " + Array.from({ length: 5000 }, (_, i) => "f" + i).join(" ")).allowed, true);
+});
+
+test("a long run of wrappers or wrapper flags in front of a command spends the work budget", () => {
+  for (const command of ["nice ".repeat(5000) + "true", "env " + "-i ".repeat(5000) + "true"]) {
+    assert.equal(evaluate(command).id, "PARSE-BUDGET", command.slice(0, 40));
+  }
+  assert.equal(evaluate("a=1 ".repeat(5000) + "git status").allowed, true);
+});
+
+test("a backslash-newline right after $ is removed before ${ or $( is read", () => {
+  for (const command of ["git $\\\n{x:-push} origin HEAD:main", "git commit -m x $\\\n{x:---no-verify}", 'git "$\\\n{x:-push}" origin HEAD:main', 'echo "$\\\n(firebase deploy)"']) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  for (const command of ['git commit -m "line one \\\nline two"', "echo 'a\\\nb' && git status", "git commit -m 'fix\\\n--no-verify text'"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a program name in capitals is the same program, since the macOS disk ignores case", () => {
+  for (const command of [
+    "GIT push origin HEAD:main",
+    "Git commit --no-verify -m x",
+    "GIT-PUSH origin HEAD:main",
+    "FIREBASE deploy",
+    "/usr/local/bin/Firebase deploy",
+    "XCODEBUILD test -scheme P",
+    "ENV firebase deploy",
+    "BASH -c 'git push origin HEAD:main'",
+    "HC exec --on opti -- firebase deploy",
+    "SSH mac <<EOF\nfirebase deploy\nEOF",
+    "echo x | XARGS GIT push origin",
+  ]) {
+    const lower = command.replace(/\b(GIT-PUSH|GIT|Git|FIREBASE|Firebase|XCODEBUILD|ENV|BASH|HC|SSH|XARGS)\b/g, (word) => word.toLowerCase());
+    assert.equal(evaluate(lower).allowed, false, lower);
+    assert.equal(evaluate(command).id, evaluate(lower).id, command);
+  }
+  for (const command of ["GIT status", "Makefile-check --help"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a redirect in front of a forbidden command after a quoted word on the line is still a redirect", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    for (const command of ['echo "x"; 2>/dev/null ' + line(words), "echo 'a' && 2>&1 " + line(words)]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
   }
 });

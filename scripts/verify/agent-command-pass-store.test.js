@@ -1,6 +1,7 @@
 // The pass-store rules of the Bash guard (checkPassStore in agent-command-rules.js) against the forms review r2 of
 // gate-cache-key found allowed: writes by a stamp's own name, cd into a store, globs, archives, git env and the
-// nightly verdict. The older pass-store cases are in agent-command-policy.test.js.
+// nightly verdict, and the commands that only run, look up or read a store. The older refusal cases are in
+// agent-command-policy.test.js.
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { evaluate } = require("./agent-command-policy");
@@ -83,8 +84,78 @@ test("leaves ordinary globs, reads of the store, other archives and git env on g
   }
 });
 
+test("allows the runners, pass lookups, the store's tests and reading the store", () => {
+  for (const command of [
+    "bash scripts/verify/run-checks.sh --commit HEAD",
+    "PARENTODO_CHECKS_TIMING=1 scripts/verify/run-checks.sh --all --only 20-shell-pipefail",
+    "node scripts/verify/gate-runner.js --base dev/build",
+    "node scripts/verify/check-stamps.js lookup . all f56e2fce5fa20000000000000000000000000000 - 20-shell-pipefail",
+    "node --test scripts/verify/check-stamps.test.js",
+    "git for-each-ref refs/parentodo-checks",
+    "git show-ref | grep parentodo-checks",
+    "git log -1 refs/parentodo-checks/all/f56e2fce5fa20000000000000000000000000000",
+    "ls .git/parentodo-gate-rows",
+    "ls -t .git/parentodo-replay-cache",
+    "cat .git/parentodo-render-suites.render.stamp",
+    "PARENTODO_REPLAY_NO_CACHE=1 scripts/local-build.sh --phase unit",
+    "cat .git/parentodo-checked-trees",
+    "grep -rn parentodo-checked-trees scripts",
+    "echo refs/parentodo-checks",
+    "git commit -m 'fix(verify): refuse check-stamps.js record and refs/parentodo-checks writes'",
+    "git update-ref refs/heads/x f56e2fce5fa20000000000000000000000000000",
+    "scripts/verify/run-merge-gate.sh --fetch-stamps",
+    "scripts/verify/fetch-gate-stamps.sh",
+    "scripts/verify/run-merge-gate.sh --base dev/build --push",
+    "node scripts/verify/merge-gate.js --plan dev/build",
+    "node --test scripts/verify/merge-gate.test.js",
+    "git for-each-ref refs/gates",
+    "git commit -m 'fix(verify): refuse refs/gates writes'",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
 test("a node -e without a store name still reaches the redirect scan: a store write by redirect is refused, a plain require stays allowed", () => {
   assert.equal(idOf("node -e 'x' > .git/parentodo-gate-rows"), "CHECK-PASS-FORGED");
   assert.equal(idOf("node -e 1 >> .git/parentodo-checked-trees"), "CHECK-PASS-FORGED");
   assert.equal(idOf("node -e 'require(\"./x\")'"), "allowed");
+});
+
+test("refuses a pass-store write by the >| and <> redirects, with and without an fd digit and a space", () => {
+  for (const command of [
+    "echo x >| .git/parentodo-gate-rows",
+    "echo x >|.git/parentodo-gate-rows",
+    "echo x 1>|.git/parentodo-gate-rows",
+    "echo x 1>| .git/parentodo-gate-rows",
+    "echo x <> .git/parentodo-gate-rows",
+  ]) assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
+});
+
+for (const command of [
+  "echo x <>.git/parentodo-gate-rows",
+  "echo x 1<>.git/parentodo-gate-rows",
+  "echo x 1<> .git/parentodo-checked-trees",
+  "printf x 1<>.git/parentodo-replay-cache/replay-A.0abc",
+]) {
+  test("refuses the <> pass-store write " + JSON.stringify(command), () => assert.equal(idOf(command), "CHECK-PASS-FORGED"));
+}
+
+test("a <> redirect to an ordinary file stays allowed", () => {
+  assert.equal(idOf("exec 3<> /tmp/fifo"), "allowed");
+  assert.equal(idOf("cat 0<>/tmp/x"), "allowed");
+});
+
+for (const command of [
+  "echo x &> .git/parentodo-gate-rows",
+  "printf x &>> .git/parentodo-gate-rows",
+  "node -p 1 >| .git/parentodo-gate-rows",
+  "node -e x &>.git/parentodo-gate-rows",
+  "echo x 2>&1 >|.git/parentodo-checked-trees",
+]) {
+  test("refuses the clobber or both-stream pass-store write " + JSON.stringify(command), () => assert.equal(idOf(command), "CHECK-PASS-FORGED"));
+}
+
+test("a clobber or both-stream redirect to an ordinary file stays allowed", () => {
+  assert.equal(idOf("echo ok &> /tmp/out.log"), "allowed");
+  assert.equal(idOf("git status >| /tmp/s.txt"), "allowed");
 });
