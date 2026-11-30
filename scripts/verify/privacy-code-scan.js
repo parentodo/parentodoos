@@ -26,8 +26,9 @@
 // - Swift code that uses only CoreLocation value types such as CLLocationCoordinate2D, with no CoreLocation call. It
 //   leaves the same weak libswiftCoreLocation link and FORCE_LOAD name as import AppIntents or import Intents, and those
 //   exact lines are allowed because the app keeps AppIntents for Siri (lead decision 2026-11-28). The source scan catches
-//   it when the file imports CoreLocation. A module that re-exports CoreLocation other than MapKit (a MapKit link is a
-//   hit) would hide it from both (inferred, not measured). Reading a location needs CLLocationManager, which both catch.
+//   it when the file imports CoreLocation. A module that re-exports CoreLocation other than MapKit (a MapKit link, its
+//   framework path or MKMapView by name is a hit) would hide it from both (inferred, not measured). Reading a location
+//   needs CLLocationManager, which both catch.
 // - a framework or class name built at runtime, such as a dlopen path or class name joined with strcat, or a Swift string
 //   of 15 bytes or fewer (stored inline, so "CoreLocation" for Bundle(path:) leaves no full name in the bytes). Measured by
 //   the round 8 attack: a strcat-built name and a 12-byte Swift literal passed. A name of 16 bytes or more, such as
@@ -359,8 +360,8 @@ const LINK = /CoreLocation|MapKit|AppTrackingTransparency|AdSupport/i;
 const SYMBOL = /CoreLocation|AppTrackingTransparency|CLLocation|CLGeocoder|CLPlacemark|CLBeacon|CLRegion|CLCircularRegion|CLMonitor|CLVisit|CLHeading|CLFloor|CLServiceSession|CLBackgroundActivitySession|ATTrackingManager|ASIdentifierManager/;
 // The bytes name AdSupport only by its framework path, since Firebase Analytics logs "The AdSupport Framework is not
 // currently linked".
-const BYTE_TOKENS = ["CoreLocation", "AppTrackingTransparency", "CLLocationManager", "ATTrackingManager", "ASIdentifierManager",
-  "advertisingIdentifier", "AdSupport\\.framework", ...SOURCE_ONLY_TOKENS];
+const BYTE_TOKENS = ["CoreLocation", "MapKit", "MKMapView", "AppTrackingTransparency", "CLLocationManager", "ATTrackingManager",
+  "ASIdentifierManager", "advertisingIdentifier", "AdSupport\\.framework", ...SOURCE_ONLY_TOKENS];
 const BYTES = new RegExp("[\\x20-\\x7e]*(?:" + BYTE_TOKENS.join("|") + ")[\\x20-\\x7e]*", "gi");
 
 // import AppIntents or import Intents weak-links the Swift overlay libswiftCoreLocation and leaves these names, with no
