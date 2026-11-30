@@ -222,7 +222,7 @@ test("LOCK_SCRIPTS names every shell script that reads flock-unit.sh", () => {
 });
 
 test("a variable of the lock scripts' own that comes in from the environment grants nothing and stops nothing", async (t) => {
-  const { repo, ok, lane, onRemote, ranModes } = armed(t);
+  const { repo, ok, lane, hooks, onRemote, ranModes } = armed(t);
   const dir = path.dirname(repo);
   ok("remote", "add", "origin", ok("remote", "get-url", "fixture"));
   const other = path.join(dir, "other");
@@ -239,7 +239,7 @@ test("a variable of the lock scripts' own that comes in from the environment gra
     { what: "git push in another worktree", cwd: other, run: ["git", "push", "fixture", "other"], status: 1, says: /^PUSH-LOCK: this push does not hold the dev\/build lock /m, files: hook },
     { what: "gate-hold.sh done in another worktree", cwd: other, run: ["bash", HOLD, "done", "train-c"], status: 1, says: /^dev-build-lock: the gate session 'train-c' belongs to the worktree /, files: [lib, "build/gate-hold.sh"] },
     { what: "gate-running.sh", cwd: other, run: ["bash", RUNNING], status: 0, says: /^$/, files: [lib, "build/gate-running.sh"] },
-    { what: "gate-hold-check.sh", cwd: other, run: ["bash", path.join(scriptsRoot, check)], status: 3, says: /^GATE-HOLD: /, files: [lib, check] },
+    { what: "gate-hold-check.sh", cwd: other, run: ["bash", path.join(hooks, "..", "lib", "gate-hold-check.sh")], status: 3, says: /^GATE-HOLD: /, files: [lib, check] },
     { what: "dev/build without --lead-dev-build, in the session", cwd: repo, run: ["bash", PUSH_STD, "--session", "train-c", "origin", "lane:dev/build"], status: 1, says: /^PUSH-LEAD: this push writes dev\/build on origin, /m, files: [...hook, "build/push-std.sh"] },
   ];
   for (const { what, cwd, run: [command, ...args], status, says, files } of REFUSED) {

@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { setLockOfThisMac, anchorEntryPoint } = require("./lib/lock-fixture");
 
 const scriptsRoot = path.join(__dirname, "..");
 const ZERO = "0".repeat(40);
@@ -54,6 +55,11 @@ function linkHooks(dir) {
   for (const hook of fs.readdirSync(path.join(scriptsRoot, "build", "git-hooks"))) linkScript(path.join(dir, hook), path.join("build", "git-hooks", hook));
   fs.mkdirSync(path.join(dir, "..", "lib"), { recursive: true });
   for (const file of ["flock-unit.sh", "gate-hold-check.sh"]) fs.copyFileSync(path.join(scriptsRoot, "build", "lib", file), path.join(dir, "..", "lib", file));
+  // The lock of this Mac and the entry points are the tree's own, never the real ones: a merge gate holds the real lock
+  // and its row is an ancestor of this test.
+  const root = path.join(dir, "..", "..", "..");
+  setLockOfThisMac(path.join(dir, "..", "lib", "flock-unit.sh"), path.join(root, "this-mac.lock"));
+  anchorEntryPoint(path.join(dir, "..", "lib", "gate-hold-check.sh"), root);
 }
 
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
@@ -163,6 +169,14 @@ function freshCopy(t, name, build) {
   for (const file of ["clone/.git/config", "clone/.git/worktrees/wt/gitdir", "wt/.git"]) {
     const at = path.join(dir, file);
     if (fs.existsSync(at)) fs.writeFileSync(at, fs.readFileSync(at, "utf8").replaceAll(original, dir));
+  }
+  // The armed clone baked the lock of this Mac and the entry-point root of the originals into its scripts: this copy
+  // names its own paths, or a gate it holds would be anchored outside itself.
+  for (const root of [dir, path.join(dir, "clone")]) {
+    const lib = path.join(root, "scripts/build/lib/flock-unit.sh");
+    if (!fs.existsSync(lib)) continue;
+    setLockOfThisMac(lib, path.join(root, "this-mac.lock"));
+    anchorEntryPoint(path.join(root, "scripts/build/lib/gate-hold-check.sh"), root);
   }
   return dir;
 }
