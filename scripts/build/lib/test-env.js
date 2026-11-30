@@ -11,6 +11,11 @@ const SEALED = [
   "NODE_TEST_CONTEXT",
   // An inherited lease: build-slot.sh treats it as its own and stops acquiring.
   "BUILD_SLOT",
+  // check-formal-model.js and gen-cfgs.js compare against it instead of the merge base with dev/build (review r9b F1).
+  "FORMAL_POLICY_BASE",
+  // The full merge gate's local-build row sets it (diff-risk.js FULL_LOCAL_BUILD_ROW), and that row's preflight runs the
+  // script tests: a fixture's unit pass would get the longer limit and TEST_RUNNER_FSCHED_GRAPH_SHARDS=all.
+  "FSCHED_GRAPH_SHARDS",
   "PARENTODO_AUDIT_ATTEMPTS",
   "PARENTODO_AXIOM_GATE",
   "PARENTODO_BUILD_LOG",

@@ -92,17 +92,17 @@ if [ -z "$xcode_dir" ] || [ ! -d "$xcode_dir" ] || [ "${xcode_dir%/CommandLineTo
 fi
 
 # Formal model tools: only the full merge gate needs them (scripts/verify/check-formal-model.js --gate, diff-risk.js
-# GATES.full), so they are required only with --full-gate. The lookup is the one in
-# .agents/skills/formal-date-scheduler/check.sh: $JAVA alone when set, else java on PATH, else the Homebrew openjdk@17
+# GATES.full), so they are required only with --full-gate. The lookup is the one in scripts/verify/lib/tla-toolchain.sh,
+# which the formal skills source: $JAVA alone when set, else java on PATH, ~/.local/bin/java or the Homebrew openjdk@17
 # path, taking the first that runs "java -version"; $TLA2TOOLS when set, else ~/.local/share/tla/tla2tools.jar, else
-# the TLA+ Toolbox copy. The jar must have the sha256 that export-traces.sh pins, because check-traces-current.sh and
+# the TLA+ Toolbox copy. The jar must have the sha256 that tla-toolchain.sh pins, because check-traces-current.sh and
 # check-formal-model.js --gate refuse any other build.
 find_java() { # sets formal_java and java_major
   local candidates candidate
   if [ -n "${JAVA:-}" ]; then
     candidates=("$JAVA")
   else
-    candidates=("$(command -v java || true)" /opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java)
+    candidates=("$(command -v java || true)" "$HOME/.local/bin/java" /opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java)
   fi
   formal_java=""
   for candidate in "${candidates[@]}"; do
@@ -120,7 +120,7 @@ else
   formal_jar="$HOME/.local/share/tla/tla2tools.jar"
   [ -f "$formal_jar" ] || [ ! -f "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar" ] || formal_jar="/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"
 fi
-pin_file=.agents/skills/formal-date-scheduler/export-traces.sh
+pin_file=scripts/verify/lib/tla-toolchain.sh
 pinned_sha="$(sed -n 's/^PINNED_JAR_SHA256=\([0-9a-f]\{64\}\).*/\1/p' "$pin_file" 2>/dev/null | sed -n 1p)"
 jar_sha=""
 [ ! -f "$formal_jar" ] || jar_sha="$(shasum -a 256 "$formal_jar" 2>/dev/null | cut -d' ' -f1)"
@@ -148,7 +148,7 @@ elif [ -n "$pinned_sha" ] && [ "$jar_sha" != "$pinned_sha" ]; then
   formal_names+=("the pinned tla2tools.jar: $formal_jar is another build")
 fi
 if [ -z "$formal_java" ]; then
-  formal_left+=("no working Java 17 or later (tried ${JAVA:-java on PATH and the Homebrew openjdk@17 path}), which the full merge gate's formal model check needs. Fix: $java_fix")
+  formal_left+=("no working Java 17 or later (tried ${JAVA:-java on PATH, ~/.local/bin/java and the Homebrew openjdk@17 path}), which the full merge gate's formal model check needs. Fix: $java_fix")
 elif [ "${java_major:-0}" -lt 17 ]; then
   formal_left+=("$formal_java is Java ${java_major:-of an unknown version}, older than the Java 17 the full merge gate's formal model check needs. Fix: $java_fix")
 fi

@@ -18,6 +18,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 # shellcheck source=lib.sh
+# lib.sh sources scripts/verify/lib/tla-toolchain.sh, which sets PINNED_JAR_SHA256.
 source "${SCRIPT_DIR}/lib.sh"
 OUT="${1:-${REPO_ROOT}/parentodo-ios/ParentodoTests/Fixtures/FormalSyncGraph}"
 shift || true

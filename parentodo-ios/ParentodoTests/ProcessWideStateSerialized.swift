@@ -5,8 +5,8 @@ import Testing
 /// Swift Testing's `.serialized` trait only orders tests inside its own suite;
 /// the suite still runs in parallel with every other suite. `RescheduleCoordinator`
 /// deliberately keeps its notification cache in process-wide statics
-/// (`processLaunchCleanupDone`, `scheduledIdentifiers`, `scheduledSignatures`,
-/// `sessionGeneration`, `reconciliationTail`), so tests that drive it from
+/// (`processLaunchCleanupDone`, `scheduledIdentifiers`, `sessionGeneration`,
+/// `reconciliationTail`, the request identity cache), so tests that drive it from
 /// different suites must also exclude each other.
 ///
 /// Apply it per test: `@Test(ProcessWideStateSerialized(), "...")`. It is not a

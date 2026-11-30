@@ -40,6 +40,8 @@ CLEAN=false
 CLEAN_ONLY=false
 SKIP_PREFLIGHT=false
 PHASE_LIST=""
+# Set by --formal-checked-by-gate only, never from the environment (lib/formal-step.sh, review r9b F1).
+FORMAL_CHECKED_BY_GATE=false
 RENDER_NO_SKIP=false
 [ "${PARENTODO_RENDER_NO_SKIP:-0}" = 1 ] && RENDER_NO_SKIP=true
 LOCAL_BUILD_ARGS=("$@")
@@ -73,6 +75,10 @@ while [[ $# -gt 0 ]]; do
       MERGE_GATE=true
       shift
       ;;
+    --formal-checked-by-gate)
+      FORMAL_CHECKED_BY_GATE=true
+      shift
+      ;;
     --phase)
       PHASE_LIST="${2:?--phase needs names, e.g. --phase ui or --phase unit,integration}"
       shift 2
@@ -99,6 +105,8 @@ while [[ $# -gt 0 ]]; do
       echo "  --gate             Full merge gate: also runs the merge-gate=only rows of build/replay-suites.txt"
       echo "                     (the anchor graph shards the unit pass leaves out; it runs every 16th) when"
       echo "                     GATE_ANCHOR_REPLAY_PASS in this script is on (off by owner order 2026-11-26)"
+      echo "  --formal-checked-by-gate  The full merge gate's line only: its --gate step ran formal-scheduler/check.sh"
+      echo "                     on this tree, so the unit phase does not run it again"
       echo "  --no-skip          Run the render suites although their inputs match the last pass"
       echo "                     (same as PARENTODO_RENDER_NO_SKIP=1). The felt scroll test is OFF by"
       echo "                     owner decision (2026-11-22); PARENTODO_FELT_SCROLL=1 turns it on"
@@ -117,6 +125,10 @@ if [ "$MERGE_GATE" = true ]; then
   DEVELOPER_DIR="$(env -u DEVELOPER_DIR xcode-select -p)" || { echo "$LOG_PREFIX ERROR: xcode-select -p failed, so the gate has no Xcode. Fix: run xcode-select -s with an installed Xcode." >&2; exit 1; }
   export DEVELOPER_DIR
   echo "$LOG_PREFIX gate Xcode: $DEVELOPER_DIR"
+fi
+if [ "$FORMAL_CHECKED_BY_GATE" = true ] && [ "$MERGE_GATE" != true ]; then
+  echo "$LOG_PREFIX ERROR: --formal-checked-by-gate needs --gate: only the full merge gate's own step ran check.sh on this tree. Fix: drop the flag, so the unit phase judges the formal model itself" >&2
+  exit 1
 fi
 case "$GATE_ANCHOR_REPLAY_PASS" in
   on) ;;

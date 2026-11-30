@@ -1,0 +1,404 @@
+# The single source of every TLC cfg in this folder. gen-cfgs.js writes the cfgs from it, and check.sh regenerates
+# them before TLC and refuses any difference, so a cfg is never edited by hand (review fsched-pins r2 finding A).
+# Format: see gen-cfgs.js. After an edit here, run: node .agents/skills/formal-scheduler/gen-cfgs.js
+invariants NoDuplicateChannel QuiescentClaimsMatchOS QuiescentSessionIsolation QuiescentExactMatch QuiescentDeniedEmpty LaunchCleanupOnce NoLostChange NoLostDay NoBlindWipe NoStaleDayWhileReady
+
+cfg ActivationCtxFix
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail"}
+    REFRESH = "none"
+    PRIO = FALSE
+
+cfg CodeTodayActivation
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg CodeTodayDay
+    NTodos = 2
+    MaxPasses = 1
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 1
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg CodeTodayDrop
+    NTodos = 2
+    MaxPasses = 3
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 2
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg CodeTodayRace
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg CodeTodayWide
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 1
+    MaxFlips = 1
+    MaxAddFail = 1
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg DayOpenNoArm
+    note DayRefresh's bounds without dayArm (the code before Q-F4): a ready, open app rests on a day it has not planned
+    note for until a refresh or a foreground pass. Must fail NoStaleDayWhileReady.
+    NTodos = 2
+    MaxPasses = 1
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 1
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg DayRefresh
+    NTodos = 2
+    MaxPasses = 1
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 1
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg DayRefreshSuspended
+    note DayRefresh's bounds for a suspended process: the day observer (Q-F4, dayArm) does not run, so the background
+    note refresh alone must carry the day change (NoLostDay). Kill cfg of R2 and R3.
+    NTodos = 2
+    MaxPasses = 1
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 1
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg Decided
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 1
+    MaxFlips = 2
+    MaxAddFail = 1
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg Decided3
+    NTodos = 2
+    MaxPasses = 3
+    MaxChanges = 1
+    MaxResets = 0
+    MaxFlips = 2
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg DecidedLife
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 1
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 1
+    MaxRelaunch = 1
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg DropRaceBothFixes
+    NTodos = 2
+    MaxPasses = 3
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 2
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "none"
+    PRIO = FALSE
+
+cfg DropRaceCtxFixOnly
+    NTodos = 2
+    MaxPasses = 3
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 2
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail"}
+    REFRESH = "none"
+    PRIO = FALSE
+
+cfg GraphPermission
+    NTodos = 2
+    MaxPasses = 3
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 2
+    MaxAddFail = 1
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "none"
+    PRIO = TRUE
+
+cfg GraphPermissionNoPrio
+    NTodos = 2
+    MaxPasses = 3
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 2
+    MaxAddFail = 1
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "none"
+    PRIO = FALSE
+
+cfg GraphRace
+    NTodos = 2
+    MaxPasses = 3
+    MaxChanges = 1
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "none"
+    PRIO = TRUE
+
+cfg GraphRaceNoPrio
+    NTodos = 2
+    MaxPasses = 3
+    MaxChanges = 1
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "none"
+    PRIO = FALSE
+
+cfg GraphRefresh
+    NTodos = 2
+    MaxPasses = 1
+    MaxChanges = 0
+    MaxResets = 1
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 1
+    MaxRelaunch = 1
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = TRUE
+
+cfg GraphSession
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 1
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "none"
+    PRIO = TRUE
+
+cfg GraphSessionNoPrio
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 1
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "none"
+    PRIO = FALSE
+
+cfg K_Core_noI4
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 1
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg K_Core
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 1
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg K_CoreFg
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 1
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "none"
+    PRIO = FALSE
+
+cfg K_Fail
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 1
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg K_L4
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 0
+    MaxFlips = 0
+    MaxAddFail = 1
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "none"
+    PRIO = FALSE
+
+cfg K_M12
+    NTodos = 2
+    MaxPasses = 3
+    MaxChanges = 1
+    MaxResets = 0
+    MaxFlips = 2
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "none"
+    PRIO = FALSE
+
+cfg K_Perm
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 0
+    MaxResets = 0
+    MaxFlips = 2
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg LaunchWipeNoKeep
+    note S6, S7 and S8 without S8b (keepAtLaunch) on K_Core's bounds: a background launch's activation or nil-session
+    note reset clears the queue the last process left before the session is ready (N1). Must fail NoBlindWipe.
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 1
+    MaxFlips = 0
+    MaxAddFail = 0
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail"}
+    REFRESH = "gated"
+    PRIO = FALSE
+
+cfg TraceExport export   # export-traces.sh's cfg, not a verdict
+    note Trace export: export-traces.sh runs this under TLC -simulate with a fixed seed and one worker, and writes every
+    note behaviour with -simulate file=. The bounds are Decided's; FIX and REFRESH are today's code
+    note ({"ctxInTail", "dropInTail"} and "gated") and PRIO = TRUE, the order the Swift driver can produce. Every
+    note invariant is checked.
+    NTodos = 2
+    MaxPasses = 2
+    MaxChanges = 1
+    MaxResets = 1
+    MaxFlips = 2
+    MaxAddFail = 1
+    MaxDays = 0
+    MaxRelaunch = 0
+    FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
+    REFRESH = "gated"
+    PRIO = TRUE

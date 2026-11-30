@@ -20,7 +20,7 @@
 
 - iOS Sources, `functions/src`, `firestore.rules`에서 `CFBundleShortVersionString|CFBundleVersion|appVersion|buildNumber|minVersion|RemoteConfig|forceUpdate`를 grep하면 0건이다.
 - Firebase Remote Config SDK는 링크하지 않는다(`parentodo-ios/project.yml`의 dependencies에 없음).
-- 앱 설정용 Firestore 문서도 없다. Rules에 `config` 같은 match가 없고, 마지막 `match /{document=**}`(`firestore.rules:1552`)이 나머지를 막는다.
+- 앱 설정용 Firestore 문서도 없다. Rules에 `config` 같은 match가 없고, 마지막 `match /{document=**}`(``firestore.rules` at e4752bcd, line 1552`)이 나머지를 막는다.
 - 쓰기에 앱 버전이나 빌드 번호를 싣지 않는다. callable 요청 헤더도 `Content-Type`과 `Authorization`뿐이다(`Sources/Repositories/TodoLifecycleAPIClientTransport.swift:13-14`).
 
 ### 1.2 빌드 번호는 단조 증가가 아니다
@@ -31,7 +31,7 @@
 
 ### 1.3 App Check
 
-- `DeviceCheckProviderFactory`를 쓰고(`Sources/App/ParentodoApp.swift:26, 51`), 강제는 `lookupFamilyInvite` callable 한 곳이다(`functions/src/index-invites.js:67`).
+- `DeviceCheckProviderFactory`를 쓰고(`Sources/App/ParentodoApp.swift:26, 54`), 강제는 `lookupFamilyInvite` callable 한 곳이다(`functions/src/index-invites.js:67`).
 - App Check는 "정품 앱인가"를 증명한다. 앱 버전을 담는다는 근거는 찾지 못했으므로 게이트로 쓰지 않는다(추론. 토큰 내용은 문서로 확인하지 않았다).
 
 ### 1.4 큐가 어떻게 저장되고 앱 업데이트를 넘는가
@@ -57,7 +57,7 @@
 
 근거:
 
-- 오류 코드 분류는 `operationErrorCode` 한 곳이다. `TodoLifecycleAPIError`가 아닌 오류는 모두 `.network`다: `guard let lifecycleError = error as? TodoLifecycleAPIError else { return .network }`(`TodoMutationOperationFailure.swift:104-105`).
+- 오류 코드 분류는 `operationErrorCode` 한 곳이다. `TodoLifecycleAPIError`가 아닌 오류는 모두 `.network`다: `guard let lifecycleError = error as? TodoLifecycleAPIError else { return .network }`(``TodoMutationOperationFailure.swift` at e4752bcd, line 104-105`).
 - Firestore 오류 코드를 `TodoLifecycleAPIError`로 바꾸는 `clientLifecycleError`는 두 곳에서만 불린다. `TodoRepositoryClientLifecycle.swift:88`과 `TodoRepositoryCustomTodoEdit.swift:90`이다. 두 Todo 생성 drain은 `syncStorage.runTransaction`이 던진 오류를 그대로 올린다(`FirestoreTodoSyncStorage.swift:47-60`, `TodoMutationQueueRepository.swift:182-191`).
 - `network`는 재시도 대상이다(`TodoMutationOperation.swift:29-34`). `TodoMutationTerminalMapper`는 `.remainQueued`를 고르고(`:42-45`), `persistOperationFailure`가 `attempt_count + 1`로 `queued`를 다시 쓴다(`TodoMutationOperationFailure.swift:28-46, 89-91`).
 - 재시도 횟수에 상한이 없다. 지연만 최대 16초로 묶인다: `min(... + 1, 5)`, `Duration.seconds(1 << (attempt - 1))`(`TodoOperationDrainState.swift:30-34`). 재시도마다 Rules 평가와 문서 읽기가 다시 일어난다(비용 미측정).
@@ -248,4 +248,4 @@ App Review Guidelines(https://developer.apple.com/app-store/review/guidelines/) 
 - **Q4.** (b) 차단 화면은 App Store 버튼, 로그아웃, 계정 삭제를 허용한다.
 - **Q5.** (a) 예전 모양 쓰기가 14일 연속 0건이면 6단계(필수화)로 간다.
 - **Q6.** 둘 다 한다. 앱 drain이 채우고, 서버 트리거가 보정한다(리드 결정).
-- **Q7.** (a) 지금 동작(거부된 Todo 생성은 `queued`로 남아 재시도)을 유지하고 이슈로 기록한다. 에뮬레이터 시험으로 확인한다(6절 첫 줄). 다른 세션(t5h)이 코드 읽기로 같은 결론을 확인했다(`TodoMutationOperationFailure.swift:105`).
+- **Q7.** (a) 지금 동작(거부된 Todo 생성은 `queued`로 남아 재시도)을 유지하고 이슈로 기록한다. 에뮬레이터 시험으로 확인한다(6절 첫 줄). 다른 세션(t5h)이 코드 읽기로 같은 결론을 확인했다(``TodoMutationOperationFailure.swift` at e4752bcd, line 105`).

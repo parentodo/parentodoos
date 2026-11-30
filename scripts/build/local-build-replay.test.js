@@ -226,8 +226,10 @@ test("a row's env reaches its own run alone, is part of its key, and a row may r
   const envLog = path.join(fixture.root, "xcodebuild-env.log");
   const first = await fixture.build({ XCODEBUILD_ENV_LOG: envLog });
   assert.equal(first.status, 0, first.stdout + first.stderr);
+  // Only the unit pass gets the reconciler graph shard choice; its rotation is the first hex digit of the fixture's HEAD.
+  const rotation = parseInt(execFileSync("git", ["rev-parse", "HEAD"], { cwd: fixture.root, encoding: "utf8" })[0], 16);
   assert.deepEqual(envByBundle(envLog), {
-    "Parentodo-unit.xcresult": "",
+    "Parentodo-unit.xcresult": `TEST_RUNNER_FSCHED_GRAPH_ROTATION=${rotation} TEST_RUNNER_FSCHED_GRAPH_SHARDS=`,
     "Parentodo-integration.xcresult": "",
     [`Parentodo-replay-${A}.xcresult`]: "TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=sample",
     [`Parentodo-replay-${B}.xcresult`]: "",
@@ -280,6 +282,20 @@ test("the repo's table runs the sync graph replay at a seeded sample tier: a 20-
   const limit = Number((columns.find((c) => c.startsWith("timeout=")) ?? "").slice(8).split("/")[0]);
   assert.ok(seconds > 0 && seconds <= 1200, "the sample's estimate fits the 20-minute budget: " + seconds);
   assert.ok(limit >= 3 * seconds, "the timeout is several times the estimate (owner order 2026-11-26): " + limit);
+});
+
+test("the full gate's FSCHED_GRAPH_SHARDS=all reaches the unit pass alone and moves no replay key", async (t) => {
+  const fixture = replayFixture(t, [A, B]);
+  const envLog = path.join(fixture.root, "xcodebuild-env.log");
+  assert.equal((await fixture.build()).status, 0);
+  const gate = await fixture.build({ XCODEBUILD_ENV_LOG: envLog, FSCHED_GRAPH_SHARDS: "all" });
+  assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  const rotation = parseInt(execFileSync("git", ["rev-parse", "HEAD"], { cwd: fixture.root, encoding: "utf8" })[0], 16);
+  assert.deepEqual(envByBundle(envLog), {
+    "Parentodo-unit.xcresult": `TEST_RUNNER_FSCHED_GRAPH_ROTATION=${rotation} TEST_RUNNER_FSCHED_GRAPH_SHARDS=all`,
+    "Parentodo-integration.xcresult": "",
+  });
+  assert.deepEqual(replayed(fixture), [], "FSCHED_GRAPH_SHARDS is no part of a replay key");
 });
 
 test("a row's timeout column limits its run, per CPU, and TEST_TIMEOUT still overrides it", async (t) => {

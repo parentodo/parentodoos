@@ -736,6 +736,13 @@
   },
   {
     "file": "scripts/verify/gate-coverage.test.js",
+    "from": "js: a local-build row with --clean-only, --skip-tests or --device runs none of the local-build checks",
+    "to": "js: a local-build row with any other word runs none of the local-build checks, in any place of the row",
+    "reason": "Pre-review attack t5-r2 F1-F4: the deny-list became an allow-list; the test still proves --clean-only, --skip-tests and --device leave every local-build check missing, and now proves it for --skip-preflight, --help, -h, --min-coverage, a second --phase or --gate and shell words, before --phase, after --gate and at the row end, on the full and the design row.",
+    "commit": "4e25fdd473cf3d921d8ef8528d9180bfa018f762"
+  },
+  {
+    "file": "scripts/verify/gate-coverage.test.js",
     "from": "js: dropping --gate from the local-build row reports the anchor pass alone",
     "to": "js: dropping --gate from the local-build row reports the anchor rest row alone",
     "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest; the check is named for what it finds.",

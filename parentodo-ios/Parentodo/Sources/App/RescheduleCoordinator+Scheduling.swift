@@ -36,26 +36,35 @@ private struct RescheduleDescriptorGroups {
 
 extension RescheduleCoordinator {
 
-    func performReschedule(now: Date = Date()) async {
+    func performReschedule(now: Date? = nil) async {
         #if DEBUG
         defer { finishRescheduleForTesting() }
         #endif
-        let context = RescheduleCoordinatorContext(coordinator: self, now: now)
+        let generation = Self.sessionGeneration
         removePreviousLaunchNotificationsIfNeeded()
         guard await permissionAllowsScheduling() else { return }
 
+        await reconcile(startedIn: generation, now: now)
+        // A refusal that lands during the pass must not leave its adds claimed.
+        _ = await permissionAllowsScheduling()
+        Self.logger.debug("pass done, claims: \(Self.scheduledIdentifiers.sorted(), privacy: .public)")
+    }
+
+    /// The pass's plan, read when the pass reaches the head of the reconciliation chain, so it
+    /// sees the Todos and the time of that moment and not those of the pass's start.
+    func allocatedNotifications(now: Date?) -> (RescheduleCoordinatorContext, [NotificationDescriptor]) {
+        let context = RescheduleCoordinatorContext(coordinator: self, now: now ?? clock.now())
         let descriptorGroups = notificationDescriptors(for: context)
         let allocated = SlotAllocator.allocate(
             fixed: descriptorGroups.fixed,
             dynamic: descriptorGroups.dynamic
         )
-        await reconcile(allocated, using: context)
-        // A refusal that lands during the pass must not leave its adds claimed.
-        _ = await permissionAllowsScheduling()
+        return (context, allocated)
     }
 
     private func removePreviousLaunchNotificationsIfNeeded() {
         guard !Self.processLaunchCleanupDone else { return }
+        Self.logger.debug("launch wipe clears the pending queue")
         notificationCenter.removeAllPendingNotifications()
         Self.processLaunchCleanupDone = true
     }

@@ -91,6 +91,16 @@ extension DeviceDataEraser {
         }
     }
 
+    /// Runs after the Auth sign-out for every reason, so the reset is a sign-out: it clears the pending and the
+    /// delivered notifications even before this process had a session. Owner 2026-11-27: a launch whose stored
+    /// session is refused (accountGone, sessionInvalid) clears both, as a sign-out does (Q9).
+    static func listenersStep(rescheduleCoordinator: RescheduleCoordinator) -> Step {
+        Step(name: "listeners", isRequired: false) { _, store in
+            store.resetSession()
+            rescheduleCoordinator.resetSession(signedOut: true)
+        }
+    }
+
     /// Auth goes first because it is the only step that can refuse: a failed sign-out then leaves
     /// the session as it was instead of a signed-in user with an erased device.
     static func live(
@@ -103,10 +113,7 @@ extension DeviceDataEraser {
                 if case .accountDeleted = reason { await authRepository.disconnectProvider() }
                 try authRepository.signOut()
             },
-            Step(name: "listeners", isRequired: false) { _, store in
-                store.resetSession()
-                rescheduleCoordinator.resetSession()
-            },
+            listenersStep(rescheduleCoordinator: rescheduleCoordinator),
             firestoreStep(),
             Step(name: "badge", isRequired: false) { _, _ in
                 try await UNUserNotificationCenter.current().setBadgeCount(0)

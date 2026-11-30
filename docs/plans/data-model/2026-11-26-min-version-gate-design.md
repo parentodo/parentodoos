@@ -238,7 +238,7 @@ v1의 Rules 텍스트 파서, 기준 파일, `requires-write-level` 표시, `--u
 
 ### 4.2 Rules 시험
 
-- `scripts/verify/rules-test-compat.js`(제안). 기존 Rules 묶음 `scripts/verify/run-rules-suite.sh`에 넣는다. 이 묶음은 로컬 빌드의 `rules` 단계에서 돈다(`scripts/verify/gate-coverage.test.js:82`).
+- `scripts/verify/rules-test-compat.js`(제안). 기존 Rules 묶음 `scripts/verify/run-rules-suite.sh`에 넣는다. 이 묶음은 로컬 빌드의 `rules` 단계에서 돈다(`scripts/verify/gate-coverage.test.js:114`).
 - 판정은 고정값의 종류에 따라 다르다.
   - **작업 문서와 큐 밖 쓰기의 고정값:** `min_write_level`과 상관없이 **모든 수준**(`level-0` 포함)이 허용돼야 한다. SDK가 게이트와 무관하게 보내기 때문이다(0절, B2). 이 Rules를 필수화하는 변경은 언제나 실패한다. 필요하면 별도 설계(서버 트리거 보정)로 다룬다.
   - **Todo 쓰기(drain 트랜잭션)의 고정값:** `config/app-config.json`의 prod·dev `min_write_level` 이상 수준은 모두 허용돼야 한다. 그보다 낮은 수준은 거부돼도 된다. 단, 그 필수화가 `tightenings`에 등록되고 `not_before`가 지나야 한다(4.3).

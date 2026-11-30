@@ -18,20 +18,17 @@ shift || true
 CFGS=("$@")
 [[ ${#CFGS[@]} -gt 0 ]] || CFGS=(shift.cfg recalc.cfg shapes.cfg liveness.cfg codetoday.cfg)
 
-if [[ -z "${TLA2TOOLS:-}" ]]; then
-  for candidate in "${HOME}/.local/share/tla/tla2tools.jar" "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"; do
-    if [[ -f "$candidate" ]]; then TLA2TOOLS="$candidate"; break; fi
-  done
-  TLA2TOOLS="${TLA2TOOLS:-${HOME}/.local/share/tla/tla2tools.jar}"
-fi
-if [[ -z "${JAVA:-}" ]]; then
-  for candidate in "$(command -v java || true)" /opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java; do
-    if [[ -n "$candidate" && -x "$candidate" ]] && "$candidate" -version >/dev/null 2>&1; then JAVA="$candidate"; break; fi
-  done
-fi
-JAVA="${JAVA:-}"
+# The pinned jar and the Java and jar lookup: scripts/verify/lib/tla-toolchain.sh (TLA_TOOLCHAIN when run from a copy,
+# which mutations.sh exports).
+TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-${SCRIPT_DIR}/../../../scripts/verify/lib/tla-toolchain.sh}"
+[[ -f "$TLA_TOOLCHAIN" ]] || { echo "ERROR: the TLA+ toolchain file is missing at $TLA_TOOLCHAIN (set TLA_TOOLCHAIN)" >&2; exit 2; }
+# shellcheck source=../../../scripts/verify/lib/tla-toolchain.sh
+source "$TLA_TOOLCHAIN"
+find_jar
 [[ -f "$TLA2TOOLS" ]] || { echo "ERROR: tla2tools.jar not found at $TLA2TOOLS" >&2; exit 2; }
-{ [[ -n "$JAVA" && -x "$JAVA" ]] && "$JAVA" -version >/dev/null 2>&1; } || { echo "ERROR: no working Java (set JAVA)" >&2; exit 2; }
+[[ "$(jar_sha256)" == "$PINNED_JAR_SHA256" ]] || { echo "ERROR: $TLA2TOOLS is not the pinned tla2tools.jar (sha256 $(jar_sha256), expected $PINNED_JAR_SHA256)" >&2; exit 2; }
+find_java
+{ [[ -n "$JAVA" && -x "$JAVA" ]] && "$JAVA" -version >/dev/null 2>&1; } || { echo "ERROR: no working Java (set JAVA); tried ${JAVA:-java on PATH, ~/.local/bin/java and the Homebrew openjdk@17 path}" >&2; exit 2; }
 [[ -n "$LIBRARY" && -f "${LIBRARY}/ShiftCore.tla" ]] || { echo "ERROR: ShiftCore.tla not found (set ANCHOR_LIBRARY)" >&2; exit 2; }
 
 rm -rf "$OUT_DIR"

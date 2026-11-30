@@ -9,7 +9,8 @@
 # invariant is checked on every simulated state. At depth MaxSteps the ExportTrace operator prints each state's
 # trace as one JSON line; TLC evaluates it on every successor of the last state, so lines that share the first
 # MaxSteps-1 steps form a group and the line with the smallest sha256 is kept. The output is the same bytes on every
-# run with the same tla2tools.jar (pinned below; another jar prints a warning and may pick other behaviours).
+# run with the same tla2tools.jar (PINNED_JAR_SHA256 in scripts/verify/lib/tla-toolchain.sh; another jar prints a
+# warning and may pick other behaviours).
 # Exit codes: 0 traces written, 1 TLC or the trace checks failed, 2 toolchain missing.
 set -euo pipefail
 
@@ -21,24 +22,19 @@ CFG="${SCRIPT_DIR}/TraceExport.cfg"
 SEED=20310106
 BEHAVIOURS=300
 MIN_TRACES=200
-PINNED_JAR_SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88 # tla2tools.jar 2.19 (08 Aug 2024)
 
-if [[ -z "${TLA2TOOLS:-}" ]]; then
-  for candidate in "${HOME}/.local/share/tla/tla2tools.jar" "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"; do
-    if [[ -f "$candidate" ]]; then TLA2TOOLS="$candidate"; break; fi
-  done
-fi
-if [[ -z "${JAVA:-}" ]]; then
-  for candidate in "$(command -v java || true)" /opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java; do
-    if [[ -n "$candidate" && -x "$candidate" ]] && "$candidate" -version >/dev/null 2>&1; then JAVA="$candidate"; break; fi
-  done
-fi
-JAVA="${JAVA:-}"
+# The pinned jar and the Java and jar lookup: scripts/verify/lib/tla-toolchain.sh (TLA_TOOLCHAIN when run from a copy).
+TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-${SCRIPT_DIR}/../../../scripts/verify/lib/tla-toolchain.sh}"
+[[ -f "$TLA_TOOLCHAIN" ]] || { echo "ERROR: the TLA+ toolchain file is missing at $TLA_TOOLCHAIN (set TLA_TOOLCHAIN)" >&2; exit 2; }
+# shellcheck source=../../../scripts/verify/lib/tla-toolchain.sh
+source "$TLA_TOOLCHAIN"
+find_jar
+find_java
 NODE="${NODE:-$(command -v node || true)}"
 [[ -n "${TLA2TOOLS:-}" && -f "$TLA2TOOLS" ]] || { echo "ERROR: tla2tools.jar not found (set TLA2TOOLS)" >&2; exit 2; }
 { [[ -n "$JAVA" && -x "$JAVA" ]] && "$JAVA" -version >/dev/null 2>&1; } || { echo "ERROR: no working java (set JAVA)" >&2; exit 2; }
 [[ -n "$NODE" && -x "$NODE" ]] || { echo "ERROR: node not found (set NODE)" >&2; exit 2; }
-jar_sha="$(shasum -a 256 "$TLA2TOOLS" | cut -d' ' -f1)"
+jar_sha="$(jar_sha256)"
 if [[ "$jar_sha" != "$PINNED_JAR_SHA256" ]]; then
   echo "WARNING: $TLA2TOOLS is not the pinned tla2tools.jar 2.19; the exported behaviours may differ" >&2
 fi

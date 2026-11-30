@@ -2,7 +2,11 @@
 # Shared by check.sh and mutations.sh (sourced, not run): find Java and the pinned tla2tools.jar, rewrite a cfg
 # to keep only some invariants or properties, and run TLC on one cfg.
 
-PINNED_JAR_SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+# PINNED_JAR_SHA256 and the jar and Java lookups come from scripts/verify/lib/tla-toolchain.sh, shared by every formal skill.
+TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/verify/lib" && pwd)/tla-toolchain.sh}"
+[[ -f "$TLA_TOOLCHAIN" ]] || { echo "ERROR: the TLA+ toolchain file is missing at $TLA_TOOLCHAIN (set TLA_TOOLCHAIN)" >&2; exit 2; }
+# shellcheck source=../../../scripts/verify/lib/tla-toolchain.sh
+source "$TLA_TOOLCHAIN"
 
 # Sets TLA2TOOLS and JAVA, or prints one ERROR line and exits 2.
 find_toolchain() {

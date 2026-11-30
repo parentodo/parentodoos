@@ -76,9 +76,10 @@ const ALLOW = [
     "for old in $(ls -t \"$REPLAY_CACHE_DIR\" 2>/dev/null); do",
     "[ \"$n\" -le \"$REPLAY_CACHE_KEEP\" ] || rm -f \"$REPLAY_CACHE_DIR/$old\" \"$REPLAY_CACHE_DIR/$old.coverage.json\"",
   ], reason: "writes the replay pass after a run; the merge gate still records" },
+  { file: "parentodo-ios/project.yml", scope: "phase [Arch] Enforce Layer Boundaries (SwiftSyntax)", line: 'SCRATCH="${HOME}/Library/Caches/parentodo-architecture-rules/${TOOL_HASH}"', reason: "accepted toolchain hole: the [Arch] phase checker binary is keyed by its own source hash, like node_modules" },
+  { file: "scripts/build/lib/formal-step.sh", scope: "run_formal_scheduler_step", line: 'log "Formal scheduler verification: skipped: $why"', reason: "a skip by a git compare of the reconciler model's inputs against the merge base with dev/build, not by a stamp or a pass; the full gate runs check.sh in its check-formal-model.js --gate row (its local-build passes gate), and check.sh reads only its skill folder and scripts/verify/lib/tla-toolchain.sh, both full tier (check-formal-model.test.js), so a design-tier diff cannot change what it judges" },
   { file: "scripts/build/lib/xcode-project.sh", scope: "xcode_project_ready", line: 'if [ -f "$dir/project.yml" ] && [ "$dir/project.yml" -nt "$pbx" ]; then', reason: "refuses a project.yml newer than its generated project (exit 2); skips nothing" },
   { file: "scripts/verify/preflight/checks.sh", scope: "check_xcodegen_fresh", line: 'elif [ "$src" -nt "$generated" ]; then', reason: "decides only whether to regenerate the plist copy; the [Firebase] build phase copies the plist on every build" },
-  { file: "parentodo-ios/project.yml", scope: "phase [Arch] Enforce Layer Boundaries (SwiftSyntax)", line: 'SCRATCH="${HOME}/Library/Caches/parentodo-architecture-rules/${TOOL_HASH}"', reason: "accepted toolchain hole: the [Arch] phase checker binary is keyed by its own source hash, like node_modules" },
   { file: "scripts/build/lib/coverage-gate.sh", scope: "coverage_gate", line: 'log "Coverage gate skipped: --phase did not select both unit and integration"', reason: "a skip by --phase selection, not by a pass" },
   { file: "scripts/verify/checks.d/50-functions-tests.sh", scope: "(top)", lines: [
     "|| { [ -L \"$modules\" ] && [ \"$(readlink \"$modules\")\" != \"$cache/node_modules\" ]; } \\",

@@ -47,7 +47,7 @@
 # check), and the summary line names those checks ("; 3 had nothing staged to judge: 10, 11, 12").
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
-# run-checks: dynamic scripts/verify/run-checks.sh:409 "$check" -> scripts/verify/checks.d/*.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:405 "$check" -> scripts/verify/checks.d/*.sh
 # run-checks: dynamic scripts/verify/check-stamps.js:89 command -> none
 set -euo pipefail
 
@@ -414,6 +414,11 @@ run_check() {
   rm -f "$scratch/out/$name".*
   if [ "$status" -eq 0 ]; then
     [ ! -f "$skips/${name%.sh}" ] || skipped+=("${name%%-*}")
+    # A pass stays quiet, except for its POLICY lines: what a commit relaxed in a formal model's policy files
+    # (review fsched-pins r7) must show in the hook output even when every check passes.
+    local policy
+    policy="$(printf '%s\n' "$output" | grep -E '^([A-Z_]+ )?POLICY: ' || true)"
+    [ -z "$policy" ] || printf '%s\n' "$policy" >&2
     if has_stamp "$slot tree ${name%.sh}"; then
       if [ "$slot" = staged ]; then passed_staged+=("${name%.sh}"); else passed_all+=("${name%.sh}"); fi
     fi
@@ -520,4 +525,4 @@ else
   echo "run-checks: $ran checks passed ($mode on $what)$nothing"
 fi
 
-# run-checks: dynamic scripts/verify/run-checks.sh:119 scripts/build/lib/gate-hold-check.sh -> scripts/build/lib/gate-hold-check.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:115 scripts/build/lib/gate-hold-check.sh -> scripts/build/lib/gate-hold-check.sh

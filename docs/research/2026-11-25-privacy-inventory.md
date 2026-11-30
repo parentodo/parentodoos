@@ -79,12 +79,12 @@
 
 ### 2.5 Firebase App Check
 
-- `DeviceCheckProviderFactory`를 쓴다(`Sources/App/ParentodoApp.swift:26, 51`). Firebase 문서: "If the DeviceCheck provider is installed, collects the DCDevice token from DeviceCheck." 출처: https://firebase.google.com/docs/ios/app-store-data-collection
+- `DeviceCheckProviderFactory`를 쓴다(`Sources/App/ParentodoApp.swift:26, 54`). Firebase 문서: "If the DeviceCheck provider is installed, collects the DCDevice token from DeviceCheck." 출처: https://firebase.google.com/docs/ios/app-store-data-collection
 - 초대 조회(`lookupFamilyInvite`)에만 App Check를 강제한다(`functions/src/index-invites.js:67`. `functions/` 전체에서 `enforceAppCheck`는 이 1건이다). DeviceCheck 토큰은 기기 정품 확인용이고 사용자 계정에 저장하지 않는다. Apple 분류에서는 Device ID 후보로 검토할 수 있지만, 사기 방지(App Functionality)용 단기 토큰이라 별도 선언하지 않는 쪽이 일반적이다(판단, Q3에 포함).
 
 ### 2.6 ATT (App Tracking Transparency)
 
-- 온보딩 뒤 `ATTPromptView`가 `requestTrackingAuthorization()`을 부르고, 결과 문자열을 `users/{uid}.attConsentStatus`에 저장한다(`Sources/Views/Auth/ATTPromptView.swift:66-67`, `Sources/App/RootView.swift:108`).
+- 온보딩 뒤 `ATTPromptView`가 `requestTrackingAuthorization()`을 부르고, 결과 문자열을 `users/{uid}.attConsentStatus`에 저장한다(`Sources/Views/Auth/ATTPromptView.swift:66-67`, `Sources/App/RootView.swift:110`).
 - `Info.plist` 문구: "We use this to show you relevant parenting content and offers." 화면 문구: "Used to deliver personalized content and recommendations for your child."
 - 하지만 IDFA를 읽는 코드(`advertisingIdentifier`)가 없고, Analytics도 IDFA를 빼는 Core 변형이다. 저장소 전체에서 `attConsentStatus`는 쓰기(`UserRepository.swift:104-107`), Rules 값 검증(`firestore.rules:1251-1252, 1312-1313`), 모델 필드(`Sources/Models/ParentodoUser.swift:13`)에만 나온다. `functions/`에는 없다. 동의 결과로 동작을 바꾸는 코드는 없다. **추적하지 않으면서 추적 동의를 묻는 상태다.**
 
