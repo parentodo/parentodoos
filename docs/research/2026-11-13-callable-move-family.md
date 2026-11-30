@@ -79,10 +79,10 @@ Todo 아카이브 캐스케이드는 이 callable에 없다. `functions/src/inde
 
 ### 1.5 `restoreMember`: KEEP
 
-서버 구현은 `functions/src/members.js:60-230`이다.
+서버 구현은 `functions/src/members.js:60-234`이다.
 
-- `restoreTodos: false` 분기는 member 문서만 되돌린다 (`functions/src/members.js:73-116`).
-- `restoreTodos: true` 분기는 operation 재생을 확인하고 (`functions/src/members.js:121-134`), member revision을 검사하고 (`functions/src/members.js:141-146`), provenance가 맞는 Todo를 모아 (`functions/src/members.js:148-152`), lifecycle operation을 만들고 (`functions/src/members.js:153-161`), 청크 단위로 Todo를 복원하고 (`functions/src/members.js:163-218`), 마지막에 member를 되돌린다 (`functions/src/members.js:195-215`).
+- `restoreTodos: false` 분기는 member 문서만 되돌린다 (`functions/src/members.js:73-117`).
+- `restoreTodos: true` 분기는 operation 재생을 확인하고 (`functions/src/members.js:122-137`), member revision을 검사하고 (`functions/src/members.js:144-150`), provenance가 맞는 Todo를 모아 (`functions/src/members.js:152-156`), lifecycle operation을 만들고 (`functions/src/members.js:157-165`), 청크 단위로 Todo를 복원하고 (`functions/src/members.js:167-222`), 마지막에 member를 되돌린다 (`functions/src/members.js:199-219`).
 
 `lifecycleOperations` 컬렉션은 클라이언트 쓰기가 금지되어 있다 (`parentodo-ios/firestore.rules:1507-1510`). 이 컬렉션이 재개 가능성과 멱등성을 담당한다. 클라이언트 배치는 500 쓰기 한도에 걸리고 중간 실패를 재개할 수 없다. 앱의 유일한 호출자는 항상 `restoreTodos: true`를 넘긴다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:55-60`, `parentodo-ios/Parentodo/Sources/Views/Setting/SettingView+Rows.swift:19`). false 분기만 옮기면 사용자 이득이 없는 분기 API가 생긴다.
 
@@ -240,7 +240,7 @@ members의 update 허용 목록은 다음과 같이 된다 (`parentodo-ios/fires
 3. `validMember`에 `revision`을 넣지 않으면 새 아카이브 쓰기는 전부 permission-denied가 된다. 규칙 변경과 핀을 같은 커밋에 둔다.
 4. callable은 당분간 배포 상태로 둔다. 최소 지원 앱 버전이 새 경로를 쓰기 전에 `archiveMember`를 지우면 구버전 앱이 깨진다.
 5. 레인이 나뉘면 순서가 중요하다. 클라이언트가 먼저 나가면 모든 아카이브가 403이 된다. 규칙이 먼저 나가면 무해하다. 규칙과 클라이언트를 서로 다른 레인에 두더라도 배포 순서를 규칙 먼저로 고정한다.
-6. 알려진 선행 결함이 있다. `TodoRepository.fetchMembers`는 `revision`을 매핑하지 않는다 (`parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift:186-199`). `FamilyMemberInfo.revision`은 항상 기본값 0이다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift:19,35`). `restoreMember`는 이 0을 `expectedMemberRevision`으로 보낸다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:59`). 서버는 0 또는 1만 받아들이므로 (`functions/src/members.js:94-97`), 아카이브와 복원을 두 번 반복하면 `stale_member_revision`이 난다. 이번 이동은 이 결함을 악화시키지 않는다. 아카이브 트랜잭션이 문서에서 현재 revision을 직접 읽기 때문이다. 그러나 복원 작업을 하는 레인은 이 매핑을 먼저 고쳐야 한다.
+6. 알려진 선행 결함이 있다. `TodoRepository.fetchMembers`는 `revision`을 매핑하지 않는다 (`parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift:186-199`). `FamilyMemberInfo.revision`은 항상 기본값 0이다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift:19,35`). `restoreMember`는 이 0을 `expectedMemberRevision`으로 보낸다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:59`). 서버는 0 또는 1만 받아들이므로 (`functions/src/members.js:95-97`), 아카이브와 복원을 두 번 반복하면 `stale_member_revision`이 난다. 이번 이동은 이 결함을 악화시키지 않는다. 아카이브 트랜잭션이 문서에서 현재 revision을 직접 읽기 때문이다. 그러나 복원 작업을 하는 레인은 이 매핑을 먼저 고쳐야 한다.
 7. Todo 캐스케이스 지연은 그대로다. callable을 쓰든 클라이언트가 쓰든 트리거가 비동기로 처리한다. 아카이브 직후의 Todo 상태는 지금과 같은 트리거 지연을 갖는다.
 8. 롤백은 쉽다. 규칙 새 분기는 추가적이라 남겨도 무해하다. 저장소 메서드를 callable 구현으로 되돌리면 이전 동작으로 복귀한다.
 

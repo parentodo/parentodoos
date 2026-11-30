@@ -1,6 +1,6 @@
-// The merge gate skips the anchor shards (row FormalAnchorGraphReplayRest of build/replay-suites.txt) when their key
-// matches a recorded pass. The key must change when a file the shards read changes, the graph fixtures above all, and
-// must not change for a file they do not read. Proven on the real row and the real cache code, in a sandbox checkout
+// A lane build skips the anchor shards (row FormalAnchorGraphReplayRest of build/replay-suites.txt) when their key
+// matches a recorded pass; the merge gate reads none. The key must change when a file the shards read changes, the
+// graph fixtures above all, and must not change for a file they do not read. Proven on the real row and the real cache code, in a sandbox checkout
 // that holds one file per in= path of the row.
 const test = require("node:test");
 const assert = require("node:assert/strict");

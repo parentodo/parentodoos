@@ -31,9 +31,9 @@ struct LoginViewRenderTests {
     ) -> LoginView {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, session: MockSession(auth: auth))
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         vm.emailFlowState = flowState
-        return LoginView(viewModel: vm, authRepository: auth)
+        return LoginView(viewModel: vm)
     }
 
     @Test("renders idle state")
@@ -61,9 +61,9 @@ struct LoginViewRenderTests {
     @MainActor func loadingRender() {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, session: MockSession(auth: auth))
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         vm.isLoading = true
-        let view = LoginView(viewModel: vm, authRepository: auth)
+        let view = LoginView(viewModel: vm)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .login)
         #expect(image != nil)
     }
@@ -72,9 +72,9 @@ struct LoginViewRenderTests {
     @MainActor func errorRender() {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, session: MockSession(auth: auth))
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         vm.errorMessage = "テストエラー"
-        let view = LoginView(viewModel: vm, authRepository: auth)
+        let view = LoginView(viewModel: vm)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .login)
         #expect(image != nil)
     }

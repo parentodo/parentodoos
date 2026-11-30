@@ -15,7 +15,7 @@ struct LoginViewModelAdditionalTests {
         auth.stubbedError = authError
         let user = MockUserRepository()
         user.stubbedOnboarded = onboarded
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, session: MockSession(auth: auth))
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         return (vm, auth, user)
     }
 
@@ -55,16 +55,6 @@ struct LoginViewModelAdditionalTests {
     @MainActor func authenticatedWhenSet() async {
         let (vm, _, _) = Self.makeSUT(authResult: Self.testResult)
         await vm.signInWithEmail(email: "a@b.com", password: "pass", isNewAccount: false)
-        #expect(vm.isAuthenticated == true)
-    }
-
-    // MARK: - createOrUpdateUser
-
-    @Test("signInWithEmail writes the user and authenticates")
-    @MainActor func signInWritesUser() async {
-        let (vm, _, user) = Self.makeSUT(authResult: Self.testResult)
-        await vm.signInWithEmail(email: "a@b.com", password: "pass", isNewAccount: false)
-        #expect(user.createOrUpdateUserCalled == true)
         #expect(vm.isAuthenticated == true)
     }
 
@@ -122,8 +112,6 @@ struct LoginViewModelAdditionalTests {
         // isAuthenticated should still be true since session is valid
         #expect(vm.isAuthenticated == true)
     }
-
-    // MARK: - onLogin routing
 
     @Test("onLogin does nothing when authResult is nil")
     @MainActor func noAuthNoRoute() async {

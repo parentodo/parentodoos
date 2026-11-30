@@ -27,11 +27,11 @@ $toolchain" || true
 # of this key.
 test_inputs=(ArchitectureRules/Package.swift ArchitectureRules/Package.resolved ArchitectureRules/Sources ArchitectureRules/Tests ../scripts/verify/arch-ratchet-baseline.json)
 
-# A pass of swift test is a function of its inputs, so a pass recorded for the same digest on this Mac stands. Its
-# .build lives in each worktree and takes about 5 minutes cold. A failure records nothing.
+# A pass of swift test is a function of its inputs, so a pass recorded for the same digest on this Mac stands, except
+# in the merge gate (MERGE_GATE=true reads no pass). .build is per worktree, about 5 minutes cold. A failure records nothing.
 test_digest="$(arch_digest tests "${test_inputs[@]}")"
 test_stamp="$cache/tests/$test_digest.pass"
-if [ -n "$test_digest" ] && [ -f "$test_stamp" ]; then
+if [ -n "$test_digest" ] && [ -f "$test_stamp" ] && [ "${MERGE_GATE:-false}" != true ]; then
   echo "architecture tests: cache hit ${test_digest:0:12} (swift test passed on these inputs)"
 else
   swift test -c release --package-path ArchitectureRules 2>&1 | tail -4
@@ -44,9 +44,15 @@ fi
 
 # SwiftLint with the Xcode build's flags and the architecture checker are git-hook checks 10 and 11, which own them
 # (check-verify-arch-parity.js keeps check 10's flags equal to the "[Lint] SwiftLint" phase in project.yml). Check 11
-# builds the checker once per version of the rules into a cache every worktree shares. Through run-checks.sh a pass on
-# this tree from a hook is not run again.
-"$SCRIPT_DIR/run-checks.sh" --all --only 10-swiftlint,11-architecture || status=1
+# builds the checker once per version of the rules into a cache every worktree shares. Check 15 (the iOS source scans)
+# runs here because a merge commit skips the commit hook, so this is where a tree that only a merge makes is scanned.
+# Check 14 (only two symlink shapes) runs here because the tier cannot follow every link: a changed middle link of a
+# chain, or a changed folder or gitlink above a link's target, gets the tier of its own path (review r3 of
+# fix/ios-scan-checks). Every new link outside docs/** makes a design or full change, so it meets check 14 here, which
+# refuses every link but the two allowed shapes. A name spelled in another case than its link target (agents.md behind
+# CLAUDE.md -> AGENTS.md) is a known gap of the tier: see issue #137 (https://github.com/parentodo/parentodoos/issues/137).
+# Through run-checks.sh a pass on this tree from a hook is not run again, except in the merge gate.
+"$SCRIPT_DIR/run-checks.sh" --all --only 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans || status=1
 
 # Git hooks run this from scripts/verify/checks.d/31-arch-ratchet-raise.sh.
 node "$SCRIPT_DIR/check-arch-ratchet-raise.js" --all || status=1

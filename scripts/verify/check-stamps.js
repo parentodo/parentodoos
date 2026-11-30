@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The pass store of the checks. A check whose result depends only on the git tree (the line "# run-checks: tree" in its
-// first 10 lines) and that passed on a tree is not run again on that tree: run-checks.sh (every hook) and gate-runner.js (merge gate rows)
-// look a pass up here before they run a check and record one after it passes. A failure records nothing.
+// first 10 lines) and that passed on a tree is not run again on that tree: run-checks.sh (every hook) looks a pass up here
+// before it runs a check, and it and gate-runner.js (merge gate rows, which it never looks up) record one after it
+// passes. A failure records nothing.
 //
 // One ref per tree and mode, refs/parentodo-checks/all/<tree> or refs/parentodo-checks/staged/<tree>/<HEAD tree>,
 // points to a commit this file makes with git commit-tree: its tree is the checked tree, it has no parent, its author
@@ -97,7 +98,8 @@ function toolchainHash(cwd, commands, env = process.env, seen = new Map()) {
 // The passes recorded for slot, as "<hash> <id>" -> time, or an empty map when the ref is missing or is not a
 // commit this file made for exactly this slot.
 function read(cwd, slot) {
-  const oid = git(cwd, ["rev-parse", "--verify", "--quiet", refOf(slot)]);
+  // show-ref --verify takes the full ref name only; rev-parse would also find a branch of that name (refs/heads/refs/...).
+  const oid = git(cwd, ["show-ref", "--verify", "--hash", refOf(slot)]);
   if (!oid || git(cwd, ["cat-file", "-t", oid]) !== "commit") return { oid, passes: new Map() };
   const body = git(cwd, ["cat-file", "commit", oid]);
   const blank = body === null ? -1 : body.indexOf("\n\n");

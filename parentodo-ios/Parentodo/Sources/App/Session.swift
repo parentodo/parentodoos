@@ -78,10 +78,11 @@ final class Session: SessionSigningOut {
         guard !isSigningOut else { return }
         isSigningOut = true
         defer { isSigningOut = false }
-        try await eraser.erase(reason: reason, store: graph.store)
+        let erased = try await eraser.erase(reason: reason, store: graph.store)
         // A sign-out that keeps the data keeps its owner too: it was recorded at sign-in (r3 B4), because
-        // after a forced sign-out Firebase has no current user left to read.
-        if reason.erasesDeviceData { PreferenceStore.clearDataOwnerUID() }
+        // after a forced sign-out Firebase has no current user left to read. An erase that failed keeps the
+        // owner as well (r5 F1), so a different uid signing in next still erases first.
+        if reason.erasesDeviceData && erased { PreferenceStore.clearDataOwnerUID() }
         install(makeGraph(self))
         if case .accountDeleted(let notice) = reason {
             appState.accountDeletionNotice = notice
@@ -95,7 +96,11 @@ final class Session: SessionSigningOut {
     /// erase runs again at the next launch or sign-in.
     func prepareForSignIn(uid: String) async throws {
         if let owner = PreferenceStore.dataOwnerUID(), owner != uid {
-            guard await eraser.eraseRetainedData(store: graph.store) else { throw RetainedDataEraseFailed() }
+            guard await eraser.eraseRetainedData(store: graph.store) else {
+                // r5 F2: the refusal's sign-out rebuilds the graph, so the login screen shows this notice.
+                appState.signInNotice = RetainedDataEraseFailed.message
+                throw RetainedDataEraseFailed()
+            }
         }
         PreferenceStore.saveDataOwnerUID(uid)
     }

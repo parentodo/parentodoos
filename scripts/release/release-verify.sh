@@ -50,8 +50,8 @@ run_gate() {
 
 ( cd parentodo-ios && xcodegen generate >/dev/null 2>&1 ) || fail "xcodegen generate failed"
 run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet Parentodo/Sources'
-run_gate architecture /bin/sh -c 'if [ ! -f parentodo-ios/ArchitectureRules/.build/release/architecture-check ]; then swift build -c release --package-path parentodo-ios/ArchitectureRules >/dev/null 2>&1; fi; parentodo-ios/ArchitectureRules/.build/release/architecture-check parentodo-ios/Parentodo/Sources'
-run_gate local_build /bin/sh -c './scripts/local-build.sh && scripts/verify/run-functions-emulator-suite.sh --port-offset 450'
+run_gate architecture /bin/sh -c 'MERGE_GATE=true scripts/verify/checks.d/11-architecture.sh --all'
+run_gate local_build /bin/sh -c './scripts/local-build.sh --gate && scripts/verify/run-functions-emulator-suite.sh --port-offset 450'
 APP_BUILD_DD="$(derived_data_root)/release-gate-dd-$EXPECTED_RELEASE_SHA"
 run_gate app_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$APP_BUILD_DD" CODE_SIGNING_ALLOWED=NO
 MERGE_GATE=true node scripts/verify/privacy-code-scan.js --built "$APP_BUILD_DD/Build/Products/Debug-iphoneos/Parentodo.app" \

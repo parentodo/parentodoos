@@ -28,7 +28,7 @@ EMULATORS_STARTED=false
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 DEVICE=false
-MERGE_GATE=false
+export MERGE_GATE=false  # preflight-doctor.sh, run-checks.sh and the stamps read it, also in a --gate run by hand
 # The one switch of the merge gate's anchor shards (the merge-gate=only row FormalAnchorGraphReplayRest of
 # build/replay-suites.txt, the only merge-gate row): on or off. Owner order 2026-11-26: off while v1 ships without
 # Guides; every --gate run prints that it is off. The anchor tests, fixtures and model stay, the unit pass keeps its
@@ -43,7 +43,6 @@ PHASE_LIST=""
 RENDER_NO_SKIP=false
 [ "${PARENTODO_RENDER_NO_SKIP:-0}" = 1 ] && RENDER_NO_SKIP=true
 LOCAL_BUILD_ARGS=("$@")
-
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --device)
@@ -124,6 +123,7 @@ case "$GATE_ANCHOR_REPLAY_PASS" in
   off) [ "$MERGE_GATE" != true ] || echo "$LOG_PREFIX ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh" ;;
   *) echo "$LOG_PREFIX ERROR: GATE_ANCHOR_REPLAY_PASS=$GATE_ANCHOR_REPLAY_PASS in scripts/build/local-build.sh is not on or off" >&2; exit 1 ;;
 esac
+[ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || bash "$SCRIPT_DIR/lib"/gate-hold-check.sh || exit $?
 source "$SCRIPT_DIR/lib/phases.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
 source "$SCRIPT_DIR/lib/background-jobs.sh"
@@ -297,6 +297,12 @@ if [ "$CLEAN" = true ]; then
   log "Cleaning stale DerivedData before build..."
   "$SCRIPT_DIR/clean-derived-data.sh" --force
 fi
+# A slot keeps its DerivedData, and gate-stamp.sh skips the [Lint] SwiftLint and [Arch] Detect Test-Only Symbols build
+# phases on a gate-<name>.stamp there. The merge gate removes the stamps, so the phases run and write them again.
+if [ "$MERGE_GATE" = true ] && [ -d "$DERIVED_DATA_PATH/Build/Intermediates.noindex" ]; then
+  find "$DERIVED_DATA_PATH/Build/Intermediates.noindex" -name 'gate-*.stamp' -type f -delete
+  log "Merge gate: removed the gate-stamp.sh stamps, so the SwiftLint and test-only symbol phases run"
+fi
 BUILD_LOG="${BUILD_LOG:-$DERIVED_DATA_PATH/logs/local-build.log}"
 mkdir -p "$(dirname "$BUILD_LOG")"
 log "Logs: $BUILD_LOG (builds); $(pass_log '<suite>') for rules, functions, unit, replay-<row>, integration, ui"
@@ -316,8 +322,8 @@ fi
 # No release gate runs the functions tests, so a functions regression stays invisible until the deploy itself. They are
 # git-hook check 50, whose --all runs every unit test file once (the npm test set) under the read tracer and also fails
 # when scripts/verify/functions-test-deps.txt, which the git hooks select tests from, misses a path a test reads
-# (functions-test-deps.js --check). Through run-checks.sh a pass of --all on this tree, from a push or an earlier gate,
-# is not run again; a --staged or --range pass, which ran only the selected tests, never counts.
+# (functions-test-deps.js --check). Outside the merge gate (MERGE_GATE=true reads no pass), a pass of --all on this
+# tree is not run again through run-checks.sh; a --staged or --range pass, which ran only the selected tests, never counts.
 source "$SCRIPT_DIR/lib/functions-deps.sh"
 # An install for another package-lock.json ran these tests on its old deps, while the gate refuses it (review of 2e8c8d06).
 # A cached --all pass of check 50 is keyed by the tree, not by node_modules, so this guard runs first.

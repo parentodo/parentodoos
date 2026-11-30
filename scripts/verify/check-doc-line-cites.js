@@ -432,8 +432,8 @@ function writerOf(root, landing) {
 const isCommit = (root, rev) => Boolean(rev) && !/^0+$/.test(rev) && gitOk(root, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]).status === 0;
 
 // The commits a push is judged from: every landing base (lib/landing-base.js: the remote side of a push to dev/build,
-// never HEAD itself), so drift covers every commit of the push range, not only the tip. { commits, why } with
-// commits = [HEAD's parent] and why set when there is no landing base.
+// HEAD itself only for a lane push of a landed head), so drift covers every commit of the push range, not only the
+// tip. { commits, why } with commits = [HEAD's parent] and why set when there is no landing base.
 function pushBases(root, parents) {
   const { landingBase } = require("./lib/landing-base.js");
   const landing = landingBase(root);

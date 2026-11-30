@@ -53,7 +53,7 @@ const anchorSuite = (repo) => repo.read("parentodo-ios/ParentodoTests/FormalAnch
 // that GATES.full row instead of the local-build row.
 const CHECKS = [
   { name: "verify-arch row", row: VERIFY_ARCH_ROW },
-  { name: "verify-arch runs SwiftLint and the architecture checker (checks 10 and 11)", inRow: VERIFY_ARCH_ROW, file: "scripts/verify/verify-arch.sh", line: /run-checks\.sh" --all --only 10-swiftlint,11-architecture \|\| status=1/ },
+  { name: "verify-arch runs SwiftLint, the architecture checker, the symlink check and the iOS source scans (checks 10, 11, 14 and 15)", inRow: VERIFY_ARCH_ROW, file: "scripts/verify/verify-arch.sh", line: /run-checks\.sh" --all --only 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans \|\| status=1/ },
   { name: "check-formal-model --gate row", row: /(^|\s)node scripts\/verify\/check-formal-model\.js --gate(\s|$)/ },
   { name: "preflight-doctor", preflight: true, phases: [], file: LOCAL_BUILD, line: /verify\/preflight-doctor\.sh"; then/ },
   { name: "script tests (preflight check_script_tests)", preflight: true, phases: [], file: "scripts/verify/preflight-doctor.sh", line: /^\s*check_script_tests\s*$/ },
@@ -73,10 +73,8 @@ const CHECKS = [
   { name: "replay input check", phases: ["unit"], file: LOCAL_BUILD, line: /replay-inputs\.js" check "\$REPO_DIR"/, when: replayTable },
   { name: "replay pass", phases: ["unit"], file: LOCAL_BUILD, line: /run_test_pass "replay-\$\{REPLAY_RUN_NAMES\[\$i\]\}"/, when: replayTable },
   { name: "replay pass on the run's own simulator", phases: ["unit"], file: LOCAL_BUILD, line: /^\s*replay_finish\s*$/, when: replayTable },
-  // Required once FormalAnchorGraphReplayTests exists: the unit pass replays every 16th anchor shard, and only --gate
-  // loads the merge-gate=only replay row FormalAnchorGraphReplayRest that replays the rest (lib/replay-table.sh; off
-  // while GATE_ANCHOR_REPLAY_PASS in local-build.sh is off).
-  { name: "anchor pass", phases: ["unit"], gate: true, file: LOCAL_BUILD, line: /^\s*\[ "\$\{MERGE_GATE:-false\}" = true \] \|\| continue$/, after: /replay_field "\$row" merge-gate/, when: anchorSuite },
+  { name: "anchor rest row in the merge gate", phases: ["unit"], gate: true, file: LOCAL_BUILD, line: /^\s*\[ "\$\{MERGE_GATE:-false\}" = true \] \|\| continue$/, after: /replay_field "\$row" merge-gate/, when: anchorSuite },
+  { name: "anchor rest row is merge-gate=only in replay-suites.txt", phases: ["unit"], file: "scripts/build/replay-suites.txt", line: /^FormalAnchorGraphReplayRest suite=FormalAnchorGraphReplayTests\b.*\smerge-gate=only(\s|$)/, when: anchorSuite },
   { name: "integration pass", phases: ["integration"], file: LOCAL_BUILD, line: /run_test_pass "integration"/ },
   { name: "coverage gate", phases: ["unit", "integration"], file: LOCAL_BUILD, line: /^\s*below\)\s*$/, after: /Checking code coverage/ },
   { name: "privacy scan (preflight check_privacy_code)", preflight: true, phases: [], file: "scripts/verify/preflight-doctor.sh", line: /^\s*check_privacy_code\s*$/ },
@@ -157,6 +155,12 @@ test("every check of the full gate is wired today", () => {
   assert.deepEqual(missingChecks(GATES.full, disk), []);
 });
 
+// Merge commits skip the commit hook, so verify-arch.sh is where check 15 sees a tree that only a merge makes. A merge
+// that changes only screens gets the design tier (pre-review attack on fix/ios-scan-checks, 8f5fc252).
+test("every tier that runs for an app source change runs verify-arch.sh", () => {
+  assert.deepEqual(["design", "full"].filter((tier) => !GATES[tier].some((r) => VERIFY_ARCH_ROW.test(r))), []);
+});
+
 test("the table runs neither duplicate row and still keeps every check", () => {
   assert.deepEqual(GATES.full.filter((r) => DUPLICATES.includes(r)), []);
   assert.deepEqual(missingChecks(GATES.full, disk), []);
@@ -195,10 +199,10 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   assert.deepEqual(missingChecks(GATES.full.filter((r) => r !== row), disk), CHECKS.filter((c) => !c.row && !c.inRow && (!c.when || c.when(disk))).map((c) => c.name));
 });
 
-test("dropping --gate from the local-build row reports the anchor pass alone", () => {
+test("dropping --gate from the local-build row reports the anchor rest row alone", () => {
   const row = GATES.full.find((r) => LOCAL_BUILD_ROW.test(r));
   assert.match(row, /(^|\s)--gate(\s|$)/);
-  assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r.replace(/\s--gate(?=\s|$)/, "") : r)), disk), ["anchor pass"]);
+  assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r.replace(/\s--gate(?=\s|$)/, "") : r)), disk), ["anchor rest row in the merge gate"]);
 });
 
 // The --phase list is read by phases.sh, not by this test's parser: run it on the row's list.

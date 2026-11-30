@@ -91,7 +91,7 @@ regenerate_project_if_stale() {
   local stamp="$DERIVED_DATA_PATH/.xcodegen.signature"
   local signature
   signature="$(xcodegen_signature || true)"
-  if [ -n "$signature" ] && [ -f "$pbxproj" ] && [ -f "$stamp" ] \
+  if [ "${MERGE_GATE:-false}" != true ] && [ -n "$signature" ] && [ -f "$pbxproj" ] && [ -f "$stamp" ] \
      && [ "$(cat "$stamp" 2>/dev/null)" = "$signature" ]; then
     log "Xcode project matches project.yml and the project file set; skipping xcodegen"
     return 0

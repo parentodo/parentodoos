@@ -17,7 +17,7 @@ struct LoginViewModelTests {
         auth.stubbedError = authError
         let user = MockUserRepository()
         user.stubbedOnboarded = onboarded
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, session: MockSession(auth: auth))
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         return (vm, auth, user)
     }
 

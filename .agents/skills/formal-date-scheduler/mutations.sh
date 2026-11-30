@@ -3,7 +3,7 @@
 # mutation to the behaviour, keep only the named invariant in that pass's cfg, run the copy's check.sh, and require
 # exit 1 with "Invariant <name> is violated" in that pass's log. An invariant that no mutant breaks, or a mutant
 # that fails for another reason (a parse error, the wrong invariant), fails this script.
-#   .agents/skills/formal-date-scheduler/mutations.sh [out-dir]
+#   .agents/skills/formal-date-scheduler/mutations.sh [out-dir] [mutant-number ...]
 # Exit codes: 0 every mutant was caught by its invariant, 1 at least one was not, 2 toolchain missing.
 set -euo pipefail
 
@@ -12,6 +12,10 @@ OUT_DIR="${1:-/tmp/formal-date-scheduler-mutations}"
 SUMMARY="${OUT_DIR}/mutations.md"
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
+shift || true
+ONLY=("$@")
+# shellcheck source=../../../scripts/verify/lib/mutation-runs.sh
+source "${SCRIPT_DIR}/../../../scripts/verify/lib/mutation-runs.sh"
 
 declare -a INV PASS WHY FILE FROM TO
 n=0
@@ -43,6 +47,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 done < "${SCRIPT_DIR}/mutations.txt"
 flush
 [[ $n -gt 0 ]] || { echo "mutations.txt holds no mutants" >&2; exit 1; }
+mutation_ids_check "$n" ${ONLY[@]+"${ONLY[@]}"}
 
 # Every invariant in both cfgs needs at least one mutant.
 missing=()
@@ -55,6 +60,7 @@ for cfg in FuzzyDateScheduler.cfg SelectionResolver.cfg; do
 done
 
 failures=0
+ran=0
 {
   echo "# FuzzyDateScheduler mutation proof"
   echo
@@ -63,6 +69,8 @@ failures=0
 } > "$SUMMARY"
 
 for ((i = 0; i < n; i++)); do
+  mutation_selected "$((i + 1))" ${ONLY[@]+"${ONLY[@]}"} || continue
+  ran=$((ran + 1))
   copy="$(mktemp -d /tmp/fds-mutant.XXXXXX)"
   cp "${SCRIPT_DIR}"/*.tla "${SCRIPT_DIR}"/*.cfg "${SCRIPT_DIR}/check.sh" "$copy/"
   target="${copy}/${FILE[i]}"
@@ -92,16 +100,17 @@ for ((i = 0; i < n; i++)); do
   rm -rf "$copy"
 done
 
-if [[ ${#missing[@]} -gt 0 ]]; then
+if [[ ${#missing[@]} -gt 0 && ${#ONLY[@]} -eq 0 ]]; then
   echo >> "$SUMMARY"
   echo "Invariants with no mutant: ${missing[*]}" >> "$SUMMARY"
   failures=$((failures + ${#missing[@]}))
 fi
 echo
 cat "$SUMMARY"
+mutation_runs_verdict "$ran" "$n"
 if [[ $failures -gt 0 ]]; then
   echo "MUTATIONS: ${failures} problem(s); see ${SUMMARY}" >&2
   exit 1
 fi
-echo "MUTATIONS: all ${n} mutants caught by their invariant"
+echo "MUTATIONS: all ${ran} mutants caught by their invariant"
 exit 0

@@ -17,9 +17,10 @@ struct RootViewRenderTests {
             authRepository: auth,
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository(),
-            loginViewModel: LoginViewModel(
-                authRepository: auth, userRepository: MockUserRepository(), session: session
-            ),
+            loginViewModel: LoginViewModel(signIn: SignInService(
+                authRepository: auth, userRepository: MockUserRepository(),
+                session: session
+            )),
             session: session
         ).environment(appState).environment(store).environment(coordinator)
             .environment(NotificationResponseInbox())
