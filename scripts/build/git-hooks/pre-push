@@ -41,6 +41,29 @@
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(CDPATH= cd -- "${0%/*}" && pwd)"
+# clean_env drops the caller's git config and exec path, and clean_env starts this hook again once, so these are judged
+# here, from the environment the push gave and with bash builtins only. The only outcome is a refusal.
+pusher_remote="${1:-origin}"
+refuse_push_receiver() {
+  printf 'PUSH-RECEIVER: this push names the command that receives it (%s), so it goes where that command sends it, whatever remote this hook judges and whatever lock it holds, at scripts/build/git-hooks/pre-push:%s. Fix: push without --receive-pack and --exec, and with no remote.%s.receivepack in the git config, the -c options or GIT_CONFIG_* of the push: scripts/build/push-std.sh -u %s HEAD\n' "$1" "$2" "$pusher_remote" "$pusher_remote" >&2
+  exit 1
+}
+push_config="${GIT_CONFIG_PARAMETERS:-}"
+push_config_count="${GIT_CONFIG_COUNT:-0}"
+[[ "$push_config_count" =~ ^[0-9]{1,3}$ ]] || push_config_count=0
+for ((i = 0; i < push_config_count; i++)); do
+  push_key="GIT_CONFIG_KEY_$i"
+  push_value="GIT_CONFIG_VALUE_$i"
+  push_config+=" ${!push_key:-}=${!push_value:-}"
+done
+[[ ! "$push_config" =~ remote\.([A-Za-z0-9._-]+)\.receivepack ]] || refuse_push_receiver "remote.${BASH_REMATCH[1]}.receivepack in the git config" "$LINENO"
+if [ -n "${PARENTODO_DEV_LOCK_PATH:-}" ] && [ -n "${GIT_EXEC_PATH:-}" ]; then
+  push_own="$(/usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/git --exec-path 2>/dev/null)" || push_own=""
+  { [ -n "$push_own" ] && [ "$(cd "$GIT_EXEC_PATH" 2>/dev/null && pwd -P)" = "$(cd "$push_own" 2>/dev/null && pwd -P)" ]; } || {
+    printf 'PUSH-RECEIVER: GIT_EXEC_PATH names %s, and git'"'"'s own programs are in %s, so the git-receive-pack that receives this push comes from that folder and sends it anywhere, whatever remote this hook judges, at scripts/build/git-hooks/pre-push:%s. Fix: unset GIT_EXEC_PATH and push without --exec-path: scripts/build/push-std.sh -u %s HEAD\n' "$GIT_EXEC_PATH" "${push_own:-a folder git does not name}" "$LINENO" "$pusher_remote" >&2
+    exit 1
+  }
+fi
 # shellcheck source=scripts/build/lib/clean-env.sh
 . "$hooks_dir/../lib/clean-env.sh"
 clean_env hook "$0" "$@"
@@ -64,7 +87,6 @@ stamp_tool="$hooks_dir/../../verify/lib/gate-stamp.js"
 lock_unit="$hooks_dir/../lib/flock-unit.sh"
 [ -f "$lock_unit" ] || refuse "HOOKS: scripts/build/lib/flock-unit.sh is missing, so this push cannot show that it holds the dev/build lock, at scripts/build/lib/flock-unit.sh:1. Fix: git checkout dev/build -- scripts/build/lib/flock-unit.sh"
 . "$lock_unit"
-[ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || ! own="$(git_programs_moved)" || refuse "PUSH-RECEIVER: GIT_EXEC_PATH names $GIT_EXEC_PATH, and git's own programs are in $own, so the git-receive-pack that receives this push comes from that folder and sends it anywhere, whatever remote this hook judges, at scripts/build/git-hooks/pre-push:$LINENO. Fix: unset GIT_EXEC_PATH and push without --exec-path: scripts/build/push-std.sh -u $remote HEAD"
 hold_check="$hooks_dir/../lib/gate-hold-check.sh"
 [ -f "$hold_check" ] || refuse "HOOKS: scripts/build/lib/gate-hold-check.sh is missing, so this push cannot ask whether a merge gate holds the lock of this Mac, at scripts/build/lib/gate-hold-check.sh:1. Fix: git checkout dev/build -- scripts/build/lib/gate-hold-check.sh"
 # git runs the receive side as a shell command before it runs this hook, and --receive-pack, --exec or
@@ -91,7 +113,7 @@ if [ -n "${PARENTODO_DEV_LOCK_PATH:-}" ]; then
 fi
 lock_mine || refuse "PUSH-LOCK: this push does not hold the dev/build lock $(lock_path), so it can run beside a merge gate or another push, at scripts/build/git-hooks/pre-push:$LINENO. Fix: push with scripts/build/push-std.sh and the same arguments (scripts/build/push-std.sh -u origin HEAD); it waits for the lock and holds it while git push runs."
 if [ -n "${PARENTODO_DEV_LOCK_PATH:-}" ]; then
-  held="$(bash "$hold_check" 2>&1 195>&-)" || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and a merge gate that did not start this push holds the lock of this Mac, so the push would run beside that gate, at scripts/build/git-hooks/pre-push:$LINENO. Fix: wait until scripts/build/gate-running.sh exits 1, then push again. Only tests set PARENTODO_DEV_LOCK_PATH; their pushes run while no gate holds the lock, or as rows of the gate." "$held"
+  held="$(/bin/bash -p "$hold_check" 2>&1 195>&-)" || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and a merge gate that did not start this push holds the lock of this Mac, so the push would run beside that gate, at scripts/build/git-hooks/pre-push:$LINENO. Fix: wait until scripts/build/gate-running.sh exits 1, then push again. Only tests set PARENTODO_DEV_LOCK_PATH; their pushes run while no gate holds the lock, or as rows of the gate." "$held"
 fi
 # The kind is what the taker wrote. It tells a stamp push of run-merge-gate.sh from a push by hand; it is no proof that a gate ran.
 lock_kind="$(sed -n 's/^kind=//p' "$(lock_path)")"
