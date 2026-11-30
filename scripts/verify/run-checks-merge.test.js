@@ -246,3 +246,36 @@ test("a pass recorded during a merge of dev/build never stands for the same stag
   assert.match(plain.out, /DEMO: forbidden text at data\/b\.txt:1/, plain.out);
   assert.equal(plain.status, 1, plain.out);
 });
+
+test("a lane commit that dev/build holds only through a landing's second parent is judged in full", (t) => {
+  const r = repo(t);
+  // The lane lands two commits; the first adds a file later removed. dev/build holds the first only through the
+  // landing merge's second parent, never at a tip of its own, so its content was never judged where it landed.
+  r.ok("checkout", "-q", "-b", "other-lane", "dev/build");
+  r.put("data/x.txt", "FORBIDDEN\n");
+  const superseded = r.commit("feat: other lane adds the file");
+  r.put("data/x.txt", "clean\n");
+  r.commit("fix: other lane cleans it");
+  r.ok("checkout", "-q", "dev/build");
+  r.ok("-c", "core.hooksPath=/dev/null", "merge", "--no-ff", "-m", "Merge other-lane", "other-lane");
+  r.ok("checkout", "-q", "lane");
+  // A hand merge of the superseded commit, the shape a stale local ref produces, must be judged over HEAD.
+  assert.equal(r.merge(superseded).status, 0);
+  const run = r.staged();
+  assert.match(run.out, /DEMO: forbidden text at data\/x\.txt:1/, run.out);
+  assert.match(run.out, /--staged on the staged content\)/, run.out);
+  assert.equal(run.status, 1, run.out);
+});
+
+test("a file/directory conflict that drops the lane's test file is judged in full", (t) => {
+  const r = repo(t);
+  r.put("scripts/verify/b.test.js", 'test("lane keeps this", () => {\n  assert.ok(true);\n});\n');
+  r.commit("test: lane keeps this");
+  r.on("dev/build", () => { r.put("scripts/verify/b.test.js/fixture.txt", "from dev/build\n"); r.commit("feat: dev/build takes the test path as a directory"); });
+  assert.notEqual(r.merge("dev/build").status, 0, "the test file and the directory conflict");
+  // The resolution keeps dev/build's directory and drops the lane's file, which git moved to b.test.js~HEAD.
+  fs.rmSync(path.join(r.dir, "scripts/verify/b.test.js~HEAD"));
+  const run = r.staged();
+  assert.match(renames(run.out).join("\n"), /test 'js: lane keeps this' is in HEAD but gone from the staged change/, run.out);
+  assert.equal(run.status, 1, run.out);
+});
