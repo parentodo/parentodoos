@@ -352,7 +352,7 @@ function withRemotes(t) {
 const LEAD_ONLY = /^PUSH-LEAD: this push writes (dev\/build|main) on \S+, and only the lead pushes dev\/build and main; .* at refs\/heads\/\1\.\nFix: .*hand the lane to the lead\. .*scripts\/build\/push-std\.sh --lead-dev-build /m;
 
 test("pre-push refuses a push to dev/build or main on every remote, in every form of the refspec", (t) => {
-  const { repo, ok, commit, url, tip, ranModes } = withRemotes(t);
+  const { repo, ok, commitNoHooks, url, tip, ranModes } = withRemotes(t);
   const before = tip("dev/build");
   const refuse = (...args) => {
     const r = bash(repo, '"$0" "$@"', PUSH_STD, ...args);
@@ -363,7 +363,7 @@ test("pre-push refuses a push to dev/build or main on every remote, in every for
     ["origin", "lane:main"], ["origin", "lane", "HEAD:refs/heads/main"], ["upstream", "lane:dev/build"], [url, "lane:dev/build"]]) refuse(...args);
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");
   ok("checkout", "-q", "dev/build");
-  commit("docs/landed.md", "landed\n", "docs: landed");
+  commitNoHooks("docs/landed.md", "landed\n", "docs: landed");
   const committed = ranModes();
   for (const args of [["origin", "HEAD"], ["origin", "dev/build"], ["-u", "origin", "dev/build"], ["--all", "origin"]]) refuse(...args);
   assert.equal(tip("dev/build"), before);
@@ -410,10 +410,10 @@ test("a mirror push is refused: it writes every branch of the remote", (t) => {
 });
 
 test("push-std.sh --lead-dev-build sends dev/build only when its commit id is the pushed commit and the local dev/build", (t) => {
-  const { repo, ok, commit, lane, tip, ranModes } = withRemotes(t);
+  const { repo, ok, commitNoHooks, lane, tip, ranModes } = withRemotes(t);
   ok("checkout", "-q", "dev/build");
   const before = ok("rev-parse", "HEAD");
-  const landed = commit("docs/landed.md", "landed\n", "docs: landed");
+  const landed = commitNoHooks("docs/landed.md", "landed\n", "docs: landed");
   const committed = ranModes();
   const lead = (id, ...args) => bash(repo, '"$0" --lead-dev-build "$@"', PUSH_STD, id, ...args);
   const mismatch = /^PUSH-LEAD: --lead-dev-build names \S+, but this push sends [0-9a-f]{12} to dev\/build on origin and the local dev\/build is at [0-9a-f]{12}; .* at refs\/heads\/dev\/build\.\nFix: /m;
@@ -438,8 +438,9 @@ test("push-std.sh --lead-dev-build sends dev/build only when its commit id is th
   assert.equal(tip("dev/build"), landed);
   assert.equal(ranModes().length, committed.length + 1, "pre-push did not run the checks once");
   const main = lead(landed, "origin", "dev/build:main");
-  assert.equal(main.status, 0, output(main));
-  assert.equal(tip("main"), landed);
+  assert.equal(main.status, 1, output(main));
+  assert.match(main.stderr, /^PUSH-RELEASE: this push writes main on origin, and main takes a release only: PARENTODO_RELEASE=1/m);
+  assert.equal(tip("main"), "");
 });
 
 function onThisMac(t) {
@@ -615,10 +616,10 @@ test("pre-push refuses, under a lock path of its own, a git push that takes its 
 });
 
 test("a worktree folder or a push option that holds a line break gives a push no lead= line", (t) => {
-  const { repo, ok, commit, tip } = withRemotes(t);
+  const { repo, ok, commitNoHooks, tip } = withRemotes(t);
   ok("checkout", "-q", "dev/build");
   const before = ok("rev-parse", "HEAD");
-  const landed = commit("docs/landed.md", "landed\n", "docs: landed");
+  const landed = commitNoHooks("docs/landed.md", "landed\n", "docs: landed");
   const lock = path.join(path.dirname(repo), "own.lock");
   const wt = path.join(path.dirname(repo), "w\nlead=" + landed);
   ok("worktree", "add", "-q", "--detach", wt, "HEAD");

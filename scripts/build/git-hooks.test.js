@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { scriptsRoot, ZERO, prePushArgv, prePush, bodyFile, hookTree, env, repoWithRemote, checkedLine, markChecked, output, armedRepo, push } = require("./git-hooks.fixture.js");
+const { scriptsRoot, ZERO, PUSH_STD, prePushArgv, prePush, bodyFile, hookTree, env, repoWithRemote, checkedLine, markChecked, output, armedRepo, push } = require("./git-hooks.fixture.js");
 const { record: recordReceipt } = require("../review/review-receipt.fixture.js");
 
 // --- commit-msg ---
@@ -46,17 +46,17 @@ test("commit-msg names the scope rule when the scope has an uppercase letter or 
 
 test("git merge with its own Merge subject passes the armed commit-msg hook", (t) => {
   const { wt, inWt } = armedRepo(t);
-  assert.equal(inWt("checkout", "-q", "-b", "topic").status, 0);
+  assert.equal(inWt("checkout", "-q", "-b", "docs/topic").status, 0);
   fs.writeFileSync(path.join(wt, "data/b.txt"), "clean\n");
   inWt("add", "-A");
   const topic = inWt("commit", "-q", "-m", "docs: b");
   assert.equal(topic.status, 0, output(topic));
-  inWt("checkout", "-q", "lane");
+  inWt("checkout", "-q", "fix/lane");
   // Only commit-msg is under test: without pre-merge-commit the receipt gate stays out of this merge.
   fs.rmSync(path.join(wt, "scripts/build/git-hooks/pre-merge-commit"));
-  const merged = inWt("merge", "--no-ff", "--no-edit", "topic");
+  const merged = inWt("merge", "--no-ff", "--no-edit", "docs/topic");
   assert.equal(merged.status, 0, output(merged));
-  assert.match(inWt("log", "-1", "--format=%s").stdout, /^Merge branch 'topic' into lane/);
+  assert.match(inWt("log", "-1", "--format=%s").stdout, /^Merge branch 'docs\/topic' into fix\/lane/);
 });
 
 test("commit-msg leaves the message of a merge in progress alone, whatever its first line", (t) => {
@@ -104,26 +104,26 @@ test("pre-push refuses a lane branch pushed straight onto the remote dev/build",
 // The base of a range is a tree a push of this clone checked: until one is recorded, a lane gets every check once.
 test("pre-push checks a lane branch once, against the tree its remote ref or the remote dev/build has, when a push here checked that tree", (t) => {
   const { result, ranModes, ok, commit, git, repo } = push(t, ({ ok, commit }) => {
-    ok("checkout", "-q", "-b", "lane");
+    ok("checkout", "-q", "-b", "fix/lane");
     for (const name of ["a", "b", "c"]) commit(`functions/src/${name}.js`, "module.exports = 1;\n", `feat(functions): ${name}`);
     ok("checkout", "-q", "--orphan", "solo"), ok("rm", "-rqf", ".");
     commit("docs/b.md", "b\n", "docs: b");
-    ok("checkout", "-q", "lane");
-    return ["lane"];
+    ok("checkout", "-q", "fix/lane");
+    return ["fix/lane"];
   });
   assert.equal(result.status, 0, output(result));
   const devBuild = ok("rev-parse", "dev/build");
-  assert.deepEqual(ranModes(), [`--commit ${ok("rev-parse", "lane")}`]);
+  assert.deepEqual(ranModes(), [`--commit ${ok("rev-parse", "fix/lane")}`]);
   assert.match(output(result), /every check on the whole tree, because no push of this clone checked the tree of fixture\/dev\/build/);
-  assert.equal(fs.readFileSync(path.join(repo, ".git/parentodo-checked-trees"), "utf8"), checkedLine(git, "lane") + "\n");
+  assert.equal(fs.readFileSync(path.join(repo, ".git/parentodo-checked-trees"), "utf8"), checkedLine(git, "fix/lane") + "\n");
   const second = commit("docs/a.md", "a\n", "docs: a");
-  assert.match(output(git("push", "fixture", "lane")), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on fixture now\): 1 changed files/);
+  assert.match(output(git("push", "fixture", "fix/lane")), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/fix\/lane has on fixture now\): 1 changed files/);
   markChecked(repo, git, "dev/build");
   assert.match(output(git("push", "fixture", "solo")), /once against the tree of [0-9a-f]{12} \(fixture\/dev\/build, for a new ref\)/);
   // Moved back to an older commit: compared with the tip it replaces, never the empty range from the tip to itself.
-  ok("push", "-q", "-f", "fixture", "lane~1:refs/heads/lane");
+  ok("push", "-q", "-f", "fixture", "fix/lane~1:refs/heads/fix/lane");
   const pushes = () => ranModes().filter((mode) => /^--(range|commit) /.test(mode)).slice(1);
-  assert.deepEqual(pushes(), [`--range ${ok("rev-parse", "lane~1")} ${second}`, `--range ${devBuild} ${ok("rev-parse", "solo")}`, `--range ${second} ${ok("rev-parse", "lane~1")}`]);
+  assert.deepEqual(pushes(), [`--range ${ok("rev-parse", "fix/lane~1")} ${second}`, `--range ${devBuild} ${ok("rev-parse", "solo")}`, `--range ${second} ${ok("rev-parse", "fix/lane~1")}`]);
 });
 
 test("pre-push runs a range in a short check slot and every check on the whole tree in a long one", (t) => {
@@ -153,17 +153,17 @@ test("pre-push runs a range in a short check slot and every check on the whole t
 // no functions test ran; the tree the remote held, T1, differs from Y by that package.json.
 test("pre-push compares a force push with the tree it replaces, not with a merge base that no check saw", (t) => {
   const { result, ranModes, ok, commit, git } = push(t, ({ ok, commit }) => {
-    ok("checkout", "-q", "-b", "lane");
+    ok("checkout", "-q", "-b", "fix/lane");
     commit("functions/src/package.json", '{"type":"module"}\n', "feat(functions): x");
     ok("rm", "-q", "functions/src/package.json");
     commit("docs/t1.md", "t1\n", "fix(functions): drop the module type");
-    return ["lane"];
+    return ["fix/lane"];
   });
   assert.equal(result.status, 0, output(result));
-  const t1 = ok("rev-parse", "lane");
-  ok("reset", "-q", "--hard", "lane~1");
+  const t1 = ok("rev-parse", "fix/lane");
+  ok("reset", "-q", "--hard", "fix/lane~1");
   const y = commit("docs/y.md", "y\n", "docs: y");
-  assert.match(output(git("push", "-f", "fixture", "lane")), /once against the tree of [0-9a-f]{12} .*: 3 changed files/);
+  assert.match(output(git("push", "-f", "fixture", "fix/lane")), /once against the tree of [0-9a-f]{12} .*: 3 changed files/);
   assert.deepEqual(ranModes().filter((mode) => /^--(range|commit) /.test(mode)).slice(1), [`--range ${t1} ${y}`]);
 });
 
@@ -172,9 +172,9 @@ test("pre-push compares a force push with the tree it replaces, not with a merge
 // with that unchecked tip: 1 changed file, no functions test, green.
 test("pre-push trusts a remote tip as the base only when a push of this clone checked its tree", (t) => {
   const { result, ranModes, ok, commit, git, repo } = push(t, ({ ok, commit }) => {
-    ok("checkout", "-q", "-b", "lane");
+    ok("checkout", "-q", "-b", "fix/lane");
     commit("docs/a.md", "a\n", "docs: a");
-    return ["lane"];
+    return ["fix/lane"];
   });
   assert.equal(result.status, 0, output(result));
   fs.mkdirSync(path.join(repo, "functions/src"), { recursive: true });
@@ -182,11 +182,11 @@ test("pre-push trusts a remote tip as the base only when a push of this clone ch
   ok("add", "-A");
   ok("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "feat(functions): edited on GitHub");
   const unchecked = ok("rev-parse", "HEAD");
-  ok("-c", "core.hooksPath=/dev/null", "push", "-q", "fixture", "lane");
+  ok("-c", "core.hooksPath=/dev/null", "push", "-q", "fixture", "fix/lane");
   const y = commit("docs/b.md", "b\n", "docs: b");
-  const pushed = git("push", "fixture", "lane");
+  const pushed = git("push", "fixture", "fix/lane");
   assert.equal(pushed.status, 0, output(pushed));
-  assert.match(output(pushed), /every check on the whole tree, because no push of this clone checked the tree of the commit refs\/heads\/lane has on fixture now \(the GitHub editor/);
+  assert.match(output(pushed), /every check on the whole tree, because no push of this clone checked the tree of the commit refs\/heads\/fix\/lane has on fixture now \(the GitHub editor/);
   assert.deepEqual(ranModes().filter((mode) => /^--(range|commit) /.test(mode)).slice(1), [`--commit ${y}`]);
   assert.notEqual(unchecked, y);
 });
@@ -502,6 +502,56 @@ test("pre-push lets main and prod/build take a commit that is already on the rem
   }
 });
 
+// The brief's branch policy: a push that writes main is a release, and the artifact tag travels in the same git push.
+// The documented lead rule stays, so the release script pushes through push-std --lead-dev-build like any lander.
+test("pre-push refuses a push to main without the release flag and the artifact tag in the same push", (t) => {
+  const { hooks } = hookTree(t);
+  const { repo, ok } = repoWithRemote(t);
+  const url = path.join(repo, "..", "origin.git");
+  ok("remote", "add", "origin", url);
+  ok("fetch", "origin");
+  const tip = ok("rev-parse", "dev/build");
+  ok("branch", "main", tip);
+  ok("tag", "v1.2.0");
+  ok("config", "core.hooksPath", hooks);
+  const push = (args, extra = {}) => spawnSync("bash", [PUSH_STD, "--lead-dev-build", tip, "origin", ...args], { cwd: repo, encoding: "utf8", env: { ...env, ...extra } });
+
+  const noFlag = push(["main"]);
+  assert.notEqual(noFlag.status, 0);
+  assert.match(output(noFlag), /PUSH-RELEASE: this push writes main on origin, and main takes a release only.*PARENTODO_RELEASE=1/);
+
+  const noTag = push(["main"], { PARENTODO_RELEASE: "1" });
+  assert.notEqual(noTag.status, 0);
+  assert.match(output(noTag), /PARENTODO_RELEASE_TAG/);
+
+  const tagNotSent = push(["main"], { PARENTODO_RELEASE: "1", PARENTODO_RELEASE_TAG: "v1.2.0" });
+  assert.notEqual(tagNotSent.status, 0);
+  assert.match(output(tagNotSent), /the same git push must send refs\/tags\/v1\.2\.0/);
+
+  const released = push(["main", "v1.2.0"], { PARENTODO_RELEASE: "1", PARENTODO_RELEASE_TAG: "v1.2.0" });
+  assert.equal(released.status, 0, output(released));
+  assert.equal(ok("rev-parse", "origin/main"), tip);
+});
+
+test("pre-push lets dev/build take a push only from the landing tool", (t) => {
+  const { hooks } = hookTree(t);
+  const { repo, ok, commit } = repoWithRemote(t);
+  const url = path.join(repo, "..", "origin.git");
+  ok("remote", "add", "origin", url);
+  ok("fetch", "origin");
+  const head = commit("docs/landed.md", "landed\n", "docs: landed");
+  ok("config", "core.hooksPath", hooks);
+  const push = (args) => spawnSync("bash", [PUSH_STD, ...args], { cwd: repo, encoding: "utf8", env });
+
+  const noTool = push(["origin", "dev/build"]);
+  assert.notEqual(noTool.status, 0);
+  assert.match(output(noTool), /PUSH-LEAD: this push writes dev\/build on origin, and only the lead pushes/);
+
+  const landed = push(["--lead-dev-build", head, "origin", "dev/build"]);
+  assert.equal(landed.status, 0, output(landed));
+  assert.equal(ok("rev-parse", "origin/dev/build"), head);
+});
+
 // --- post-merge ---
 test("post-merge names an unreceipted fast-forward on dev/build and the command that undoes it", (t) => {
   const { hooks } = hookTree(t);
@@ -524,11 +574,11 @@ test("post-merge is quiet for a docs-only fast-forward and on a lane branch", (t
   ok("checkout", "-q", "dev/build");
   ok("config", "core.hooksPath", hooks);
   assert.doesNotMatch(output(git("merge", "--ff-only", "lane")), /LANDING-RECEIPT/);
-  ok("checkout", "-q", "-b", "other");
-  ok("-c", "core.hooksPath=/dev/null", "checkout", "-q", "-b", "code", "dev/build");
+  ok("checkout", "-q", "-b", "docs/other");
+  ok("-c", "core.hooksPath=/dev/null", "checkout", "-q", "-b", "docs/code", "dev/build");
   commit("docs/b.md", "b\n", "docs: b");
-  ok("checkout", "-q", "other");
-  assert.doesNotMatch(output(git("merge", "--ff-only", "code")), /LANDING-RECEIPT/);
+  ok("checkout", "-q", "docs/other");
+  assert.doesNotMatch(output(git("merge", "--ff-only", "docs/code")), /LANDING-RECEIPT/);
 });
 
 // A landing on dev/build keeps its tree a trusted base for lane pushes (pre-push reads parentodo-checked-trees): the
@@ -711,7 +761,7 @@ test("git push checks the branch it pushes: a bad branch that is not checked out
   inWt("checkout", "-q", "-b", "bad");
   fs.writeFileSync(path.join(wt, "data/a.txt"), "FORBIDDEN\n");
   assert.equal(inWt("-c", "core.hooksPath=/dev/null", "commit", "-q", "-am", "feat: bad").status, 0);
-  inWt("checkout", "-q", "lane");
+  inWt("checkout", "-q", "fix/lane");
   const refused = inWt("push", "fixture", "bad");
   assert.notEqual(refused.status, 0, output(refused));
   assert.match(output(refused), /pre-push: checking refs\/heads\/bad at [0-9a-f]{12}/);
@@ -720,7 +770,7 @@ test("git push checks the branch it pushes: a bad branch that is not checked out
   assert.ok(!fs.existsSync(path.join(wt, "../clone/.git/parentodo-checked-trees")), "a failed run records no checked tree");
 
   fs.writeFileSync(path.join(wt, "data/a.txt"), "FORBIDDEN\n");
-  const pushed = inWt("push", "fixture", "lane");
+  const pushed = inWt("push", "fixture", "fix/lane");
   assert.equal(pushed.status, 0, output(pushed));
   assert.match(output(pushed), /run-checks: 2 checks passed \(--commit on commit [0-9a-f]{12}\)/);
 });
@@ -744,12 +794,12 @@ test("a regular executable check keeps its mode through commit, checkout and the
   assert.match(inWt("ls-files", "-s", "scripts/verify/checks.d/20-regular-file.sh").stdout, /^100755 /);
 
   const other = path.join(path.dirname(wt), "other");
-  ok("worktree", "add", "-q", "--detach", other, "lane");
+  ok("worktree", "add", "-q", "--detach", other, "fix/lane");
   const checkedOut = fs.lstatSync(path.join(other, "scripts/verify/checks.d/20-regular-file.sh"));
   assert.ok(checkedOut.isFile(), "the checkout is not a regular file");
   assert.equal(checkedOut.mode & 0o111, 0o111, "the checkout lost its executable bits");
 
-  const pushed = inWt("push", "fixture", "lane");
+  const pushed = inWt("push", "fixture", "fix/lane");
   assert.equal(pushed.status, 0, output(pushed));
   assert.match(output(pushed), /run-checks: 3 checks passed \(--commit on commit [0-9a-f]{12}\)/);
 });
@@ -762,7 +812,7 @@ test("each hook refuses with a fix when run-checks.sh is missing", (t) => {
   const commit = inWt("commit", "-m", "feat: b");
   assert.notEqual(commit.status, 0);
   assert.match(output(commit), /HOOKS: scripts\/verify\/run-checks\.sh is missing or not executable, so this commit cannot be checked.*Fix: git checkout dev\/build -- scripts\/verify\/run-checks\.sh/);
-  const push = inWt("push", "fixture", "lane");
+  const push = inWt("push", "fixture", "fix/lane");
   assert.notEqual(push.status, 0);
   assert.match(output(push), /HOOKS: .*so this push cannot be checked/);
   fs.writeFileSync(path.join(wt, "msg.txt"), "feat: b\n");

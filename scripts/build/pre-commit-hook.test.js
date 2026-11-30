@@ -36,43 +36,88 @@ function makeRepo(t) {
   return { root, git };
 }
 
-function commitWithHook(fixture, file, contents) {
+const runHook = (cwd, runEnv = {}) => spawnSync("sh", ["-c", `"${hookPath}"`], { cwd, encoding: "utf8", env: { ...process.env, ...runEnv } });
+
+function commitWithHook(fixture, file, contents, runEnv = {}) {
   const full = path.join(fixture.root, file);
   fs.mkdirSync(path.dirname(full), { recursive: true });
   fs.writeFileSync(full, contents);
   fixture.git("add", file);
-  return spawnSync("sh", ["-c", `"${hookPath}"`], { cwd: fixture.root, encoding: "utf8" });
+  return runHook(fixture.root, runEnv);
 }
 
 test("a code commit directly on dev/build is refused", (t) => {
   const fixture = makeRepo(t);
   const result = commitWithHook(fixture, "src/app.sh", "echo hi\n");
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /dev\/build takes reviewed merges only/);
-  assert.match(result.stderr, /src\/app\.sh/);
+  assert.match(result.stderr, /BRANCH-PROTECTED: this commit is on dev\/build, which takes commits only from the landing tool/);
+  assert.match(result.stderr, /PARENTODO_LANDING=1/);
 });
 
 test("a docs commit directly on dev/build is allowed", (t) => {
   const fixture = makeRepo(t);
   const calls = runnerCalls();
-  const result = commitWithHook(fixture, "docs/note.md", "note\n");
+  const result = commitWithHook(fixture, "docs/note.md", "note\n", { PARENTODO_LANDING: "1" });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(runnerCalls(), calls + 1, "an allowed commit goes on to the staged checks");
 });
 
+test("a docs commit directly on dev/build is refused without the landing flag", (t) => {
+  const fixture = makeRepo(t);
+  const calls = runnerCalls();
+  const result = commitWithHook(fixture, "docs/note.md", "note\n");
+  assert.equal(result.status, 1, "dev/build takes commits only from the landing tool");
+  assert.match(result.stderr, /BRANCH-PROTECTED: this commit is on dev\/build, which takes commits only from the landing tool/);
+  assert.match(result.stderr, /PARENTODO_LANDING=1/);
+  assert.equal(runnerCalls(), calls, "a refused commit runs no check");
+});
+
+test("a commit on main needs the landing flag, in a worktree as on dev/build", (t) => {
+  const fixture = makeRepo(t);
+  fixture.git("checkout", "-q", "-b", "chore/parked");
+  fixture.git("branch", "main");
+  const main = addWorktreeOn(t, fixture, "main");
+  const refused = commitWithHook(main, "docs/note.md", "note\n");
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /BRANCH-PROTECTED: this commit is on main, which takes commits only from the landing tool/);
+  const allowed = commitWithHook(main, "docs/note.md", "note\n", { PARENTODO_LANDING: "1" });
+  assert.equal(allowed.status, 0, allowed.stderr);
+});
+
 function addWorktree(t, fixture, branch) {
+  return addWorktreeOn(t, fixture, branch, "-b", branch);
+}
+
+function addWorktreeOn(t, fixture, branch, ...addArgs) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-pre-commit-wt-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const added = fixture.git("worktree", "add", "-q", "-b", branch, path.join(root, "wt"));
-  assert.equal(added.status, 0, added.stderr);
   const wt = path.join(root, "wt");
+  const added = fixture.git("worktree", "add", "-q", ...(addArgs.length ? [...addArgs, wt] : [wt, branch]));
+  assert.equal(added.status, 0, added.stderr);
   return { root: wt, git: (...args) => spawnSync("git", args, { cwd: wt, encoding: "utf8" }) };
 }
 
 test("a code commit on a lane branch is allowed", (t) => {
-  const lane = addWorktree(t, makeRepo(t), "cov-lane");
+  const lane = addWorktree(t, makeRepo(t), "fix/cov-lane");
   const result = commitWithHook(lane, "src/app.sh", "echo hi\n");
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("the agreed branch prefixes commit normally", (t) => {
+  for (const branch of ["feat/add-guide", "fix/branch-policy", "docs/note-2", "chore/bump-1", "design/empty-state"]) {
+    const lane = addWorktree(t, makeRepo(t), branch);
+    const result = commitWithHook(lane, "src/app.sh", "echo hi\n");
+    assert.equal(result.status, 0, `${branch}: ${result.stderr}`);
+  }
+});
+
+test("a branch name outside the agreed pattern is refused", (t) => {
+  for (const branch of ["cov-lane", "integ/tK7", "feature/x", "feat/Bad", "feat/x_y", "feat/x/y", "FIX/x", "bug-fix/x"]) {
+    const lane = addWorktree(t, makeRepo(t), branch);
+    const result = commitWithHook(lane, "src/app.sh", "echo hi\n");
+    assert.equal(result.status, 1, branch);
+    assert.match(result.stderr, /BRANCH-NAME: the branch .* is not in the agreed form \^\(feat\|fix\|docs\|chore\|design\)\/\[a-z0-9-\]\+\$/, branch);
+  }
 });
 
 // 7a005bf7 (fix(functions): deploy on Node 22) changed functions/package.json and functions/AGENTS.md in the main
@@ -89,43 +134,58 @@ test("a code commit in the main checkout is refused on any branch, and the messa
 
 test("an AGENTS.md commit in the main checkout is refused: policy files need an independent review", (t) => {
   const fixture = makeRepo(t);
-  const result = commitWithHook(fixture, "functions/AGENTS.md", "# rules\n");
+  const result = commitWithHook(fixture, "functions/AGENTS.md", "# rules\n", { PARENTODO_LANDING: "1" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /functions\/AGENTS\.md/);
 });
 
 test("a docs or test commit in the main checkout is allowed", (t) => {
   const fixture = makeRepo(t);
-  fixture.git("checkout", "-q", "-b", "side");
+  fixture.git("checkout", "-q", "-b", "docs/side");
   assert.equal(commitWithHook(fixture, "docs/note.md", "note\n").status, 0);
   assert.equal(commitWithHook(fixture, "functions/test/a.test.js", 'test("a", () => {});\n').status, 0);
 });
 
 test("dev/build stays protected inside a worktree, and a docs path that needs review is refused there", (t) => {
   const fixture = makeRepo(t);
-  fixture.git("checkout", "-q", "-b", "parked");
-  const lane = addWorktree(t, fixture, "tmp-lane");
+  fixture.git("checkout", "-q", "-b", "chore/parked");
+  const lane = addWorktree(t, fixture, "fix/tmp-lane");
   assert.equal(lane.git("checkout", "-q", "dev/build").status, 0);
   const code = commitWithHook(lane, "src/app.sh", "echo hi\n");
   assert.equal(code.status, 1);
-  assert.match(code.stderr, /PROTECTED-BRANCH: dev\/build takes reviewed merges only/);
+  assert.match(code.stderr, /BRANCH-PROTECTED: this commit is on dev\/build, which takes commits only from the landing tool/);
   lane.git("reset", "-q");
-  const skill = commitWithHook(lane, "docs/agents/domain.md", "# agent config\n");
+  const skill = commitWithHook(lane, "docs/agents/domain.md", "# agent config\n", { PARENTODO_LANDING: "1" });
   assert.equal(skill.status, 1, "docs/agents is agent configuration, which check-review-receipts refuses as a direct commit");
   assert.match(skill.stderr, /docs\/agents\/domain\.md/);
 });
 
 test("a merge on dev/build is not the hook's business", (t) => {
   const fixture = makeRepo(t);
-  fixture.git("checkout", "-q", "-b", "side");
+  fixture.git("checkout", "-q", "-b", "docs/side");
   fs.writeFileSync(path.join(fixture.root, "src", "side.sh"), "echo side\n");
   fixture.git("add", ".");
   fixture.git("commit", "-q", "-m", "side work");
   fixture.git("checkout", "-q", "dev/build");
-  const merge = fixture.git("merge", "-q", "--no-commit", "--no-ff", "side");
+  const merge = fixture.git("merge", "-q", "--no-commit", "--no-ff", "docs/side");
   assert.equal(merge.status, 0, merge.stderr);
-  const result = spawnSync("sh", ["-c", `"${hookPath}"`], { cwd: fixture.root, encoding: "utf8" });
+  const result = runHook(fixture.root, { PARENTODO_LANDING: "1" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /no receipt for/);
   assert.doesNotMatch(result.stderr, /takes reviewed merges only/);
+});
+
+test("a merge commit on dev/build is refused without the landing flag", (t) => {
+  const fixture = makeRepo(t);
+  fixture.git("checkout", "-q", "-b", "docs/side");
+  fs.writeFileSync(path.join(fixture.root, "src", "side.sh"), "echo side\n");
+  fixture.git("add", ".");
+  fixture.git("commit", "-q", "-m", "side work");
+  fixture.git("checkout", "-q", "dev/build");
+  const merge = fixture.git("merge", "-q", "--no-commit", "--no-ff", "docs/side");
+  assert.equal(merge.status, 0, merge.stderr);
+  const result = runHook(fixture.root);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /BRANCH-PROTECTED: this commit is on dev\/build/);
+  assert.doesNotMatch(result.stderr, /no receipt for/);
 });

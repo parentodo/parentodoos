@@ -96,14 +96,14 @@ test("hook: a lane merging dev/build into itself may resolve a conflict with its
   commitFiles(repo, "shared", { "shared.txt": "line\n" });
   const base = git(repo, "rev-parse", "HEAD");
   git(repo, "branch", "dev/build");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   const laneHead = commitFiles(repo, "lane edit", { "shared.txt": "line from lane\n" });
   assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
   git(repo, "checkout", "-q", "dev/build");
   const integHead = commitFiles(repo, "integration edit", { "shared.txt": "line from integration\n" });
   assert.equal(record(repo, `${base}..${integHead}`).status, 0);
   git(repo, "config", "core.hooksPath", hooksPath);
-  git(repo, "checkout", "-q", "lane");
+  git(repo, "checkout", "-q", "fix/lane");
 
   assert.notEqual(sh(repo, "merge", "--no-ff", "-m", "merge dev/build", "dev/build").status, 0, "conflict");
   fs.writeFileSync(path.join(repo, "shared.txt"), "line, resolved on the lane\n");

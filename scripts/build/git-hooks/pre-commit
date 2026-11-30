@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# 1. A merge in progress: MERGE-GATE and the review receipt gate (a plain "git commit" must not conclude a refused merge).
-# 2. The main copy of the repo and the protected branches take reviewed merges only. A direct commit there may
+# 1. Branch policy. main and dev/build take commits only from a landing tool that sets PARENTODO_LANDING=1; every other
+#    branch (but the long-lived prod/build) is named (feat|fix|docs|chore|design)/[a-z0-9-]+. A detached HEAD has no name.
+# 2. A merge in progress: MERGE-GATE and the review receipt gate (a plain "git commit" must not conclude a refused merge).
+# 3. The main copy of the repo and the protected branches take reviewed merges only. A direct commit there may
 #    touch docs or tests (the same rule as "review-receipt.sh direct-exempt"); other work goes to a worktree.
-# 3. Every check in scripts/verify/checks.d on the staged content (the index, not the files on disk).
+# 4. Every check in scripts/verify/checks.d on the staged content (the index, not the files on disk).
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -13,6 +15,24 @@ runner="$hooks_dir/../../verify/run-checks.sh"
   exit 1
 }
 
+top="$(git rev-parse --show-toplevel)"
+branch="$(git symbolic-ref --quiet --short HEAD || true)"
+case "$branch" in
+  main|dev/build)
+    if [ "${PARENTODO_LANDING:-}" != 1 ]; then
+      printf 'BRANCH-PROTECTED: this commit is on %s, which takes commits only from the landing tool, and PARENTODO_LANDING=1 is not set, at %s.\n' "$branch" "$top" >&2
+      printf 'Fix: commit on a branch named feat/, fix/, docs/, chore/ or design/ and land it through a reviewed merge. The landing tool sets PARENTODO_LANDING=1 for the commits it makes on %s. Do not use --no-verify.\n' "$branch" >&2
+      exit 1
+    fi ;;
+  prod/build|"") ;;
+  *)
+    [[ "$branch" =~ ^(feat|fix|docs|chore|design)/[a-z0-9-]+$ ]] || {
+      printf 'BRANCH-NAME: the branch %s is not in the agreed form ^(feat|fix|docs|chore|design)/[a-z0-9-]+$, so no commit can be made on it, at %s.\n' "$branch" "$top" >&2
+      printf 'Fix: rename it with git branch -m <type>/<kebab-name>, where <type> is feat, fix, docs, chore or design and the name holds only lowercase letters, digits and dashes. Do not use --no-verify.\n' >&2
+      exit 1
+    } ;;
+esac
+
 if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
   command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }
   node "$hooks_dir/../../verify/merge-gate.js" --staged
@@ -21,13 +41,11 @@ if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
 fi
 
 if ! git diff --cached --quiet; then
-  branch="$(git symbolic-ref --quiet --short HEAD || true)"
   protected=""
   case "$branch" in dev/build|main|prod/build) protected="$branch" ;; esac
   main_checkout=""
   [ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ] || main_checkout=1
   if [ -n "$protected$main_checkout" ] && ! reason="$(bash "$receipt" direct-exempt --staged 2>&1 >/dev/null)"; then
-    top="$(git rev-parse --show-toplevel)"
     {
       if [ -n "$protected" ]; then
         printf 'PROTECTED-BRANCH: %s takes reviewed merges only, and this commit changes files that are not docs or tests, at %s.\n' "$protected" "$top"

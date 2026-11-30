@@ -80,6 +80,7 @@ function scratchLockScripts(t) {
 const LOCK_SCRIPTS = ["build/lib/flock-unit.sh", "build/lib/gate-hold-check.sh", "build/gate-running.sh", "build/gate-hold.sh", "build/push-std.sh", "build/git-hooks/pre-push", "verify/run-merge-gate.sh"];
 const NAMES_FROM_OUTSIDE = new Set([
   "PARENTODO_DEV_LOCK_PATH", "PARENTODO_DEV_LOCK_WAIT_SECONDS", "PARENTODO_DEV_LOCK_POLL_SECONDS", "PARENTODO_GATE_HOLD_WARN_HOURS", "PARENTODO_CHECK_ROOT",
+  "PARENTODO_RELEASE", "PARENTODO_RELEASE_TAG",
   "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CONFIG", "GIT_EXEC_PATH", "TMPDIR", "PATH",
   "PWD", "PPID", "LINENO", "BASH_SOURCE", "IFS", "LC_ALL", "TZ", "ARGV", "SIG", "ENV",
 ]);
