@@ -3,6 +3,9 @@
 # Waits for a free slot (no timeout), runs in a detached worktree of ~/review-clone, in the reviewer sandbox env.
 set -u
 id=$1 sha=$2 cmd=$3
+# opti may still hold an older opti-job-run, which sets no shell options, so the result must not depend on it.
+run_cmd="set -o pipefail -o errexit
+$cmd"
 J=$HOME/opti-jobs; mkdir -p $J
 SLOTS=${OPTI_SLOTS:-2}
 RUN=${OPTI_JOB_RUN:-$HOME/.local/bin/opti-job-run}
@@ -42,7 +45,7 @@ stop() {
 trap 'stop 1' HUP; trap 'stop 2' INT; trap 'stop 15' TERM
 while :; do
   for s in $(seq 0 $((SLOTS - 1))); do
-    lockf -k -s -t 0 $J/.lock$s /bin/zsh -c 'touch "$1"; echo "# slot $2"; shift 2; exec "$@"' _ $mark $s $RUN "$id" "$sha" "$cmd" &
+    lockf -k -s -t 0 $J/.lock$s /bin/zsh -c 'touch "$1"; echo "# slot $2"; shift 2; exec "$@"' _ $mark $s $RUN "$id" "$sha" "$run_cmd" &
     wait $!
     rc=$?
     if [ -e $mark ]; then rm -f $mark; break 2; fi
