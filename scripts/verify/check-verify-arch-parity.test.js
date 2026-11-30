@@ -43,7 +43,7 @@ test("the 531a63e8 verify-arch.sh fails on both flag drift and the stale checker
 test("a verify-arch.sh that runs neither check 10 nor 11 fails", () => {
   const problems = check(...today({ 1: VERIFY_ARCH_531A63E8 }));
   assert.strictEqual(problems.length, 1, problems.join("\n"));
-  assert.match(problems[0], /^VERIFY_ARCH_PARITY: verify-arch\.sh does not run 10-swiftlint and 11-architecture through run-checks\.sh.* at scripts\/verify\/verify-arch\.sh:1\. Fix: /);
+  assert.match(problems[0], /^VERIFY_ARCH_PARITY: verify-arch\.sh does not run 10-swiftlint, 11-architecture, 14-symlinks and 15-ios-source-scans through run-checks\.sh.* at scripts\/verify\/verify-arch\.sh:1\. Fix: /);
 });
 
 test("today's verify-arch.sh matches today's build phase", () => {
@@ -56,6 +56,24 @@ test("a verify-arch.sh that drops check 11 from its run-checks.sh call fails", (
   const problems = check(...today({ 1: dropped }));
   assert.strictEqual(problems.length, 1, problems.join("\n"));
   assert.match(problems[0], /does not run 11-architecture through run-checks\.sh/);
+});
+
+// Pre-review attack on fix/ios-scan-checks (8f5fc252): merge commits skip the commit hook, so a tree that only a merge
+// makes (two lanes, each green) reached dev/build unscanned while no gate row ran check 15.
+test("a verify-arch.sh that drops check 15 from its run-checks.sh call fails", () => {
+  const dropped = VERIFY_ARCH.replace(",15-ios-source-scans ||", " ||");
+  assert.notStrictEqual(dropped, VERIFY_ARCH);
+  const problems = check(...today({ 1: dropped }));
+  assert.strictEqual(problems.length, 1, problems.join("\n"));
+  assert.match(problems[0], /does not run 15-ios-source-scans through run-checks\.sh, so the merge gate would skip what it checks/);
+});
+
+test("a verify-arch.sh that drops check 14 from its run-checks.sh call fails", () => {
+  const dropped = VERIFY_ARCH.replace(",14-symlinks,", ",");
+  assert.notStrictEqual(dropped, VERIFY_ARCH);
+  const problems = check(...today({ 1: dropped }));
+  assert.strictEqual(problems.length, 1, problems.join("\n"));
+  assert.match(problems[0], /does not run 14-symlinks through run-checks\.sh, so the merge gate would skip what it checks/);
 });
 
 test("check 10 without --strict fails at its swiftlint line", () => {
@@ -92,7 +110,7 @@ test("a build phase flag added later must reach verify-arch.sh too", () => {
 // Review of d2198e78, nit 2: the routed-call pattern was not anchored and the exit status was not read, so a call that
 // ignores the result ("|| true"), or a commented-out call, passed.
 test("a verify-arch.sh whose run-checks.sh call ignores the result or is commented out fails", () => {
-  const line = '"$SCRIPT_DIR/run-checks.sh" --all --only 10-swiftlint,11-architecture || status=1';
+  const line = '"$SCRIPT_DIR/run-checks.sh" --all --only 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans || status=1';
   assert.ok(VERIFY_ARCH.includes(line));
   for (const broken of [
     line.replace("|| status=1", "|| true"),
@@ -102,6 +120,6 @@ test("a verify-arch.sh whose run-checks.sh call ignores the result or is comment
   ]) {
     const problems = check(...today({ 1: VERIFY_ARCH.replace(line, broken) }));
     assert.strictEqual(problems.length, 1, broken + "\n" + problems.join("\n"));
-    assert.match(problems[0], /does not run 10-swiftlint and 11-architecture through run-checks\.sh/, broken);
+    assert.match(problems[0], /does not run 10-swiftlint, 11-architecture, 14-symlinks and 15-ios-source-scans through run-checks\.sh/, broken);
   }
 });
