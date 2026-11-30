@@ -219,8 +219,7 @@ def _():
 
 
 def scratch_root(d):
-    """A copy of the repo parts calendar-oracle.py reads: its own folder, the doc, the bundled Guides
-    and the generated fixtures. The copied script finds them through its own ROOT."""
+    """The copied script finds the doc, the Guides and the fixtures through its own ROOT."""
     shutil.copytree(HERE, os.path.join(d, "scripts", "tools", "calendar-oracle"),
                     ignore=shutil.ignore_patterns("__pycache__"))
     os.makedirs(os.path.join(d, os.path.dirname(CLI.DOC_REL)))
@@ -616,7 +615,6 @@ TASK_LIST_END = '    t += [("o9", (i, r, p)) for i, r in enumerate(rules_list) f
 
 
 def write_trimmed(change=None):
-    """The writing mode on a scratch tree whose task list is cut to 6 tasks; change(tool) edits it first."""
     d = tempfile.mkdtemp(prefix="calendar-oracle-pool-")
     try:
         tool = scratch_root(d)
