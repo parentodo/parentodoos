@@ -77,10 +77,10 @@ Todo 아카이브 캐스케이드는 이 callable에 없다. `functions/src/inde
 
 ### 1.5 `restoreMember`: KEEP
 
-서버 구현은 `functions/src/members.js:60-230`이다.
+서버 구현은 `functions/src/members.js:60-234`이다.
 
-- `restoreTodos: false` 분기는 member 문서만 되돌린다 (`functions/src/members.js:73-116`).
-- `restoreTodos: true` 분기는 operation 재생을 확인하고 (`functions/src/members.js:121-134`), member revision을 검사하고 (`functions/src/members.js:141-146`), provenance가 맞는 Todo를 모아 (`functions/src/members.js:148-152`), lifecycle operation을 만들고 (`functions/src/members.js:153-161`), 청크 단위로 Todo를 복원하고 (`functions/src/members.js:163-218`), 마지막에 member를 되돌린다 (`functions/src/members.js:195-215`).
+- `restoreTodos: false` 분기는 member 문서만 되돌린다 (`functions/src/members.js:73-117`).
+- `restoreTodos: true` 분기는 operation 재생을 확인하고 (`functions/src/members.js:122-137`), member revision을 검사하고 (`functions/src/members.js:144-150`), provenance가 맞는 Todo를 모아 (`functions/src/members.js:152-156`), lifecycle operation을 만들고 (`functions/src/members.js:157-165`), 청크 단위로 Todo를 복원하고 (`functions/src/members.js:167-222`), 마지막에 member를 되돌린다 (`functions/src/members.js:199-219`).
 
 `lifecycleOperations` 컬렉션은 클라이언트 쓰기가 금지되어 있다 (`parentodo-ios/firestore.rules:1507-1510`). 이 컬렉션이 재개 가능성과 멱등성을 담당한다. 클라이언트 배치는 500 쓰기 한도에 걸리고 중간 실패를 재개할 수 없다. 앱의 유일한 호출자는 항상 `restoreTodos: true`를 넘긴다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift`의 `FamilyDataStore.restoreMember`, `parentodo-ios/Parentodo/Sources/Views/Setting/SettingView+Rows.swift:19`). false 분기만 옮기면 사용자 이득이 없는 분기 API가 생긴다.
 

@@ -141,7 +141,9 @@ extension FamilyDataStore {
     }
 
     func departParent(memberId: String, userId: String) async throws {
-        guard let familyId else { throw FamilyDataStoreLifecycleError.familyUnavailable }
+        guard let familyId, !familyId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw FamilyDataStoreLifecycleError.familyUnavailable
+        }
         try await familyRepo.departParent(
             familyId: familyId,
             memberId: memberId,
@@ -150,9 +152,8 @@ extension FamilyDataStore {
         members = members.map {
             $0.id == memberId ? $0.lifecycleCopy(archivedAt: Date(), archivedBy: userId) : $0
         }
-        if !members.contains(where: { $0.isParent && !$0.isArchived }) {
-            self.familyId = nil
-        }
+        // The server only lets a parent leave as themself and always unlinks their family.
+        self.familyId = nil
     }
 }
 

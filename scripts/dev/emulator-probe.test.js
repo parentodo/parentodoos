@@ -60,6 +60,7 @@ printf 'SCOPE_READY=%s\\n' "$_EMU_SCOPE_READY"
   const env = {
     ...process.env,
     PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+    PARENTODO_EMULATOR_LEASE_DIR: root,
     PARENTODO_EMULATOR_PORT_OFFSET: offset,
     SUITE_OFFSET: suite ? String(suite.offset) : "",
     SUITE_REPO: suite ? suite.repo : "",
@@ -196,6 +197,7 @@ elif grep -q REACHED_LAUNCH "$3/start.log"; then echo START=pass; else echo STAR
   const env = {
     ...process.env,
     PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+    PARENTODO_EMULATOR_LEASE_DIR: root,
     PARENTODO_EMULATOR_PORT_OFFSET: offset,
     SUITE_OFFSET: suite ? String(suite.offset) : "",
     SUITE_REPO: suite ? suite.repo : "",
