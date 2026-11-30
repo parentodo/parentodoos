@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { setLockOfThisMac, anchorEntryPoint } = require("../build/lib/lock-fixture");
 
 const scriptPath = path.join(__dirname, "review-receipt.sh");
 const checkerPath = path.join(__dirname, "check-review-receipts.sh");
@@ -228,8 +229,11 @@ function prePushTree(t) {
   fs.mkdirSync(path.join(dir, "build", "lib"), { recursive: true });
   fs.mkdirSync(path.join(dir, "verify", "lib"), { recursive: true });
   for (const hook of ["pre-push", "post-merge"]) fs.copyFileSync(path.join(hooksPath, hook), path.join(hooks, hook));
-  // pre-push sources the lock unit and asks gate-hold-check before it runs a check.
+  // pre-push sources the lock unit and asks gate-hold-check before it runs a check. Both are the tree's own, so no
+  // push of this fixture reads the lock of this Mac or counts a merge gate that runs outside it.
   for (const lib of ["flock-unit.sh", "gate-hold-check.sh"]) fs.copyFileSync(path.join(hooksPath, "..", "lib", lib), path.join(dir, "build", "lib", lib));
+  setLockOfThisMac(path.join(dir, "build", "lib", "flock-unit.sh"), path.join(dir, "this-mac.lock"));
+  anchorEntryPoint(path.join(dir, "build", "lib", "gate-hold-check.sh"), dir);
   fs.copyFileSync(path.join(__dirname, "..", "verify", "lib", "gate-stamp.js"), path.join(dir, "verify", "lib", "gate-stamp.js"));
   fs.writeFileSync(path.join(dir, "verify", "run-checks.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   fs.writeFileSync(path.join(dir, "verify", "lib", "changed-paths.js"), "\n");
