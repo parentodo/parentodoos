@@ -6,7 +6,7 @@
 const PUNCT = ["?.", "=>", "...", "===", "!==", "==", "!=", "&&", "||", "??", "<=", ">="];
 const REGEX_AFTER = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "&&", "||", "??", "=>", "return", "typeof", "case", "!==", "===", "==", "!="]);
 
-// Tokens and the source ranges of the comments the scan skipped.
+// Tokens and the comments the scan skipped, each as [from, to, index of the token that follows it].
 function scan(source) {
   const tokens = [];
   const comments = [];
@@ -24,14 +24,14 @@ function scan(source) {
     if (c === "/" && source[i + 1] === "/") {
       const from = i;
       while (i < source.length && source[i] !== "\n") i++;
-      comments.push([from, i]);
+      comments.push([from, i, tokens.length]);
       continue;
     }
     if (c === "/" && source[i + 1] === "*") {
       const end = source.indexOf("*/", i + 2);
       const stop = end === -1 ? source.length : end + 2;
       for (let k = i; k < stop; k++) if (source[k] === "\n") line++;
-      comments.push([i, stop]);
+      comments.push([i, stop, tokens.length]);
       i = stop;
       continue;
     }
@@ -181,13 +181,15 @@ function topComma(tokens, from, to) {
 // and todo are absent, false or undefined: with { skip: 0 }, null or "" a failing body still ends the run green. So the
 // options of an object literal leave the test on only when every property is "key: value" or a shorthand name, with skip
 // and todo absent or exactly false or undefined. Anything else in it is off: a spread, a computed key, a getter or a
-// method, __proto__, a key written with an escape, and skip or todo named anywhere else inside the object. Options that
-// are no object literal (a variable, a call) are not read and leave the test on: the repo passes a shared timeout that
-// way, and a test left out of the titles could be deleted unseen.
-function optionsOff(tokens, from, to) {
-  if (!isPunc(tokens[from], "{")) return false;
+// method, __proto__, a key written with an escape, and skip or todo named anywhere else inside the object, a comment
+// included (namingComments: the index of the token after each comment that names one). Options that are no object
+// literal (a variable, a call) are not read and leave the test on: the repo passes a shared timeout that way, and a test
+// left out of the titles could be deleted unseen.
+function optionsOff(tokens, from, to, namingComments) {
+  if (from >= to || !isPunc(tokens[from], "{")) return false;
   const end = matchingClose(tokens, from);
   if (end !== topComma(tokens, from, to) - 1) return true;
+  if (namingComments.some((next) => next > from && next <= end)) return true;
   const named = (t) => ["id", "str", "tpl", "regex"].includes(t.type) && NAMES_OPTION_OFF.test(t.value);
   let depth = 0;
   let startsProperty = true;
@@ -216,7 +218,8 @@ function optionsOff(tokens, from, to) {
 // options (optionsOff), a describe/suite disabled the same way, and every call inside either are left out. A title is its text as
 // written; a backtick title has each interpolation as "${}", so test(`D7 ${reason} ...`) in a loop is one identity.
 function jsTestTitles(source, file) {
-  const tokens = tokenize(source);
+  const { tokens, comments } = scan(source);
+  const namingComments = comments.filter(([from, to]) => NAMES_OPTION_OFF.test(source.slice(from, to))).map(([, , next]) => next);
   const titles = [];
   let offUntil = -1;
   for (let k = 0; k < tokens.length; k += 1) {
@@ -239,7 +242,7 @@ function jsTestTitles(source, file) {
     if (isTest && first?.type !== "str" && first?.type !== "tpl") continue;
     let close = matchingClose(tokens, open);
     if (close === -1) close = tokens.length;
-    const off = modifier === "skip" || modifier === "todo" || optionsOff(tokens, topComma(tokens, open + 1, close) + 1, close);
+    const off = modifier === "skip" || modifier === "todo" || optionsOff(tokens, topComma(tokens, open + 1, close) + 1, close, namingComments);
     const inside = k < offUntil;
     if (off) offUntil = Math.max(offUntil, close);
     if (!isTest || off || inside) continue;
