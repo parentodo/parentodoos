@@ -43,7 +43,6 @@ PHASE_LIST=""
 RENDER_NO_SKIP=false
 [ "${PARENTODO_RENDER_NO_SKIP:-0}" = 1 ] && RENDER_NO_SKIP=true
 LOCAL_BUILD_ARGS=("$@")
-
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --device)
@@ -118,6 +117,7 @@ case "$GATE_ANCHOR_REPLAY_PASS" in
   off) [ "$MERGE_GATE" != true ] || echo "$LOG_PREFIX ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh" ;;
   *) echo "$LOG_PREFIX ERROR: GATE_ANCHOR_REPLAY_PASS=$GATE_ANCHOR_REPLAY_PASS in scripts/build/local-build.sh is not on or off" >&2; exit 1 ;;
 esac
+[ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || bash "$SCRIPT_DIR/lib"/gate-hold-check.sh || exit $?
 source "$SCRIPT_DIR/lib/phases.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
 source "$SCRIPT_DIR/lib/background-jobs.sh"
