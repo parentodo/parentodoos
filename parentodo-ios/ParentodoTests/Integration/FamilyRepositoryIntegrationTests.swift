@@ -54,9 +54,7 @@ struct FamilyRepositoryIntegrationTests {
                 displayName: current.displayName,
                 photoURL: current.photoURL,
                 providerID: current.providerData.first?.providerID ?? "password"
-            ),
-            loginCity: nil,
-            loginCountry: nil
+            )
         )
     }
 

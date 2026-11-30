@@ -1,5 +1,7 @@
 # 앱 안 계정 삭제 리서치
 
+<!-- cites-at: e4752bcd537bb6360b6d17ca8b127ce7fee74f2d -->
+
 작성일 2026-11-25. 기준 커밋은 `fix/server-pinned-chain-105` 89d467d4다. 이 문서는 리서치이며 동작 계약이 아니다. 전제는 iPhone 전용, 미국 시장 출시다. 새 컬렉션·필드·callable 이름은 모두 **제안**이며 코드·Rules에는 아직 없다.
 
 ## 요약
@@ -129,7 +131,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 
 ### 3.4 서버 밖 식별자
 
-- **Crashlytics.** 로그인 뒤 `setUserID(uid)`를 호출한다(`parentodo-ios/Parentodo/Sources/Store/Auth/SignInService.swift:105`). 크래시 기록은 90일 보관된다(1.6절).
+- **Crashlytics.** 로그인 뒤 `setUserID(uid)`를 호출한다(`parentodo-ios/Parentodo/Sources/ViewModels/LoginViewModel.swift:114`). 크래시 기록은 90일 보관된다(1.6절).
 - **Analytics.** `setUserID`는 쓰지 않는다. 사용자 속성 `family_id`에 가족 id를 넣는다(`parentodo-ios/Parentodo/Sources/Repositories/AnalyticsRepository.swift:20, 45-47`).
 - **Cloud Logging.** 모든 callable 로그에 uid가 찍힌다(`functions/src/callable-logging.js:21-27`). 로그 버킷 보관 기간은 확인하지 않았다.
 

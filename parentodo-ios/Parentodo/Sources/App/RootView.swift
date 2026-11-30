@@ -1,5 +1,4 @@
 import SwiftUI
-import AppTrackingTransparency
 
 struct RootView: View {
     @Environment(AppState.self) private var appState
@@ -41,12 +40,6 @@ struct RootView: View {
             case .tutorial:
                 TutorialView()
                     .analyticsScreen(.tutorial)
-            case .att:
-                ATTPromptView(
-                    userRepository: userRepository,
-                    uid: appState.currentUserUID ?? ""
-                )
-                .analyticsScreen(.att)
             case .main:
                 MainTabView(
                     authRepository: authRepository,
@@ -105,11 +98,7 @@ struct RootView: View {
                             defaultValue: "You are already in a family."
                         )
                     }
-                    if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
-                        appState.currentFlow = .att
-                    } else {
-                        appState.currentFlow = .main
-                    }
+                    appState.currentFlow = .main
                 } else {
                     appState.currentFlow = .onboarding
                 }

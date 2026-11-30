@@ -77,6 +77,8 @@ const CHECKS = [
   { name: "anchor rest row is merge-gate=only in replay-suites.txt", phases: ["unit"], file: "scripts/build/replay-suites.txt", line: /^FormalAnchorGraphReplayRest suite=FormalAnchorGraphReplayTests\b.*\smerge-gate=only(\s|$)/, when: anchorSuite },
   { name: "integration pass", phases: ["integration"], file: LOCAL_BUILD, line: /run_test_pass "integration"/ },
   { name: "coverage gate", phases: ["unit", "integration"], file: LOCAL_BUILD, line: /^\s*below\)\s*$/, after: /Checking code coverage/ },
+  { name: "privacy scan (preflight check_privacy_code)", preflight: true, phases: [], file: "scripts/verify/preflight-doctor.sh", line: /^\s*check_privacy_code\s*$/ },
+  { name: "built Info.plist privacy check", phases: ["app"], file: LOCAL_BUILD, line: /MERGE_GATE="\$MERGE_GATE" node "\$SCRIPT_DIR\/\.\.\/verify\/privacy-code-scan\.js" --built "\$APP_PATH"/, after: /Debug-iphonesimulator\/Parentodo\.app"/ },
   { name: "Siri artifact check", phases: ["app"], file: LOCAL_BUILD, line: /validate-siri-artifact\.js" "\$APP_PATH"/, after: /Debug-iphonesimulator\/Parentodo\.app"/ },
   { name: "accessibility audit", phases: ["app"], file: LOCAL_BUILD, line: /until run_accessibility_audit; do/, after: /Debug-iphonesimulator\/Parentodo\.app"/, executable: "parentodo-ios/scripts/accessibility-audit.sh" },
   {
@@ -192,7 +194,7 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   const noEmulatorPhase = GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, "--phase rules,functions,app") : r));
   assert.deepEqual(missingChecks(noEmulatorPhase, disk), ["formal-scheduler check.sh", ...unitChecks, "integration pass", "coverage gate"]);
   assert.deepEqual(missingChecks(without("integration"), disk), ["integration pass", "coverage gate"]);
-  assert.deepEqual(missingChecks(without("app"), disk), ["Siri artifact check", "accessibility audit"]);
+  assert.deepEqual(missingChecks(without("app"), disk), ["built Info.plist privacy check", "Siri artifact check", "accessibility audit"]);
   assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r + " --skip-preflight" : r)), disk), CHECKS.filter((c) => c.preflight).map((c) => c.name));
   assert.deepEqual(missingChecks(GATES.full.filter((r) => r !== row), disk), CHECKS.filter((c) => !c.row && !c.inRow && (!c.when || c.when(disk))).map((c) => c.name));
 });

@@ -26,7 +26,7 @@ struct AuthenticatedFamilyFixture {
         let password = "TestPass123!"
         let auth = try await AuthRepository().createAccountWithEmail(email: email, password: password)
         let userRepository = UserRepository()
-        try await userRepository.createOrUpdateUser(from: auth, loginCity: nil, loginCountry: nil)
+        try await userRepository.createOrUpdateUser(from: auth)
         guard createFamily else {
             return Self(auth: auth, email: email, password: password, familyId: "", parentMemberId: "", childMemberIds: [])
         }

@@ -11,7 +11,7 @@ A signed-in parent with no family starts on the invite prompt, chooses to start 
 - **Guide selection** gates `onboarding-guide-next` on at least one confirmed Guide (`TodoSetSelectionView.swift:112-121`).
 - **Write pipeline** creates the family and members, prepares store context, queues one guide-create per matching Guide, and marks the user onboarded (`OnboardingFlowViewModel.swift:61-106`).
 - **Completion** shows after the write returns; it auto-advances to the tutorial after about 700 ms (`OnboardingFlowView.swift:44-56,207-218`).
-- **Tutorial to Home**: `tutorial-next` pages, `tutorial-start` always routes to ATT, `att-continue` routes to Home (`TutorialView.swift:22-53,107-133`, `ATTPromptView.swift:40-52`).
+- **Tutorial to Home**: `tutorial-next` pages, and `tutorial-start` routes straight to Home (`TutorialView.swift:22-53,107-133`). The ATT screen was removed on 2026-11-26 (the app does no App Tracking Transparency).
 
 ## How to get to it (user POV)
 

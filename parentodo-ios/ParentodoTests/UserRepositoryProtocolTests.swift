@@ -20,7 +20,7 @@ struct UserRepositoryProtocolTests {
     @MainActor func createOrUpdate() async throws {
         let mock = MockUserRepository()
         let result = AuthResult(uid: "uid", email: "a@b.com", displayName: nil, photoURL: nil, providerID: "test")
-        try await mock.createOrUpdateUser(from: result, loginCity: "Tokyo", loginCountry: "Japan")
+        try await mock.createOrUpdateUser(from: result)
         #expect(mock.createOrUpdateUserCalled == true)
     }
 
@@ -30,18 +30,11 @@ struct UserRepositoryProtocolTests {
         mock.stubbedError = NSError(domain: "test", code: 1)
         let result = AuthResult(uid: "uid", email: nil, displayName: nil, photoURL: nil, providerID: "test")
         do {
-            try await mock.createOrUpdateUser(from: result, loginCity: nil, loginCountry: nil)
+            try await mock.createOrUpdateUser(from: result)
             Issue.record("Expected error")
         } catch {
             #expect(mock.createOrUpdateUserCalled == true)
         }
-    }
-
-    @Test("updateATTStatus tracks status")
-    @MainActor func updateATT() async throws {
-        let mock = MockUserRepository()
-        try await mock.updateATTStatus(uid: "uid", status: "authorized")
-        #expect(mock.lastATTStatus == "authorized")
     }
 
     @Test("checkOnboarded returns stubbed value")
@@ -73,34 +66,5 @@ struct UserRepositoryProtocolTests {
         mock.stubbedFamilyId = nil
         let familyId = try await mock.fetchFamilyId(uid: "uid")
         #expect(familyId == nil)
-    }
-}
-
-// MARK: - MockFamilyRepository Protocol Conformance Tests
-
-@Suite("GeoRepository Protocol")
-struct GeoRepositoryProtocolTests {
-
-    @Test("MockGeoRepository conforms to GeoRepositoryProtocol")
-    @MainActor func conformance() {
-        let mock = MockGeoRepository()
-        let _: any GeoRepositoryProtocol = mock
-        #expect(mock.stubbedResult == nil)
-    }
-
-    @Test("fetchLoginCity returns nil by default")
-    @MainActor func defaultNil() async {
-        let mock = MockGeoRepository()
-        let result = await mock.fetchLoginCity()
-        #expect(result == nil)
-    }
-
-    @Test("fetchLoginCity returns stubbed result")
-    @MainActor func stubbedResult() async {
-        let mock = MockGeoRepository()
-        mock.stubbedResult = (city: "Tokyo", country: "Japan")
-        let result = await mock.fetchLoginCity()
-        #expect(result?.city == "Tokyo")
-        #expect(result?.country == "Japan")
     }
 }

@@ -1,4 +1,3 @@
-import AppTrackingTransparency
 import Foundation
 
 /// The sign-in paths, the launch resume and the post-login route: every repository call and session rule behind
@@ -7,22 +6,15 @@ import Foundation
 final class SignInService {
     private let authRepository: AuthRepositoryProtocol
     private let userRepository: UserRepositoryProtocol
-    private let geoRepository: GeoRepositoryProtocol
     private let session: SessionSigningOut
-
-    var attStatusProvider: () -> String = {
-        ATTrackingManager.trackingAuthorizationStatus.statusString
-    }
 
     init(
         authRepository: AuthRepositoryProtocol,
         userRepository: UserRepositoryProtocol,
-        geoRepository: GeoRepositoryProtocol,
         session: SessionSigningOut
     ) {
         self.authRepository = authRepository
         self.userRepository = userRepository
-        self.geoRepository = geoRepository
         self.session = session
     }
 
@@ -93,10 +85,7 @@ final class SignInService {
     func finalize(_ result: AuthResult) async throws -> AuthResult {
         try await prepareSession(for: result.uid)
         try await refuseDeletedAccount(uid: result.uid)
-        let geo = await geoRepository.fetchLoginCity()
-        try await userRepository.createOrUpdateUser(
-            from: result, loginCity: geo?.city, loginCountry: geo?.country
-        )
+        try await userRepository.createOrUpdateUser(from: result)
         Self.identifyInCrashReports(result)
         return result
     }
@@ -177,10 +166,10 @@ final class SignInService {
 
     // MARK: - Route
 
-    /// Where a signed-in user goes next: onboarding, the ATT prompt while its answer is undetermined, or Home.
+    /// Where a signed-in user goes next: onboarding, or Home.
     func destination(afterSignInOf uid: String) async -> AppState.AppFlow {
         guard await isOnboarded(uid: uid) else { return .onboarding }
-        return attStatusProvider() == "notDetermined" ? .att : .main
+        return .main
     }
 
     func isOnboarded(uid: String) async -> Bool {

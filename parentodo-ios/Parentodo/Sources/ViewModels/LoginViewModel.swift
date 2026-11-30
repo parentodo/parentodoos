@@ -29,13 +29,11 @@ final class LoginViewModel {
     convenience init(
         authRepository: AuthRepositoryProtocol,
         userRepository: UserRepositoryProtocol,
-        geoRepository: GeoRepositoryProtocol,
         session: SessionSigningOut
     ) {
         self.init(signIn: SignInService(
             authRepository: authRepository,
             userRepository: userRepository,
-            geoRepository: geoRepository,
             session: session
         ))
     }

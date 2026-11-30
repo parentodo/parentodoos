@@ -43,31 +43,6 @@ class LoginUITestBase: XCTestCase {
         }
     }
 
-    /// On a fresh permission state the app holds onboarding until the springboard-hosted
-    /// tracking prompt is answered, and a wait does not trigger interruption monitors, so
-    /// this waits for Home or the prompt, whichever comes first. Labels are localized, so
-    /// the English deny title is only the first choice and the first button the fallback.
-    func dismissTrackingPromptIfPresent() {
-        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        let home = app.buttons["tab-home"]
-        let settled = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in home.exists || alert.exists },
-            object: nil
-        )
-        _ = XCTWaiter().wait(for: [settled], timeout: 60)
-        guard alert.exists else { return }
-
-        let deny = alert.buttons["Ask App Not to Track"].firstMatch
-        if deny.exists {
-            deny.tap()
-            return
-        }
-        let firstButton = alert.buttons.element(boundBy: 0)
-        if firstButton.exists {
-            firstButton.tap()
-        }
-    }
-
     func attachCurrentUIState(named name: String) {
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "\(name)-screenshot"
@@ -193,12 +168,6 @@ class LoginUITestBase: XCTestCase {
         }
         if tutorialStart.waitForExistence(timeout: 3) { // bound-ok: optional step; absence is a valid path, so this wait runs to its end when the element is absent
             tutorialStart.tap()
-        }
-
-        let attContinue = app.buttons["att-continue"]
-        if attContinue.waitForExistence(timeout: 3) { // bound-ok: optional step; absence is a valid path, so this wait runs to its end when the element is absent
-            attContinue.tap()
-            dismissTrackingPromptIfPresent()
         }
 
         let mainAppeared = app.buttons["tab-home"].waitForExistence(timeout: 60)

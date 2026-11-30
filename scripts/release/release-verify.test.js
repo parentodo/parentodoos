@@ -7,11 +7,13 @@ const test = require("node:test");
 const { sealedEnv } = require("../build/lib/test-env");
 
 const REPO = path.join(__dirname, "../..");
+const BINARIES = path.join(REPO, "scripts", "verify", "fixtures", "privacy-binaries");
 
-// A dev/build checkout with release-verify.sh and stubs that log what each gate runs. The ruby stub runs the command
-// after "--" as run-release-verification.rb does; the sealing step (/usr/bin/ruby) finds no checkpoint and fails, after
+// A dev/build checkout with release-verify.sh and stubs that log what each gate runs. The xcodebuild stub leaves an app
+// whose executable is the chosen fixture binary (or no app at all), so the post-app_build privacy check has a product to
+// read. The ruby stub runs the command after "--"; the sealing step (/usr/bin/ruby) finds no checkpoint and fails, after
 // every gate has run.
-function fixture(t) {
+function fixture(t, binary) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "release-verify-")));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const repo = path.join(dir, "repo");
@@ -24,12 +26,24 @@ function fixture(t) {
   const logger = (name) => "#!/bin/sh\necho \"" + name + " MERGE_GATE=${MERGE_GATE-unset} $*\" >> '" + log + "'\n";
   put(path.join(repo, "scripts/release/release-verify.sh"), fs.readFileSync(path.join(REPO, "scripts/release/release-verify.sh"), "utf8"));
   put(path.join(repo, "scripts/build/build-paths.sh"), fs.readFileSync(path.join(REPO, "scripts/build/build-paths.sh"), "utf8"));
+  put(path.join(repo, "scripts/verify/privacy-code-scan.js"), fs.readFileSync(path.join(REPO, "scripts/verify/privacy-code-scan.js"), "utf8"));
+  put(path.join(repo, "scripts/verify/privacy-files.js"), fs.readFileSync(path.join(REPO, "scripts/verify/privacy-files.js"), "utf8"));
   put(path.join(repo, "scripts/local-build.sh"), logger("local-build.sh"));
   put(path.join(repo, "scripts/verify/checks.d/11-architecture.sh"), logger("11-architecture.sh"));
   put(path.join(repo, "scripts/verify/run-functions-emulator-suite.sh"), logger("run-functions-emulator-suite.sh"));
   put(path.join(repo, "parentodo-ios/project.yml"), "name: Parentodo\n", 0o644);
   put(path.join(bin, "ruby"), '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n');
-  for (const tool of ["xcodegen", "swiftlint", "xcodebuild"]) put(path.join(bin, tool), "#!/bin/sh\nexit 0\n");
+  for (const tool of ["xcodegen", "swiftlint"]) put(path.join(bin, tool), "#!/bin/sh\nexit 0\n");
+  put(path.join(bin, "xcodebuild"), [
+    "#!/bin/sh",
+    'while [ $# -gt 0 ]; do [ "$1" = -derivedDataPath ] && dd="$2"; shift; done',
+    '[ -z "$BUILT_BINARY" ] && exit 0',
+    'app="$dd/Build/Products/Debug-iphoneos/Parentodo.app"',
+    'mkdir -p "$app"',
+    "printf '<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\n<plist version=\"1.0\"><dict/></plist>\\n' > \"$app/Info.plist\"",
+    'cp "$BUILT_BINARY" "$app/Parentodo"',
+    "",
+  ].join("\n"));
   put(path.join(bin, "swift"), logger("swift") + "exit 1\n");
   const git = (...args) => assert.equal(spawnSync("git", args, { cwd: repo, encoding: "utf8" }).status, 0, "git " + args.join(" "));
   git("init", "-q", "-b", "dev/build");
@@ -38,18 +52,39 @@ function fixture(t) {
   const result = spawnSync("bash", [path.join(repo, "scripts/release/release-verify.sh")], {
     cwd: repo,
     encoding: "utf8",
-    env: sealedEnv({ PATH: bin + path.delimiter + process.env.PATH, PARENTODO_SIMULATOR_ID: "SIM", PARENTODO_BUILD_VOLUME_ROOT: path.join(dir, "volume"), RELEASE_EVIDENCE_DIR: path.join(dir, "evidence") }),
+    env: sealedEnv({
+      PATH: bin + path.delimiter + process.env.PATH,
+      PARENTODO_SIMULATOR_ID: "SIM",
+      PARENTODO_BUILD_VOLUME_ROOT: path.join(dir, "volume"),
+      RELEASE_EVIDENCE_DIR: path.join(dir, "evidence"),
+      BUILT_BINARY: binary ? path.join(BINARIES, binary) : "",
+    }),
   });
-  return { result, calls: fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [] };
+  return { result, out: result.stdout + result.stderr, calls: fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [] };
 }
 
 // Pre-review attack of gate-no-stamp F5: the release gate ran local-build.sh without --gate, so it read every stamp and
 // pass a lane build reads, and ran a cached architecture checker. A pass is a file its own user can write.
 test("the release gate runs local-build.sh --gate and the architecture check under MERGE_GATE=true", (t) => {
-  const { result, calls } = fixture(t);
-  const out = result.stdout + result.stderr;
+  const { result, out, calls } = fixture(t, "clean");
   assert.ok(calls.includes("11-architecture.sh MERGE_GATE=true --all"), out + calls.join("\n"));
   assert.ok(calls.includes("local-build.sh MERGE_GATE=unset --gate"), out + calls.join("\n"));
   assert.ok(!calls.some((line) => line.startsWith("swift ")), "the release gate built or ran a checker outside check 11: " + calls.join("\n"));
   assert.match(result.stdout, /gate=app_build ok/);
+});
+
+test("the release gate passes the device build's privacy check before it seals", (t) => {
+  const { out } = fixture(t, "clean");
+  assert.match(out, /privacy-code-scan: 1 Mach-O file in the built app link and load no CoreLocation/);
+});
+
+test("a device build that links CoreLocation, or that left no app, fails release-verify on the privacy check", (t) => {
+  for (const [binary, evidence] of [
+    ["loc-link.dylib", /otool -L: \/System\/Library\/Frameworks\/CoreLocation\.framework/],
+    [null, /FAIL: no app binary at \S+Debug-iphoneos\/Parentodo\.app\/Parentodo/],
+  ]) {
+    const { out } = fixture(t, binary);
+    assert.match(out, evidence, String(binary));
+    assert.match(out, /the device build failed the privacy check/, String(binary));
+  }
 });

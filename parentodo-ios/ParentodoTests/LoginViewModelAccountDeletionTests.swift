@@ -26,7 +26,7 @@ struct LoginViewModelAccountDeletionTests {
             auth.stubbedSignInResult = LoginViewModelAccountDeletionTests.result
             auth.stubbedCurrentAuthResult = LoginViewModelAccountDeletionTests.result
             viewModel = LoginViewModel(signIn: SignInService(
-                authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: session
+                authRepository: auth, userRepository: user, session: session
             ))
         }
     }

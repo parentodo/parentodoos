@@ -31,7 +31,7 @@ struct LoginViewRenderTests {
     ) -> LoginView {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: MockSession(auth: auth)))
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         vm.emailFlowState = flowState
         return LoginView(viewModel: vm)
     }
@@ -61,7 +61,7 @@ struct LoginViewRenderTests {
     @MainActor func loadingRender() {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: MockSession(auth: auth)))
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         vm.isLoading = true
         let view = LoginView(viewModel: vm)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .login)
@@ -72,22 +72,10 @@ struct LoginViewRenderTests {
     @MainActor func errorRender() {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: MockSession(auth: auth)))
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         vm.errorMessage = "テストエラー"
         let view = LoginView(viewModel: vm)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .login)
-        #expect(image != nil)
-    }
-
-}
-
-@Suite("ATTPromptView Render")
-struct ATTPromptViewRenderTests {
-    @Test("renders default state")
-    @MainActor func defaultRender() {
-        let user = MockUserRepository()
-        let view = ATTPromptView(userRepository: user, uid: "test-uid")
-        let image = RenderTestHelpers.renderWithAppState(view, flow: .att)
         #expect(image != nil)
     }
 

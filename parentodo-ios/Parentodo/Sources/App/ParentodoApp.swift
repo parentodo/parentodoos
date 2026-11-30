@@ -110,13 +110,12 @@ extension ParentodoApp {
                 GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
             }
             let auth = AuthRepository()
-            let geo = GeoRepository()
             let analytics = FirebaseAnalyticsRepository()
             let eraser = DeviceDataEraser.live(
                 authRepository: auth, analytics: analytics, rescheduleCoordinator: rescheduleCoordinator
             )
             let session = Session(appState: appState, authRepository: auth, eraser: eraser) { session in
-                SessionGraph.live(authRepository: auth, geoRepository: geo, session: session)
+                SessionGraph.live(authRepository: auth, session: session)
             }
             launch = Launch(auth: auth, analytics: analytics, session: session)
         }) {

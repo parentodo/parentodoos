@@ -24,7 +24,7 @@ struct LaunchSessionCheckTests {
             auth.stubbedCurrentAuthResult = LaunchSessionCheckTests.result
             auth.stubbedSessionValidationError = validationError
             viewModel = LoginViewModel(signIn: SignInService(
-                authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: session
+                authRepository: auth, userRepository: user, session: session
             ))
         }
     }
