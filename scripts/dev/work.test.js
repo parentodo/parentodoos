@@ -242,11 +242,12 @@ test("an area that check would refuse is refused from the registry", (t) => {
   const dir = path.join(w.base, "copied");
   fs.mkdirSync(path.join(dir, "scripts/dev"), { recursive: true });
   fs.copyFileSync(WORK, path.join(dir, "scripts/dev/work.sh"));
-  fs.writeFileSync(path.join(dir, "scripts/dev/work-areas.txt"), "# areas\nios\nmy_area\n");
-  const r = run("bash", [path.join(dir, "scripts/dev/work.sh"), "start", "my_area", "x"], { cwd: w.repo, env: envFor(w.home, { PARENTODO_WORKTREE_ROOT: w.wt }) });
-  assert.equal(r.status, 2);
-  assert.match(r.stderr, /my_area/);
-  assert.match(r.stderr, /work-areas\.txt/);
+  fs.writeFileSync(path.join(dir, "scripts/dev/work-areas.txt"), "# areas\nios\nmy_area\nmy--area\nmy-area-\n");
+  for (const area of ["my_area", "my--area", "my-area-"]) {
+    const r = run("bash", [path.join(dir, "scripts/dev/work.sh"), "start", area, "x"], { cwd: w.repo, env: envFor(w.home, { PARENTODO_WORKTREE_ROOT: w.wt }) });
+    assert.equal(r.status, 2, `${area} was accepted`);
+    assert.match(r.stderr, /work-areas\.txt/);
+  }
 });
 
 test("check on a branch with no commits says so and exits 0", (t) => {
