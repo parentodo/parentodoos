@@ -128,7 +128,8 @@ test("hook: a self receipt cannot conclude a merge that takes the lane's copy of
   git(repo, "checkout", "lane", "--", "functions/src/c.js");
   const committed = sh(repo, "commit", "--no-edit");
   assert.notEqual(committed.status, 0, "the merge reverts dev/build's c.js, which a self receipt cannot cover");
-  assert.match(`${committed.stdout}${committed.stderr}`, /independent receipt is required/);
+  // The keep-both rule refuses the pick before any receipt lookup; a self receipt could never cover it either.
+  assert.match(`${committed.stdout}${committed.stderr}`, /(must keep both sides|independent receipt is required)/);
   assert.ok(`${committed.stdout}${committed.stderr}`.includes("functions/src/c.js"), committed.stderr);
   assert.equal(sh(repo, "rev-parse", "--verify", "--quiet", "MERGE_HEAD").status, 0, "merge still in progress");
 });

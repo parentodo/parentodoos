@@ -222,14 +222,14 @@ test("N9 the merge takes the lane's stale copy of a code file dev/build changed"
   git(repo, "checkout", "lane", "--", "functions/src/z.js");
   const hook = sh(repo, "commit", "-m", "merge lane");
   assert.notEqual(hook.status, 0, outputOf(hook));
-  const reason = /the merge lands paths no chain link changed \(a stale copy from the lane\):\n\s*functions\/src\/z\.js/;
+  // The merge-shape rule refuses the pick before any receipt or chain lookup, in the hook and in range mode: a lower
+  // link that changed z must not make this pick (which drops dev/build's fix) look reviewed.
+  const reason = /must keep both sides[^\n]*functions\/src\/z\.js/;
   assert.match(outputOf(hook), reason);
   ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
   const range = checkRange(repo, `${before}..HEAD`);
   assert.notEqual(range.status, 0);
-  // In range mode the merge-shape rule refuses the pick before any receipt lookup; the hook, with no range start,
-  // still refuses it through the chain's landing judgment.
-  assert.match(outputOf(range), new RegExp(`${reason.source}|a merge on the integration line must keep both sides[^\\n]*functions/src/z\\.js`));
+  assert.match(outputOf(range), reason);
 });
 
 test("N10 a chain longer than the cap", (t) => {

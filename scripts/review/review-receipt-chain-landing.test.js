@@ -53,14 +53,14 @@ test("N16 a mixed chain does not land a revert of a dev/build fix through a self
   git(repo, "checkout", "lane", "--", "functions/src/z.js");
   const hook = sh(repo, "commit", "-m", "merge lane");
   assert.notEqual(hook.status, 0, outputOf(hook));
-  const reason = /not docs or tests:\n\s*functions\/src\/z\.js/;
+  // The keep-both rule runs before any receipt or chain lookup in both modes: a lower link that changed z must not
+  // make this pick (which drops dev/build's fix) look reviewed.
+  const reason = /must keep both sides[^\n]*functions\/src\/z\.js/;
   assert.match(outputOf(hook), reason);
   ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
   const range = checkRange(repo, `${before}..HEAD`);
   assert.notEqual(range.status, 0);
-  // Range mode refuses the pick through the merge-shape rule before any receipt lookup; the hook, with no range
-  // start, still refuses it through the chain's landing judgment.
-  assert.match(outputOf(range), /(not docs or tests|must keep both sides)[^\n]*functions\/src\/z\.js/);
+  assert.match(outputOf(range), reason);
 });
 
 test("N16b a mixed chain does not land the removal of a dev/build test through a self link", (t) => {
@@ -80,11 +80,11 @@ test("N16b a mixed chain does not land the removal of a dev/build test through a
   git(repo, "checkout", "lane", "--", "functions/test/t.test.js");
   const hook = sh(repo, "commit", "-m", "merge lane");
   assert.notEqual(hook.status, 0, outputOf(hook));
-  assert.match(outputOf(hook), /removes or renames tests/);
+  assert.match(outputOf(hook), /must keep both sides[^\n]*functions\/test\/t\.test\.js/);
   ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
   const range = checkRange(repo, `${before}..HEAD`);
   assert.notEqual(range.status, 0);
-  assert.match(outputOf(range), /(removes or renames tests|must keep both sides)[^\n]*functions\/test\/t\.test\.js/);
+  assert.match(outputOf(range), /must keep both sides[^\n]*functions\/test\/t\.test\.js/);
 });
 
 // Finding 3: a chain in the plain path is judged on what lands, base..rev, as a single self receipt is. X merges the
@@ -107,8 +107,8 @@ test("N17 a train merge does not land a stale code pick through a self chain", (
   ok(link(repo, `${a}..HEAD`, { self: true }));
   const range = checkRange(repo, `${d0}..HEAD`);
   assert.notEqual(range.status, 0, outputOf(range));
-  // The merge adds docs/m.md of its own, which the merge-shape rule refuses before any receipt lookup; the stale z
-  // it also takes would refuse later, through the chain's landing judgment.
+  // The merge adds docs/m.md of its own, which the own-content rule refuses before any chain lookup. The chain's
+  // landing judgment still runs for the shapes no merge-shape rule covers (the octopus in N17b).
   assert.match(outputOf(range), /may not add content of its own[\s\S]*docs\/m\.md/);
 });
 
@@ -160,7 +160,7 @@ for (const d1Newer of [true, false]) {
     nohook(repo, "merge", "--no-ff", "-m", "merge a", a);
     commitFiles(repo, "dev/build fixes z", { "functions/src/z.js": "v2\n" });
     assert.equal(git(repo, "merge-base", "--all", "HEAD", a2).split("\n").length, 2);
-    pickRefusedEverywhere(repo, "lane", (r) => git(r, "checkout", "lane", "--", "functions/src/z.js"), /(not docs or tests|must keep both sides)[\s\S]*?functions\/src\/z\.js/);
+    pickRefusedEverywhere(repo, "lane", (r) => git(r, "checkout", "lane", "--", "functions/src/z.js"), /must keep both sides[^\n]*functions\/src\/z\.js/);
   });
 }
 
@@ -246,4 +246,31 @@ test("N20b a chain does not land a hooks file revert behind names that end in a 
   commitFiles(repo, "dev/build fixes the hook", {});
   pickRefusedEverywhere(repo, "lane", (r) => bashIn(r, `git checkout lane -- "$(printf 'docs/a\\303z/hooks/h\\303')"`),
     /not docs or tests:\n\s*.*hooks/);
+});
+
+// The hook's receipt loop used to let one independent receipt of the merged lane's tip cover a merge that takes the
+// lane's stale copy, because keeps_both_sides ran only in range mode. The hook must refuse that merge too.
+test("N21 the hook refuses a pick that one independent receipt of the lane tip covers", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  commitFiles(repo, "z", { "functions/src/z.js": "old\n" });
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const a = commitFiles(repo, "A code", { "functions/src/z.js": "lane\n", "functions/src/a.js": "1\n" });
+  const c = commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${d0}..${c}`));
+  git(repo, "checkout", "-q", "dev/build");
+  ok(sh(repo, "-c", "core.hooksPath=/dev/null", "merge", "--no-ff", "-m", "merge a", a));
+  commitFiles(repo, "dev/build fixes z", { "functions/src/z.js": "fixed\n" });
+  const before = git(repo, "rev-parse", "HEAD");
+  git(repo, "config", "core.hooksPath", hooksPath);
+  ok(sh(repo, "merge", "--no-commit", "--no-ff", "lane"));
+  git(repo, "checkout", "lane", "--", "functions/src/z.js");
+  const reason = /must keep both sides[^\n]*functions\/src\/z\.js/;
+  const hook = sh(repo, "commit", "-m", "merge lane");
+  assert.notEqual(hook.status, 0, outputOf(hook));
+  assert.match(outputOf(hook), reason);
+  ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
+  const range = checkRange(repo, `${before}..HEAD`);
+  assert.notEqual(range.status, 0);
+  assert.match(outputOf(range), reason);
 });

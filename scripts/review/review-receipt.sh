@@ -58,26 +58,6 @@ field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
-# Paths where a merge commit holds content that neither parent had: an added or removed line in every parent's column
-# (a conflict resolution that only keeps lines from the sides shows none), a binary, or a mode-only change.
-merge_own_paths() {
-  local parents
-  parents="$(git rev-list --parents -n 1 "$1" | wc -w | tr -d ' ')"
-  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | LC_ALL=C n="$((parents - 1))" awk 'BEGIN { n = ENVIRON["n"] + 0 }
-    BEGIN { for (i = 0; i < n; i++) { plus = plus "+"; minus = minus "-" } }
-    function flush() { if (path != "" && (own || !hunk)) print path }
-    /^diff --cc / { flush(); path = substr($0, 11); own = 0; hunk = 0; next }
-    /^Binary files .*differ$/ && !hunk { own = 1; next }
-    /^@@/ { hunk = 1; next }
-    hunk { p = substr($0, 1, n); if (p == plus || p == minus) own = 1 }
-    END { flush() }'
-}
-
-own_content_message() {
-  printf 'a merge on the integration line may not add content of its own, but %s does in:\n%s\nresolve the conflict on the lane (merge dev/build into the lane) and get that receipted' \
-    "$1" "$(printf '%s\n' "$2" | sed 's/^/  /')"
-}
-
 # An independent receipt at this head that is not APPROVE: a lane may not self-approve past it.
 independent_rejection() {
   local file="$RECEIPTS_DIR/$1.json"
@@ -247,8 +227,10 @@ verify_with() {
       own_fail="$(own_content_message "${rev_sha:0:12}" "$own_paths")"
     elif [ "$shape" = pull ] && ! is_clean_merge "$rev_sha" "$first_parent" "$merged_parent"; then
       own_fail="$(clean_merge_message "${rev_sha:0:12}")"
-    elif [ "$shape" = line ] && [ -n "$RANGE_BASE" ] && ! keeps_both_sides "$rev_sha" "$first_parent" "$merged_parent"; then
-      # Before any receipt lookup, so no way of covering the merged parent can land a merge that drops a side.
+    elif [ "$shape" = line ] && { [ -n "$RANGE_BASE" ] || [ -n "${MERGE_TREE_CHECK:-}" ]; } && ! keeps_both_sides "$rev_sha" "$first_parent" "$merged_parent"; then
+      # Before any receipt lookup, so no way of covering the merged parent can land a merge that drops a side. This
+      # runs for the merge being committed (MERGE_TREE_CHECK) as well as for a range, so a receipt of the merged
+      # parent or a chain over it cannot land a pick that drops the first parent's change.
       own_fail="$(clean_merge_message "${rev_sha:0:12}" line)"
       line_fail=1
     else
@@ -475,8 +457,9 @@ cmd_verify_merge() {
   done
   # merge-base..merged is not what this commit lands: the index can take the lane's copy of a file dev/build changed,
   # and in a criss-cross git may pick the base that hides a revert. Check the commit about to be made the way range
-  # mode checks the merge commit once made, so a self receipt is judged on HEAD..merge and both modes agree.
-  [ -z "$tmp" ] || cmd_verify --base "$head_sha" "$tmp" >/dev/null
+  # mode checks the merge commit once made: a self receipt is judged on HEAD..merge, either mode refuses a merge that
+  # drops a side, and both modes agree.
+  [ -z "$tmp" ] || MERGE_TREE_CHECK=1 cmd_verify --base "$head_sha" "$tmp" >/dev/null
 }
 
 cmd_range() {
