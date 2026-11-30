@@ -634,6 +634,6 @@
     "from": "js: check on a branch outside the rule or the registry is refused",
     "to": "js: check grades any well-formed lane branch and refuses one outside the rule",
     "reason": "check answers what a diff needs, so it now applies the branch shape rule only; the area registry is start's vocabulary. The test keeps the outside-the-rule refusal and adds that an unregistered but well-formed area (feat/guide-x) is graded.",
-    "commit": "0000000"
+    "commit": "277a32b4763fc11d2039fcb3d17e209b158d5959"
   }
 ]
