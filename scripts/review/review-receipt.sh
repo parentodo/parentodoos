@@ -174,6 +174,7 @@ cmd_record() {
     report_rule "$report" "$head_sha" "$verdict" || fail "$RULE_REASON"
   else
     identity_rule "$reviewer" "$author" || fail "$RULE_REASON"
+    reviewer_session_rule "$reviewer" || fail "$RULE_REASON"
     case "$reviewer" in human:*)
       ! recorder_is_agent || fail "REVIEWER-ID: an agent session cannot record a review by a person ($reviewer). Fix: the person runs this command in their own terminal, or an agent reviewer is recorded with its own agent:<runtime>:<id>." ;;
     esac

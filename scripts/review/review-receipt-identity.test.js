@@ -294,3 +294,40 @@ test("direct-exempt --staged judges the staged change by the direct-commit rule"
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /the staged change changes files that are not docs or tests:\n\s+functions\/src\/a\.js/);
 });
+
+// 2026-11-30: two lanes recorded independent receipts whose reviewer was their own Claude Code subagent (oracle-141,
+// prereview-k8). A subagent runs inside the session that spawned it, so its review is not a separate session.
+const SUBAGENT_REVIEWERS = ["a79153c6dbc062ad7", "ae4440bc18f09d3ca"];
+const CLAUDE_AUTHOR = "agent:claude:11111111-2222-4333-8444-555555555555";
+
+// Stamp the report for a Claude reviewer: report_rule needs the reviewer id and head, but stampReport hardcodes the
+// fixture reviewer, so this writes the lines the claude receipt needs instead.
+function claudeRecord(t, reviewer, author = CLAUDE_AUTHOR) {
+  const { repo, range, head, report } = lane(t);
+  fs.appendFileSync(report, `Reviewed head: ${head} Reviewer: ${reviewer}\n`);
+  return { result: recordAs(repo, range, { reviewer, author }), repo };
+}
+
+test("record refuses a Claude Code subagent id as the reviewer and writes no receipt", (t) => {
+  for (const sub of SUBAGENT_REVIEWERS) {
+    const { result, repo } = claudeRecord(t, `agent:claude:${sub}`);
+    refused(result, /REVIEWER-ID: .* is a Claude Code subagent id, not an independent session/, repo);
+  }
+});
+
+test("record refuses a Claude reviewer id that is not a session UUID", (t) => {
+  const { result, repo } = claudeRecord(t, "agent:claude:not-a-session");
+  refused(result, /REVIEWER-ID: .* is not a Claude Code session id/, repo);
+});
+
+test("record accepts a Claude Code session id as the reviewer", (t) => {
+  for (const id of ["63028a29-4621-4b22-8e8f-7aa077e37fa9", "63028a2946214b228e8f7aa077e37fa9"]) {
+    const { result } = claudeRecord(t, `agent:claude:${id}`);
+    assert.equal(result.status, 0, result.stderr);
+  }
+});
+
+test("record still accepts a prime-agent reviewer id", (t) => {
+  const { result } = claudeRecord(t, "agent:prime-agent:01a2257a-6b28-745e-bf4c-84bc2c1d0d15");
+  assert.equal(result.status, 0, result.stderr);
+});

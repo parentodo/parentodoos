@@ -10,7 +10,7 @@ landed_before_hardening() {
 }
 
 RULE_REASON=""
-IDENTITY_FORMS='agent:<runtime>:<id> (the id the runtime gave that session or subagent, for example agent:claude:<agentId of the Agent tool result> or agent:codex:<thread id>) or human:<name>'
+IDENTITY_FORMS='agent:<runtime>:<id> (the id the runtime gave the reviewing session, for example agent:claude:<the 32-hex or dashed UUID session id of a separate Claude Code session> or agent:codex:<thread id>) or human:<name>'
 
 valid_identity() {
   [[ "$1" =~ ^agent:[a-z0-9][a-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]{5,}$ ]] || [[ "$1" =~ ^human:[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
@@ -42,6 +42,32 @@ identity_rule() {
   fi
   if [ "$reviewer" = "$author" ]; then
     RULE_REASON="REVIEWER-ID: reviewer and author are both $reviewer, and an author cannot approve their own change. Fix: have a different session or a person review it, and record that reviewer's id."
+    return 1
+  fi
+  return 0
+}
+
+# A Claude Code agent (subagent) id is "a" plus 16 hex, for example a79153c6dbc062ad7. A subagent runs inside the
+# session that spawned it, so a receipt naming one records that session reviewing its own work, not a separate session.
+# A Claude Code session id is a 32-hex or an 8-4-4-4-12 dashed UUID. Only a runtime whose session ids we can recognize
+# is held to this shape; a codex, prime-agent or test id keeps the identity_rule shape alone.
+CLAUDE_SUBAGENT_ID='^[aA][0-9a-fA-F]{16}$'
+CLAUDE_SESSION_ID='^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$'
+reviewer_session_rule() {
+  local reviewer="$1" runtime id
+  case "$reviewer" in agent:*) ;; *) return 0 ;; esac
+  runtime="${reviewer#agent:}"; runtime="${runtime%%:*}"
+  id="${reviewer##*:}"
+  case "$runtime" in
+    claude|claude-code) ;;
+    *) return 0 ;;
+  esac
+  if [[ "$id" =~ $CLAUDE_SUBAGENT_ID ]]; then
+    RULE_REASON="REVIEWER-ID: the reviewer \"$reviewer\" is a Claude Code subagent id, not an independent session; it runs inside the session that spawned it, so its review is not separate. Fix: pass --reviewer agent:claude:<the 32-hex or dashed UUID session id of a separate Claude Code session>, or a prime-agent / codex reviewer."
+    return 1
+  fi
+  if ! [[ "$id" =~ $CLAUDE_SESSION_ID ]]; then
+    RULE_REASON="REVIEWER-ID: the reviewer \"$reviewer\" is not a Claude Code session id; expected a 32-hex or 8-4-4-4-12 dashed UUID, and a subagent id (\"a\" plus 16 hex) is not an independent session. Fix: pass --reviewer agent:claude:<the session id of a separate Claude Code session>, or a prime-agent / codex reviewer."
     return 1
   fi
   return 0
