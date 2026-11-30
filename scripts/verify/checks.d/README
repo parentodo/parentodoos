@@ -47,8 +47,9 @@ Who calls it, and on what content
 - The merge gate runs every check on the tree that lands, in the design and the full tier: the row
   "run-checks.sh --commit HEAD --except <ids>" of diff-risk.js GATES runs each check that no other row of the tier
   runs (verify-arch.sh runs 10, 11, 14 and 15; the functions phase of the full local-build row is check 50; the design
-  tier has no functions phase, so its row runs check 50 with every test). hook-tiers.test.js computes what the rows
-  of each tier reach and fails unless that is every file in this folder. A docs-tier landing has no gate.
+  tier has no functions phase, so its row runs check 50 with every test), and the full tier also runs every check
+  through its "run-checks.sh --all" row. hook-tiers.test.js computes what the rows of each tier reach and fails unless
+  that is every file in this folder. A docs-tier landing has no gate.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout. "--only <id>[,<id>...]" after
   any mode but --commit-msg runs only those checks, "--except <id>[,<id>...]" every check but those; an id with no
   check fails the run.
@@ -140,7 +141,8 @@ A check runs once per tree
   1000, goes. A pruned pass only means the check runs again.
 - The merge gate records the same passes and reads none (MERGE_GATE=true): local-build's functions phase is check 50
   and verify-arch.sh runs checks 10, 11, 14 and 15, both through "run-checks.sh --all --only <id>[,<id>]", and the
-  run-checks.sh row runs the rest through "--commit HEAD --except <ids>".
+  run-checks.sh row runs the rest through "--commit HEAD --except <ids>", and the full gate also runs every check
+  through its "run-checks.sh --all" row.
 
 Contract for one check
 - Path: scripts/verify/checks.d/<NN>-<name>.sh, two digits, lowercase name, executable bit committed (git add --chmod=+x).

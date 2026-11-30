@@ -56,6 +56,8 @@ const FULL = [
   "node scripts/verify/check-formal-model.js --gate",
   FULL_LOCAL_BUILD_ROW,
   FUNCTIONS_EMULATOR_ROW,
+  // Every git-hook check on the whole tree: a lane push runs the push-range checks over its range only.
+  "scripts/verify/run-checks.sh --all",
 ];
 
 // The run-checks.sh rows: every git-hook check on the tree that lands, less the ones another row of the tier runs

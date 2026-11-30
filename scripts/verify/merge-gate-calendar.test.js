@@ -69,7 +69,7 @@ test("--plan for a calendar change prints the tier B step, after the emulator su
   assert.ok(at >= 0, "no tier B step in the plan:\n" + plan.stdout);
   assert.equal(lines[at], "STEP=node functions/test/calendar-oracle/tier-b.js");
   assert.match(lines[at + 1] || "", /^AFTER=scripts\/verify\/run-functions-emulator-suite\.sh /);
-  assert.equal(lines.filter((line) => /^STEP=/.test(line)).length, 6, plan.stdout);
+  assert.equal(lines.filter((line) => /^STEP=/.test(line)).length, 7, plan.stdout);
 });
 
 test("the refusal of an unstamped calendar merge counts and lists tier B in its Fix", () => {
