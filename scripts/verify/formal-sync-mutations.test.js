@@ -36,7 +36,7 @@ test("a block whose to: line has no value parses (a mutant that deletes its from
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(lib, { recursive: true });
   for (const name of ["mutations.sh", "lib.sh"]) fs.copyFileSync(path.join(SKILL, name), path.join(dir, name));
-  fs.copyFileSync(path.resolve(__dirname, "../../scripts/verify/lib/mutation-runs.sh"), path.join(lib, "mutation-runs.sh"));
+  for (const name of ["mutation-runs.sh", "tla-toolchain.sh"]) fs.copyFileSync(path.resolve(__dirname, "../../scripts/verify/lib", name), path.join(lib, name));
   fs.writeFileSync(path.join(dir, "mutations.txt"), [
     "invariant: A",
     "cfg: A-decided.cfg",

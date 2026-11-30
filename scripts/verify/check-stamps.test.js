@@ -35,7 +35,7 @@ function sandbox(t) {
   const verify = path.join(repo, "scripts", "verify");
   fs.mkdirSync(path.join(verify, "checks.d"), { recursive: true });
   fs.mkdirSync(path.join(verify, "lib"), { recursive: true });
-  for (const file of ["run-checks.sh", "check-stamps.js", "lib/changed-paths.js"]) fs.copyFileSync(path.join(__dirname, file), path.join(verify, file));
+  for (const file of ["run-checks.sh", "lib/run-check.sh", "check-stamps.js", "lib/changed-paths.js"]) fs.copyFileSync(path.join(__dirname, file), path.join(verify, file));
   fs.writeFileSync(path.join(verify, "checks.d", "README"), "contract\n");
   for (const id of ALL_IDS) {
     const markers = MARKERS[id].map((l) => (l.startsWith("# run-checks: toolchain ") ? '# run-checks: toolchain echo "$TOOLCHAIN"' : l));

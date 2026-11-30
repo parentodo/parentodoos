@@ -419,7 +419,7 @@ test("the checks verify-arch.sh runs refuse each link of review r3, under --all,
   const real = ["14-symlinks", "15-ios-source-scans"];
   for (const [name, { files = {}, links, gitlink }] of Object.entries(R3_LINKS)) {
     const root = makeTree(t, { ...files, ...Object.fromEntries(Object.entries(links).map(([rel, link]) => [rel, { link }])) });
-    for (const file of ["run-checks.sh", "check-stamps.js", "check-ios-source-scans.js", "lib/changed-paths.js", ...real.map((id) => `checks.d/${id}.sh`)]) {
+    for (const file of ["run-checks.sh", "lib/run-check.sh", "check-stamps.js", "check-ios-source-scans.js", "lib/changed-paths.js", ...real.map((id) => `checks.d/${id}.sh`)]) {
       fs.mkdirSync(path.dirname(path.join(root, "scripts/verify", file)), { recursive: true });
       fs.copyFileSync(path.join(__dirname, file), path.join(root, "scripts/verify", file));
       fs.chmodSync(path.join(root, "scripts/verify", file), 0o755);

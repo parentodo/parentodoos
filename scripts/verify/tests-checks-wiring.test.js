@@ -15,6 +15,7 @@ const CHECKS = ["60-test-no-skip.sh", "61-test-hygiene.sh", "62-pinned-test-valu
 const FILES = [
   ...CHECKS.map((c) => "scripts/verify/checks.d/" + c),
   "scripts/verify/run-checks.sh",
+  "scripts/verify/lib/run-check.sh",
   "scripts/verify/check-test-no-skip.js",
   "scripts/verify/check-test-hygiene.js",
   "scripts/verify/check-pinned-test-values.js",
