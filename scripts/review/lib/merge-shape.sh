@@ -9,7 +9,7 @@ RANGE_BASE=""
 CLEAN_MERGE_ERROR=""
 on_integration_line() {
   if [ -n "$RANGE_BASE" ]; then is_ancestor "$RANGE_BASE" "$1"; return; fi
-  local integ; integ="$(git rev-parse --verify --quiet dev/build 2>/dev/null || true)"
+  local integ; integ="$(git rev-parse --verify --quiet refs/heads/dev/build 2>/dev/null || true)"
   [ -z "$integ" ] || is_ancestor "$1" "$integ"
 }
 
@@ -30,9 +30,11 @@ merge_shape() { # <first parent> <merged parent>
 # Paths where a merge commit holds content that neither parent had: an added or removed line in every parent's column
 # (a conflict resolution that only keeps lines from the sides shows none), a binary, or a mode-only change.
 merge_own_paths() {
-  local parents
+  local parents diff
   parents="$(git rev-list --parents -n 1 "$1" | wc -w | tr -d ' ')"
-  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | LC_ALL=C n="$((parents - 1))" awk 'BEGIN { n = ENVIRON["n"] + 0 }
+  diff="$(git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1")" \
+    || fail "MERGE-DIFF: git cannot read the diff of merge ${1:0:12} against its parents (its error is above), so what the merge adds of its own is unknown, at $1. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and check again."
+  printf '%s\n' "$diff" | LC_ALL=C n="$((parents - 1))" awk 'BEGIN { n = ENVIRON["n"] + 0 }
     BEGIN { for (i = 0; i < n; i++) { plus = plus "+"; minus = minus "-" } }
     function flush() { if (path != "" && (own || !hunk)) print path }
     /^diff --cc / { flush(); path = substr($0, 11); own = 0; hunk = 0; next }

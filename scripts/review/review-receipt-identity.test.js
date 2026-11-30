@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-const { REVIEWER, AUTHOR, stampReport, laneReport, git, run, makeRepo, commit, commitFiles, record, receiptDir } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, git, run, makeRepo, commit, commitFiles, record, receiptDir } = require("./review-receipt.fixture.js");
 
 // No agent marker in the environment: what a person's own terminal looks like.
 const TERMINAL = { AI_AGENT: "", CLAUDECODE: "", CLAUDE_CODE_SESSION_ID: "", CODEX_THREAD_ID: "", CODEX_SANDBOX: "", OPENCODE: "", CURSOR_AGENT: "", GEMINI_CLI: "" };
@@ -248,7 +248,8 @@ test("verify-report refuses a receipt written by hand with a free-text reviewer"
   fs.mkdirSync(receiptDir(repo), { recursive: true });
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", kind: "independent",
-    verdict: "APPROVE", reportPath: report, laneReportPath: report, recordedAt: new Date().toISOString(),
+    verdict: "APPROVE", reportPath: report, reportSha256: storeCopy(repo, report), laneReportPath: report, laneReportSha256: storeCopy(repo, report),
+    recordedAt: new Date().toISOString(),
   }, null, 2));
   const result = run(repo, ["verify-report", head]);
   assert.notEqual(result.status, 0);
@@ -258,10 +259,10 @@ test("verify-report refuses a receipt written by hand with a free-text reviewer"
 test("verify-report refuses when the report was replaced after the receipt was recorded", (t) => {
   const { repo, range, head, report } = lane(t);
   assert.equal(record(repo, range).status, 0);
-  fs.writeFileSync(report, "# review\n\nAPPROVE\n\nDONE-VERIFIED\n\nTest run with 4 tests\n\nUnproven: everything\n");
+  fs.writeFileSync(copyPath(repo, head), "# review\n\nAPPROVE\n\nDONE-VERIFIED\n\nTest run with 4 tests\n\nUnproven: everything\n");
   const result = run(repo, ["verify-report", head]);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /REPORT-HEAD/);
+  assert.match(result.stderr, /REPORT-COPY: the store copy .* no longer has sha256/);
 });
 
 test("range prints the merge base and HEAD as full SHAs for --range", (t) => {

@@ -2,13 +2,16 @@
 # Review receipts: a merge is impossible without an APPROVE receipt.
 #
 #   record --range <base>..<head> --reviewer <id> --author <id> --verdict <APPROVE|REQUEST_CHANGES> \
-#          --report <path> --evidence <lane report> [--allow-non-head]
+#          --report <path> --evidence <lane report> [--allow-non-head] [--merge-only]
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
-#   verify [--base <sha> [--range-base <sha>]] [<rev>]  # default rev: HEAD; --range-base: the start of the range rev landed in
+#   verify [--base <sha> [--range-base <sha>]] [--report] [<rev>]  # default rev: HEAD; --range-base: the start of the range rev landed in; --report also runs verify-report
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
 #   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
+#   export <base>..<head> --out <file>   # the receipts of heads in the range, with their report copies, as a tar
+#   import <file> [--replace]       # checks an export like record would, then adds it to this clone's store
+#   legacy-before                   # the dev/build commit a receipt without report copies must be in the history of
 #
 # An id is agent:<runtime>:<session or agent id> or human:<name>. Reviewer and author differ, an agent session
 # cannot record a human review, and the review report names the reviewer id and the head commit. The worktree is
@@ -27,6 +30,17 @@ set -euo pipefail
 PROG=review-receipt
 
 fail() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }
+
+# GIT_NO_REPLACE_OBJECTS turns off replace refs only: git still reads info/grafts, so a grafts file stops the run.
+export GIT_NO_REPLACE_OBJECTS=1
+# The pathspec env vars change what a pathspec such as ":(top)<path>" matches, and so where the legacy cutoff walk lands.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+GRAFTS="$(git rev-parse --path-format=absolute --git-path info/grafts)"
+[ ! -e "$GRAFTS" ] || fail "GRAFTS: $GRAFTS rewrites commit parents, so no ancestry test of a receipt can be trusted, at $GRAFTS:1. Fix: turn the grafts into replace refs with git replace --convert-graft-file (receipt checks ignore those), or delete the file."
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  SHALLOW="${GIT_SHALLOW_FILE:-$(git rev-parse --path-format=absolute --git-path shallow)}"
+  fail "SHALLOW: $SHALLOW cuts the history, so a commit it names has no parents and no ancestry test of a receipt can be trusted, at $SHALLOW:1. Fix: git fetch --unshallow, or unset GIT_SHALLOW_FILE when it names that file."
+fi
 
 COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
 RECEIPTS_DIR="${PARENTODO_REVIEW_RECEIPTS_DIR:-$COMMON_DIR/parentodo-review-receipts}"
@@ -51,13 +65,45 @@ source "$SCRIPT_DIR/lib/direct-exempt.sh"
 source "$SCRIPT_DIR/lib/receipt-chain.sh"
 # shellcheck source=scripts/review/lib/merge-shape.sh
 source "$SCRIPT_DIR/lib/merge-shape.sh"
+# shellcheck source=scripts/review/lib/legacy-cutoff.sh
+source "$SCRIPT_DIR/lib/legacy-cutoff.sh"
+# shellcheck source=scripts/review/lib/report-store.sh
+source "$SCRIPT_DIR/lib/report-store.sh"
+# shellcheck source=scripts/review/lib/merge-scope.sh
+source "$SCRIPT_DIR/lib/merge-scope.sh"
+# shellcheck source=scripts/review/lib/verify-report.sh
+source "$SCRIPT_DIR/lib/verify-report.sh"
 
-is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
+# git merge-base --is-ancestor exits 1 for "no"; any other non-zero exit is an error (git-merge-base(1)).
+is_ancestor() {
+  local rc=0 err
+  err="$(git merge-base --is-ancestor "$1" "$2" 2>&1)" || rc=$?
+  [ "$rc" -gt 1 ] || return "$rc"
+  git cat-file -e "$1^{commit}" 2>/dev/null && git cat-file -e "$2^{commit}" 2>/dev/null || return 1
+  printf '%s\n' "$err" >&2
+  fail "ANCESTRY: git cannot tell whether ${1:0:12} is an ancestor of ${2:0:12} (git exit $rc, its error is above), so no receipt check that rests on it can be trusted, at $1. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and check again."
+}
 
-field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
+# shellcheck source=scripts/review/lib/receipt-field.sh
+source "$SCRIPT_DIR/lib/receipt-field.sh"
+
+# git resolves any revision expression (gitrevisions), so a receipt sha must match FULL_SHA before git reads it.
+FULL_SHA='^[0-9a-f]{40}$'
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
+# A merge of more than two parents lands several lanes at once; a receipt covers one merged lane per merge, so it is
+# refused rather than left to guess which lane the receipt is for.
+octopus_fail() {
+  fail "OCTOPUS: $1 has more than two parents, and a receipt covers one merged lane per merge. Fix: undo that merge and merge each lane on its own (git merge --no-ff <lane>), each with its own receipt."
+}
+
+octopus_rule() {
+  local octopus
+  octopus="$(git rev-list --min-parents=3 -n 1 "$@")" \
+    || fail "WALK: git cannot walk $* (its error is above), so a merge of more than two parents in it cannot be ruled out. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and check again."
+  [ -z "$octopus" ] || octopus_fail "commit $octopus"
+}
 # An independent receipt at this head that is not APPROVE: a lane may not self-approve past it.
 independent_rejection() {
   local file="$RECEIPTS_DIR/$1.json"
@@ -68,12 +114,12 @@ independent_rejection() {
 is_self_receipt() { [ "$(field kind "$1")" = "self" ]; }
 
 usage() {
-  sed -n '2,24p' < "$0" | sed 's/^# \{0,1\}//' >&2
+  LC_ALL=C awk 'NR > 1 && !/^#/ { exit } NR > 1' < "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
 cmd_record() {
-  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0
+  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0 merge_only=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --range) [ $# -ge 2 ] || fail "--range needs a value"; range="$2"; shift 2 ;;
@@ -84,6 +130,7 @@ cmd_record() {
       --evidence) [ $# -ge 2 ] || fail "--evidence needs a value"; evidence="$2"; shift 2 ;;
       --allow-non-head) allow_non_head=1; shift ;;
       --self) self=1; shift ;;
+      --merge-only) merge_only=1; shift ;;
       *) fail "unknown argument: $1" ;;
     esac
   done
@@ -97,6 +144,7 @@ cmd_record() {
   case "$verdict" in APPROVE|REQUEST_CHANGES) ;; *) fail "verdict must be APPROVE or REQUEST_CHANGES" ;; esac
   [ -f "$report" ] || fail "report path does not exist: $report"
   [ -z "$evidence" ] || [ -f "$evidence" ] || fail "evidence path does not exist: $evidence"
+  tool_current_rule || fail "$RULE_REASON"
 
   local base head base_sha head_sha
   base="${range%%..*}"
@@ -111,6 +159,11 @@ cmd_record() {
   record_link_rules "$base_sha" "$head_sha" "$self" "$verdict" || fail "$CHAIN_REASON"
   if ! is_ancestor "$base_sha" "$head_sha"; then
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
+  fi
+
+  if [ "$merge_only" -eq 1 ]; then
+    [ "$self" -eq 0 ] || fail "MERGE-ONLY: a self receipt cannot be merge-only. Fix: record the short merge review as an independent receipt (--reviewer, --author, --evidence), or record the lane's own review with --self and no --merge-only."
+    merge_only_shape "$head_sha" "$base_sha" "--merge-only records a review of one merge of dev/build into a lane" || fail "$SCOPE_REASON"
   fi
 
   local kind=independent suffix="" lane_status=""
@@ -141,7 +194,10 @@ cmd_record() {
   fi
 
   mkdir -p "$RECEIPTS_DIR"
-  local out="$RECEIPTS_DIR/$head_sha$suffix.json" tmp
+  local out="$RECEIPTS_DIR/$head_sha$suffix.json" tmp report_sha lane_sha=""
+  store_report "$report"
+  report_sha="$STORED_SHA"
+  if [ -n "$evidence" ]; then store_report "$evidence"; lane_sha="$STORED_SHA"; fi
   tmp="$out.tmp.$$"
   {
     printf '{\n'
@@ -152,9 +208,12 @@ cmd_record() {
     [ -z "$author" ] || printf '  "author": "%s",\n' "$(json_escape "$author")"
     printf '  "recordedBy": "%s",\n' "$(json_escape "$(recorder_identity)")"
     printf '  "kind": "%s",\n' "$kind"
+    [ "$merge_only" -eq 0 ] || printf '  "scope": "merge",\n'
     printf '  "verdict": "%s",\n' "$verdict"
     printf '  "reportPath": "%s",\n' "$(json_escape "$report")"
+    printf '  "reportSha256": "%s",\n' "$report_sha"
     [ -z "$evidence" ] || printf '  "laneReportPath": "%s",\n' "$(json_escape "$evidence")"
+    [ -z "$lane_sha" ] || printf '  "laneReportSha256": "%s",\n' "$lane_sha"
     [ -z "$lane_status" ] || printf '  "laneStatus": "%s",\n' "$lane_status"
     printf '  "recordedAt": "%s"\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     printf '}\n'
@@ -166,11 +225,12 @@ cmd_record() {
 # verifies that some receipt covers [base_hint..rev]; base_hint defaults to rev's
 # own line so the check is "base is an ancestor of rev, rev is inside the receipt".
 cmd_verify() {
-  local base_hint="" rev="HEAD"
+  local base_hint="" rev="HEAD" with_report=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) [ $# -ge 2 ] || fail "--base needs a value"; base_hint="$2"; shift 2 ;;
       --range-base) [ $# -ge 2 ] || fail "--range-base needs a value"; RANGE_BASE="$(resolve_commit "$2")"; shift 2 ;;
+      --report) with_report=1; shift ;;
       -*) fail "unknown argument: $1" ;;
       *) rev="$1"; shift ;;
     esac
@@ -179,7 +239,12 @@ cmd_verify() {
 
   local rev_sha base_sha=""
   rev_sha="$(resolve_commit "$rev")"
-  if [ -n "$base_hint" ]; then base_sha="$(resolve_commit "$base_hint")"; fi
+  if [ -n "$base_hint" ]; then
+    base_sha="$(resolve_commit "$base_hint")"
+    octopus_rule "$rev_sha" "^$base_sha"
+  else
+    octopus_rule --no-walk "$rev_sha"
+  fi
 
   local -a found=() receipts=()
   local file
@@ -196,11 +261,28 @@ cmd_verify() {
   # A receipt the fast path cannot parse the way field() does lists nothing, so the full scan judges it.
   listed="$(covering_candidates "$rev_sha" "${found[@]}")" || listed=""
   while IFS= read -r file; do [ -z "$file" ] || candidates+=("$file"); done <<<"$listed"
-  if [ "${#candidates[@]}" -gt 0 ] && [ "${#candidates[@]}" -lt "${#found[@]}" ] \
-    && ( verify_with "$rev_sha" "$base_sha" "${candidates[@]}" ) 2>/dev/null; then
-    return 0
+  local out
+  if ! { [ "${#candidates[@]}" -gt 0 ] && [ "${#candidates[@]}" -lt "${#found[@]}" ] \
+    && out="$(verify_with "$rev_sha" "$base_sha" "${candidates[@]}" 2>/dev/null)"; }; then
+    out="$(verify_with "$rev_sha" "$base_sha" "${found[@]}")" || exit 1
   fi
-  verify_with "$rev_sha" "$base_sha" "${found[@]}"
+  local cover="${out##*$'\n'}"
+  printf '%s\n' "${out%$'\n'*}"
+  [ "$with_report" -eq 1 ] || return 0
+  local name report_judges_rev="" cover_is_named=""
+  landed_lane_head "$rev_sha"
+  [ -z "$LANDED_LANE" ] || report_judges_rev=1
+  for name in "$rev_sha" $LANDED_LANE; do
+    ! names_a_receipt "$name" || report_judges_rev=1
+    ! receipt_named "$cover" "$name" || cover_is_named=1
+  done
+  if [ -z "$report_judges_rev" ] || [ -n "$cover_is_named" ]; then
+    local scanned=""
+    for file in "${found[@]}"; do [ "$file" != "$cover" ] || scanned=1; done
+    [ -n "$scanned" ] || fail "verify chose $cover, which is no receipt file that verify read from $RECEIPTS_DIR"
+    receipt_reports "$cover" "$(field headSha "$cover")"
+  fi
+  [ -z "$report_judges_rev" ] || cmd_verify_report_one "$rev_sha"
 }
 
 verify_with() {
@@ -211,7 +293,7 @@ verify_with() {
   for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
-  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected="" line_fail=0 CHAIN_REASON="" CHAIN_LANDING_FAIL="" chain_tried=""
+  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" scope_fail="" own_fail="" rejected="" line_fail=0 CHAIN_REASON="" CHAIN_LANDING_FAIL="" chain_tried=""
   # A line or pull merge changes nothing of its own, so the receipt of its merged side covers it. A lane merge needs
   # its own receipt.
   local parent_list first_parent merged_parent own_paths shape=lane
@@ -225,6 +307,9 @@ verify_with() {
     own_paths="$(merge_own_paths "$rev_sha")"
     if [ -n "$own_paths" ]; then
       own_fail="$(own_content_message "${rev_sha:0:12}" "$own_paths")"
+    elif is_ancestor "$merged_parent" "$first_parent"; then
+      # git merge makes no commit for a head it already has; git commit-tree does, and lands no change of that head.
+      own_fail="the merged parent ${merged_parent:0:12} of ${rev_sha:0:12} is already in its first parent ${first_parent:0:12}, so the merge lands nothing of that lane and the lane's receipt cannot cover it. Fix: undo the merge and land the change through a lane with its own receipt."
     elif [ "$shape" = pull ] && ! is_clean_merge "$rev_sha" "$first_parent" "$merged_parent"; then
       own_fail="$(clean_merge_message "${rev_sha:0:12}")"
     elif [ "$shape" = line ] && { [ -n "$RANGE_BASE" ] || [ -n "${MERGE_TREE_CHECK:-}" ]; } && ! keeps_both_sides "$rev_sha" "$first_parent" "$merged_parent"; then
@@ -238,13 +323,15 @@ verify_with() {
         [ "$(field verdict "$file")" = "APPROVE" ] || continue
         r_base="$(field baseSha "$file")"
         r_head="$(field headSha "$file")"
-        [ -n "$r_base" ] && [ -n "$r_head" ] || continue
+        [[ "$r_base" =~ $FULL_SHA ]] && [[ "$r_head" =~ $FULL_SHA ]] || continue
+        receipt_named "$file" "$r_head" || continue
         is_ancestor "$r_base" "$merged_parent" || continue
         is_ancestor "$merged_parent" "$r_head" || continue
         # The merge lands what the merged parent has and the first parent lacks, and a receipt base the first parent
         # already contains leaves none of that out. --base from verify-merge is merge-base(first, merged), so this is
         # the same test there; a range start (check-review-receipts A..B) can sit before a lane that branched later.
         if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$first_parent"; then continue; fi
+        merge_scope_rule "$file" "$merged_parent" || { scope_fail="${scope_fail:-$SCOPE_REASON}"; continue; }
         if is_self_receipt "$file"; then
           [ -z "$(independent_rejection "$r_head")" ] || continue
           # Judge exactly what the merge lands: its first parent against the merge commit. A range start before the
@@ -252,8 +339,8 @@ verify_with() {
           # lane's copy of a file dev/build changed, or a criss-cross where git picks the base that hides a revert.
           self_eligible "$first_parent" "$rev_sha" || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
         fi
-        printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n' \
-          "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
+        printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n%s\n' \
+          "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}" "$file"
         return 0
       done
       # A stacked landing is covered by a contiguous chain of receipts that no lone receipt covers.
@@ -267,7 +354,8 @@ verify_with() {
     r_base="$(field baseSha "$file")"
     r_head="$(field headSha "$file")"
     r_verdict="$(field verdict "$file")"
-    [ -n "$r_base" ] && [ -n "$r_head" ] || fail "malformed receipt: $file"
+    [[ "$r_base" =~ $FULL_SHA ]] && [[ "$r_head" =~ $FULL_SHA ]] || fail "malformed receipt: $file (baseSha and headSha must be full commit SHAs, as record writes them)"
+    receipt_named "$file" "$r_head" || continue
     # A receipt only explains a failure when it is about this rev: it covers rev (so its base is what is wrong) or it
     # starts and ends on rev's line before rev (so it stops short). Any other receipt is some other lane's.
     if ! is_ancestor "$rev_sha" "$r_head"; then
@@ -278,14 +366,21 @@ verify_with() {
       base_fail="${base_fail:-$file}"
       continue
     fi
+    local judge_base="${base_sha:-$r_base}"
     if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$base_sha"; then
-      base_fail="${base_fail:-$file}"
-      continue
+      if [ "$base_sha" = "$first_parent" ] && [ "$r_base" = "$merged_parent" ] \
+        && on_integration_line "$merged_parent" && ! on_integration_line "$first_parent"; then
+        judge_base="$merged_parent"
+      else
+        base_fail="${base_fail:-$file}"
+        continue
+      fi
     fi
     if [ "$r_verdict" != "APPROVE" ]; then
       verdict_fail="${verdict_fail:-$file}"
       continue
     fi
+    merge_scope_rule "$file" "$rev_sha" || { scope_fail="${scope_fail:-$SCOPE_REASON}"; continue; }
     if is_self_receipt "$file"; then
       # A self receipt may not cover a line merge that keeps_both_sides refused: its own range can read as docs-only
       # while the merge drops the merged parent's change, so only an independent receipt of the merge covers it.
@@ -295,12 +390,12 @@ verify_with() {
         verdict_fail="${verdict_fail:-$rejected}"
         continue
       fi
-      if ! self_eligible "${base_sha:-$r_base}" "$rev_sha"; then
+      if ! self_eligible "$judge_base" "$rev_sha"; then
         self_fail="${self_fail:-$SELF_REASON}"
         continue
       fi
     fi
-    printf '%s: APPROVE receipt %s covers %s..%s\n' "$PROG" "$r_base" "$r_head" "$rev_sha"
+    printf '%s: APPROVE receipt %s covers %s..%s\n%s\n' "$PROG" "$r_base" "$r_head" "$rev_sha" "$file"
     return 0
   done
   if [ -n "$base_sha" ] && [ -z "$chain_tried$own_fail" ] && chain_cover "$rev_sha" "$base_sha" "$rev_sha" "$rev_sha"; then return 0; fi
@@ -311,6 +406,9 @@ verify_with() {
   fi
   if [ -n "$self_fail" ]; then
     fail "$self_fail"
+  fi
+  if [ -n "$scope_fail" ]; then
+    fail "$scope_fail"
   fi
   if [ -n "$own_fail" ]; then
     fail "$own_fail"
@@ -324,119 +422,12 @@ verify_with() {
   fail "no receipt for $rev_sha ($RECEIPTS_DIR has none that apply)${CHAIN_REASON:+ (chain: $CHAIN_REASON)}"
 }
 
-merged_heads_into() {
-  local var_name="$1"
-  local -a heads=()
-  local merge_head sha
-  if merge_head="$(git rev-parse --verify --quiet MERGE_HEAD)"; then
-    heads+=("$merge_head")
-  else
-    # git deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha>=<ref> instead.
-    while IFS= read -r sha; do heads+=("$sha"); done \
-      < <(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,64\}\)=.*/\1/p')
-  fi
-  eval "$var_name=(\${heads[@]+\"\${heads[@]}\"})"
-}
-
-cmd_verify_report() {
-  local -a targets=()
-  if [ $# -gt 0 ]; then
-    targets=("$1")
-  else
-    merged_heads_into targets
-    [ "${#targets[@]}" -gt 0 ] || fail "verify-report: pass a commit, or run it during a merge (MERGE_HEAD/GITHEAD_* are missing)"
-  fi
-  local rev rev_sha
-  for rev in "${targets[@]}"; do
-    if [ $# -gt 0 ]; then
-      cmd_verify_report_one "$rev"
-    else
-      cmd_verify_report_one "$rev" "$(git merge-base HEAD "$rev")"
-    fi
-  done
-}
-
-cmd_verify_report_one() {
-  local rev="${1:-HEAD}" landing_from="${2:-}" landing_to="${3:-}" rev_sha file report_path
-  rev_sha="$(resolve_commit "$rev")"
-  local covering="" self_fail=""
-  for file in "$RECEIPTS_DIR"/*.json; do
-    [ -f "$file" ] || continue
-    ! is_self_receipt "$file" || continue
-    if [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; then covering="$file"; break; fi
-  done
-  if [ -z "$covering" ]; then
-    for file in "$RECEIPTS_DIR"/*.json; do
-      [ -f "$file" ] || continue
-      is_self_receipt "$file" || continue
-      { [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; } || continue
-      [ -z "$(independent_rejection "$rev_sha")" ] || continue
-      if self_eligible "${landing_from:-$(field baseSha "$file")}" "${landing_to:-$rev_sha}"; then covering="$file"; break; fi
-      self_fail="${self_fail:-$SELF_REASON}"
-    done
-  fi
-  if chain_reports_for "$rev_sha" "$landing_from" "$landing_to" "$covering"; then return; fi
-  [ -n "$covering" ] || [ -z "$self_fail" ] || fail "$self_fail"
-  if [ -z "$covering" ]; then
-    # A lane merging dev/build often merges a merge commit made there. verify accepts such a merge through the
-    # receipt of its merged parent when the merge adds nothing of its own, so the report checked is that receipt's.
-    local parent_list first_parent merged_parent
-    parent_list="$(git rev-list --parents -n 1 "$rev_sha" | cut -d' ' -f2-)"
-    if [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ]; then
-      first_parent="${parent_list%% *}"
-      merged_parent="${parent_list#* }"
-      if on_integration_line "$first_parent" && [ -z "$(merge_own_paths "$rev_sha")" ]; then
-        printf '%s: %s is a merge on dev/build; checking the report of its merged parent %s\n' \
-          "$PROG" "${rev_sha:0:12}" "${merged_parent:0:12}"
-        cmd_verify_report_one "$merged_parent" "$first_parent" "$rev_sha"
-        return
-      fi
-    fi
-  fi
-  [ -n "$covering" ] || fail "no APPROVE receipt names $rev_sha, so its report cannot be checked"
-  report_path="$(field reportPath "$covering")"
-  [ -f "$report_path" ] || fail "the receipt names $report_path but that file does not exist; the review evidence is gone"
-  if [ "$(wc -l <"$report_path")" -lt 5 ]; then
-    fail "$report_path is under five lines; a review that short cannot name what it read"
-  fi
-  grep -qaE 'APPROVE|approve|APPROVED' < "$report_path" \
-    || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
-  local lane_path legacy=0
-  lane_path="$(field laneReportPath "$covering")"
-  ! landed_before_hardening "$rev_sha" || legacy=1
-  if [ "$legacy" -eq 0 ]; then
-    if is_self_receipt "$covering"; then
-      report_rule "$report_path" "$rev_sha" APPROVE || fail "$RULE_REASON"
-    else
-      identity_rule "$(field reviewer "$covering")" "$(field author "$covering")" || fail "$RULE_REASON (receipt $covering; record it again)"
-      report_rule "$report_path" "$rev_sha" APPROVE "$(field reviewer "$covering")" || fail "$RULE_REASON"
-    fi
-  fi
-  if is_self_receipt "$covering"; then
-    [ -z "$lane_path" ] || [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
-  elif [ -z "$lane_path" ] && [ "$legacy" -eq 1 ]; then
-    legacy_lane_report_rule "$covering" "" || fail "$RULE_REASON"
-    printf '%s: warning: %s has no laneReportPath; the lane evidence is unverified (legacy receipt)\n' \
-      "$PROG" "$covering" >&2
-  elif [ -z "$lane_path" ]; then
-    fail "LANE-REPORT: $covering names no lane report, so nothing shows the tests ran. Fix: record the receipt again with --evidence <lane report>."
-  else
-    [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
-    if [ -n "$(field laneStatus "$covering")" ]; then
-      lane_status_line_rule "$lane_path" "$(field headSha "$covering")" || fail "$RULE_REASON"
-      printf '%s: lane report %s carries DONE-VERIFIED: executed=%s\n' "$PROG" "$lane_path" "$LANE_EXECUTED"
-    else
-      legacy_lane_report_rule "$covering" "$lane_path" || fail "$RULE_REASON"
-      printf '%s: lane report %s carries DONE-VERIFIED: %s\n' "$PROG" "$lane_path" "$LANE_COUNT"
-    fi
-  fi
-  printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$rev_sha"
-}
 
 cmd_verify_merge() {
   local -a merged_heads=()
   merged_heads_into merged_heads
   [ "${#merged_heads[@]}" -gt 0 ] || fail "no merge in progress: MERGE_HEAD and GITHEAD_* are missing"
+  [ "${#merged_heads[@]}" -eq 1 ] || octopus_fail "the merge in progress"
 
   local head_sha merge_base merged tmp=""
   head_sha="$(resolve_commit HEAD)"
@@ -448,7 +439,7 @@ cmd_verify_merge() {
     tmp="$(GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-review-receipt}" GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-review-receipt@localhost}" \
       GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-review-receipt}" GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-review-receipt@localhost}" \
       git commit-tree "$tree" "${commit_parents[@]}" -m tmp)" || fail "cannot build the merge commit to check what it adds"
-    own_paths="$(merge_own_paths "$tmp")"
+    own_paths="$(merge_own_paths "$tmp")" || exit 1
     [ -z "$own_paths" ] || fail "$(own_content_message "the merge in progress" "$own_paths")"
   fi
   for merged in "${merged_heads[@]}"; do
@@ -463,7 +454,7 @@ cmd_verify_merge() {
 }
 
 cmd_range() {
-  local base="${1:-dev/build}" merge_base
+  local base="${1:-refs/heads/dev/build}" merge_base
   resolve_commit "$base" >/dev/null
   merge_base="$(git merge-base "$base" HEAD)" || fail "HEAD and $base share no history"
   printf '%s..%s\n' "$merge_base" "$(resolve_commit HEAD)"
@@ -480,6 +471,9 @@ case "$command" in
   verify-merge) cmd_verify_merge ;;
   verify-report) cmd_verify_report "$@" ;;
   direct-exempt) cmd_direct_exempt "$@" ;;
+  export) cmd_export "$@" ;;
+  import) cmd_import "$@" ;;
+  legacy-before) cmd_legacy_before ;;
   ""|-h|--help) usage ;;
-  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|direct-exempt)" ;;
+  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|direct-exempt|export|import|legacy-before)" ;;
 esac

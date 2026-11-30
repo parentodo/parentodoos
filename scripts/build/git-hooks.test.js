@@ -502,6 +502,26 @@ test("pre-push lets main and prod/build take a commit that is already on the rem
   }
 });
 
+// Pre-review attack r4 P2: git reads a grafts file even with replace refs off, so a grafts line that puts a commit under
+// the remote dev/build let main and prod/build take it with no receipt check.
+test("pre-push refuses every push while a grafts file can rewrite which commits the remote dev/build holds", (t) => {
+  const { hooks } = hookTree(t);
+  const { repo, ok, commit } = repoWithRemote(t);
+  const base = ok("rev-parse", "HEAD");
+  const tip = commit("docs/note.md", "note\n", "docs: note");
+  ok("push", "-q", "fixture", "dev/build");
+  ok("checkout", "-q", "-b", "lane", base);
+  const head = commit("functions/src/a.js", "module.exports = 1;\n", "feat(functions): a");
+  fs.writeFileSync(path.join(repo, ".git/info/grafts"), `${tip} ${base} ${head}\n`);
+  for (const branch of ["main", "prod/build"]) {
+    const result = spawnSync("bash", [path.join(hooks, "pre-push"), "fixture", "unused-url"], {
+      cwd: repo, encoding: "utf8", env, input: `refs/heads/lane ${head} refs/heads/${branch} ${base}\n`,
+    });
+    assert.equal(result.status, 1, output(result));
+    assert.match(output(result), /GRAFTS: /);
+  }
+});
+
 // --- post-merge ---
 test("post-merge names an unreceipted fast-forward on dev/build and the command that undoes it", (t) => {
   const { hooks } = hookTree(t);
@@ -584,7 +604,7 @@ test("post-merge records nothing for a landing from an unrecorded tree or when t
 test("post-merge records nothing for a landing that changes the check harness and names the seed command", (t) => {
   const { runs, recorded, land, ok, repo, before, head } = landing(t, { files: { "scripts/verify/lib/changed-paths.js": "#!/usr/bin/env bash\nexit 1\n" } });
   fs.appendFileSync(path.join(repo, ".git/info/exclude"), "/report.md\n/lane-*.md\n");
-  fs.writeFileSync(path.join(repo, "report.md"), "# review\n");
+  fs.writeFileSync(path.join(repo, "report.md"), "# independent review\n\n- recommendation: APPROVE\n\n## DONE-VERIFIED\n\n✔ Test run with 4 tests in 1 suite passed after 0.200 seconds.\n");
   const receipt = recordReceipt(repo, `${before}..${head}`);
   assert.equal(receipt.status, 0, receipt.stderr);
   const merged = land();

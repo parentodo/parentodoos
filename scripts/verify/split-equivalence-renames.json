@@ -532,6 +532,48 @@
     "commit": "dbe980c2b2315b8dc4b95a46e76d6df5728cc255"
   },
   {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: LEGACY_BEFORE is c21b2131, the dev/build head that landed train C, and the policy doc names the same commit",
+    "to": "js: LEGACY_BEFORE is the dev/build head receipt-reports lands on, and the policy doc names the same commit",
+    "reason": "receipt-reports r5 merge (lead): the pin follows the dev/build head the lane lands on (train D b93f4fc6 now), so the title no longer names one sha and a pin move renames nothing",
+    "commit": "693b20628e3941902225ddc77983dabbde711234"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: LEGACY_BEFORE is in the history of local dev/build",
+    "removed": true,
+    "reason": "receipt-reports r6 unit 0 (lead order): LEGACY_BEFORE is no longer a pinned sha; lib/legacy-cutoff.sh computes it from the first-parent line of dev/build, so there is no pin to test. The fake-history tests in review-receipt-legacy-cutoff.test.js pin the computation.",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: LEGACY_BEFORE is the dev/build head receipt-reports lands on, and the policy doc names the same commit",
+    "removed": true,
+    "reason": "receipt-reports r6 unit 0 (lead order): LEGACY_BEFORE is no longer a pinned sha; lib/legacy-cutoff.sh computes it from the first-parent line of dev/build, so there is no pin to test. The fake-history tests in review-receipt-legacy-cutoff.test.js pin the computation.",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: a receipt with no report copies reads its paths only when its head is already in local dev/build",
+    "to": "js: a receipt with no report copies reads its paths when its head is in the history of LEGACY_BEFORE, and only whole",
+    "reason": "receipt-reports review r3 finding 1: the no-copy fallback is decided by the fixed LEGACY_BEFORE commit, not by live dev/build; the test now uses a real head under the pin, and the refusal of a landed head after the pin moved to its own test",
+    "commit": "f0aa5f49c9e7d31aedb41ec70997a6c8498c00a6"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: every receipt rule reads the one LEGACY_BEFORE of report-store.sh, with no second definition or copy of its sha",
+    "to": "js: no receipt rule names a commit sha outside the named pins, and LEGACY_BEFORE is not one of them",
+    "reason": "receipt-reports r6 unit 0 (lead order): with LEGACY_BEFORE computed there is no definition to count; the test keeps the guard against a bare commit sha in a rule, which now also refuses a LEGACY_BEFORE=<sha> line",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: the LEGACY_BEFORE pin of report-store.sh is a commit in this checkout's history",
+    "removed": true,
+    "reason": "receipt-reports r6 unit 0 (lead order): LEGACY_BEFORE is no longer a pinned sha; lib/legacy-cutoff.sh computes it from the first-parent line of dev/build, so there is no pin to test. The fake-history tests in review-receipt-legacy-cutoff.test.js pin the computation.",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
     "file": "scripts/review/review-receipt.test.js",
     "from": "js: verify-report fails when the lane report only claims 'Executed 0 tests'",
     "to": "js: a receipt frozen in the legacy list keeps the old lane report check, and only with its recorded bytes",

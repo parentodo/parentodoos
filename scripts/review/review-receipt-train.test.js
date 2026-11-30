@@ -465,10 +465,12 @@ test("range mode judges the commit that lands, not the one a replace ref shows",
   assert.deepEqual(problems, []);
 });
 
-test("range mode judges a pull in a shallow clone cut at the merge base", (t) => {
+test("range mode refuses a shallow clone cut at the merge base, for a clean pull and a -s ours pull", (t) => {
+  // The reports lane's fail-closed SHALLOW guard wins over the earlier rct expectation that a shallow clone still
+  // judged a pull: a cut hides the landings under it, so no range check in a shallow clone is trusted.
   const problems = [];
-  const pulls = { "a clean pull": [["--no-ff"], true], "a -s ours pull": [["-s", "ours"], false] };
-  for (const [how, [args, accepted]] of Object.entries(pulls)) {
+  const pulls = { "a clean pull": ["--no-ff"], "a -s ours pull": ["-s", "ours"] };
+  for (const [how, args] of Object.entries(pulls)) {
     const { repo, tip } = pullRepo(t, { origin: { "docs/a.md": "a from origin\n", "docs/bot.md": "bot\n" } });
     const merge = pullMerge(repo, ...args, "-m", "pull origin dev/build", tip);
     const clone = `${repo}-shallow`;
@@ -477,7 +479,7 @@ test("range mode judges a pull in a shallow clone cut at the merge base", (t) =>
     assert.equal(fs.readFileSync(path.join(clone, ".git/shallow"), "utf8").trim(), git(repo, "merge-base", `${merge}^1`, tip), `${how}: the clone stops at the merge base`);
     git(clone, "update-ref", "refs/remotes/origin/dev/build", tip);
     for (const [when, checked] of checkPull(clone, tip, merge, { PARENTODO_REVIEW_RECEIPTS_DIR: receiptDir(repo) })) {
-      const verdict = accepted ? checked.status === 0 : checked.status !== 0 && /git's clean merge/.test(outputOf(checked));
+      const verdict = checked.status !== 0 && /SHALLOW: /.test(outputOf(checked));
       if (!verdict) problems.push(`${how}, ${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
     }
   }
