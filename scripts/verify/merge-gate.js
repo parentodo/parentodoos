@@ -1,24 +1,36 @@
 #!/usr/bin/env node
-// MERGE-GATE: a merge into dev/build needs a passing gate for its exact tree, sized by
-// diff-risk.js: design-only changes need the design gate, calendar code the calendar gate (the full gate and calendar
-// oracle tier B), anything else the full gate.
-// run-merge-gate.sh runs the gate and records refs/gates/<tier>/<tree>; this file checks it.
+// MERGE-GATE: what lands on dev/build needs a passing gate for its exact tree. The tier tool sizes the gate from the
+// landing range: t0, t1 or t2 for docs, free tests and listed scripts, design or full for everything else, and
+// calendar (the full gate plus calendar oracle tier B) for calendar code, its oracle or its fixtures.
+// What the base of the range decides: the tier, the gate kind, which stamps cover it and the rows of a short gate.
+// This file reads scripts/verify/risk-tier.js from the base commit with git and runs that copy; a base without the
+// tool is T3 with the full gate. No other file takes part in that answer, scripts/review/lib/risk-tier.sh included.
+// What still runs as the tree under check holds it: this file, lib/changed-paths.js, diff-risk.js (the design and
+// full rows), run-checks.sh, check 74 and the hooks. A lane that rewrites one of those can still lower its own gate.
+// That limit is accepted: closing it needs a runner that lives outside the tree.
+// run-merge-gate.sh runs the gate and records the stamp; this file checks it. A design or full stamp is
+// refs/gates/<kind>/<tree>. A short stamp is refs/gates/<kind>/<tree>/<base sha>: its rows depend on the range.
 //   node scripts/verify/merge-gate.js --staged       a merge being committed on dev/build
 //   node scripts/verify/merge-gate.js --all          the commits a push adds to dev/build (pre-push sets
 //                                                    PARENTODO_PUSH_REF and PARENTODO_PUSH_BASE for each pushed ref)
-//   node scripts/verify/merge-gate.js --plan [base] [head]  print the tier and gate for head (default HEAD) vs base,
-//                                                    each STEP line followed by AFTER=<row> when it waits for that row
-//   node scripts/verify/merge-gate.js --record <tier>
+//   node scripts/verify/merge-gate.js --plan [base]  BASE=<sha>, the tier tool's lines for base..HEAD and the gate's
+//                                                    STEP lines, each followed by AFTER=<row> when it waits for that row
 "use strict";
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { classify, tierOf, afterFor, GATES, RANK } = require("./diff-risk");
+const { afterFor, GATES, classify } = require("./diff-risk");
 const { changedPaths, symlinks } = require("./lib/changed-paths");
 const gateRecord = require("./lib/gate-stamp");
 
 const INTEGRATION = "dev/build";
+const TIER_TOOL = "scripts/verify/risk-tier.js";
+const SHORT = ["t0", "t1", "t2"];
+const KINDS = [...SHORT, "design", "full", "calendar"];
+// The kinds a stamp of each gate must name: risk-tier.js COVERS, spelled here so this file needs no copy of the tier
+// tool to answer it (the base plan carries the same answer in ACCEPTS=; this table is for a raise and for land-ff).
+const ACCEPTS = { t0: SHORT.concat("full", "calendar"), t1: ["t1", "t2", "full", "calendar"], t2: ["t2", "full", "calendar"], design: ["design", "full", "calendar"], full: ["full", "calendar"], calendar: ["calendar"] };
 
 function git(cwd, args, allowFail = false, env = process.env) {
   const result = spawnSync("git", args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -30,19 +42,87 @@ function git(cwd, args, allowFail = false, env = process.env) {
 }
 
 const paths = (cwd, a, b) => changedPaths({ root: cwd, from: a + "..." + b });
+const treeOf = (cwd, rev) => git(cwd, ["rev-parse", rev + "^{tree}"]);
 
-const gateRef = (tier, tree) => "refs/gates/" + tier + "/" + tree;
-
-// The stamp refs that cover tier for tree, each with what it is (lib/gate-stamp.js): only "stamp" counts. A merge gate
-// row trusts no stamp, so under MERGE_GATE=true there is none to count.
-function stampStates(cwd, tier, tree) {
-  if (process.env.MERGE_GATE === "true") return [];
-  return Object.keys(RANK).filter((t) => RANK[t] >= RANK[tier]).map((t) => gateRef(t, tree)).map((ref) => [ref, gateRecord.state(cwd, ref)]);
+// The plan lines of base..head from the tier tool as base holds it, or the reason there are none. A replace ref is
+// local state that would swap the base's tool for another blob, so git reads without them.
+function basePlan(cwd, base, head) {
+  const options = { cwd, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" }, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
+  const tool = spawnSync("git", ["cat-file", "blob", base + ":" + TIER_TOOL], options);
+  if (tool.status !== 0) return { lines: [], why: "The base " + base.slice(0, 12) + " has no tier tool (" + TIER_TOOL + ")." };
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-tier-"));
+  try {
+    fs.writeFileSync(path.join(scratch, "risk-tier.js"), tool.stdout);
+    const run = spawnSync(process.execPath, [path.join(scratch, "risk-tier.js"), "--plan", base, head], options);
+    if (run.status === 0 && /^TIER=T[0-3]\nTOKENS=/.test(run.stdout)) return { lines: run.stdout.split("\n").filter(Boolean), why: "" };
+    return { lines: [], why: "The tier tool of the base " + base.slice(0, 12) + " gave no verdict." };
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
 }
-const stamped = (cwd, tier, tree) => stampStates(cwd, tier, tree).some(([, state]) => state === "stamp");
 
-// docs has no gate rows, so it needs no stamp. land-ff.sh asks this for a fast-forward of dev/build.
-const gatePassed = (cwd, tier, tree) => tier === "docs" || stamped(cwd, tier, tree);
+// A short gate must not hide what diff-risk.js knows about a changed doc: a doc a test reads needs the full gate, and a
+// doc that a symlink makes a view of calendar code needs the calendar gate (CALENDAR_PATHS, testReaders, reached). Those
+// paths are docs, the only non-test paths a short gate covers, so classify them and raise the gate. Tests keep their
+// short gate: classify rates every test full, and a free test is what t1 exists for.
+function raiseForDocs(cwd, base, head, plan) {
+  const docs = changedPaths({ root: cwd, from: base + ".." + head }).filter((file) => /^docs\//.test(file));
+  if (!docs.length || plan.gate === "calendar") return;
+  const raised = classify(docs, symlinks(cwd, head), { cwd, tree: head });
+  const target = { design: "design", full: "full", calendar: "calendar" }[raised.tier];
+  if (!target) return;
+  // Raise only when the doc's tier outranks the tool's gate, joined as risk-tier.js joins gates: calendar wins; a design
+  // gate with a test gate is full (the design rows run no script test); a full gate already runs every row.
+  const next = target === "calendar" ? "calendar" : target === "full" ? (SHORT.includes(plan.gate) || plan.gate === "design" ? "full" : null) : plan.gate === "t0" ? "design" : SHORT.includes(plan.gate) ? "full" : null;
+  if (!next || next === plan.gate) return;
+  plan.tier = "T3";
+  plan.gate = next;
+  plan.accepts = ACCEPTS[plan.gate];
+  plan.steps = GATES[plan.gate];
+  plan.reason = (raised.reasons[0] || "a changed doc needs the " + plan.gate + " gate") + " (the tier tool rated only docs)";
+  plan.lines = plan.lines.filter((line) => !line.startsWith("STEP=")).map((line) => (line.startsWith("TIER=") ? "TIER=T3" : line.startsWith("GATE=") ? "GATE=" + plan.gate : line.startsWith("ACCEPTS=") ? "ACCEPTS=" + plan.accepts.join(",") : line.startsWith("REASON=") ? "REASON=" + plan.reason : line));
+}
+
+// What base..head needs. Anything the base's tool does not say stays at the full gate.
+function planOf(cwd, base, head) {
+  const { lines, why } = basePlan(cwd, base, head);
+  const plan = { tier: "T3", gate: "full", accepts: ["full"], reason: why, steps: [], where: "", empty: false, lines: [] };
+  for (const line of lines) {
+    plan.lines.push(line);
+    const value = line.slice(line.indexOf("=") + 1);
+    if (line.startsWith("TIER=")) plan.tier = value;
+    else if (line.startsWith("GATE=") && KINDS.includes(value)) plan.gate = value;
+    else if (line.startsWith("ACCEPTS=")) plan.accepts = value.split(",").filter((kind) => KINDS.includes(kind));
+    else if (line.startsWith("REASON=")) plan.reason = value;
+    else if (line === "TOKENS=") plan.empty = true;
+    else if (line.startsWith("STEP=")) plan.steps.push(value);
+    else if (line.startsWith("HIT=") && !plan.where) plan.where = value.slice(0, value.lastIndexOf(" "));
+  }
+  if (!SHORT.includes(plan.gate)) plan.steps = GATES[plan.gate];
+  plan.empty = plan.empty && plan.tier === "T0";
+  if (!plan.empty) raiseForDocs(cwd, base, head, plan);
+  return plan;
+}
+
+const stampRef = (kind, tree, base) => "refs/gates/" + kind + "/" + tree + (SHORT.includes(kind) ? "/" + base : "");
+// A ref on its own is no stamp: gate-stamp.js reads "stamp" only for the annotated tag the gate wrote for this exact
+// ref, "foreign" for anything else, and "none" under MERGE_GATE (a gate row trusts no stamp). rev-parse would also
+// find a branch named refs/gates/<tier>/<tree> (refs/heads/refs/gates/...), which anyone can make.
+const covered = (cwd, kinds, tree, base) => kinds.some((kind) => gateRecord.state(cwd, stampRef(kind, tree, base)) === "stamp");
+
+/** Records that the gate of this kind passed on HEAD's tree, for the range that starts at base. Returns the ref. */
+function recordStamp(cwd, kind, base) {
+  if (!KINDS.includes(kind)) throw new Error("merge-gate.js: '" + kind + "' is not a gate kind (" + KINDS.join(", ") + ")");
+  const ref = stampRef(kind, treeOf(cwd, "HEAD"), base);
+  if (!gateRecord.write(cwd, ref)) throw new Error("the gate record " + ref + " could not be written");
+  return ref;
+}
+
+// land-ff.sh asks this for a fast-forward landing of dev/build: does a stamp of a kind that covers this gate exist on
+// this tree, for a range that starts at base (a short stamp names its base). The covering kinds are the tier tool's
+// ACCEPTS answer for the gate (risk-tier.js COVERS), so a calendar stamp covers full, design, t2, t1 and t0, and a full
+// stamp does not cover calendar. A range that changes no file needs no stamp.
+const gatePassed = (cwd, gate, tree, base = "", empty = false) => empty || covered(cwd, ACCEPTS[gate] || [gate], tree, base);
 
 // A merge whose incoming side is already on origin dev/build is a pull, not a lane landing:
 // that code passed MERGE-GATE when it was pushed. Without the remote ref nothing is exempt.
@@ -53,36 +133,28 @@ function pulled(cwd, commit, base = "") {
 }
 
 // A conflict resolved inside a merge commit on dev/build puts new content on dev/build that no lane gate saw.
-const ON_INTEGRATION_EDIT =
+const onIntegrationEdit = (base) =>
   " If a merge commit on dev/build itself resolved a conflict by keeping both sides' lines, run the gate on dev/build: " +
-  "scripts/verify/run-merge-gate.sh --base origin/dev/build on a clean dev/build checkout, then push again. " +
+  "scripts/verify/run-merge-gate.sh --base " + base + " on a clean dev/build checkout, then push again. " +
   "Any other edit in that merge cannot stay on dev/build: undo the unpushed merge (git reset --keep HEAD^ when it is the last commit), " +
   "run 'git merge dev/build' in the lane, resolve the conflict there, run the gate in the lane, then merge the lane again.";
 
-function verdict(cwd, label, files, tree, also = "") {
-  const { tier, reasons } = classify(files, symlinks(cwd, tree), { cwd, tree });
-  if (gatePassed(cwd, tier, tree)) return null;
-  const shownAt = (r) => (r.match(/ \(read as (.+) through a symlink\)$/) || [, r.split(": ")[0]])[1];
-  const reason = reasons.find((r) => tierOf(shownAt(r)).tier === tier) || reasons[0];
-  const where = (reason || files[0] || "MERGE_HEAD").split(":")[0];
-  const what = RANK[tier] >= RANK.full ? "changes " + (reason ? reason.split(": ").slice(1).join(": ") : "logic") + " (" + where + ")" : "changes only design files";
-  const foreign = stampStates(cwd, tier, tree).filter(([, state]) => state === "foreign").map(([ref]) => ref);
-  const notRecorded = foreign.length
-    ? foreign.join(", ") + " exists, but no merge gate recorded it: it was made by hand, or by a gate older than the stamp tag (scripts/verify/lib/gate-stamp.js), so it does not count. "
-    : "";
-  return "MERGE-GATE: " + label + " " + what + ", and no " + tier + " gate passed on this exact tree " + tree.slice(0, 12) + " at " + where + ":1. " + notRecorded +
-    "Fix: in the lane worktree, after 'git merge dev/build', run scripts/verify/run-merge-gate.sh (" + GATES[tier].length + " steps: " + GATES[tier].join("; ") + "), then merge or push again. " +
+// base..head is what lands, and tree is what it leaves on dev/build. A range that changes no file needs no gate.
+function verdict(cwd, label, base, head, tree, also = "") {
+  const plan = planOf(cwd, base, head);
+  if (plan.empty || covered(cwd, plan.accepts, tree, base)) return null;
+  const short = SHORT.includes(plan.gate);
+  // Name the gate's own kinds in the Fix hint; calendar covers the lower gates but is never the direct fix for one.
+  const named = plan.gate === "calendar" ? plan.accepts : plan.accepts.filter((kind) => kind !== "calendar");
+  return "MERGE-GATE: " + label + " is " + plan.tier + " and needs the " + plan.gate + " gate: " + plan.reason + " No " + named.join(" or ") + " gate passed on this exact tree " + tree.slice(0, 12) +
+    (short ? " for the range from " + base.slice(0, 12) : "") + " at " + (plan.where || "scripts/verify/merge-gate.js") + ":1. " +
+    "Fix: in the lane worktree, after 'git merge dev/build', run scripts/verify/run-merge-gate.sh --base " + base + " (" + plan.steps.length + " steps: " + plan.steps.join("; ") + "), then merge or push again. " +
     "If the gate ran on another Mac, run it there with --push and here run: scripts/verify/fetch-gate-stamps.sh." + also;
 }
 
 // The gate applies to a dev/build that carries it. A repo without this file (another project's hooks, the test
 // repos of the receipt checks) is not judged; a lane cannot opt out, because the file is read from HEAD (dev/build).
 const carriesGate = (cwd, rev = "HEAD") => git(cwd, ["cat-file", "-e", rev + ":scripts/verify/merge-gate.js"], true) !== null;
-
-// A direct commit that the pre-commit hook lets onto dev/build (docs or tests only, review-receipt.sh direct-exempt)
-// needs no gate either. A missing script counts as not exempt.
-const directExempt = (cwd, commit) =>
-  spawnSync("bash", ["scripts/review/review-receipt.sh", "direct-exempt", commit], { cwd, encoding: "utf8" }).status === 0;
 
 // run-checks.sh judges a pushed commit in a detached snapshot, so a detached HEAD at the local dev/build tip is dev/build.
 function onIntegration(cwd) {
@@ -104,15 +176,19 @@ function stagedTree(cwd) {
   }
 }
 
+const WHO = { GIT_AUTHOR_NAME: "merge-gate", GIT_AUTHOR_EMAIL: "merge-gate@localhost", GIT_COMMITTER_NAME: "merge-gate", GIT_COMMITTER_EMAIL: "merge-gate@localhost" };
+
 function checkStaged(cwd) {
   if (git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], true) !== INTEGRATION || !carriesGate(cwd)) return [];
   // A clean "git merge" deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha> for each merged head.
   const mergeHead = git(cwd, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], true);
   const heads = mergeHead ? [mergeHead] : Object.keys(process.env).map((k) => /^GITHEAD_([0-9a-f]{40,64})$/.exec(k)).filter(Boolean).map((m) => m[1]);
-  const incoming = heads.filter((head) => !pulled(cwd, head));
-  if (!incoming.length) return [];
+  if (heads.every((head) => pulled(cwd, head))) return [];
+  // The commit this merge is about to make, so the range judged here is the one a push judges later: first parent..merge.
   const tree = stagedTree(cwd);
-  const v = verdict(cwd, "this merge into dev/build", [...new Set(incoming.flatMap((head) => paths(cwd, "HEAD", head)))], tree);
+  const first = git(cwd, ["rev-parse", "HEAD"]);
+  const merge = git(cwd, ["commit-tree", tree, "-p", first, "-m", "staged merge"], false, { ...process.env, ...WHO });
+  const v = verdict(cwd, "this merge into dev/build", first, merge, tree);
   return v ? [v] : [];
 }
 
@@ -120,7 +196,8 @@ const NO_BASE = "MERGE-GATE: this clone does not know which commits the remote d
 
 // Where HEAD (the pushed commit) goes and what the remote has. pre-push names the remote ref and the remote sha of
 // each pushed ref, so "git push origin HEAD:dev/build" from a lane worktree or a detached HEAD is judged too. Without
-// them (by hand, CI) HEAD is dev/build when it is on it, and the remote is its upstream.
+// them (by hand, CI) HEAD is dev/build when it is on it, and the remote is its upstream. A gate row is not a push:
+// on dev/build it runs before the stamp it would be asked for exists (PARENTODO_GATE_ROW, set by the short gate's rows).
 function pushTarget(cwd, env) {
   const ref = env.PARENTODO_PUSH_REF;
   if (ref) {
@@ -128,7 +205,7 @@ function pushTarget(cwd, env) {
     const base = env.PARENTODO_PUSH_BASE || "";
     return { base: base && git(cwd, ["rev-parse", "--verify", "--quiet", base + "^{commit}"], true) };
   }
-  if (!onIntegration(cwd)) return null;
+  if (env.PARENTODO_GATE_ROW === "1" || !onIntegration(cwd)) return null;
   return { base: git(cwd, ["rev-parse", "--verify", "--quiet", "@{upstream}"], true) || git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + INTEGRATION], true) };
 }
 
@@ -144,13 +221,19 @@ function blobs(cwd, rev, files) {
   return out;
 }
 
-// Each merge on the first-parent line is judged on its own tree, with every parent after the first as incoming.
-// The other commits on that line (a fast-forward landing of a lane, or direct commits that are not docs or tests
-// only) are judged together on the tree of HEAD. When the remote dev/build carries the gate, every commit the push
-// adds is judged; otherwise, as at merge time, only commits whose first parent carries it (older landings are not).
-// Last, every file that differs between the remote and HEAD must still hold the content of a commit that was judged
-// or exempt; any other file (an edit made inside a "merge dev/build into lane" commit, a
-// conflict resolution) joins the commits judged on the tree of HEAD (review r3 finding 3).
+const DIRECT = "commits on dev/build that came in without a merge (a fast-forward landing, direct commits, or edits made inside a merge commit) up to ";
+
+// Each merge on the first-parent line that lands a lane is judged on its own range, first parent..merge, and its own
+// tree. The commits with one parent on that line (a fast-forward landing of a lane, direct commits) are judged as
+// runs, never one by one: a run is rated on its whole range and needs the gate of that range on the tree of its
+// tip. A run starts after the landing merge before it, and the first run starts at the remote dev/build; when the
+// remote is not under its last commit (a lane that merged dev/build into itself), the run ends at the pull that
+// brings it in. No commit is exempt: a direct docs commit needs the t0 gate and a direct app test commit the full gate.
+// When the remote dev/build carries the gate, every commit the push adds is judged; otherwise, as at merge time, only
+// commits whose first parent carries it (older landings are not).
+// Last, every file that differs between the remote and HEAD must still hold the content of a commit that was judged;
+// any other file (an edit made inside a "merge dev/build into lane" commit, a conflict resolution) makes the whole
+// push range one more landing, judged on the tree of HEAD (review r3 finding 3).
 function checkPush(cwd, env = process.env) {
   const target = pushTarget(cwd, env);
   if (!target) return [];
@@ -158,44 +241,54 @@ function checkPush(cwd, env = process.env) {
   if (!baseGated && !carriesGate(cwd)) return [];
   if (!target.base) return [NO_BASE];
   const line = (git(cwd, ["rev-list", "--reverse", "--first-parent", "--parents", target.base + "..HEAD"]) || "").split("\n").filter(Boolean).map((l) => l.split(" "));
-  const out = [];
-  const unmerged = new Set();
+  const out = new Set();
   // [rev, files]: content at rev that needs no judging at HEAD. A pulled parent covers nothing: a file equal to the
   // remote is not in paths(base, HEAD), and one equal to an older remote is a revert ("git merge -s ours").
-  const covered = [];
+  const judged = [];
+  const judge = (label, base, head, also) => {
+    judged.push([head, paths(cwd, base, head)]);
+    const v = verdict(cwd, label, base, head, treeOf(cwd, head), also);
+    if (v) out.add(v);
+  };
+  const runs = [];
+  let run = null;
+  let landing = null;
   for (const [commit, parent, ...incoming] of line) {
     if (!baseGated && !carriesGate(cwd, parent)) {
-      covered.push([commit, paths(cwd, parent, commit)]);
+      judged.push([commit, paths(cwd, parent, commit)]);
       continue;
     }
     if (!incoming.length) {
-      if (directExempt(cwd, commit)) covered.push([commit, paths(cwd, parent, commit)]);
-      else for (const file of paths(cwd, parent, commit)) unmerged.add(file);
+      if (!run) runs.push((run = { start: landing || (baseGated ? target.base : parent), first: !landing }));
+      run.last = run.end = commit;
       continue;
     }
-    const landed = incoming.filter((head) => !pulled(cwd, head, target.base));
-    if (!landed.length) continue;
-    const files = [...new Set(landed.flatMap((head) => paths(cwd, parent, head)))];
-    covered.push([commit, files]);
-    const v = verdict(cwd, "merge " + commit.slice(0, 12) + " into dev/build", files, git(cwd, ["rev-parse", commit + "^{tree}"]));
-    if (v) out.push(v);
+    if (incoming.every((head) => pulled(cwd, head, target.base))) {
+      if (run) run.end = commit;
+      continue;
+    }
+    run = null;
+    landing = commit;
+    judge("merge " + commit.slice(0, 12) + " into dev/build", parent, commit);
   }
-  const open = paths(cwd, target.base, "HEAD").filter((file) => !unmerged.has(file));
+  for (const { start, first, last, end } of runs) {
+    const tip = first && git(cwd, ["merge-base", "--is-ancestor", start, last], true) === null ? end : last;
+    judge(DIRECT + tip.slice(0, 12), start, tip, onIntegrationEdit(start));
+  }
+  const open = paths(cwd, target.base, "HEAD");
   if (open.length) {
     const atHead = blobs(cwd, "HEAD", open);
-    const cached = covered.map(([rev, files]) => [blobs(cwd, rev, open.filter((f) => files.includes(f))), files]);
-    for (const file of open) {
-      if (!cached.some(([at]) => at.has(file) && at.get(file) === atHead.get(file))) unmerged.add(file);
+    const cached = judged.map(([rev, files]) => blobs(cwd, rev, open.filter((f) => files.includes(f))));
+    if (open.some((file) => !cached.some((at) => at.has(file) && at.get(file) === atHead.get(file)))) {
+      const head = git(cwd, ["rev-parse", "HEAD"]);
+      const v = verdict(cwd, DIRECT + head.slice(0, 12), target.base, head, treeOf(cwd, head), onIntegrationEdit(target.base));
+      if (v) out.add(v);
     }
   }
-  if (unmerged.size) {
-    const v = verdict(cwd, "commits on dev/build that came in without a merge (a fast-forward landing, direct commits, or edits made inside a merge commit) up to " + line[line.length - 1][0].slice(0, 12), [...unmerged], git(cwd, ["rev-parse", "HEAD^{tree}"]), ON_INTEGRATION_EDIT);
-    if (v) out.push(v);
-  }
-  return out;
+  return [...out];
 }
 
-module.exports = { checkStaged, checkPush, stamped, gatePassed };
+module.exports = { checkStaged, checkPush, recordStamp, covered, gatePassed, SHORT, ACCEPTS };
 
 if (require.main === module) {
   const [mode, arg, head = "HEAD"] = process.argv.slice(2);
@@ -205,21 +298,29 @@ if (require.main === module) {
     for (const v of violations) console.error(v);
     process.exit(violations.length ? 1 : 0);
   } else if (mode === "--plan") {
-    const base = arg || INTEGRATION;
-    const { tier, reasons } = classify(paths(cwd, base, head), symlinks(cwd, head), { cwd, tree: head });
-    console.log("TIER=" + tier);
-    for (const reason of reasons.slice(0, 5)) console.log("REASON=" + reason);
-    const after = afterFor(tier);
-    for (const step of GATES[tier]) {
-      console.log("STEP=" + step);
-      if (step in after) console.log("AFTER=" + after[step]);
+    const name = arg || INTEGRATION;
+    const base = git(cwd, ["rev-parse", "--verify", "--quiet", name + "^{commit}"], true);
+    if (!base || git(cwd, ["merge-base", "--is-ancestor", base, "HEAD"], true) === null) {
+      console.error("MERGE-GATE: " + name + " is " + (base ? "not part of HEAD, so base..HEAD is not what would land" : "not a commit here") + ", at scripts/verify/merge-gate.js:1. Fix: " + (base ? "git merge " + name : "git fetch") + ", then rerun.");
+      process.exit(2);
     }
-  } else if (mode === "--record" && RANK[arg] !== undefined) {
-    const tree = git(cwd, ["rev-parse", "HEAD^{tree}"]);
-    if (!gateRecord.write(cwd, gateRef(arg, tree))) throw new Error("the gate record " + gateRef(arg, tree) + " could not be written");
-    console.log("refs/gates/" + arg + "/" + tree);
+    const headRev = git(cwd, ["rev-parse", "--verify", "--quiet", head + "^{commit}"], true);
+    if (!headRev) {
+      console.error("MERGE-GATE: '" + head + "' is not a commit here, at scripts/verify/merge-gate.js:1. Fix: name the head to judge, or omit it for HEAD.");
+      process.exit(2);
+    }
+    const plan = planOf(cwd, base, headRev);
+    console.log("BASE=" + base);
+    for (const line of plan.lines.length ? plan.lines : ["TIER=T3", "REASON=" + plan.reason, "GATE=full"]) console.log(line);
+    if (!SHORT.includes(plan.gate)) {
+      const after = afterFor(plan.gate);
+      for (const step of plan.steps) {
+        console.log("STEP=" + step);
+        if (step in after) console.log("AFTER=" + after[step]);
+      }
+    }
   } else {
-    console.error("usage: merge-gate.js --staged | --all | --plan [base] [head] | --record <docs|design|full|calendar>");
+    console.error("usage: merge-gate.js --staged | --all | --plan [base]");
     process.exit(2);
   }
 }

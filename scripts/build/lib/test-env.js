@@ -25,6 +25,8 @@ const SEALED = [
   "PARENTODO_FIGMA_NODE",
   "PARENTODO_GATE_JOBS",
   "PARENTODO_GATE_NO_CACHE",
+  // Set by row A of a short merge gate: with it, MERGE-GATE run by hand on dev/build judges nothing.
+  "PARENTODO_GATE_ROW",
   // The hook slot pool: a caller's hook name, held slot or timing log path would reach the hook scripts a test starts,
   // make a child believe it already holds a slot, or write into the caller's timing log.
   "PARENTODO_HOOK",

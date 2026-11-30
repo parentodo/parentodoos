@@ -553,6 +553,13 @@
     "commit": "e5ea694b434f349d42d1a6ce21fa20363fcfd880"
   },
   {
+    "file": "scripts/review/risk-tier.test.js",
+    "from": "js: landing_plan: a base from before the tier tool is judged by the checker's copy, a later base by its own",
+    "to": "js: a base from before the tier tool gives no self receipt: no other copy of the tool judges for it",
+    "reason": "U4 attack B1: the checker's own copy was the lane's copy, so landing_plan and its fallback are gone; the test now proves the opposite rule (a base without the tool is refused), and the later-base half stays in 'self_eligible and receipt_floor take the receipt floor from the base copy of the tier tool'.",
+    "commit": "605287a9d3e295fad59d46d216eed95c15ac68c2"
+  },
+  {
     "file": "scripts/tools/generate-shift-parity-vectors.test.js",
     "from": "js: every accepted vector keeps every window at or after the server today and refusals name a reason",
     "to": "js: every accepted vector keeps every window at or after the client today and refusals name a reason",
@@ -768,6 +775,20 @@
     "to": "js: isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files",
     "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that contract. The title moved again in the change that set this \"to\".",
     "commit": "e79292a7217cc56b6621c25d3ba2789f960525ce"
+  },
+  {
+    "file": "scripts/verify/merge-gate.test.js",
+    "from": "js: a direct docs or tests commit on dev/build needs no gate; a direct logic commit does",
+    "to": "js: a direct docs commit on dev/build needs the t0 gate, a direct app test commit the full gate",
+    "reason": "Owner decision D2 (2026-11-27): a direct commit needs no receipt and always its tier gate; the test now proves the t0 refusal and pass for docs, the full gate for an app test, and still the refusal of direct logic.",
+    "commit": "9f0bb52381d1d4045fb070f0047634944ed667d7"
+  },
+  {
+    "file": "scripts/verify/merge-gate.test.js",
+    "from": "js: checks a merge being concluded on dev/build, and ignores lane branches and docs",
+    "to": "js: checks a merge being concluded on dev/build, and ignores lane branches",
+    "reason": "Lead call D3: a docs merge now needs the t0 gate, so docs are no longer ignored; the docs case moved to 'a docs merge needs the t0 gate for its tree and its first parent', and the test still proves the staged refusal and that lane branches are not judged.",
+    "commit": "9f0bb52381d1d4045fb070f0047634944ed667d7"
   },
   {
     "file": "scripts/verify/nightly-status.test.js",

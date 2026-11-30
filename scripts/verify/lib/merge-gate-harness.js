@@ -10,6 +10,9 @@ const gateStamp = require("./gate-stamp");
 const here = (...parts) => path.join(__dirname, "..", ...parts);
 const GATE = {
   "scripts/verify/merge-gate.js": here("merge-gate.js"),
+  // merge-gate.js requires these three at load; the base must carry them or a landing cannot be judged.
+  "scripts/verify/diff-risk.js": here("diff-risk.js"),
+  "scripts/verify/risk-tier.js": here("risk-tier.js"),
   "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js"),
   "scripts/verify/lib/gate-stamp.js": here("lib", "gate-stamp.js"),
 };
@@ -25,10 +28,20 @@ function put(repo, rel, text) {
   fs.writeFileSync(path.join(repo, rel), text);
 }
 
-// The stamp a merge gate records for the tree of rev (default: HEAD's) at commit.
-function stamp(repo, tier, commit = "HEAD", tree = git(repo, "rev-parse", commit + "^{tree}")) {
-  const ref = "refs/gates/" + tier + "/" + tree;
-  assert.ok(gateStamp.write(repo, ref, commit), "no stamp written for " + ref);
+// The stamp a merge gate records for the tree of commit (default: HEAD's). The 4th argument is the base of the range
+// (a short kind names it in the ref, as run-merge-gate.sh records it) or, when it names a tree and not a commit, the
+// tree itself (a merge's staged tree, which no commit holds yet).
+function stamp(repo, kind, commit = "HEAD", baseOrTree = "") {
+  if (!baseOrTree) return stampTree(repo, kind, git(repo, "rev-parse", commit + "^{tree}"), "");
+  const asCommit = spawnSync("git", ["rev-parse", "--verify", "--quiet", baseOrTree + "^{commit}"], { cwd: repo, encoding: "utf8" });
+  if (asCommit.status === 0) return stampTree(repo, kind, git(repo, "rev-parse", commit + "^{tree}"), baseOrTree);
+  return stampTree(repo, kind, baseOrTree, "");
+}
+
+// The stamp a merge gate records for an explicit tree (the staged tree of a merge being committed), on HEAD.
+function stampTree(repo, kind, tree, base = "") {
+  const ref = "refs/gates/" + kind + "/" + tree + (base ? "/" + git(repo, "rev-parse", base) : "");
+  assert.ok(gateStamp.write(repo, ref, "HEAD"), "no stamp written for " + ref);
   return ref;
 }
 
@@ -63,4 +76,4 @@ function repoWithLane(files, base = GATE, links = {}) {
   return repo;
 }
 
-module.exports = { git, put, here, GATE, stamp, repoWithLane };
+module.exports = { git, put, here, GATE, stamp, stampTree, repoWithLane };

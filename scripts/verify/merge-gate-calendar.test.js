@@ -20,7 +20,7 @@ test("a full stamp does not pass a calendar merge; a calendar stamp passes it an
   const tree = git(calendar, "rev-parse", "HEAD^{tree}");
   stamp(calendar, "full");
   const [violation] = checkPush(calendar);
-  assert.match(violation || "", /, and no calendar gate passed on this exact tree /);
+  assert.match(violation || "", /needs the calendar gate/);
   git(calendar, "update-ref", "-d", "refs/gates/full/" + tree);
   stamp(calendar, "calendar");
   assert.deepEqual(checkPush(calendar), []);
@@ -63,7 +63,8 @@ test("--plan for a calendar change prints the tier B step, after the emulator su
   const plan = spawnSync("node", ["scripts/verify/merge-gate.js", "--plan"], { cwd: repo, encoding: "utf8" });
   assert.equal(plan.status, 0, plan.stderr);
   const lines = plan.stdout.trim().split("\n");
-  assert.equal(lines[0], "TIER=calendar");
+  assert.ok(lines.includes("TIER=T3"), plan.stdout);
+  assert.ok(lines.includes("GATE=calendar"), plan.stdout);
   const at = lines.findIndex((line) => /^STEP=/.test(line) && TIER_B.test(line));
   assert.ok(at >= 0, "no tier B step in the plan:\n" + plan.stdout);
   assert.equal(lines[at], "STEP=node functions/test/calendar-oracle/tier-b.js");
@@ -75,7 +76,7 @@ test("the refusal of an unstamped calendar merge counts and lists tier B in its 
   const repo = repoWithLane(["functions/src/lifecycle-dates.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   const [violation] = checkPush(repo);
-  assert.match(violation || "", /, and no calendar gate passed on this exact tree .*run-merge-gate\.sh \(6 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
+  assert.match(violation || "", /needs the calendar gate: .*run-merge-gate\.sh --base [0-9a-f]{40} \(6 steps: .*; node functions\/test\/calendar-oracle\/tier-b\.js\)/);
 });
 
 // Pre-review attack r3 of cal-tierb-gate, F3: the refusal named reasons[0], a full-tier file, for a calendar diff.
@@ -83,7 +84,7 @@ test("the refusal of a calendar merge that also touches a full file names the ca
   const repo = repoWithLane(["functions/src/index.js", "functions/src/lifecycle-dates.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   const [violation] = checkPush(repo);
-  assert.match(violation || "", /changes calendar code, its oracle or its fixtures \(functions\/src\/lifecycle-dates\.js\), and no calendar gate passed on this exact tree \w+ at functions\/src\/lifecycle-dates\.js:1\. /);
+  assert.match(violation || "", /needs the calendar gate: Calendar code, its oracle or its fixtures changed \(functions\/src\/lifecycle-dates\.js/);
 });
 
 const CALENDAR_LINK = { rel: "functions/test/calendar-oracle/c.js", target: "../../../docs/research/c.js" };
@@ -102,7 +103,7 @@ test("the refusal of a calendar merge through a symlink names the changed file a
   const repo = repoWithLane(["functions/src/index.js", "docs/research/c.js"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") }, { [CALENDAR_LINK.rel]: CALENDAR_LINK.target });
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   const [violation] = checkPush(repo);
-  assert.match(violation || "", /changes calendar code, its oracle or its fixtures \(read as functions\/test\/calendar-oracle\/c\.js through a symlink\) \(docs\/research\/c\.js\), and no calendar gate passed on this exact tree \w+ at docs\/research\/c\.js:1\. /);
+  assert.match(violation || "", /needs the calendar gate: docs\/research\/c\.js: calendar code, its oracle or its fixtures \(read as functions\/test\/calendar-oracle\/c\.js through a symlink\)/);
 });
 
 // Pre-review attack r3 of cal-tierb-gate, F4: the nightly's tier B command was typed apart from the gate row.

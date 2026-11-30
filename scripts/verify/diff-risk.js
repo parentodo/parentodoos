@@ -13,8 +13,9 @@
 // link target (agents.md behind CLAUDE.md -> AGENTS.md) is a known gap: see issue #137 (https://github.com/parentodo/parentodoos/issues/137).
 // --paths classifies the list alone.
 // CLI:
-//   node scripts/verify/diff-risk.js --range <base>..<head>   print tier, reasons and gate
-//   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list
+//   node scripts/verify/diff-risk.js --range <base>..<head>   print the plan of the range and its gate rows (for a
+//                                                             person; MERGE-GATE asks merge-gate.js)
+//   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list taken as modified at HEAD
 "use strict";
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -74,16 +75,17 @@ const GATES = {
   calendar: [...FULL, CALENDAR_TIER_B_ROW],
 };
 
-// A row that starts only once another row of its tier has passed (gate-runner.js); every other row starts at once.
+// A row that starts only once another row of its gate has passed (gate-runner.js); every other row starts at once.
 // The emulator suite's fixed waits fail beside the unit pass's CPU load (full gates on 48d5cf18 and eb40f848).
 const AFTER = {
   [FUNCTIONS_EMULATOR_ROW]: FULL_LOCAL_BUILD_ROW,
   [CALENDAR_TIER_B_ROW]: FUNCTIONS_EMULATOR_ROW,
 };
 
-// The AFTER entries for one tier. A misspelt entry would drop its order without a word, so an entry whose row is in
-// no tier, or whose awaited row is missing from a tier its row is in, throws.
-function afterFor(tier, gates = GATES, after = AFTER) {
+// The AFTER entries for one gate (none for a short gate, whose rows are not in GATES). A misspelt entry would drop its
+// order without a word, so an entry whose row is in no gate, or whose awaited row is missing from a gate its row is
+// in, throws.
+function afterFor(kind, gates = GATES, after = AFTER) {
   for (const [row, awaited] of Object.entries(after)) {
     if (!Object.values(gates).some((rows) => rows.includes(row))) {
       throw new Error("diff-risk.js AFTER: '" + row + "' is not a GATES row. Fix: name the row exactly as GATES lists it.");
@@ -94,7 +96,7 @@ function afterFor(tier, gates = GATES, after = AFTER) {
       }
     }
   }
-  return Object.fromEntries(Object.entries(after).filter(([row]) => gates[tier].includes(row)));
+  return Object.fromEntries(Object.entries(after).filter(([row]) => (gates[kind] || []).includes(row)));
 }
 
 // readBy: docs path -> why it needs the full gate (testReaders); the docs tier runs no test, so a doc a test reads

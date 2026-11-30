@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once except a row diff-risk.js AFTER
-// orders after another (diff-risk.js GATES and AFTER stay the one table). Each row writes its own log; the first
-// failing row stops the rest. Every row runs, also on a tree that passed before: a pass is a file or ref its own user
-// can write, so no check could make a gate skip trustworthy. Every row starts with MERGE_GATE=true, so what it runs
-// (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the passes lane
-// builds read.
+// orders after another (the tier tool's short rows and diff-risk.js GATES and AFTER stay the tables). Each row writes
+// its own log; the first failing row stops the rest. Every row runs, also on a tree that passed before: a pass is a file
+// or ref its own user can write, so no check could make a gate skip trustworthy. Every row starts with MERGE_GATE=true,
+// so what it runs (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the
+// passes lane builds read.
 //   node scripts/verify/gate-runner.js --base <branch> [--record-out <file>]     run-merge-gate.sh calls this on a clean tree
 // --record-out: the file that gets the name of the recorded tier ref; run-merge-gate.sh --push pushes that ref.
 // PARENTODO_GATE_JOBS: rows at once (default: all).
@@ -13,6 +13,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { recordStamp } = require("./merge-gate");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
@@ -24,9 +25,11 @@ function sh(cwd, cmd, args, env = process.env) {
 }
 
 function parsePlan(text) {
-  const plan = { tier: null, reasons: [], steps: [], after: {} };
+  const plan = { tier: null, gate: null, base: null, reasons: [], steps: [], after: {} };
   for (const line of text.split("\n")) {
     if (line.startsWith("TIER=")) plan.tier = line.slice(5);
+    else if (line.startsWith("GATE=")) plan.gate = line.slice(5);
+    else if (line.startsWith("BASE=")) plan.base = line.slice(5);
     else if (line.startsWith("REASON=")) plan.reasons.push(line.slice(7));
     else if (line.startsWith("STEP=")) plan.steps.push(line.slice(5));
     else if (line.startsWith("AFTER=")) {
@@ -201,13 +204,13 @@ async function main(argv) {
   let plan;
   try {
     plan = parsePlan(planText);
+    if (!plan.gate || !plan.base) throw new Error("merge-gate.js --plan printed no GATE or no BASE line, so the gate cannot be sized or recorded");
     checkOrder(plan.steps, plan.after);
   } catch (e) {
     console.error("run-merge-gate: " + e.message);
     return 2;
   }
-  for (const reason of plan.reasons) console.log("run-merge-gate: " + plan.tier + " gate because " + reason);
-  console.log("run-merge-gate: tier=" + plan.tier);
+  console.log("run-merge-gate: tier=" + plan.tier + " gate=" + plan.gate + " base=" + plan.base.slice(0, 12) + (plan.reasons.length ? ": " + plan.reasons.join(" ") : ""));
   // A doc that adds or changes its cites-at marker leaves the drift check; the gate log names it for the reviewer.
   const policy = spawnSync("node", [path.join(__dirname, "check-doc-line-cites.js"), "--policy", base], { cwd, encoding: "utf8" });
   for (const line of (policy.stdout || "").split("\n").filter(Boolean)) console.log("run-merge-gate: " + line);
@@ -241,8 +244,7 @@ async function main(argv) {
     console.error("run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.");
     return 1;
   }
-  const ref = mergeGate("--record", plan.tier);
-  if (!ref) return 1;
+  const ref = recordStamp(cwd, plan.gate, plan.base);
   console.log("run-merge-gate: recorded " + ref);
   if (argv.includes("--record-out")) fs.writeFileSync(argv[argv.indexOf("--record-out") + 1], ref + "\n");
   return 0;

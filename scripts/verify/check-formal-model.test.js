@@ -8,6 +8,7 @@ const test = require("node:test");
 const { main, checkTraces, checkModel, checkGate, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
 const { parseCoverage } = require("./check-formal-sync");
 const { GATES, RANK, tierOf } = require("./diff-risk");
+const { SHORT_ROWS } = require("./risk-tier");
 
 const REPO = path.resolve(__dirname, "../..");
 // The sha256 of the GitHub release v1.7.4 tla2tools.jar (TLC "2.19 of 08 August 2024"); the latest release (v1.8.0) has other bytes.
@@ -219,7 +220,7 @@ test("--gate refuses a jar that is not the pinned one before TLC runs, so the mo
 test("only the full merge gate runs the model check, so a design-gate Mac needs no Java", () => {
   assert.ok(GATES.full.includes("node scripts/verify/check-formal-model.js --gate"));
   assert.ok(!GATES.design.some((s) => s.includes("check-formal-model")), "the design gate does not run the model check");
-  assert.deepEqual(GATES.docs, []);
+  for (const [kind, rows] of Object.entries(SHORT_ROWS)) assert.ok(!rows.some((row) => row.cmd.includes("check-formal-model")), kind + " has no model row");
 });
 
 test("every model input is full tier, so a design-only diff cannot change what the model checks", () => {

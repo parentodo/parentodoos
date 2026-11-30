@@ -81,6 +81,7 @@ const FILTERS = { all: [], present: ["--diff-filter=d"], deleted: ["--diff-filte
 function changedPaths({ root = process.cwd(), staged = false, from, to, side = "all", paths = [] } = {}) {
   if (!FILTERS[side]) throw new Error(`changedPaths: side is all, present or deleted, not ${side}`);
   if (staged === Boolean(from) || (to && !from)) throw new Error("changedPaths: give staged, or from (and to)");
+  // diff.ignoreSubmodules is local config, and "git -c" on a push reaches the hooks: it would hide a changed link.
   const args = ["diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", "--no-relative", ...FILTERS[side]];
   if (staged) args.push("--cached");
   else args.push(from, ...(to ? [to] : []));

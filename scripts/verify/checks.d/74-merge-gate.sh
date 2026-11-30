@@ -1,6 +1,6 @@
 #!/bin/bash
 # run-checks: outside
-# MERGE-GATE: merges reaching dev/build need a passing gate for their tree, sized by diff-risk (design, full or calendar).
+# MERGE-GATE: what reaches dev/build needs a passing gate for its tree, sized by the tier tool as the base of the landing holds it (t0, t1, t2, design, full or calendar).
 # --staged: run when a staged path can change the result. --all: whole tree. Contract: scripts/verify/checks.d/README
 set -euo pipefail
 root="${PARENTODO_CHECK_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd -P)}"

@@ -1,6 +1,7 @@
 #!/bin/bash
-# Runs the merge gate this lane's diff needs (scripts/verify/diff-risk.js decides design,
-# full or calendar) and, when every row passes, records refs/gates/<tier>/<tree> for merge-gate.js.
+# Runs the merge gate this lane's diff needs (the tier tool of the base decides: t0, t1, t2, design, full or
+# calendar) and, when every row passes, records the stamp for merge-gate.js: refs/gates/<kind>/<tree>, and for t0 to t2
+# refs/gates/<kind>/<tree>/<base sha>. A direct commit on dev/build is gated there with --base <its parent>.
 #   scripts/verify/run-merge-gate.sh [--base dev/build] [--push] [--session <label>]
 # Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows at once,
 # except a row diff-risk.js AFTER orders after another (PARENTODO_GATE_JOBS limits them), and logs each row to its own

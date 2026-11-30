@@ -106,7 +106,8 @@ test("pre-push checks a lane branch once, against the tree its remote ref or the
   const { result, ranModes, ok, commit, git, repo } = push(t, ({ ok, commit }) => {
     ok("checkout", "-q", "-b", "fix/lane");
     for (const name of ["a", "b", "c"]) commit(`functions/src/${name}.js`, "module.exports = 1;\n", `feat(functions): ${name}`);
-    ok("checkout", "-q", "--orphan", "solo"), ok("rm", "-rqf", ".");
+    // The orphan keeps scripts/: a pushed commit whose scripts differ from the working copy gets every check.
+    ok("checkout", "-q", "--orphan", "solo"), ok("rm", "-qf", "README.md");
     commit("docs/b.md", "b\n", "docs: b");
     ok("checkout", "-q", "fix/lane");
     return ["fix/lane"];
