@@ -1,5 +1,4 @@
-# Lane areas. One area name per line; `#` starts a comment.
-# A lane's branch is <type>/<area>-<what>. Add a line here to open a new area.
+# Lane areas. One area name per line; `#` starts a comment. Add a name here to open a new area.
 work
 lane
 gate

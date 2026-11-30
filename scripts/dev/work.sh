@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# One command to start a lane and to check one, the same way for a person and for an agent.
-# A lane is (type, area, what): branch <type>/<area>-<what>, worktree <root>/<area>-<what>,
-# report $HOME/lane-<area>-<what>.md. The areas are the names in work-areas.txt next to this file.
 set -euo pipefail
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
