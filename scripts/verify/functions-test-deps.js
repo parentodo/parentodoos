@@ -4,7 +4,8 @@
 // scripts/verify/functions-test-deps.txt lists, per unit test file, every repo path it loads or reads. It is written
 // by running the tests under scripts/verify/functions-test-trace.js, never by hand.
 //   --select            changed repo paths on stdin, NUL-separated. stdout: "full", "some" or "none", then one selected
-//                       test file per line. stderr: one line that says what was selected and why.
+//                       test file per line. stderr: one line that says what was selected and why, then, when the
+//                       change selects graph replays, one line that names them: they are left to the merge gate.
 //   --run <test>...     run these tests under the tracer; fail when one fails or reads a path its entry lacks.
 //   --check             run every unit test under the tracer; fail when one fails, reads a path its entry lacks, has no
 //                       entry, or the list names a test that is gone. The merge gate and run-checks.sh --all run this.
@@ -22,8 +23,12 @@ const TRACER = "scripts/verify/functions-test-trace.js";
 const SELF = "scripts/verify/functions-test-deps.js";
 const TEST_DIR = "functions/test/";
 // A change to one of these can change what every test does or which tests run, so it selects the full set.
-const HARNESS = ["functions/package.json", "functions/package-lock.json", TRACER, SELF, MANIFEST, "scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/lib/functions-deps.sh"];
+// The list itself is not one: a change to it selects the tests whose entries changed.
+const HARNESS = ["functions/package.json", "functions/package-lock.json", TRACER, SELF, "scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/lib/functions-deps.sh"];
 const HARNESS_DIRS = ["functions/tools/"];
+// The graph replays run every state of a model graph against the real code and take minutes. A commit or a push
+// leaves them to the merge gate, which runs every test (--check), and prints that it did.
+const isGraphReplay = (test) => test.toLowerCase().endsWith("-graph-replay.test.js");
 // Node itself reads the nearest package.json ("type", "exports", "imports"), .npmrc and the node version files, and
 // walks node_modules, without the fs calls the tracer sees. Any such file can change how every module loads.
 const RESOLUTION = (file) => /(^|\/)node_modules\//.test(file) || /^(\.npmrc|\.nvmrc|\.node-version)$/.test(file)
@@ -65,9 +70,19 @@ const affects = (entry, changed) => {
 // A recorded read is covered by its own line, by a listed folder above it, or by "*".
 const covered = (paths, read) => paths.has(read) || paths.has("*") || [...paths].some((entry) => entry.endsWith("/") && read.startsWith(entry));
 
-// { kind: "full" | "some" | "none", tests, reason }. Pure: changed paths, the manifest text, the unit test files on disk.
-function select(changed, manifestText, tests) {
+const sameSet = (one, other) => one.size === other.size && [...one].every((entry) => other.has(entry));
+
+// { kind: "full" | "some" | "none", tests, reason, deferred, skip }. deferred: the selected graph replays, which do not
+// run; skip: the line that names them, or null. Pure: changed paths, the manifest text, the unit test files on
+// disk, and the manifest text at HEAD (null when unknown).
+// A test whose entry changed runs under the tracer, so a line dropped that it still reads fails the run. A graph replay
+// whose entry changed is left to the merge gate, whose --check fails on such a line.
+function select(changed, manifestText, tests, baseManifestText) {
   const all = tests.length;
+  const listChanged = changed.some((file) => file.toLowerCase() === MANIFEST);
+  if (listChanged && baseManifestText == null) {
+    return { kind: "full", tests, reason: "FUNCTIONS: full set (" + all + "): " + MANIFEST + " changed, and HEAD's list could not be read to compare its entries" };
+  }
   for (const file of changed) {
     const low = file.toLowerCase();
     if (HARNESS.includes(low) || HARNESS_DIRS.some((dir) => low.startsWith(dir))) {
@@ -76,11 +91,13 @@ function select(changed, manifestText, tests) {
     if (RESOLUTION(low)) return { kind: "full", tests, reason: "FUNCTIONS: full set (" + all + "): " + file + " changed, and it can change how node finds or reads every module" };
   }
   const entries = parseManifest(manifestText);
+  const base = listChanged ? parseManifest(baseManifestText) : entries;
   const picked = [];
   for (const test of tests) {
     const paths = entries.get(test);
     let why = null;
     if (changed.some((file) => file.toLowerCase() === test.toLowerCase())) why = "is changed";
+    else if (!sameSet(paths || new Set(), base.get(test) || new Set())) why = "its entry in " + path.basename(MANIFEST) + " changed";
     else if (!paths) why = "has no entry in " + path.basename(MANIFEST);
     else {
       const hit = changed.find((file) => [...paths].some((entry) => affects(entry, file)));
@@ -89,15 +106,31 @@ function select(changed, manifestText, tests) {
     }
     if (why) picked.push({ test, why });
   }
-  if (picked.length === 0) {
-    return { kind: "none", tests: [], reason: "FUNCTIONS: no functions test reads a changed file (" + changed.length + " changed), 0 of " + all + " run" };
+  const deferred = picked.filter(({ test }) => isGraphReplay(test)).map(({ test }) => test);
+  const skip = deferred.length ? "FUNCTIONS: graph replays left to the merge gate, which runs every test (node " + SELF + " --check): " + deferred.map((test) => path.basename(test)).join(", ") : null;
+  const run = picked.filter(({ test }) => !isGraphReplay(test));
+  if (run.length === 0) {
+    const what = deferred.length ? "only graph replays read a changed file" : "no functions test reads a changed file";
+    return { kind: "none", tests: [], deferred, skip, reason: "FUNCTIONS: " + what + " (" + changed.length + " changed), 0 of " + all + " run" };
   }
-  const shown = picked.slice(0, 3).map(({ test, why }) => path.basename(test) + " " + why).join("; ") + (picked.length > 3 ? "; and " + (picked.length - 3) + " more" : "");
+  const shown = run.slice(0, 3).map(({ test, why }) => path.basename(test) + " " + why).join("; ") + (run.length > 3 ? "; and " + (run.length - 3) + " more" : "");
+  const left = deferred.length ? ", " + deferred.length + " graph replay" + (deferred.length > 1 ? "s" : "") + " left to the merge gate" : "";
   return {
     kind: "some",
-    tests: picked.map(({ test }) => test),
-    reason: "FUNCTIONS: " + picked.length + " of " + all + " test files selected (" + shown + "), " + (all - picked.length) + " skipped: they read no changed file",
+    tests: run.map(({ test }) => test),
+    deferred,
+    skip,
+    reason: "FUNCTIONS: " + run.length + " of " + all + " test files selected (" + shown + "), " + (all - picked.length) + " skipped: they read no changed file" + left,
   };
+}
+
+// The list of HEAD's commit, or null. In the hook's snapshot HEAD is the commit's parent, or the base of a pushed range.
+// A GIT_DIR from the hook would name another repo's HEAD.
+function headManifest(root) {
+  const env = { ...process.env };
+  for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"]) delete env[name];
+  const result = spawnSync("git", ["-C", root, "show", "HEAD:" + MANIFEST], { encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 });
+  return result.status === 0 && !result.error ? result.stdout : null;
 }
 
 // select() that cannot answer "none" by mistake: every failure is the full set.
@@ -105,7 +138,8 @@ function selectOrFull(changed, root = ROOT) {
   let tests;
   try {
     tests = unitTests(root);
-    return select(changed, fs.readFileSync(path.join(root, MANIFEST), "utf8"), tests);
+    const base = changed.some((file) => file.toLowerCase() === MANIFEST) ? headManifest(root) : null;
+    return select(changed, fs.readFileSync(path.join(root, MANIFEST), "utf8"), tests, base);
   } catch (error) {
     return { kind: "full", tests: tests || [], reason: "FUNCTIONS: full set (" + (tests ? tests.length : "every test") + "): selector error: " + String(error && error.message).split("\n")[0].split(root + path.sep).join("") };
   }
@@ -230,7 +264,7 @@ function record(only, root = ROOT) {
   return run.status === 0 ? 0 : 1;
 }
 
-module.exports = { select, selectOrFull, parseManifest, formatManifest, findings, recorded, runTraced, unitTests, affects, covered, MANIFEST, HARNESS, HARNESS_DIRS };
+module.exports = { select, selectOrFull, parseManifest, formatManifest, findings, recorded, runTraced, unitTests, affects, covered, isGraphReplay, MANIFEST, HARNESS, HARNESS_DIRS };
 
 if (require.main === module) {
   const [mode, ...rest] = process.argv.slice(2);
@@ -242,6 +276,7 @@ if (require.main === module) {
       plan = { kind: "full", tests: [], reason: "FUNCTIONS: full set: selector error: " + String(error && error.message).split("\n")[0] };
     }
     console.error(plan.reason);
+    if (plan.skip) console.error(plan.skip);
     console.log([plan.kind, ...(plan.kind === "some" ? plan.tests : [])].join("\n"));
   } else if (mode === "--run" && rest.length) process.exitCode = runAndCheck(rest, false);
   else if (mode === "--check" && rest.length === 0) process.exitCode = runAndCheck(unitTests(), true);

@@ -1,6 +1,12 @@
 #!/bin/bash
 # run-checks: push-range
 # run-checks: tree
+# run-checks: runner scripts/verify/functions-test-deps.js
+# run-checks: runner scripts/verify/functions-test-trace.js
+# run-checks: runner scripts/build/lib/functions-deps.sh
+# run-checks: runner scripts/build/build-paths.sh
+# run-checks: runner functions/tools/unit-tests.js
+# run-checks: runner scripts/build/lib/proc-start.sh
 # FUNCTIONS:TESTS: the Cloud Functions unit tests (functions/test/*.test.js except the emulator suites).
 # --staged runs only the test files that the staged change can affect: a staged test file, and every test that loads
 # or reads a staged path according to scripts/verify/functions-test-deps.txt (scripts/verify/functions-test-deps.js
@@ -17,6 +23,18 @@
 # --warm (make setup) only fills that cache; it links nothing, selects nothing and runs no test.
 # --link (run-merge-gate.sh, before any gate row) fills the cache when needed and links it, and runs no test.
 # Usage: $(basename "$0") --staged | --all | --warm | --link   (exit 0 pass, 1 violation)
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:64 "$deps" -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:148 "$deps" -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:149 tools/unit-tests.js -> functions/tools/unit-tests.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:150 "$deps" -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/functions-test-deps.js:156 --require -> scripts/verify/functions-test-trace.js
+# run-checks: dynamic scripts/verify/functions-test-deps.js:157 '...tests.map((test) => path.relative("functions", test))' -> functions/test/*.test.js
+# run-checks: dynamic scripts/verify/functions-test-trace.js:24 "node:module" -> none
+# run-checks: dynamic scripts/verify/functions-test-trace.js:25 "node:child_process" -> none
+# run-checks: dynamic scripts/verify/functions-test-trace.js:27 "node:worker_threads" -> none
+# run-checks: dynamic scripts/verify/functions-test-trace.js:156 --require -> scripts/verify/functions-test-trace.js
+# run-checks: dynamic functions/tools/unit-tests.js:27 ...process.argv.slice(2) -> functions/test/*.test.js
+# run-checks: dynamic functions/tools/unit-tests.js:27 '...unit.map((name) => path.join("test", name))' -> functions/test/*.test.js
 set -euo pipefail
 root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
 mode="${1:---all}"

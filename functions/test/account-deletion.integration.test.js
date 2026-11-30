@@ -15,6 +15,10 @@ const { STEP_NAMES } = require("../src/account-deletion-steps");
 const { acceptJoinFamily, consumeInviteLookupQuota } = require("../src/invites");
 const { restoreMember } = require("../src/members");
 const deletionHooks = require("../src/deletion-hooks");
+const logger = require("firebase-functions/logger");
+const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
+const { unlinkedClient, commitBootstrap, linkedToMissingFamily } = require("./client-bootstrap");
+const { createLifecycleOperation } = require("../src/lifecycle-operations-store");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 for (const name of ["FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST", "FUNCTIONS_EMULATOR_HOST"]) {
@@ -146,6 +150,8 @@ async function sweepUntilCompleted(uid, clock, extra = {}) {
 // were STALL_CHUNKS times in a row, or a step a run replays STALL_STEPS times, is a stall. The hook throws
 // and records it, and afterEach fails the test with the state even when the run swallowed the throw.
 const stalls = [];
+// createLifecycleOperation's pause points carry no uid and run once per create; they are not deletion steps.
+const CREATE_PAUSE_POINTS = new Set(["lifecycleOperationChecked", "lifecycleTargetsWritten"]);
 function stallHooks(dbFor = () => db) {
   const chunks = new Map();
   const steps = new Map();
@@ -161,7 +167,7 @@ function stallHooks(dbFor = () => db) {
         chunks.set(context.operationId, { key, count });
         if (count >= STALL_CHUNKS) {
           const items = await database.collection("family").doc(context.familyId).collection("lifecycleOperationTargets")
-            .doc(context.operationId).collection("items").get();
+            .doc(operation?.target_rows_id ?? context.operationId).collection("items").get();
           const family = (await database.collection("family").doc(context.familyId).get()).data() ?? null;
           const stall = { kind: "archiveCascadeChunk", count, context, operation, itemCount: items.size, family };
           stalls.push(plain(stall));
@@ -169,6 +175,7 @@ function stallHooks(dbFor = () => db) {
         }
         return;
       }
+      if (CREATE_PAUSE_POINTS.has(name)) return;
       const key = `${context.uid}/${name}`;
       const count = (steps.get(key) || 0) + 1;
       steps.set(key, count);
@@ -555,6 +562,112 @@ test("D1: a dev-database family is deleted through the prod record, with its map
   assert.deepEqual((await dev.collection("accountDeletions").doc(uid).get()).data().families, {});
   assert.deepEqual(await underPath(familyRef), []);
   assert.equal((await dev.collection("users").doc(uid).get()).exists, false);
+});
+
+async function assertDefaultEnforcesRules() {
+  await assertEmulatorEnforcesRules({ firestoreHost: process.env.FIRESTORE_EMULATOR_HOST, projectId: PROJECT_ID, databaseId: "(default)" });
+}
+
+test("family ID reuse: a former Member's create at the purged ID is refused during the final-pass wait", async () => {
+  await assertDefaultEnforcesRules();
+  const clock = manualClock(NOW);
+  const uid = await newUser("reuse");
+  const { familyId } = await seedFamily({ label: "reuse", parents: [uid] });
+  const [former, control] = [await unlinkedClient(auth, db, "reuse-former"), await unlinkedClient(auth, db, "reuse-control")];
+  assert.deepEqual(await request(uid, clock), { state: "inProgress", family_cases: ["lastParent"] });
+
+  const fresh = await commitBootstrap(db, control, uniqueId("reuse-fresh"));
+  assert.equal(fresh.status, 200, `control: the same batch at a fresh ID is allowed: ${fresh.body}`);
+  const forged = await commitBootstrap(db, former, familyId);
+  await sweepUntilCompleted(uid, clock);
+
+  assert.deepEqual(await linkedToMissingFamily(db, [former.uid, control.uid]), [], "no users doc links to a missing family");
+  assert.equal(forged.status, 403, `the create at the purged ID is refused: ${forged.body}`);
+  await assertCompleted(uid, { cases: ["lastParent"], memberIdIsUid: true });
+});
+
+test("family ID reuse: a run that dies after the purge and before its flag completes, and the purged ID stays refused", async () => {
+  await assertDefaultEnforcesRules();
+  const clock = manualClock(NOW);
+  const uid = await newUser("reuse-killed");
+  const { familyId } = await seedFamily({ label: "reuse-killed", parents: [uid] });
+  const former = await unlinkedClient(auth, db, "reuse-killed-former");
+  let forged = null;
+  deletionHooks.set(withStallHooks(async (name, context) => {
+    if (name !== "purgeLastParentFamilies:purged" || context.familyId !== familyId || forged) return;
+    forged = await commitBootstrap(db, former, familyId);
+    throw new Error("killed after the purge");
+  }));
+  assert.equal((await request(uid, clock)).state, "inProgress");
+  deletionHooks.set(stallHooks());
+  assert.ok(forged, "the run reached the seam after the purge");
+
+  await sweepUntilCompleted(uid, clock);
+  assert.deepEqual(await linkedToMissingFamily(db, [former.uid]), [], "no users doc links to a missing family");
+  assert.equal(forged.status, 403, `the create at the purged ID is refused: ${forged.body}`);
+  await assertCompleted(uid, { cases: ["lastParent"], memberIdIsUid: true });
+});
+
+test("tripwire: the final pass logs final_pass_family_present when the purged family exists again, and still sweeps it", async () => {
+  const clock = manualClock(NOW);
+  const uid = await newUser("tripwire");
+  const { familyId, familyRef } = await seedFamily({ label: "tripwire", parents: [uid] });
+  const errors = [];
+  const original = logger.error;
+  logger.error = (...args) => { errors.push(args); };
+  try {
+    assert.deepEqual(await request(uid, clock), { state: "inProgress", family_cases: ["lastParent"] });
+    await familyRef.set(familyFields({ createdBy: "someone-else", activeParents: ["someone-else"], now: NOW }));
+    await sweepUntilCompleted(uid, clock);
+  } finally {
+    logger.error = original;
+  }
+  const tripped = errors.filter(([code]) => code === "final_pass_family_present");
+  assert.equal(tripped.length, 1, "one error with a stable code");
+  assert.deepEqual(Object.keys(tripped[0][1]), ["databaseId"], "the payload names the database only");
+  assert.equal(JSON.stringify(tripped).includes(familyId) || JSON.stringify(tripped).includes(uid), false, "no family ID or uid in the log");
+  assert.deepEqual(await underPath(familyRef), [], "no behaviour change: the final pass still sweeps the path");
+  await assertCompleted(uid, { cases: ["lastParent"], memberIdIsUid: true });
+});
+
+test("tripwire control: a final pass over a family that stays gone logs nothing", async () => {
+  const clock = manualClock(NOW);
+  const uid = await newUser("tripwire-quiet");
+  await seedFamily({ label: "tripwire-quiet", parents: [uid] });
+  const errors = [];
+  const original = logger.error;
+  logger.error = (...args) => { errors.push(args); };
+  try {
+    await request(uid, clock);
+    await sweepUntilCompleted(uid, clock);
+  } finally {
+    logger.error = original;
+  }
+  assert.deepEqual(errors.filter(([code]) => code === "final_pass_family_present"), []);
+});
+
+test("stall check: more than STALL_STEPS lifecycle operation creates in one test are not a stalled step", async () => {
+  const familyId = uniqueId("stall-creates");
+  for (let index = 0; index <= STALL_STEPS; index += 1) {
+    await createLifecycleOperation("(default)", familyId, "member-archive-cascade", [`todo:${index}`], {}, NOW, { subject: `parent-${index}` });
+  }
+  const control = stallHooks();
+  const uid = uniqueId("stall-control");
+  for (let count = 1; count < STALL_STEPS; count += 1) await control.afterStep(STEP_NAMES[0], { uid });
+  await assert.rejects(control.afterStep(STEP_NAMES[0], { uid }), /stall:/, "a deletion step replayed STALL_STEPS times is still a stall");
+  stalls.length = 0;
+});
+
+test("stall check: a stalled archive chunk reports the rows under the operation's target_rows_id", async () => {
+  const familyId = uniqueId("stall-rows");
+  const { operationId } = await createLifecycleOperation("(default)", familyId, "member-archive-cascade", ["todo:a", "todo:b", "todo:c"], {}, NOW, { subject: "parent-rows" });
+  const probe = stallHooks();
+  const context = { databaseId: "(default)", familyId, operationId };
+  for (let count = 1; count < STALL_CHUNKS; count += 1) await probe.afterStep("archiveCascadeChunk", context);
+  await assert.rejects(probe.afterStep("archiveCascadeChunk", context), /stall:/);
+  assert.equal(stalls.length, 1);
+  assert.equal(stalls[0].itemCount, 3, "the stall report counts the operation's three target rows");
+  stalls.length = 0;
 });
 
 const FUNCTIONS_BASE = `http://${process.env.FUNCTIONS_EMULATOR_HOST}/${PROJECT_ID}/us-central1`;

@@ -81,7 +81,7 @@ Apple Sign-In nonce를 `@State`에 저장하면 안 됨. `onRequest` 콜백에�
 
 ## 초대 플로우 타이밍
 
-현재 초대 토큰 전달은 Universal Link / 커스텀 URL과 6자리 코드 fallback만 사용한다. `UIPasteboard`/클립보드 기반 deferred deep link는 App Store Required Reasons API 리스크 때문에 금지되어 있으며, `ForbiddenAPIsTests.noPasteboardReferencesInSources`가 `Sources/` 내 재도입을 차단한다.
+현재 초대 토큰 전달은 Universal Link / 커스텀 URL과 6자리 코드 fallback만 사용한다. `UIPasteboard`/클립보드 기반 deferred deep link는 App Store Required Reasons API 리스크 때문에 금지되어 있으며, 커밋 훅 검사 `scripts/verify/check-ios-source-scans.js`의 `PASTEBOARD` 규칙이 `Sources/` 내 재도입을 차단한다.
 
 주의:
 
