@@ -16,6 +16,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { classify, tierOf, afterFor, GATES, RANK } = require("./diff-risk");
 const { changedPaths, symlinks } = require("./lib/changed-paths");
+const gateRecord = require("./lib/gate-stamp");
 
 const INTEGRATION = "dev/build";
 
@@ -30,10 +31,15 @@ function git(cwd, args, allowFail = false, env = process.env) {
 
 const paths = (cwd, a, b) => changedPaths({ root: cwd, from: a + "..." + b });
 
-function stamped(cwd, tier, tree) {
-  // show-ref takes the full ref name only, so a branch or tag named refs/gates/... is no stamp.
-  return Object.keys(RANK).some((t) => RANK[t] >= RANK[tier] && git(cwd, ["show-ref", "--verify", "--quiet", "refs/gates/" + t + "/" + tree], true) !== null);
+const gateRef = (tier, tree) => "refs/gates/" + tier + "/" + tree;
+
+// The stamp refs that cover tier for tree, each with what it is (lib/gate-stamp.js): only "stamp" counts. A merge gate
+// row trusts no stamp, so under MERGE_GATE=true there is none to count.
+function stampStates(cwd, tier, tree) {
+  if (process.env.MERGE_GATE === "true") return [];
+  return Object.keys(RANK).filter((t) => RANK[t] >= RANK[tier]).map((t) => gateRef(t, tree)).map((ref) => [ref, gateRecord.state(cwd, ref)]);
 }
+const stamped = (cwd, tier, tree) => stampStates(cwd, tier, tree).some(([, state]) => state === "stamp");
 
 // docs has no gate rows, so it needs no stamp. land-ff.sh asks this for a fast-forward of dev/build.
 const gatePassed = (cwd, tier, tree) => tier === "docs" || stamped(cwd, tier, tree);
@@ -60,9 +66,13 @@ function verdict(cwd, label, files, tree, also = "") {
   const reason = reasons.find((r) => tierOf(shownAt(r)).tier === tier) || reasons[0];
   const where = (reason || files[0] || "MERGE_HEAD").split(":")[0];
   const what = RANK[tier] >= RANK.full ? "changes " + (reason ? reason.split(": ").slice(1).join(": ") : "logic") + " (" + where + ")" : "changes only design files";
-  return "MERGE-GATE: " + label + " " + what + ", and no " + tier + " gate passed on this exact tree " + tree.slice(0, 12) + " at " + where + ":1. " +
+  const foreign = stampStates(cwd, tier, tree).filter(([, state]) => state === "foreign").map(([ref]) => ref);
+  const notRecorded = foreign.length
+    ? foreign.join(", ") + " exists, but no merge gate recorded it: it was made by hand, or by a gate older than the stamp tag (scripts/verify/lib/gate-stamp.js), so it does not count. "
+    : "";
+  return "MERGE-GATE: " + label + " " + what + ", and no " + tier + " gate passed on this exact tree " + tree.slice(0, 12) + " at " + where + ":1. " + notRecorded +
     "Fix: in the lane worktree, after 'git merge dev/build', run scripts/verify/run-merge-gate.sh (" + GATES[tier].length + " steps: " + GATES[tier].join("; ") + "), then merge or push again. " +
-    "If the gate ran on another Mac, run it there with --push and here run: git fetch origin 'refs/gates/*:refs/gates/*'." + also;
+    "If the gate ran on another Mac, run it there with --push and here run: scripts/verify/fetch-gate-stamps.sh." + also;
 }
 
 // The gate applies to a dev/build that carries it. A repo without this file (another project's hooks, the test
@@ -206,7 +216,7 @@ if (require.main === module) {
     }
   } else if (mode === "--record" && RANK[arg] !== undefined) {
     const tree = git(cwd, ["rev-parse", "HEAD^{tree}"]);
-    git(cwd, ["update-ref", "refs/gates/" + arg + "/" + tree, "HEAD"]);
+    if (!gateRecord.write(cwd, gateRef(arg, tree))) throw new Error("the gate record " + gateRef(arg, tree) + " could not be written");
     console.log("refs/gates/" + arg + "/" + tree);
   } else {
     console.error("usage: merge-gate.js --staged | --all | --plan [base] [head] | --record <docs|design|full|calendar>");

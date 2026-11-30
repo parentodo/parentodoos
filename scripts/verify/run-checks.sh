@@ -34,7 +34,7 @@
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
-# run-checks: dynamic scripts/verify/run-checks.sh:335 "$check" -> scripts/verify/checks.d/*.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:336 "$check" -> scripts/verify/checks.d/*.sh
 # run-checks: dynamic scripts/verify/check-stamps.js:89 command -> none
 set -euo pipefail
 
@@ -95,6 +95,7 @@ esac
 home="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 [ "$(git rev-parse --show-toplevel 2>/dev/null || true)" = "$home" ] || unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
 cd "$home"
+[ "$mode" != --all ] || [ ! -f scripts/build/lib/gate-hold-check.sh ] || bash scripts/build/lib/gate-hold-check.sh || exit $?
 # A red or stale nightly run is loud here too (never fails the run).
 if [ "$mode" != --commit-msg ] && [ -f "$home/scripts/verify/nightly-status.sh" ]; then bash "$home/scripts/verify/nightly-status.sh" >&2 || true; fi
 
@@ -446,3 +447,5 @@ if [ "$hits" -gt 0 ]; then
 else
   echo "run-checks: $ran checks passed ($mode on $what)"
 fi
+
+# run-checks: dynamic scripts/verify/run-checks.sh:98 scripts/build/lib/gate-hold-check.sh -> scripts/build/lib/gate-hold-check.sh

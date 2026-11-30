@@ -18,11 +18,13 @@ function put(repo, rel, text) {
 }
 
 const here = (...parts) => path.join(__dirname, ...parts);
+const gateStamp = require("./lib/gate-stamp");
 const TOOLS = {
   "scripts/verify/land-ff.sh": here("land-ff.sh"),
   "scripts/verify/merge-gate.js": here("merge-gate.js"),
   "scripts/verify/diff-risk.js": here("diff-risk.js"),
   "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js"),
+  "scripts/verify/lib/gate-stamp.js": here("lib", "gate-stamp.js"),
 };
 const LOGIC = "functions/src/x.js";
 const DESIGN = "parentodo-ios/Parentodo/Sources/DesignSystem/Components/X.swift";
@@ -50,7 +52,10 @@ function repoWithLane(files, tools = TOOLS) {
   return repo;
 }
 
-const stamp = (repo, tier, rev = "lane") => git(repo, "update-ref", "refs/gates/" + tier + "/" + git(repo, "rev-parse", rev + "^{tree}"), rev);
+const stamp = (repo, tier, rev = "lane") => {
+  const ref = "refs/gates/" + tier + "/" + git(repo, "rev-parse", rev + "^{tree}");
+  assert.ok(gateStamp.write(repo, ref, rev), "no stamp written for " + ref);
+};
 const land = (repo, head = "lane", cwd = repo, extra = {}) =>
   spawnSync("bash", [path.join(repo, "scripts/verify/land-ff.sh"), head], { cwd, encoding: "utf8", env: sealedEnv(extra) });
 

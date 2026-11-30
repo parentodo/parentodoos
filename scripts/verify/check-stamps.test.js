@@ -199,12 +199,18 @@ test("a hand-made ref, or a commit not made by the runner, is not a pass", (t) =
   const message = ["parentodo-checks v1", "mode: all", "tree: " + tree(), "base: -", "", "pass " + hash + " 2026-11-24T00:00:00.000Z " + id, ""].join("\n");
   git("update-ref", ref, git("commit-tree", tree(), "-m", message));
   assert.deepEqual(runs(), [id]);
-  const forged = spawnSync("git", ["commit-tree", tree(), "-p", head, "-m", message], { cwd: repo, encoding: "utf8", env: { ...env, GIT_AUTHOR_NAME: "parentodo-checks", GIT_AUTHOR_EMAIL: "parentodo-checks@localhost", GIT_COMMITTER_NAME: "parentodo-checks", GIT_COMMITTER_EMAIL: "parentodo-checks@localhost" } }).stdout.trim();
+  const identity = { GIT_AUTHOR_NAME: "parentodo-checks", GIT_AUTHOR_EMAIL: "parentodo-checks@localhost", GIT_COMMITTER_NAME: "parentodo-checks", GIT_COMMITTER_EMAIL: "parentodo-checks@localhost" };
+  const forged = spawnSync("git", ["commit-tree", tree(), "-p", head, "-m", message], { cwd: repo, encoding: "utf8", env: { ...env, ...identity } }).stdout.trim();
   git("update-ref", ref, forged);
   assert.deepEqual(runs(), [id]);
   // A blob that holds the message.
   git("update-ref", ref, spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, input: message, encoding: "utf8", env }).stdout.trim());
   assert.deepEqual(runs(), [id]);
+  // A commit shaped like the runner's, under a branch named like the ref (refs/heads/refs/parentodo-checks/...).
+  git("update-ref", "-d", ref);
+  git("branch", ref, spawnSync("git", ["commit-tree", tree(), "-m", message], { cwd: repo, encoding: "utf8", env: { ...env, ...identity } }).stdout.trim());
+  assert.deepEqual(runs(), [id], "a branch named like the ref counted as a pass");
+  git("branch", "-D", ref);
   // The runner's own pass then counts, which shows the cases above failed on their content.
   git("update-ref", "-d", ref);
   assert.deepEqual(runs(), [id]);

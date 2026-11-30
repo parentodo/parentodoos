@@ -3,7 +3,7 @@ const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const test = require("node:test");
-const { SEALED, sealedEnv } = require("./test-env");
+const { SEALED, SEALED_PREFIX, sealedEnv } = require("./test-env");
 
 const REPO = path.join(__dirname, "..", "..", "..");
 
@@ -11,7 +11,7 @@ const REPO = path.join(__dirname, "..", "..", "..");
 const CONTEXT = [
   "PARENTODO_BG_STOP_SECONDS", "PARENTODO_BUILD_SLOT_MIN_FREE_GB", "PARENTODO_CHECK_ROOT", "PARENTODO_RATCHET_BASE", "PARENTODO_BUILD_SLOT_STATE_DIR", "PARENTODO_BUILD_SLOTS",
   "PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CONFIG_DIR", "PARENTODO_EMULATOR_LEASE_DIR", "PARENTODO_EMULATOR_LEASE_POLL_SECONDS",
-  "PARENTODO_EMULATOR_LEASE_WAIT_SECONDS", "PARENTODO_EMULATOR_WARMUP_SECONDS", "PARENTODO_EMULATOR_WARM_WORKERS", "PARENTODO_EMULATOR_PORT_OFFSET", "PARENTODO_EMULATOR_STALL_SECONDS",
+  "PARENTODO_EMULATOR_LEASE_WAIT_SECONDS", "PARENTODO_GATE_HOLD_WARN_HOURS", "PARENTODO_EMULATOR_WARMUP_SECONDS", "PARENTODO_EMULATOR_WARM_WORKERS", "PARENTODO_EMULATOR_PORT_OFFSET", "PARENTODO_EMULATOR_STALL_SECONDS",
   "PARENTODO_HOOK_SLOTS", "PARENTODO_HOOK_SLOTS_LONG", "PARENTODO_HOOK_SLOTS_SHORT", "PARENTODO_HOOK_SLOT_DIR", "PARENTODO_HOOK_WAIT", "PARENTODO_NIGHTLY_BRANCH", "PARENTODO_NIGHTLY_BUILDSLOT",
   "PARENTODO_NIGHTLY_DIR", "PARENTODO_NIGHTLY_WORKTREE", "PARENTODO_RECORD_ROOT", "PARENTODO_REPLAY_SIMULATOR_IDS",
   "PARENTODO_REVIEW_RECEIPTS_DIR", "PARENTODO_RULES_PROJECT", "PARENTODO_SIM_DEVICES_DIR", "PARENTODO_SIMULATOR_GUI",
@@ -29,15 +29,36 @@ const switchedOn = () => Object.fromEntries(SEALED.filter((name) => name !== "NO
 test("sealedEnv drops every sealed switch, keeps context, lets extra set any of them, and leaves process.env alone", (t) => {
   const saved = { ...process.env };
   t.after(() => { for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name]; Object.assign(process.env, saved); });
-  Object.assign(process.env, switchedOn(), { NODE_TEST_CONTEXT: "child-v8", PARENTODO_SIMULATOR_ID: "caller-sim" });
+  Object.assign(process.env, switchedOn(), { NODE_TEST_CONTEXT: "child-v8", PARENTODO_SIMULATOR_ID: "caller-sim", PARENTODO_DEV_LOCK_WAIT_SECONDS: "1", PARENTODO_DEV_LOCK_PATH: "/tmp/parentodo-dev-build.lock" });
 
   const env = sealedEnv({ PARENTODO_FELT_SCROLL: "1", EXTRA: "x" });
   for (const name of SEALED.filter((name) => name !== "PARENTODO_FELT_SCROLL")) assert.equal(env[name], undefined, name);
   assert.equal(env.PARENTODO_FELT_SCROLL, "1");
+  assert.equal(env.PARENTODO_DEV_LOCK_WAIT_SECONDS, undefined);
+  assert.match(env.PARENTODO_DEV_LOCK_PATH ?? "", /^\/.+/, "a child with no lock path takes the lock of this Mac, which a merge gate holds");
+  assert.notEqual(env.PARENTODO_DEV_LOCK_PATH, "/tmp/parentodo-dev-build.lock");
+  assert.equal(fs.existsSync(env.PARENTODO_DEV_LOCK_PATH), false, "a child takes a lock of its own that nobody holds");
+  assert.equal(sealedEnv({ PARENTODO_DEV_LOCK_PATH: "/own/lock" }).PARENTODO_DEV_LOCK_PATH, "/own/lock");
   assert.equal(env.EXTRA, "x");
   assert.equal(env.PARENTODO_SIMULATOR_ID, "caller-sim");
   assert.equal(env.PATH, process.env.PATH);
   assert.equal(process.env.PARENTODO_RENDER_NO_SKIP, "1", "sealedEnv changed the caller's own environment");
+});
+
+// push-std.sh refuses every GIT_CONFIG_* name, so a caller's GIT_CONFIG_NOSYSTEM=1 turned the
+// --push row of run-merge-gate.test.js red.
+test("sealedEnv drops every git config variable of the caller and lets extra set one", (t) => {
+  const saved = { ...process.env };
+  t.after(() => { for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name]; Object.assign(process.env, saved); });
+  const names = ["GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_KEY_12", "GIT_CONFIG_VALUE_12",
+    "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"];
+  for (const name of names) process.env[name] = "1";
+  process.env.GIT_CONFIG_EMPTY = "";
+
+  const env = sealedEnv({ GIT_CONFIG_GLOBAL: "/dev/null" });
+  assert.deepEqual(Object.keys(env).filter((name) => name.startsWith("GIT_CONFIG")), ["GIT_CONFIG_GLOBAL"]);
+  assert.equal(env.GIT_CONFIG_GLOBAL, "/dev/null");
+  assert.equal(process.env.GIT_CONFIG_NOSYSTEM, "1", "sealedEnv changed the caller's own environment");
 });
 
 test("every PARENTODO_ variable a script reads is either sealed from test children or named as context", () => {
@@ -45,7 +66,7 @@ test("every PARENTODO_ variable a script reads is either sealed from test childr
     .filter((file) => file && !/\.(test|fixture)\.js$/.test(file) && !file.includes("/fixtures/") && fs.existsSync(path.join(REPO, file)));
   const read = new Set(files.flatMap((file) => fs.readFileSync(path.join(REPO, file), "utf8").match(/PARENTODO_[A-Z0-9_]*[A-Z0-9]/g) ?? []));
   // A TEST_RUNNER_<NAME> switch is sealed under its full name; the scan also sees <NAME> inside it.
-  const sealed = (name) => SEALED.includes(name) || SEALED.includes("TEST_RUNNER_" + name);
+  const sealed = (name) => SEALED.includes(name) || SEALED.includes("TEST_RUNNER_" + name) || name.startsWith(SEALED_PREFIX);
   const unclassified = [...read].filter((name) => !sealed(name) && !CONTEXT.includes(name)).sort();
   assert.deepEqual(unclassified, [], "add each to SEALED in scripts/build/lib/test-env.js when it changes what a run skips, caches or owns, else to CONTEXT here");
   assert.deepEqual(CONTEXT.filter((name) => !read.has(name)), [], "CONTEXT names a variable no script reads any more; delete it");
