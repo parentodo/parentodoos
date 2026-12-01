@@ -15,8 +15,8 @@ const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { recordStamp } = require("./merge-gate");
-const { cleanEnv } = require("../build/lib/clean-env");
+const { recordStamp } = require("./merge-gate.js");
+const { cleanEnv } = require("../build/lib/clean-env.js");
 const { treeChanges } = require("./lib/tree-bytes.js");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in

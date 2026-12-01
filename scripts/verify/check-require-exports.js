@@ -9,7 +9,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { tokenize, matchingClose } = require("../../functions/tools/js-tokens");
+const { tokenize, matchingClose } = require("../../functions/tools/js-tokens.js");
 const { changedPaths } = require("./lib/changed-paths");
 
 const SCAN_DIRS = ["functions", "scripts"];

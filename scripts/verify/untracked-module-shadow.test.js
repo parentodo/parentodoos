@@ -20,6 +20,17 @@ test("no helper of the merge gate or the receipt checks loads an untracked file 
     for (const [, spec] of source.matchAll(RELATIVE_REQUIRE)) {
       const target = path.join(path.dirname(entry), spec.replace(/\.js$/, ""));
       decoys.add(target);
+      // The real module it names, so the load below finds it and the decoy beside it stays unused.
+      const real = path.join(__dirname, path.dirname(entry), spec);
+      if (spec.endsWith(".js") && fs.existsSync(real)) {
+        const dest = path.join(dir, path.dirname(entry), spec);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.copyFileSync(real, dest);
+        // A module that reads data beside it, such as clean-env.allow, needs that file too.
+        for (const suffix of [".allow", ".json"]) {
+          if (fs.existsSync(real.replace(/\.js$/, "") + suffix)) fs.copyFileSync(real.replace(/\.js$/, "") + suffix, dest.replace(/\.js$/, "") + suffix);
+        }
+      }
     }
   }
   assert.ok(decoys.has("diff-risk") && decoys.has(path.join("lib", "changed-paths")), [...decoys].join(", "));
