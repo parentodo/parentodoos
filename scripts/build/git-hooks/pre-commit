@@ -27,7 +27,10 @@ branch="$(git symbolic-ref --quiet --short HEAD || true)"
 . "$hooks_dir/branch-policy.sh"
 branch_policy_check "$branch" "$top"
 
-if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
+# The file, not a rev-parse: git commit reads MERGE_HEAD's line as a revision, so a hand-edited line that names a branch
+# still makes the merge, while rev-parse --verify refuses it and this hook would judge the commit as no merge at all.
+merge_head="$(git rev-parse --path-format=absolute --git-path MERGE_HEAD)" || merge_head=""
+if [ -n "$merge_head" ] && [ -e "$merge_head" ]; then
   command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }
   node "$hooks_dir/../../verify/merge-gate.js" --staged
   /bin/bash -p "$receipt" verify-merge
