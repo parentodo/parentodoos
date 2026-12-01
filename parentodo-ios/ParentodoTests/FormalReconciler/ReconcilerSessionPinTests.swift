@@ -147,8 +147,8 @@ struct ReconcilerSessionPinTests {
         #expect(center.deliveredClears == 0)
     }
 
-    @Test("Q2/Q10: a launch that lands on main or att keeps the queue until its session is ready",
-          ProcessWideStateSerialized(), .timeLimit(.minutes(10)), arguments: [AppState.AppFlow.main, .att])
+    @Test("Q2/Q10: a launch that lands on main or tutorial keeps the queue until its session is ready",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(10)), arguments: [AppState.AppFlow.main, .tutorial])
     func launchWithSessionKeepsQueue(landingOn flow: AppState.AppFlow) {
         resetProcessWideState()
         let center = PermissionStatusDouble()
