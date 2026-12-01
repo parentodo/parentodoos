@@ -2,10 +2,9 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-// Every case swaps the process-wide FuzzyTodoCaptureRuntime.capture, so the cases run one at a time.
+// Cases that swap the process-wide FuzzyTodoCaptureRuntime.capture force one case at a time.
 @Suite("Exact-day capture", .serialized) @MainActor
 struct ExactDayTests {
-    // A fixed civil calendar keeps the refusal test true on any day and in any time zone.
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
