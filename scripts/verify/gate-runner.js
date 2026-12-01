@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once except a row diff-risk.js AFTER
-// Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once except a row diff-risk.js AFTER
-// orders after another (the tier tool's short rows and diff-risk.js GATES and AFTER stay the tables). Each row writes
+// Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, one at a time except that a row diff-risk.js AFTER
+// orders after another runs only once that row has passed (the tier tool's short rows and diff-risk.js GATES and AFTER
+// stay the tables). One row at a time is deliberate: the rows compete for the same cores, disk and simulators, and on a
+// Mac the parallel run measured about six times slower per row (2026-12-01). Each row writes
 // its own log; the first failing row stops the rest. Every row runs, also on a tree that passed before: a pass is a file
 // or ref its own user can write, so no check could make a gate skip trustworthy. Every row starts with MERGE_GATE=true,
 // only the caller variables scripts/build/lib/clean-env.allow passes, its credential fence, and PATH and HOME from this
@@ -9,7 +11,6 @@
 // passes lane builds read.
 //   node scripts/verify/gate-runner.js --base <branch> [--record-out <file>]     run-merge-gate.sh calls this on a clean tree
 // --record-out: the file that gets the name of the recorded tier ref; run-merge-gate.sh --push pushes that ref.
-// PARENTODO_GATE_JOBS: rows at once (default: all).
 "use strict";
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -117,7 +118,7 @@ function checkOrder(rows, after) {
 const secs = (row) => (row.ended && row.started ? ((row.ended - row.started) / 1000).toFixed(1) + "s" : "-");
 
 // rows: command strings. Resolves { ok, rows } once every started row's process group has exited.
-function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, say = console.log, graceMs = KILL_GRACE_MS, onStop = () => {}, shell = "/bin/bash" }) {
+function runRows({ rows, after = {}, cwd, logDir, say = console.log, graceMs = KILL_GRACE_MS, onStop = () => {}, shell = "/bin/bash" }) {
   checkOrder(rows, after);
   const state = rows.map((cmd, i) => ({ cmd, n: i + 1, state: "queued", log: path.join(logDir, String(i + 1) + "-" + cmd.replace(/[^A-Za-z0-9.]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) + ".log") }));
   const tag = (row) => row.n + "/" + rows.length + " " + row.cmd;
@@ -151,7 +152,7 @@ function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, say = cons
           row.waiting = true;
           continue;
         }
-        if (running().length >= jobs) continue;
+        if (running().length) return finish();
         const fd = fs.openSync(row.log, "w");
         const configHome = fs.mkdtempSync(path.join(logDir, row.n + "-config-"));
         const child = spawn(shell, ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec "$2" -c "$1"', "gate-row", row.cmd, shell], { cwd, env: rowEnv(process.env, configHome), detached: true, stdio: ["ignore", fd, fd, "pipe"] });
@@ -233,7 +234,6 @@ async function main(argv) {
   }
   const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-" + (head.tree || "").slice(0, 12) + "-"));
   console.log("[gate] logs: " + logDir);
-  const jobs = Number(process.env.PARENTODO_GATE_JOBS) > 0 ? Number(process.env.PARENTODO_GATE_JOBS) : plan.steps.length;
   let stop = null;
   const signals = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
   let interrupted = 0;
@@ -242,7 +242,7 @@ async function main(argv) {
     if (!stop) process.exit(code);
     stop("run-merge-gate got " + sig);
   });
-  const result = await runRows({ rows: plan.steps, after: plan.after, cwd, logDir, jobs: Math.max(jobs, 1), onStop: (fn) => (stop = fn) });
+  const result = await runRows({ rows: plan.steps, after: plan.after, cwd, logDir, onStop: (fn) => (stop = fn) });
   console.log(table(result.rows));
   nightlyStatus();
   if (interrupted) return interrupted;

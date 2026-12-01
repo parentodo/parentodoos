@@ -118,12 +118,12 @@ function bashCleanEnv(t, env, scope) {
 }
 
 const SCOPE_CALLER = {
-  PARENTODO_CPU_ARCH: "arm64", PARENTODO_GATE_JOBS: "2", PARENTODO_CHECKS_TIMING: "1", GIT_DIR: "/x/.git", LANG: "C",
+  PARENTODO_CPU_ARCH: "arm64", PARENTODO_CHECKS_TIMING: "1", GIT_DIR: "/x/.git", LANG: "C",
   GOOGLE_APPLICATION_CREDENTIALS: "/x/adc.json", CLOUDSDK_CONFIG: "/x/gcloud", XDG_CONFIG_HOME: "/x/config", PATH: "/x/bin:/usr/bin:/bin", HOME: "/x",
 };
 const SCOPE_KEEPS = {
   row: { PARENTODO_CPU_ARCH: "arm64", LANG: "C" },
-  runner: { PARENTODO_CPU_ARCH: "arm64", PARENTODO_GATE_JOBS: "2", LANG: "C" },
+  runner: { PARENTODO_CPU_ARCH: "arm64", LANG: "C" },
 };
 
 test("the runner keeps the row names and its own and gets the Google fences but no XDG_CONFIG_HOME, in both readers", (t) => {

@@ -3,8 +3,8 @@
 # calendar) and, when every row passes, records the stamp for merge-gate.js: refs/gates/<kind>/<tree>, and for t0 to t2
 # refs/gates/<kind>/<tree>/<base sha>. A direct commit on dev/build is gated there with --base <its parent>.
 #   scripts/verify/run-merge-gate.sh [--base dev/build] [--push] [--session <label>]
-# Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows at once,
-# except a row diff-risk.js AFTER orders after another (PARENTODO_GATE_JOBS limits them), and logs each row to its own
+# Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows one at a
+# time, except a row diff-risk.js AFTER orders after another, and logs each row to its own
 # file. Every row runs, also one that passed on this tree before. It starts again in the runner env of
 # scripts/build/lib/clean-env.allow, so the node, PATH and switches of the caller never reach the gate.
 # The gate holds the dev/build lock of this Mac (scripts/build/lib/flock-unit.sh, kind gate) from before the first row

@@ -32,7 +32,6 @@ const SEALED = [
   "PARENTODO_EMULATORS_ALLOW_STALE_LEASE",
   "PARENTODO_FELT_SCROLL",
   "PARENTODO_FIGMA_NODE",
-  "PARENTODO_GATE_JOBS",
   "PARENTODO_GATE_NO_CACHE",
   // Set by row A of a short merge gate: with it, MERGE-GATE run by hand on dev/build judges nothing.
   "PARENTODO_GATE_ROW",

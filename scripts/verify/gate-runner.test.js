@@ -42,11 +42,12 @@ const callerEnv = (t, env) => {
 };
 const waitFor = (f) => "for i in $(seq 1 1200); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
 
-test("rows run at the same time: each row waits for a file the other writes", async (t) => {
+test("rows run one at a time, in plan order: each row starts after the one before it ended", async (t) => {
   const dir = tmp(t);
-  const rows = ["touch " + dir + "/a; " + waitFor(dir + "/b"), "touch " + dir + "/b; " + waitFor(dir + "/a")];
+  const rows = [1, 2, 3].map((n) => "echo start " + n + " >> " + dir + "/seq; sleep 0.2; echo end " + n + " >> " + dir + "/seq");
   const result = await runRows({ rows, cwd: dir, logDir: dir, ...quiet() });
-  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"]);
+  assert.equal(result.ok, true);
+  assert.equal(fs.readFileSync(dir + "/seq", "utf8"), "start 1\nend 1\nstart 2\nend 2\nstart 3\nend 3\n");
 });
 
 // Node passes no inherited fd to a row, so a row never holds the gate's lock. A row that pushes (a fixture in a script
@@ -61,59 +62,51 @@ test("a row does not get the dev/build lock settings of the gate", async (t) => 
   assert.equal(fs.readFileSync(result.rows[0].log, "utf8"), "path=none wait=none home=set\n");
 });
 
-test("a job limit of 1 runs one row at a time", async (t) => {
-  const dir = tmp(t);
-  const rows = [1, 2, 3].map((n) => "echo start >> " + dir + "/seq; sleep 0.2; echo end >> " + dir + "/seq");
-  const result = await runRows({ rows, cwd: dir, logDir: dir, jobs: 1, ...quiet() });
-  assert.equal(result.ok, true);
-  assert.equal(fs.readFileSync(dir + "/seq", "utf8"), "start\nend\n".repeat(3));
-});
 
-// The script tests once had to wait for local-build: two runs at once shared local-build-emulator.test.js's fixed
-// /tmp/parentodo-emulators-repo, which is per run since 55171c03. Waiting cost the gate 94 s.
-test("the script-test row runs beside local-build", async (t) => {
+
+// The gate ran every row at once until 2026-12-01, and the rows competed for the same cores, disk and simulators (the
+// parallel run measured about six times slower per row on the M4). The script-test and local-build pair now runs one
+// after the other, in plan order.
+test("the script-test row and the local-build row run one after the other", async (t) => {
   const dir = tmp(t);
-  const waitShort = (f) => "for i in $(seq 1 400); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
   const rows = [
-    ": node --test 'scripts/**/*.test.js'; touch " + dir + "/a; " + waitShort(dir + "/b"),
-    "true ~/.local/bin/buildslot scripts/local-build.sh --phase rules,functions,unit,integration,app; touch " + dir + "/b; " + waitShort(dir + "/a"),
+    ": node --test 'scripts/**/*.test.js'; echo start >> " + dir + "/seq; sleep 0.2; echo end >> " + dir + "/seq",
+    "true ~/.local/bin/buildslot scripts/local-build.sh --phase rules,functions,unit,integration,app; echo start >> " + dir + "/seq; sleep 0.2; echo end >> " + dir + "/seq",
   ];
   const out = quiet();
   const result = await runRows({ rows, cwd: dir, logDir: dir, ...out });
   assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"], out.lines.join("\n"));
+  assert.equal(fs.readFileSync(dir + "/seq", "utf8"), "start\nend\nstart\nend\n");
 });
 
-test("the first failing row stops the others, kills their process groups, and starts no queued row", async (t) => {
+test("the first failing row stops the run, reaps its process group, and starts no queued row", async (t) => {
   const dir = tmp(t);
   const rows = [
-    "sleep 300 & echo $! > " + dir + "/term.pid; wait",
-    "trap '' TERM; sleep 300 & echo $! > " + dir + "/stubborn.pid; wait",
-    waitFor(dir + "/term.pid") + " && " + waitFor(dir + "/stubborn.pid") + " && echo broken && exit 3",
+    "echo first >> " + dir + "/seq",
+    "trap '' TERM; sleep 300 & echo $! > " + dir + "/stubborn.pid; echo broken; exit 3",
     "touch " + dir + "/queued-ran",
   ];
   const out = quiet();
-  const result = await runRows({ rows, cwd: dir, logDir: dir, jobs: 3, graceMs: 300, ...out });
+  const result = await runRows({ rows, cwd: dir, logDir: dir, graceMs: 300, ...out });
   assert.equal(result.ok, false);
-  assert.deepEqual(result.rows.map((r) => r.state), ["stopped", "stopped", "failed", "queued"]);
-  assert.equal(result.rows[2].exit, 3);
-  assert.equal(fs.readFileSync(result.rows[2].log, "utf8"), "broken\n");
-  assert.ok(out.lines.some((l) => l.includes("failed") && l.includes("log " + result.rows[2].log)), out.lines.join("\n"));
-  for (const f of ["term.pid", "stubborn.pid"]) {
-    const pid = Number(fs.readFileSync(path.join(dir, f), "utf8"));
-    assert.equal(alive(pid), false, f + " child " + pid + " outlived the gate");
-  }
-  for (const row of result.rows.slice(0, 3)) assert.throws(() => process.kill(-row.pid, 0), { code: "ESRCH" });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "failed", "queued"]);
+  assert.equal(result.rows[1].exit, 3);
+  assert.equal(fs.readFileSync(result.rows[1].log, "utf8").includes("broken"), true);
+  assert.ok(out.lines.some((l) => l.includes("failed") && l.includes("log " + result.rows[1].log)), out.lines.join("\n"));
+  const pid = Number(fs.readFileSync(path.join(dir, "stubborn.pid"), "utf8"));
+  assert.equal(alive(pid), false, "row 2's child " + pid + " outlived the gate");
+  assert.throws(() => process.kill(-result.rows[1].pid, 0), { code: "ESRCH" });
   assert.equal(fs.existsSync(dir + "/queued-ran"), false);
 });
 
 // The functions emulator suite's fixed waits fail beside local-build's unit pass, so diff-risk.js AFTER makes it wait.
 const ORDER_ROWS = (dir) => [
-  "touch " + dir + "/other.started; " + waitFor(dir + "/build.started"),
-  "touch " + dir + "/build.started; " + waitFor(dir + "/other.started") + " && sleep 0.3 && touch " + dir + "/build.done",
+  "touch " + dir + "/other.started",
+  "[ -f " + dir + "/other.started ] || exit 9; touch " + dir + "/build.done",
   "[ -f " + dir + "/build.done ] || exit 9; touch " + dir + "/emulator.ran",
 ];
 
-test("a row in the order waits for its awaited row to pass, while the other rows run beside that row", { timeout: 300000 }, async (t) => {
+test("a row in the order waits for its awaited row to pass", { timeout: 300000 }, async (t) => {
   const dir = tmp(t);
   const rows = ORDER_ROWS(dir);
   const out = quiet();
@@ -123,11 +116,11 @@ test("a row in the order waits for its awaited row to pass, while the other rows
   assert.equal(out.lines.filter((l) => l === "[gate] 3 waits for row 2").length, 1, out.lines.join("\n"));
 });
 
-test("a waiting row ahead of its awaited row in the table does not hold the only job slot", { timeout: 300000 }, async (t) => {
+test("a waiting row ahead of its awaited row in the table does not block it", { timeout: 300000 }, async (t) => {
   const dir = tmp(t);
   const rows = ["[ -f " + dir + "/build.done ] || exit 9", "sleep 0.2; touch " + dir + "/build.done"];
   const out = quiet();
-  const result = await runRows({ rows, after: { [rows[0]]: rows[1] }, jobs: 1, cwd: dir, logDir: dir, ...out });
+  const result = await runRows({ rows, after: { [rows[0]]: rows[1] }, cwd: dir, logDir: dir, ...out });
   assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"], out.lines.join("\n"));
 });
 
@@ -174,15 +167,13 @@ const until = async (f, ms) => {
 };
 
 for (const [how, target] of [["the runner", (pid) => pid], ["the runner's process group", (pid) => -pid]]) {
-  test("a SIGKILL of " + how + " stops every row's process group, after the grace period for a row that ignores TERM, and leaves no watcher", async (t) => {
+  // One row at a time means one row group to watch: the row that ignores TERM is the first and only one running.
+  test("a SIGKILL of " + how + " stops the running row's process group, after the grace period for a row that ignores TERM, and leaves no watcher", async (t) => {
     const dir = tmp(t);
-    const { runner, groups } = startRunner(t, dir, [
-      "echo $$ > " + dir + "/plain.pid; sleep 300",
-      "trap '' TERM; echo $$ > " + dir + "/stubborn.pid; sleep 300",
-    ]);
-    const pids = ["plain.pid", "stubborn.pid"].map((f) => path.join(dir, f));
-    assert.ok(await until(() => pids.every((f) => fs.existsSync(f) && fs.readFileSync(f, "utf8").trim()), 600000), "the rows never started");
-    groups.push(...pids.map((f) => Number(fs.readFileSync(f, "utf8"))));
+    const { runner, groups } = startRunner(t, dir, ["trap '' TERM; echo $$ > " + dir + "/stubborn.pid; sleep 300"]);
+    const pidFile = path.join(dir, "stubborn.pid");
+    assert.ok(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim(), 600000), "the row never started");
+    groups.push(Number(fs.readFileSync(pidFile, "utf8")));
     process.kill(target(runner.pid), "SIGKILL");
     for (const g of groups) {
       assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 600000), "row group " + g + " outlived its runner");

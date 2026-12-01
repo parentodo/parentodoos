@@ -491,11 +491,16 @@ test("a process the dependency install leaves behind does not hold the lock afte
   assert.equal(takeLock(l, "0").status, 0, "a process npm left behind holds the lock after the gate");
 });
 
-test("PARENTODO_GATE_JOBS=1 runs the rows one after another", (t) => {
+// The gate ran every row at once until 2026-12-01; on the M4 that measured about six times slower per row. There is
+// no jobs setting any more, and the rows run one after another with nothing to set.
+test("the rows run one after another, with no setting to turn parallelism back on", (t) => {
   const l = lane(t, [1, 2].map(() => "echo start >> ../seq; sleep 0.2; echo end >> ../seq"));
-  const r = gate(l, { PARENTODO_GATE_JOBS: "1", PARENTODO_GATE_NO_CACHE: "1" });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(fs.readFileSync(path.join(l.dir, "seq"), "utf8"), "start\nend\nstart\nend\n");
+  for (const env of [{ PARENTODO_GATE_NO_CACHE: "1" }, { PARENTODO_GATE_JOBS: "2", PARENTODO_GATE_NO_CACHE: "1" }]) {
+    const r = gate(l, env);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(fs.readFileSync(path.join(l.dir, "seq"), "utf8"), "start\nend\nstart\nend\n", JSON.stringify(env));
+    fs.rmSync(path.join(l.dir, "seq"), { force: true });
+  }
 });
 
 test("Ctrl-C stops every row's process group and writes no stamp", async (t) => {
@@ -520,13 +525,13 @@ test("a plan whose order names a missing row is refused before any row runs", (t
   assert.equal(stamp(l.repo), "");
 });
 
-test("a row the plan orders after another starts only once that row has passed", (t) => {
+test("a row the plan orders after another starts only once that row has passed, and the rows keep plan order", (t) => {
   const rows = ["sleep 0.3; touch ../build.done", "[ -f ../build.done ] || exit 9", "echo beside"];
   const l = lane(t, rows, { [rows[1]]: rows[0] });
   const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^\[gate\] 2 waits for row 1$/m);
-  assert.ok(r.stdout.indexOf("[gate] start   3/3") < r.stdout.indexOf("[gate] passed  1/3"), "row 3 waited too:\n" + r.stdout);
+  assert.ok(r.stdout.indexOf("[gate] start   3/3") > r.stdout.indexOf("[gate] passed  2/3"), "row 3 started before the rows before it ended:\n" + r.stdout);
 });
 
 // The next two tests write no stamp by hand: the gate records it, and MERGE-GATE then looks it up by the same name.
