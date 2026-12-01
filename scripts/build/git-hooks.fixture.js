@@ -11,7 +11,6 @@ const { setLockOfThisMac, anchorEntryPoint } = require("./lib/lock-fixture");
 
 const scriptsRoot = path.join(__dirname, "..");
 const ZERO = "0".repeat(40);
-const REVIEW_LIB = fs.readdirSync(path.join(scriptsRoot, "review/lib")).filter((file) => file.endsWith(".sh")).map((file) => "lib/" + file);
 const LOCK_LIB = path.join(scriptsRoot, "build", "lib", "flock-unit.sh");
 const PUSH_STD = path.join(scriptsRoot, "build", "push-std.sh");
 
@@ -64,6 +63,9 @@ function linkHooks(dir) {
   anchorEntryPoint(path.join(dir, "..", "lib", "gate-hold-check.sh"), root);
 }
 
+// Every file review-receipt.sh sources, so a new lib file needs no edit here.
+const reviewLibFiles = () => fs.readdirSync(path.join(scriptsRoot, "review/lib")).map((file) => `lib/${file}`);
+
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
 // what each hook decides. armedRepo below runs the real runner.
 function hookTree(t) {
@@ -71,13 +73,13 @@ function hookTree(t) {
   t.after(() => fs.rmSync(tree, { recursive: true, force: true }));
   linkHooks(path.join(tree, "scripts/build/git-hooks"));
   fs.mkdirSync(path.join(tree, "scripts/review/lib"), { recursive: true });
-  for (const file of ["review-receipt.sh", "check-review-receipts.sh", "legacy-receipts.txt", ...REVIEW_LIB]) {
+  for (const file of ["review-receipt.sh", "check-review-receipts.sh", "legacy-receipts.txt", ...reviewLibFiles()]) {
     fs.copyFileSync(path.join(scriptsRoot, "review", file), path.join(tree, "scripts/review", file));
   }
   fs.mkdirSync(path.join(tree, "scripts/verify"), { recursive: true });
   for (const file of ["check-split-equivalence.js", "risk-tier.js"]) fs.copyFileSync(path.join(scriptsRoot, "verify", file), path.join(tree, "scripts/verify", file));
   fs.mkdirSync(path.join(tree, "scripts/verify/lib"));
-  for (const file of ["changed-paths.js", "gate-stamp.js"]) fs.copyFileSync(path.join(scriptsRoot, "verify/lib", file), path.join(tree, "scripts/verify/lib", file));
+  for (const file of ["changed-paths.js", "gate-stamp.js", "tree-bytes.js"]) fs.copyFileSync(path.join(scriptsRoot, "verify/lib", file), path.join(tree, "scripts/verify/lib", file));
   fs.copyFileSync(path.join(scriptsRoot, "build/lib/hook-slots.sh"), path.join(tree, "scripts/build/lib/hook-slots.sh"));
   fs.mkdirSync(path.join(tree, "functions/tools"), { recursive: true });
   fs.copyFileSync(path.join(scriptsRoot, "../functions/tools/js-tokens.js"), path.join(tree, "functions/tools/js-tokens.js"));
@@ -237,8 +239,8 @@ function buildArmedRepo(dir) {
     fs.copyFileSync(path.join(scriptsRoot, file), path.join(repo, "scripts", file));
   };
   linkHooks(path.join(repo, "scripts/build/git-hooks"));
-  for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", ...REVIEW_LIB.map((lib) => "review/" + lib),
-    "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/lib/changed-paths.js", "verify/lib/run-check.sh", "verify/lib/gate-stamp.js", "verify/checks.d/README", "build/lib/hook-slots.sh"]) copy(file);
+  for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", ...reviewLibFiles().map((file) => `review/${file}`),
+    "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/lib/changed-paths.js", "verify/lib/run-check.sh", "verify/lib/gate-stamp.js", "verify/lib/tree-bytes.js", "verify/checks.d/README", "build/lib/hook-slots.sh"]) copy(file);
   fs.mkdirSync(path.join(repo, "functions/tools"), { recursive: true });
   fs.copyFileSync(path.join(scriptsRoot, "../functions/tools/js-tokens.js"), path.join(repo, "functions/tools/js-tokens.js"));
   for (const file of ["verify/run-checks.sh", "verify/checks.d/80-commit-subject.sh"]) linkScript(path.join(repo, "scripts", file), file);

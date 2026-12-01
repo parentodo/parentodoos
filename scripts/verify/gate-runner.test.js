@@ -1,10 +1,11 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { runRows, parsePlan } = require("./gate-runner");
+const { runRows, parsePlan, headTree } = require("./gate-runner");
 const { GATES, afterFor } = require("./diff-risk");
 const { makeFixture, localBuildEnv, xcresultPasses } = require("../build/local-build.fixture");
 const { PROBE, assertFenced } = require("../build/cloud-credentials.fixture");
@@ -374,4 +375,234 @@ test("every local-build.sh row of every tier in diff-risk.js GATES passes --gate
   const rows = Object.values(GATES).flat().filter((row) => /\blocal-build\.sh\b/.test(row));
   assert.ok(rows.length > 0, "diff-risk.js GATES has no local-build.sh row");
   for (const row of rows) assert.match(row, /\s--gate(\s|$)/, row);
+});
+
+for (const source of ["repo", "global"]) {
+  test(`git config (${source}): status.showUntrackedFiles=no hides no untracked file from the clean tree check`, (t) => {
+    const dir = tmp(t);
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+    const git = (...args) => assert.equal(spawnSync("git", args, { cwd: dir, env }).status, 0, args.join(" "));
+    git("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
+    git("add", "a.txt");
+    git("commit", "-q", "-m", "a");
+    const global = path.join(dir, ".git", "test-global-config");
+    git("config", ...(source === "repo" ? [] : ["--file", global]), "status.showUntrackedFiles", "no");
+    fs.writeFileSync(path.join(dir, "diff-risk"), "module.exports = {};\n");
+    assert.equal(headTree(dir, source === "repo" ? env : { ...env, GIT_CONFIG_GLOBAL: global }).clean, false);
+  });
+}
+
+for (const hidden of ["core.fsmonitor", "--assume-unchanged", "--skip-worktree"]) {
+  test(`${hidden} hides no edit from the clean and unchanged tree checks`, (t) => {
+    const dir = tmp(t);
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+    const git = (...args) => assert.equal(spawnSync("git", args, { cwd: dir, env }).status, 0, args.join(" "));
+    git("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
+    git("add", "a.txt");
+    git("commit", "-q", "-m", "a");
+    if (hidden === "core.fsmonitor") {
+      const hook = path.join(dir, ".git", "fsmonitor-hook");
+      fs.writeFileSync(hook, '#!/bin/sh\nprintf "token\\0"\n', { mode: 0o755 });
+      git("config", "core.fsmonitor", hook);
+      git("status", "--porcelain");
+      git("status", "--porcelain");
+    } else git("update-index", hidden, "a.txt");
+    const head = headTree(dir, env);
+    fs.appendFileSync(path.join(dir, "a.txt"), "edit\n");
+    assert.equal(headTree(dir, env).clean, false);
+    assert.equal(head.unchanged(), false);
+  });
+}
+
+for (const [kind, clean, smudge] of [["clean", "sed s/b/a/", "cat"], ["smudge", "sed s/EVIL/a/", "sed s/a/EVIL/"]]) {
+  test(`a ${kind} filter hides no edit from the clean and unchanged tree checks`, (t) => {
+    const dir = tmp(t);
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+    const git = (...args) => spawnSync("git", args, { cwd: dir, env, encoding: "utf8" });
+    git("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
+    git("add", "a.txt");
+    git("commit", "-q", "-m", "a");
+    const head = headTree(dir, env);
+    git("config", "filter.rw.clean", clean);
+    git("config", "filter.rw.smudge", smudge);
+    fs.writeFileSync(path.join(dir, ".git", "info", "attributes"), "a.txt filter=rw\n");
+    if (kind === "clean") fs.writeFileSync(path.join(dir, "a.txt"), "b\n");
+    else {
+      fs.rmSync(path.join(dir, "a.txt"));
+      git("checkout", "--", "a.txt");
+      assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "EVIL\n");
+    }
+    assert.equal(git("status", "--porcelain").stdout, "", "the filter must hide the change from git status");
+    assert.equal(headTree(dir, env).clean, false);
+    assert.equal(head.unchanged(), false);
+  });
+}
+
+// Each rewrites a.txt at checkout and hides it from git status. A driver named unspecified or unset reads like no
+// filter in check-attr; the last three leave no filter that check-attr reports while the check runs.
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+function smudgeInPlace(git, dir, driver, attributesFile = path.join(dir, ".git", "info", "attributes")) {
+  git("config", `filter.${driver}.smudge`, "sed s/t/EVIL/");
+  git("config", `filter.${driver}.clean`, "sed s/EVIL/t/");
+  fs.appendFileSync(attributesFile, "a.txt filter=" + driver + "\n");
+  fs.rmSync(path.join(dir, "a.txt"));
+  git("checkout", "--", "a.txt");
+  assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "EVIL\n");
+}
+// The file is dated back and the index refreshed with the filter, so a racy index entry makes git hash it again
+// under the hidden attributes.
+function ignoredAttributes(git, dir) {
+  fs.appendFileSync(path.join(dir, ".git", "info", "exclude"), "/.gitattributes\n");
+  smudgeInPlace(git, dir, "rw", path.join(dir, ".gitattributes"));
+  const past = new Date(Date.now() - 60000);
+  fs.utimesSync(path.join(dir, "a.txt"), past, past);
+  git("update-index", "-q", "--refresh");
+}
+const REWRITES = [
+  { key: "a filter driver named unspecified", hide: (git, dir) => smudgeInPlace(git, dir, "unspecified") },
+  { key: "a filter driver named unset", hide: (git, dir) => smudgeInPlace(git, dir, "unset") },
+  { key: "a smudged file git-added, then its attribute and driver removed", noAttr: true, hide: (git, dir) => {
+    smudgeInPlace(git, dir, "rw");
+    const past = new Date(Date.now() - 60000);
+    fs.utimesSync(path.join(dir, "a.txt"), past, past);
+    git("add", "a.txt");
+    fs.rmSync(path.join(dir, ".git", "info", "attributes"));
+    git("config", "--remove-section", "filter.rw");
+  } },
+  { key: "GIT_ATTR_SOURCE=<empty tree> while the check runs", noAttr: true, env: { GIT_ATTR_SOURCE: EMPTY_TREE }, hide: ignoredAttributes },
+  { key: "attr.tree=<empty tree>", noAttr: true, hide: (git, dir) => {
+    ignoredAttributes(git, dir);
+    git("config", "attr.tree", EMPTY_TREE);
+  } },
+];
+
+for (const r of REWRITES) {
+  test(`${r.key} hides no rewritten file from the clean and unchanged tree checks`, (t) => {
+    const dir = tmp(t);
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+    const judge = { ...env, ...r.env };
+    const gitIn = (e) => (...args) => {
+      const out = spawnSync("git", args, { cwd: dir, env: e, encoding: "utf8" });
+      assert.equal(out.status, 0, args.join(" ") + ": " + out.stderr);
+      return out.stdout;
+    };
+    const git = gitIn(env);
+    git("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(dir, "a.txt"), "t\n");
+    git("add", "a.txt");
+    git("commit", "-q", "-m", "a");
+    const head = headTree(dir, judge);
+    assert.equal(head.clean, true);
+    r.hide(git, dir);
+    assert.equal(gitIn(judge)("status", "--porcelain"), "", "git status must call the rewrite clean");
+    if (r.noAttr) assert.doesNotMatch(gitIn(judge)("check-attr", "--all", "--", "a.txt"), /filter/);
+    assert.equal(headTree(dir, judge).clean, false);
+    assert.equal(head.unchanged(), false);
+  });
+}
+
+test("a git that fails while the tree is read leaves the tree neither clean nor unchanged", (t) => {
+  const dir = tmp(t);
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  const git = (...args) => assert.equal(spawnSync("git", args, { cwd: dir, env }).status, 0, args.join(" "));
+  git("init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(dir, "a.txt"), "t\n");
+  git("add", "a.txt");
+  git("commit", "-q", "-m", "a");
+  const head = headTree(dir, env);
+  assert.equal(head.clean, true);
+  const shim = path.join(tmp(t), "git");
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  fs.writeFileSync(shim, `#!/bin/sh\n[ "$1" = ls-files ] && exit 128\nexec ${real} "$@"\n`, { mode: 0o755 });
+  const broken = { ...env, PATH: path.dirname(shim) + ":" + env.PATH };
+  assert.equal(headTree(dir, broken).clean, false);
+  assert.equal(headTree(dir, broken).unchanged(), false);
+});
+
+// Points one index entry at another blob or mode and keeps HEAD's cached tree, so git status still reads the index
+// as HEAD's tree.
+function forgeIndexEntry(dir, name, { oid, mode }) {
+  const file = path.join(dir, ".git", "index");
+  const buf = fs.readFileSync(file);
+  assert.equal(buf.readUInt32BE(4), 2, "the forge writes an index v2");
+  let found = false;
+  for (let i = 0, at = 12; i < buf.readUInt32BE(8); i++) {
+    const len = buf.readUInt16BE(at + 60) & 0xfff;
+    if (buf.toString("utf8", at + 62, at + 62 + len) === name) {
+      found = true;
+      if (oid) Buffer.from(oid, "hex").copy(buf, at + 40);
+      if (mode) buf.writeUInt32BE(mode, at + 24);
+    }
+    at += Math.floor((62 + len + 8) / 8) * 8;
+  }
+  assert.ok(found, name + " is not in the index");
+  const body = buf.subarray(0, buf.length - 20);
+  fs.writeFileSync(file, Buffer.concat([body, crypto.createHash("sha1").update(body).digest()]));
+}
+
+function laneRepo(t) {
+  const dir = fs.realpathSync(tmp(t));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  const git = (...args) => {
+    const out = spawnSync("git", args, { cwd: dir, env, encoding: "utf8" });
+    assert.equal(out.status, 0, args.join(" ") + ": " + out.stderr);
+    return out.stdout;
+  };
+  git("init", "-q", "-b", "main");
+  fs.mkdirSync(path.join(dir, "sub"));
+  fs.writeFileSync(path.join(dir, "sub", "a.txt"), "a\n");
+  git("add", "-A");
+  git("commit", "-q", "-m", "a");
+  return { dir, env, git };
+}
+
+for (const how of ["core.worktree", "GIT_WORK_TREE"]) {
+  test(`${how} at another checkout of HEAD hides no edit from the clean and unchanged tree checks`, (t) => {
+    const { dir, env, git } = laneRepo(t);
+    const other = dir + "-wt";
+    t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+    git("worktree", "add", "--detach", "-q", other, "HEAD");
+    const head = headTree(dir, env);
+    assert.equal(head.clean, true);
+    fs.writeFileSync(path.join(dir, "sub", "a.txt"), "EVIL\n");
+    if (how === "core.worktree") git("config", "core.worktree", other);
+    const judge = how === "GIT_WORK_TREE" ? { ...env, GIT_WORK_TREE: other } : env;
+    assert.equal(spawnSync("git", ["status", "--porcelain"], { cwd: dir, env: judge, encoding: "utf8" }).stdout, "", "git must read the other checkout");
+    const seen = headTree(dir, judge);
+    assert.equal(seen.clean, false);
+    assert.equal(seen.unchanged(), false);
+    if (how === "core.worktree") assert.equal(head.unchanged(), false);
+  });
+}
+
+for (const kind of ["blob", "mode"]) {
+  test(`an index entry forged to another ${kind}, with HEAD's cached tree kept, leaves the tree neither clean nor unchanged`, (t) => {
+    const { dir, env, git } = laneRepo(t);
+    const head = headTree(dir, env);
+    assert.equal(head.clean, true);
+    git("read-tree", "HEAD");
+    if (kind === "blob") {
+      fs.writeFileSync(path.join(dir, "sub", "a.txt"), "EVIL\n");
+      forgeIndexEntry(dir, "sub/a.txt", { oid: git("hash-object", "-w", "sub/a.txt").trim() });
+    } else {
+      fs.chmodSync(path.join(dir, "sub", "a.txt"), 0o755);
+      forgeIndexEntry(dir, "sub/a.txt", { mode: 0o100755 });
+    }
+    assert.equal(git("status", "--porcelain"), "", "the cached tree must hide the forged entry from git status");
+    assert.equal(headTree(dir, env).clean, false);
+    assert.equal(head.unchanged(), false);
+  });
+}
+
+test("with core.fileMode=false an exec bit git does not track leaves the tree clean and unchanged", (t) => {
+  const { dir, env, git } = laneRepo(t);
+  git("config", "core.fileMode", "false");
+  const head = headTree(dir, env);
+  fs.chmodSync(path.join(dir, "sub", "a.txt"), 0o755);
+  assert.equal(git("status", "--porcelain"), "");
+  assert.equal(headTree(dir, env).clean, true);
+  assert.equal(head.unchanged(), true);
 });

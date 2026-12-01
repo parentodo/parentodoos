@@ -193,6 +193,7 @@ const GATE_TOOLING = {
   "scripts/verify/diff-risk.js": here("diff-risk.js"),
   "scripts/verify/run-checks.sh": here("run-checks.sh"),
   "scripts/verify/lib/run-check.sh": here("lib", "run-check.sh"),
+  "scripts/verify/lib/tree-bytes.js": here("lib", "tree-bytes.js"),
   "scripts/verify/checks.d/74-merge-gate.sh": here("checks.d", "74-merge-gate.sh"),
   // The pre-push hook of a gate-carrying dev/build holds the dev/build lock; its library and the push wrapper must load.
   "scripts/build/lib/gate-hold-check.sh": GATE_HOLD_CHECK,

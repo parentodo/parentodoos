@@ -122,7 +122,7 @@ what="the files on disk"
 stamp_tree=""
 stamp_base=""
 clean_tree() {
-  [ -z "$(git status --porcelain --untracked-files=normal 2>/dev/null || echo dirty)" ] && git rev-parse --verify --quiet 'HEAD^{tree}'
+  node "$home/scripts/verify/lib/tree-bytes.js" >/dev/null 2>&1 && git rev-parse --verify --quiet 'HEAD^{tree}'
 }
 [ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"  # green-ok: a checkout that is not clean has no stamp tree, so no pass is read or recorded and every check runs
 args=("$mode")
@@ -275,6 +275,9 @@ if [ "$mode" != --all ]; then
     git -C "$snapshot" read-tree "$tree"
     git -C "$snapshot" checkout-index --all --index
   fi
+  # A filter, ident, eol or encoding attribute in the shared git config rewrites what checkout-index writes.
+  rewritten="$(node "$home/scripts/verify/lib/tree-bytes.js" --bytes-only "$snapshot" 2>&1)" ||
+    refuse "RUN-CHECKS: the checkout of $what is not shown to hold its committed bytes, so no check may run on it: ${rewritten%%$'\n'*}, at scripts/verify/run-checks.sh:1. Fix: for a file named there, find what rewrites it with git check-attr --all -- <file> and git config --show-origin --get-regexp '^filter[.]' and remove that attribute or filter driver; for a node or git error, restore the helper with git checkout dev/build -- scripts/verify/lib/tree-bytes.js. Then run the same git command again."
   root="$snapshot"
 fi
 

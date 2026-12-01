@@ -17,6 +17,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { recordStamp } = require("./merge-gate");
 const { cleanEnv } = require("../build/lib/clean-env");
+const { treeChanges } = require("./lib/tree-bytes.js");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
@@ -54,8 +55,12 @@ function parsePlan(text) {
 // differs from it; the tier stamp is written only then.
 function headTree(cwd, env = process.env) {
   const tree = sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env);
-  const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && sh(cwd, "git", ["status", "--porcelain", "--untracked-files=no"], env) === "";
-  return { tree, unchanged, clean: sh(cwd, "git", ["status", "--porcelain"], env) === "" };
+  const holds = (untracked) => {
+    const changes = treeChanges(cwd, env, { untracked });
+    return changes !== null && changes.length === 0;
+  };
+  const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && holds("no");
+  return { tree, unchanged, clean: holds("normal") };
 }
 
 const groupAlive = (pgid) => {

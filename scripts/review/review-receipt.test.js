@@ -3,16 +3,16 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { REVIEWER, AUTHOR, stampReport, laneReport, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, copyPath, laneReport, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir } = require("./review-receipt.fixture.js");
 
 test("verify covers a merge commit through its merged parent", (t) => {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   const laneHead = commit(repo, "lane work");
   assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
   git(repo, "checkout", "-q", "main");
-  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "lane");
+  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "fix/lane");
 
   const merged = run(repo, ["verify", "HEAD"]);
   assert.equal(merged.status, 0, merged.stderr);
@@ -22,11 +22,11 @@ test("verify covers a merge commit through its merged parent", (t) => {
 test("a non-merge commit after the merge still needs its own receipt", (t) => {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   const laneHead = commit(repo, "lane work");
   assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
   git(repo, "checkout", "-q", "main");
-  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "lane");
+  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "fix/lane");
   commit(repo, "unreviewed follow-up");
 
   const result = run(repo, ["verify", "HEAD"]);
@@ -37,12 +37,12 @@ test("a lane merging the base keeps needing its own receipt", (t) => {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
   git(repo, "branch", "dev/build");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   commit(repo, "lane work");
   assert.equal(record(repo, `${base}..${git(repo, "rev-parse", "HEAD")}`).status, 0);
   git(repo, "checkout", "-q", "dev/build");
   commit(repo, "integration work");
-  git(repo, "checkout", "-q", "lane");
+  git(repo, "checkout", "-q", "fix/lane");
   commit(repo, "more lane work");
   git(repo, "merge", "-q", "--no-ff", "-m", "merge dev/build into lane", "dev/build");
 
@@ -195,11 +195,11 @@ test("the pre-merge-commit hook refuses a review report that does not say APPROV
   git(repo, "checkout", "-q", "-b", "vague");
   const head = commit(repo, "vague work");
   git(repo, "checkout", "-q", "main");
-  assert.equal(record(repo, `${base}..${head}`, "APPROVE", ["--allow-non-head"]).status, 0);
   fs.writeFileSync(
     path.join(repo, "report.md"),
     "# review\n\nI looked at the diff.\n\nIt seems fine to me.\n\nNo blockers noticed.\n"
   );
+  assert.equal(record(repo, `${base}..${head}`, "APPROVE", ["--allow-non-head"]).status, 0);
   const merged = spawnSync("git", ["merge", "--no-ff", "-m", "merge vague", "vague"], {
     cwd: repo, encoding: "utf8", env: gitEnv(),
   });
@@ -288,12 +288,11 @@ test("verify-report refuses a lane report whose status line changed after the re
   const base = git(repo, "rev-parse", "HEAD");
   const head = commit(repo, "work");
   assert.equal(record(repo, `${base}..${head}`).status, 0);
-  const lane = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8")).laneReportPath;
-  fs.appendFileSync(lane, "\n## Round 2\n\nStatus: FAILED\n");
+  fs.appendFileSync(copyPath(repo, head, "laneReportSha256"), "\n## Round 2\n\nStatus: FAILED\n");
 
   const result = run(repo, ["verify-report", head]);
-  assert.notEqual(result.status, 0, "a later round that does not end with the lane status line must not pass");
-  assert.match(result.stderr, /LANE-STATUS: the last line of .* is "Status: FAILED", not the lane status line, at .*:\d+\. Fix: /);
+  assert.notEqual(result.status, 0, "a lane report copy changed after the record must not pass");
+  assert.match(result.stderr, /REPORT-COPY: the store copy .* of lane report .* no longer has sha256 [0-9a-f]{64}, so it changed after the review/);
 });
 
 // A receipt without laneStatus can come from before the Lane-Status line or from an old copy of the script, and
@@ -301,17 +300,21 @@ test("verify-report refuses a lane report whose status line changed after the re
 // keep the old check; any other one is refused.
 const DOWNGRADED_LANE_REPORT = "# lane\n```\nDONE-VERIFIED\nExecuted 3 tests\n```\nRound 2: FAILED, 0 tests ran\n";
 
-function recordWithoutLaneStatus(t) {
+function legacyReceipt(t, fields = {}) {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
-  const head = commit(repo, "work");
-  assert.equal(record(repo, `${base}..${head}`).status, 0);
+  const head = commit(repo, "landed before the report copies");
+  git(repo, "branch", "dev/build");
+  stampReport(repo, head);
+  const receipt = { baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: REVIEWER, author: AUTHOR, kind: "independent",
+    verdict: "APPROVE", reportPath: path.join(repo, "report.md"), laneReportPath: laneReport(repo, head), recordedAt: new Date().toISOString(), ...fields };
+  fs.mkdirSync(receiptDir(repo), { recursive: true });
   const file = path.join(receiptDir(repo), `${head}.json`);
-  const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
-  delete receipt.laneStatus;
   fs.writeFileSync(file, JSON.stringify(receipt, null, 2));
   return { repo, head, file, lane: receipt.laneReportPath };
 }
+
+const recordWithoutLaneStatus = (t) => legacyReceipt(t);
 
 test("verify-report refuses a receipt without laneStatus that is not in the frozen legacy list", (t) => {
   const { repo, head, lane } = recordWithoutLaneStatus(t);
@@ -414,10 +417,12 @@ test("record and verify-report read a lane report named like an awk assignment f
   assert.notEqual(recorded.status, 0, "the line on stdin must not stand in for the file");
   assert.match(recorded.stderr, refused);
 
-  assert.equal(record(repo, `${base}..${head}`).status, 0);
-  const file = path.join(receiptDir(repo), `${head}.json`);
-  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), laneReportPath: "x=y.md" }, null, 2));
-  const verified = spawnSync("bash", [receiptSh, "verify-report", head], { cwd: repo, encoding: "utf8", env: gitEnv(), input: stdin });
+  const old = legacyReceipt(t);
+  old.receipt = JSON.parse(fs.readFileSync(old.file, "utf8"));
+  fs.writeFileSync(path.join(old.repo, "x=y.md"), `Lane-Status: DONE-VERIFIED head=${old.head} executed=4\nRound 2: FAILED\n`);
+  fs.writeFileSync(old.file, JSON.stringify({ ...old.receipt, laneReportPath: "x=y.md", laneStatus: `Lane-Status: DONE-VERIFIED head=${old.head} executed=4` }, null, 2));
+  const verified = spawnSync("bash", [receiptSh, "verify-report", old.head], { cwd: old.repo, encoding: "utf8", env: gitEnv(),
+    input: `Lane-Status: DONE-VERIFIED head=${old.head} executed=4\n` });
   assert.notEqual(verified.status, 0);
   assert.match(verified.stderr, refused);
 });
@@ -458,6 +463,7 @@ test("verify-report warns but passes for a frozen legacy receipt with no laneRep
   const pin = rules.match(/^HARDENED_SINCE=([0-9a-f]{40})$/m)[1];
   const head = git(repo, "rev-parse", `${pin}^`);
   const base = git(repo, "rev-parse", `${head}^`);
+  git(repo, "branch", "dev/build", pin);
   fs.mkdirSync(receiptDir(repo), { recursive: true });
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", verdict: "APPROVE",

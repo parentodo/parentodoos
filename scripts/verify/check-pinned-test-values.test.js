@@ -246,3 +246,101 @@ test("backstop: a staged env var does not hide a commit that lacks a Figma-Node 
 test("--all on today's tree passes", () => {
   assert.equal(main(["--all"], {}, () => {}), 0);
 });
+
+const STAGED_CONFIG = {
+  "diff.external": () => [["diff.external", "true"]],
+  "diff.noprefix": () => [["diff.noprefix", "true"]],
+  "diff.dstPrefix": () => [["diff.dstPrefix", "new/"]],
+  "core.attributesFile with -diff": (dir) => [["core.attributesFile", attributesFile(dir, "*.swift -diff")]],
+  "a textconv driver": (dir) => [["core.attributesFile", attributesFile(dir, "*.swift diff=blank")], ["diff.blank.textconv", "true"]],
+};
+
+function attributesFile(dir, line) {
+  const file = path.join(dir, ".git", "test-attributes");
+  fs.writeFileSync(file, line + "\n");
+  return file;
+}
+
+for (const [key, entries] of Object.entries(STAGED_CONFIG)) {
+  for (const source of ["repo", "global"]) {
+    test(`git config (${source}): ${key} hides no staged pinned value`, (t) => {
+      const { dir, g, full } = repo(t);
+      fs.writeFileSync(full, "let width: CGFloat = 390\n");
+      g("add", ".");
+      const config = entries(dir);
+      const global = path.join(dir, ".git", "test-global-config");
+      for (const [k, v] of config) g("config", ...(source === "repo" ? [] : ["--file", global]), k, v);
+      const old = process.env.GIT_CONFIG_GLOBAL;
+      if (source === "global") process.env.GIT_CONFIG_GLOBAL = global;
+      t.after(() => {
+        if (old === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+        else process.env.GIT_CONFIG_GLOBAL = old;
+      });
+      const blocked = run(dir, ["--staged"]);
+      assert.equal(blocked.code, 1, blocked.lines.join("\n"));
+      assert.match(blocked.lines[0], /402 -> 390/);
+    });
+  }
+}
+
+test("a pure rename of a pinned test file changes no pinned value, staged or committed", (t) => {
+  const { dir, g, full } = repo(t);
+  g("checkout", "-q", "-b", "lane");
+  g("mv", PINNED, PINNED.replace("BottomSheet", "Sheet"));
+  for (const renames of ["true", "false"]) {
+    g("config", "diff.renames", renames);
+    assert.equal(run(dir, ["--staged"]).code, 0, "diff.renames=" + renames);
+  }
+  g("commit", "-q", "-m", "test: rename");
+  assert.deepEqual(run(dir, ["--range", "main..lane", "--count"]).lines, ["0"]);
+  assert.equal(run(dir, ["--range", "main..lane"]).code, 0);
+  assert.ok(!fs.existsSync(full));
+});
+
+for (const name of ["Home RenderTests.swift", "HömeRenderTests.swift", 'Quote"RenderTests.swift']) {
+  test(`--staged and --count list a pinned value change in "${name}"`, (t) => {
+    const { dir, g } = repo(t);
+    const odd = path.join(dir, "parentodo-ios/ParentodoTests/RenderTests", name);
+    fs.mkdirSync(path.dirname(odd), { recursive: true });
+    fs.writeFileSync(odd, "let width: CGFloat = 402\n");
+    g("add", ".");
+    g("commit", "-q", "-m", "add");
+    g("checkout", "-q", "-b", "lane");
+    fs.writeFileSync(odd, "let width: CGFloat = 390\n");
+    g("add", ".");
+    const blocked = run(dir, ["--staged"]);
+    assert.equal(blocked.code, 1, blocked.lines.join("\n"));
+    assert.ok(blocked.lines[0].includes(name), blocked.lines[0]);
+    g("commit", "-q", "-m", "test: 390");
+    assert.deepEqual(run(dir, ["--range", "main..lane", "--count"]).lines, ["1"]);
+  });
+}
+
+test("--count counts a pinned value a merge commit changes", (t) => {
+  const { dir, g, full } = repo(t);
+  g("checkout", "-q", "-b", "side");
+  fs.writeFileSync(path.join(dir, "side.md"), "x\n");
+  g("add", ".");
+  g("commit", "-q", "-m", "side");
+  g("checkout", "-q", "-b", "lane", "main");
+  fs.writeFileSync(path.join(dir, "lane.md"), "y\n");
+  g("add", ".");
+  g("commit", "-q", "-m", "lane");
+  g("merge", "-q", "--no-ff", "--no-commit", "side");
+  fs.writeFileSync(full, "let width: CGFloat = 390\n");
+  g("add", ".");
+  g("commit", "-q", "-m", "merge side");
+  assert.deepEqual(run(dir, ["--range", "main..lane", "--count"]).lines, ["1"]);
+});
+
+test("an added line that starts with ++ in a pinned file hides no later change of that file", (t) => {
+  const { dir, g, full } = repo(t);
+  fs.writeFileSync(full, "/*\nnote\n*/\nlet width: CGFloat = 402\n");
+  g("commit", "-q", "-am", "comment");
+  g("checkout", "-q", "-b", "lane");
+  fs.writeFileSync(full, "/*\n++ note\n*/\nlet width: CGFloat = 390\n");
+  g("add", ".");
+  assert.equal(run(dir, ["--staged"]).code, 1);
+  g("commit", "-q", "-m", "test: 390");
+  assert.deepEqual(run(dir, ["--range", "main..lane", "--count"]).lines, ["1"]);
+});

@@ -10,8 +10,8 @@ const { spawnSync } = require("node:child_process");
 const { splitCommands, unwrap, firstPositional, unreadCommand } = require("./agent-command-shell");
 const { withDefaults, withWorkBudget, ParseBudget, Unreadable, arithmeticClose, parenEnd, bracketEnd } = require("./agent-command-lex");
 const {
-  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
-  runsBuildRunner,
+  refusal, hookSkip, configTrust, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
+  checkConfigPrint, forgedPass, runsBuildRunner,
 } = require("./agent-command-rules");
 const { DEV_LOCK_PATH, checkDevLock, checkLockInternals, checkLeadBranch, checkLeadRefFile, checkHolderKill } = require("./agent-command-lock-rules");
 const frozenReader = require("./agent-command-base/agent-command-policy");
@@ -54,6 +54,18 @@ function unreadRefusal(command) {
 const setsName = (names) => new RegExp("^(" + names + ")(\\[[^\\]]*\\])?(\\+?=|$)");
 // Environment that overrides git config for one command, core.hooksPath included.
 const GIT_CONFIG_ENV = setsName("GIT_CONFIG_(COUNT|PARAMETERS|KEY_\\d+|VALUE_\\d+)");
+// Points git at the attributes of another tree, which can hide a rewritten checked-out file from the clean-tree checks.
+const GIT_ATTR_SOURCE_ENV = setsName("GIT_ATTR_SOURCE");
+// Points git at another config file, which can set core.hooksPath or a filter command. Temp-repo runs use /dev/null or
+// nothing; a bare name or a subscript may take any value later.
+const GIT_CONFIG_FILE_ENV = setsName("GIT_CONFIG(_GLOBAL|_SYSTEM)?");
+const namesConfigFile = (word) => GIT_CONFIG_FILE_ENV.test(word) && !/^GIT_CONFIG(_GLOBAL|_SYSTEM)?=(\/dev\/null)?$/.test(word);
+// git reads its global config and attributes under HOME and XDG_CONFIG_HOME, so any value, an empty one too, loads another.
+const CONFIG_HOME_ENV = setsName("HOME|XDG_CONFIG_HOME");
+// Points git, and the clean-tree checks with it, at another work tree.
+const GIT_WORK_TREE_ENV = setsName("GIT_WORK_TREE");
+// Make node (NODE_OPTIONS=--require), bash (BASH_ENV) or sh (ENV) load other code before the command runs.
+const PRELOAD_ENV = setsName("NODE_OPTIONS|BASH_ENV|ENV");
 // Points the replay cache, or the nightly status line, at a folder no path rule of checkPassStore knows, where a
 // hand-written stamp or verdict is a pass.
 const REPLAY_CACHE_ENV = setsName("PARENTODO_(REPLAY_CACHE_DIR|NIGHTLY_LATEST_DIR)");
@@ -157,7 +169,24 @@ function setRefusal(setWords, keyword = false) {
       "Fix: put the assignments in front of the command (NAME=value cmd) or use env NAME=value cmd, without keyword mode.",
     );
   }
-  return setWords.some((word) => REPLAY_CACHE_ENV.test(word)) ? forgedPass() : null;
+  if (setWords.some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
+  if (setWords.some((word) => GIT_ATTR_SOURCE_ENV.test(word))) return configTrust("'GIT_ATTR_SOURCE' (it reads the attributes of another tree)");
+  const configFile = setWords.find(namesConfigFile);
+  if (configFile) return configTrust("'" + configFile.split(/[[+=]/)[0] + "' with a file other than /dev/null (it can set core.hooksPath or a filter command)");
+  const workTree = setWords.find((word) => GIT_WORK_TREE_ENV.test(word));
+  if (workTree) return configTrust("'GIT_WORK_TREE' (it points git, and the clean-tree checks, at another folder)");
+  const configHome = setWords.find((word) => CONFIG_HOME_ENV.test(word));
+  if (configHome) {
+    return configTrust("'" + configHome.split(/[[+=]/)[0] + "' (git reads its global config and attributes under HOME and XDG_CONFIG_HOME, so any value, an empty one too, loads another config)");
+  }
+  const preload = setWords.find((word) => PRELOAD_ENV.test(word));
+  return preload
+    ? refusal(
+      "PRELOAD-ENV",
+      "'" + preload.split(/[[+=]/)[0] + "' makes node, bash or sh load other code before the command runs, so a hook or check could run code that is not the checkout's",
+      "Fix: drop the assignment. A repo script that needs a preload sets it itself (functions-test-deps.js sets NODE_OPTIONS).",
+    )
+    : null;
 }
 
 function evaluatorFor(commitRefusal) {
@@ -197,6 +226,8 @@ function evaluatorFor(commitRefusal) {
     const command = tokens.join(" ");
     const forged = program || redirects.length ? checkPassStore(program, [...args, ...redirects]) : null;
     if (forged) return forged;
+    const printed = checkConfigPrint(program, args, redirects);
+    if (printed) return printed;
     switch (program) {
       case "":
         return null;
@@ -261,7 +292,9 @@ function evaluatorFor(commitRefusal) {
       if (verdict) return verdict;
       if (dir && tokens.length === 2 && tokens[0] === "cd" && !tokens[1].startsWith("-")) dir = path.resolve(dir, tokens[1]);
     }
-    return setRefusal(lineNames) || (depth === 0 && unreadRefusal(command)) || { allowed: true };
+    // HOME is set in every shell, so ${HOME:=x} assigns nothing.
+    const assigned = lineNames.filter((name) => name !== "HOME");
+    return setRefusal(assigned) || (depth === 0 && unreadRefusal(command)) || { allowed: true };
   }
 
   function evaluate(command, world = NO_WORLD) {

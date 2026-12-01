@@ -11,7 +11,7 @@ for (const integration of ["main"]) {
     test(`hook: code added inside a merge of a ${kind}-receipted lane is refused on ${integration}`, (t) => {
       const repo = integrationRepo(t, integration);
       const base = git(repo, "rev-parse", "HEAD");
-      git(repo, "checkout", "-q", "-b", "lane");
+      git(repo, "checkout", "-q", "-b", "fix/lane");
       const laneHead = commitFiles(repo, "lane", { "docs/x.md": "# x\n" });
       assert.equal((kind === "self" ? recordSelf : record)(repo, `${base}..${laneHead}`).status, 0);
       git(repo, "checkout", "-q", integration);
@@ -19,7 +19,7 @@ for (const integration of ["main"]) {
       const before = git(repo, "rev-parse", "HEAD");
       git(repo, "config", "core.hooksPath", hooksPath);
 
-      assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "lane").status, 0);
+      assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "fix/lane").status, 0);
       fs.mkdirSync(path.join(repo, "functions/src"), { recursive: true });
       fs.writeFileSync(path.join(repo, "functions/src/a.js"), "module.exports = 1;\n");
       git(repo, "add", "-A");

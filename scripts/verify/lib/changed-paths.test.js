@@ -102,7 +102,7 @@ test("an exported git pathspec switch does not change what a pathspec matches", 
 // Review r6 of hooks-targeted: a change to the code that picks how the checks run cannot be judged by a targeted run.
 // The imac pre-push of feat/guide-unsubscribe-script (343a161a) ran every functions test for one operator tool.
 test("isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files", () => {
-  for (const rel of ["scripts/verify/run-checks.sh", "scripts/verify/lib/changed-paths.js", "scripts/verify/check-stamps.js", "scripts/build/git-hooks/pre-push",
+  for (const rel of ["scripts/verify/run-checks.sh", "scripts/verify/lib/changed-paths.js", "scripts/verify/lib/tree-bytes.js", "scripts/verify/check-stamps.js", "scripts/build/git-hooks/pre-push",
     ".githooks/pre-commit", "scripts/install-git-hooks.sh", "scripts/build/install-git-hooks.sh", "package.json", "package-lock.json", "scripts/package.json", "scripts/tools/package.json"]) {
     assert.ok(isHarness(rel), rel);
   }

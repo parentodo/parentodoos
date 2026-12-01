@@ -300,7 +300,7 @@ const ROWS = {
     "typeset -x PATH=/bin",
     "export PATH=/usr/bin:$PATH",
     "git config --get include.path",
-    "git config --get-regexp include",
+    "git config --name-only --get-regexp include",
     "git config include.path",
     "git config get include.path",
     "git -c user.name=x commit -m x",

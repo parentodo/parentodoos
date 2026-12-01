@@ -68,6 +68,9 @@ fi
 # shellcheck source=scripts/build/lib/clean-env.sh
 . "$hooks_dir/../lib/clean-env.sh"
 clean_env hook "$0" "$@"
+# The ancestry tests below pick the range to check and skip commits already on the remote dev/build; a replace ref must
+# not steer them (scripts/review/review-receipt.sh).
+export GIT_NO_REPLACE_OBJECTS=1
 # shellcheck source=scripts/build/lib/check-inputs.sh
 . "$hooks_dir/../lib/check-inputs.sh"
 remote="${1:-origin}"
@@ -83,6 +86,28 @@ refuse() {
   printf '%s\n' "$@" >&2
   exit 1
 }
+
+# git merge-base --is-ancestor says no with exit 1. Any other exit is git failing, which is no answer. A ref this clone
+# lacks (no refs/remotes/<remote>/dev/build yet) is no ancestor of anything.
+is_ancestor() {
+  local rc=0 err
+  err="$(git merge-base --is-ancestor "$1" "$2" 2>&1)" || rc=$?
+  [ "$rc" -gt 1 ] || return "$rc"
+  git cat-file -e "$1^{commit}" 2>/dev/null && git cat-file -e "$2^{commit}" 2>/dev/null || return 1
+  refuse "$err" "ANCESTRY: git cannot tell whether ${1:0:12} is an ancestor of $2 (git exit $rc, its error is above), so this push cannot be checked, at $remote_ref." \
+    "Fix: git fsck --connectivity-only names the missing objects; git fetch $remote, then push again."
+}
+
+# git reads a grafts file even with replace refs off, and a grafts line could put any commit under the remote dev/build.
+grafts="$(git rev-parse --path-format=absolute --git-path info/grafts)"
+[ ! -e "$grafts" ] || refuse "GRAFTS: $grafts rewrites commit parents, so this push cannot be checked, at $grafts:1." \
+  "Fix: git replace --convert-graft-file (the receipt checks ignore replace refs), or delete the file."
+# A shallow file cuts parents off, so the checker's range walk would miss every landing under the cut.
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  shallow="${GIT_SHALLOW_FILE:-$(git rev-parse --path-format=absolute --git-path shallow)}"
+  refuse "SHALLOW: $shallow cuts the history, so this push cannot be checked, at $shallow:1." \
+    "Fix: git fetch --unshallow, or unset GIT_SHALLOW_FILE when it names that file."
+fi
 
 stamp_tool="$hooks_dir/../../verify/lib/gate-stamp.js"
 lock_unit="$hooks_dir/../lib/flock-unit.sh"
@@ -307,12 +332,12 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     refuse "PUSH-PROTECTED: this clone does not have the commit that $branch points to on $remote, so the pushed range cannot be checked, at $remote_ref." \
       "Fix: git fetch $remote, merge $remote/$branch into your work, then push again."
   fi
-  if ! git merge-base --is-ancestor "$base" "$local_sha"; then
+  if ! is_ancestor "$base" "$local_sha"; then
     refuse "PUSH-PROTECTED: this push rewrites the history of $branch on $remote (the remote commit ${base:0:12} is not part of what you push), at $remote_ref." \
       "Fix: git fetch $remote && git merge $remote/$branch, then push again. Never force-push $branch."
   fi
   [ "$branch" != dev/build ] || add_entry "$commit" "$remote_ref" "$base" "$local_ref"
-  if [ "$branch" != dev/build ] && git merge-base --is-ancestor "$local_sha" "refs/remotes/$remote/dev/build" 2>/dev/null; then
+  if [ "$branch" != dev/build ] && is_ancestor "$local_sha" "refs/remotes/$remote/dev/build"; then
     continue
   fi
   if ! /bin/bash -p "$checker" "$base..$local_sha"; then

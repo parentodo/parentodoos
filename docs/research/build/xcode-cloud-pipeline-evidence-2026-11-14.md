@@ -37,7 +37,7 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 | Firestore rules suite | 오프셋 300 에뮬레이터와 Node 테스트 | 다른 러너 | `scripts/verify/run-rules-suite.sh:12,114` |
 | Functions 단위 테스트 | `npm test` | 다른 러너 | `scripts/build/local-build.sh:324-332` |
 | TLA+ 형식 검증 | TLA+ Toolbox jar와 Java 17 | 다른 러너 | `.agents/skills/formal-scheduler/check.sh:16-17` |
-| 리뷰 영수증 게이트 | Git common dir와 로컬 보고서 경로 | 어댑터 필요, 외부 증거 저장소 | `scripts/review/review-receipt.sh:19-20,77-93` |
+| 리뷰 영수증 게이트 | Git common dir와 로컬 보고서 경로 | 어댑터 필요, 외부 증거 저장소 | `scripts/review/review-receipt.sh` 의 `RECEIPTS_DIR`, `cmd_record` |
 | 화면 증거 녹화 | 로컬 시뮬레이터 `recordVideo` | 이관 불가, 사용자 제약 | `scripts/dev/record-proof.sh:77,83-103` |
 | 빌드 슬롯, 에뮬레이터 포트, 시뮬레이터 소유권 | pid 파일과 `/tmp` 상태 | Xcode Cloud 작업 격리가 대체 | `scripts/build/build-slot.sh`, `scripts/build/sim-guard.sh:25-29` |
 | Preflight 23개 검사 | 로컬 저장소, 슬롯, 시뮬레이터 검사 | 부분 이관, 로컬 검사는 제외 | `scripts/verify/preflight-doctor.sh:4,167-202` |
@@ -134,8 +134,9 @@ Xcode Cloud에는 워크트리가 하나만 있다. 체크아웃 경로는 `CI_P
 | 릴리스 작업 트리 | `scripts/release/release-verify.sh:20-21` | `git status --porcelain`이 비어야 함 | 클라우드 체크아웃은 깨끗하지만, XcodeGen이 파일을 만든 뒤 상태가 바뀔 수 있다 |
 | 게이트 브랜치 | `parentodo-ios/fastlane/family_create_release_checkpoint.rb:135-145` | `dev/build`, 깨끗한 트리, `HEAD == EXPECTED_RELEASE_SHA` | 기능 브랜치에서는 봉인 불가 |
 | 검증 실행기 브랜치 | `scripts/release/run-release-verification.rb:113-121` | 같은 세 조건 | 각 게이트마다 동일 |
-| 리뷰 영수증 base | `scripts/review/review-receipt.sh:135` | base가 head의 조상이어야 함 | 전체 Git 이력이 필요하다. 얕은 클론은 실패한다 |
-| 리뷰 영수증 범위 | `scripts/review/review-receipt.sh:158-170` | base와 head 사이에 rev가 있어야 함 | 동일 |
+| 리뷰 영수증 게이트 | Git common dir와 로컬 보고서 경로 | 어댑터 필요, 외부 증거 저장소 | `scripts/review/review-receipt.sh` 의 `RECEIPTS_DIR`, `cmd_record` |
+| 리뷰 영수증 base | `scripts/review/review-receipt.sh` 의 `cmd_record`(base 조상 검사) | base가 head의 조상이어야 함 | 전체 Git 이력이 필요하다. 얕은 클론은 실패한다 |
+| 리뷰 영수증 범위 | `scripts/review/review-receipt.sh` 의 `verify_with` | base와 head 사이에 rev가 있어야 함 | 동일 |
 | merge 예외 | `scripts/review/review-receipt.sh` at e85b7071, lines 119-145 | integration 브랜치 merge는 lane 영수증으로 커버 | `dev/build`의 first parent 규칙을 재현해야 한다 |
 | preflight merge 검사 | `scripts/verify/preflight/checks-review.sh:40-70` | 최근 merge 8개를 `dev/build`에서 검사 | 전체 이력과 영수증이 필요하다 |
 
@@ -143,13 +144,16 @@ Xcode Cloud에는 워크트리가 하나만 있다. 체크아웃 경로는 `CI_P
 
 ### 2.4 영수증 디렉터리
 
-- 리뷰 영수증: `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`. `scripts/review/review-receipt.sh:31-32`.
-- 다른 체크아웃의 영수증을 쓰려면 `PARENTODO_REVIEW_RECEIPTS_DIR`을 쓴다. `scripts/review/review-receipt.sh:32`.
+- 리뷰 영수증: `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`. `scripts/review/review-receipt.sh` 의 `COMMON_DIR`, `RECEIPTS_DIR`.
+- 다른 체크아웃의 영수증을 쓰려면 `PARENTODO_REVIEW_RECEIPTS_DIR`을 쓴다. `scripts/review/review-receipt.sh` 의 `RECEIPTS_DIR`.
 - 릴리스 증거: 기본값 `/tmp/parentodo-release-<epoch>`, 권한 `0700`. `scripts/release/release-verify.sh:26-30`.
 - 마지막 증거 포인터: `/tmp/parentodo-release-latest`. ``scripts/release/release-verify.sh` at e4752bcd, line 10,63`.
 - 증거 디렉터리는 저장소 밖이어야 한다. `parentodo-ios/fastlane/family_create_release_checkpoint.rb:117`.
 - 리뷰 보고서와 레인 보고서 경로는 영수증에 절대 경로로 들어간다. `scripts/review/review-receipt.sh` at e85b7071, lines 167-177.
-- 레인 보고서는 `DONE-VERIFIED`와 `Executed N>0` 또는 `Test run with N>0`을 포함해야 한다. `scripts/review/review-receipt.sh:233-245`.
+| 리뷰 영수증 게이트 | Git common dir와 로컬 보고서 경로 | 어댑터 필요, 외부 증거 저장소 | `scripts/review/review-receipt.sh` 의 `RECEIPTS_DIR`, `cmd_record` |
+| 리뷰 영수증 base | `scripts/review/review-receipt.sh` 의 `cmd_record`(base 조상 검사) | base가 head의 조상이어야 함 | 전체 Git 이력이 필요하다. 얕은 클론은 실패한다 |
+| 리뷰 영수증 범위 | `scripts/review/review-receipt.sh` 의 `verify_with` | base와 head 사이에 rev가 있어야 함 | 동일 |
+- 레인 보고서는 `DONE-VERIFIED`와 `Executed N>0` 또는 `Test run with N>0`을 포함해야 한다. `scripts/review/lib/verify-report.sh` 의 `receipt_reports`.
 
 Xcode Cloud VM의 `<git-common-dir>`와 `/tmp`는 빌드가 끝나면 사라진다. Apple 문서 `Writing custom build scripts`는 커스텀 스크립트가 만든 파일을 다른 스크립트에서 쓸 수 없고, 다운로드 가능한 아티팩트에도 포함되지 않는다고 말한다. 따라서 영수증, 보고서, 로그는 스크립트가 실행되는 동안 외부 저장소로 업로드해야 한다.
 
@@ -240,17 +244,22 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 | 4개 게이트 영수증 | `run-release-verification.rb:44-80` | `gate`, `status=passed`, `command` 배열, `artifact_path`, `artifact_sha256`, SHA와 UTC 시각, `local_build`의 `coverage_percent` | 동일 |
 | 4개 게이트 로그 | `run-release-verification.rb:128-145` | 영수증의 `artifact_sha256`과 일치 | 동일 |
 | `coverage-summary.json` | `test-passes.sh` at 97ae78b3, lines 401-466 | `schema_version`, `coverage_percent>=80`, `minimum_percent`, `unit_xcresult`, `integration_xcresult`, `status=passed` | 동일. xcresult 경로가 VM 절대 경로이므로 아티팩트 ID로 바꾸는 계약 변경이 필요 |
-| unit, integration xcresult | `test-passes.sh:50-54` | 테스트 결과 번들 | Xcode Cloud 아티팩트 또는 외부 저장소 |
-| 테스트 실행 수 | `test-passes.sh:214-234` | `Executed N tests` 또는 `Test run with N tests`, N>0 | lane 보고서에 기록 |
-| 리뷰 영수증 | `scripts/review/review-receipt.sh:77-93` | `baseSha`, `headSha`, `range`, `reviewer`, `verdict`, `reportPath`, `laneReportPath`, `recordedAt` | 외부 저장소. merge 작업에서 `PARENTODO_REVIEW_RECEIPTS_DIR`로 내려받기 |
-| 리뷰 보고서 | `scripts/review/review-receipt.sh:225-231` | 5줄 이상, APPROVE 포함 | 동일 |
-| 레인 보고서 | `scripts/review/review-receipt.sh:233-245` | `DONE-VERIFIED`, `Executed N>0` 또는 `Test run with N>0` | 동일 |
+| unit, integration xcresult | `test-passes.sh:57-62` | 테스트 결과 번들 | Xcode Cloud 아티팩트 또는 외부 저장소 |
+| 테스트 실행 수 | `test-passes.sh:211-231` | `Executed N tests` 또는 `Test run with N tests`, N>0 | lane 보고서에 기록 |
+| 리뷰 영수증 게이트 | Git common dir와 로컬 보고서 경로 | 어댑터 필요, 외부 증거 저장소 | `scripts/review/review-receipt.sh` 의 `RECEIPTS_DIR`, `cmd_record` |
+| 리뷰 영수증 base | `scripts/review/review-receipt.sh` 의 `cmd_record`(base 조상 검사) | base가 head의 조상이어야 함 | 전체 Git 이력이 필요하다. 얕은 클론은 실패한다 |
+| 리뷰 영수증 범위 | `scripts/review/review-receipt.sh` 의 `verify_with` | base와 head 사이에 rev가 있어야 함 | 동일 |
+| 리뷰 영수증 | `scripts/review/review-receipt.sh` 의 `cmd_record` | `baseSha`, `headSha`, `range`, `reviewer`, `verdict`, `reportPath`, `laneReportPath`, `recordedAt` | 외부 저장소. merge 작업에서 `PARENTODO_REVIEW_RECEIPTS_DIR`로 내려받기 |
+| 리뷰 보고서 | `scripts/review/lib/verify-report.sh` 의 `receipt_reports` | 5줄 이상, APPROVE 포함 | 동일 |
+| 레인 보고서 | `scripts/review/lib/verify-report.sh` 의 `receipt_reports` | `DONE-VERIFIED`, `Executed N>0` 또는 `Test run with N>0` | 동일 |
 | 아카이브와 IPA | `Fastfile:82-101` | IPA SHA-256, bundle ID, version, build, dSYM | Xcode Cloud 아카이브와 배포 결과 |
 | TestFlight 실기기 스모크 | `testflight-dev-smoke.sh:312-357` | IPA SHA-256, `installed_tuple`, ASC 영수증, 기기 인벤토리, flow 증거 | 클라우드 불가. 로컬 실기기 |
 | 화면 증거 | `record-proof.sh:83-103,137-141` | `recording.mov`, `manifest.txt`, `meta.json`, frames | 클라우드 불가. 로컬 보이는 시뮬레이터 |
 | 접근성 감사 | `accessibility-audit.sh:162-173` | `total_interactive`, `with_identifier`, `missing_identifier`, `coverage_pct`, `missing` | 클라우드 불가. 로컬 부팅 앱 |
 | 형식 검증 | ``formal-scheduler/check.sh` at e4752bcd, line 170-282` | cfg별 OK/BAD, distinct states, depth, 위반한 invariant, `<cfg>.log`, 전체 PASS/FAIL | 별도 러너 |
 | rules, functions 테스트 | `run-rules-suite.sh:114`, `functions/package.json` | 실행 수와 실패 목록 | 별도 러너 |
+
+레인 보고서는 `DONE-VERIFIED`와 `Executed N>0` 또는 `Test run with N>0`을 포함해야 한다. `scripts/review/lib/verify-report.sh` 의 `receipt_reports`.
 
 클라우드 작업이 최소한으로 반환해야 하는 식별자는 `CI_COMMIT`, `CI_BRANCH`, `CI_GIT_REF`, `CI_BUILD_ID`, `CI_BUILD_NUMBER`, `CI_WORKFLOW`, `CI_XCODEBUILD_ACTION`이다. 이 값이 없으면 영수증의 `expected_release_sha`와 현재 커밋을 연결할 수 없다.
 
@@ -271,7 +280,14 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 - **병렬 테스트 설정**: integration과 unit pass는 `-parallel-testing-enabled NO`에 의존한다. Xcode Cloud test plan에서 같은 설정을 보장해야 한다. `scripts/build/lib/test-passes.sh:242-270`.
 - **coverage 절대 경로 계약**: `coverage-summary.json`은 unit과 integration xcresult의 절대 경로를 요구한다. `scripts/release/run-release-verification.rb:185-232`. 클라우드 VM의 경로는 빌드 후 사라진다. 아티팩트 ID 기반 계약으로 바꾸지 않으면 게이트가 깨진다.
 - **브랜치 계보 계약**: 릴리스 게이트는 `dev/build`에서만 봉인된다. `scripts/release/release-verify.sh:18-20`, `family_create_release_checkpoint.rb:135-145`. 기능 브랜치의 클라우드 빌드를 게이트로 인정하려면 계약 변경이 필요하다.
-- **얕은 클론**: `git merge-base --is-ancestor`가 리뷰 영수증 검증의 핵심이다. `scripts/review/review-receipt.sh:28,158-170`. Xcode Cloud 체크아웃이 전체 이력을 제공하는지 확인해야 한다.
+| 리뷰 영수증 게이트 | Git common dir와 로컬 보고서 경로 | 어댑터 필요, 외부 증거 저장소 | `scripts/review/review-receipt.sh` 의 `RECEIPTS_DIR`, `cmd_record` |
+| 리뷰 영수증 base | `scripts/review/review-receipt.sh` 의 `cmd_record`(base 조상 검사) | base가 head의 조상이어야 함 | 전체 Git 이력이 필요하다. 얕은 클론은 실패한다 |
+| 리뷰 영수증 범위 | `scripts/review/review-receipt.sh` 의 `verify_with` | base와 head 사이에 rev가 있어야 함 | 동일 |
+- 레인 보고서는 `DONE-VERIFIED`와 `Executed N>0` 또는 `Test run with N>0`을 포함해야 한다. `scripts/review/lib/verify-report.sh` 의 `receipt_reports`.
+| 리뷰 영수증 | `scripts/review/review-receipt.sh` 의 `cmd_record` | `baseSha`, `headSha`, `range`, `reviewer`, `verdict`, `reportPath`, `laneReportPath`, `recordedAt` | 외부 저장소. merge 작업에서 `PARENTODO_REVIEW_RECEIPTS_DIR`로 내려받기 |
+| 리뷰 보고서 | `scripts/review/lib/verify-report.sh` 의 `receipt_reports` | 5줄 이상, APPROVE 포함 | 동일 |
+| 레인 보고서 | `scripts/review/lib/verify-report.sh` 의 `receipt_reports` | `DONE-VERIFIED`, `Executed N>0` 또는 `Test run with N>0` | 동일 |
+- **얕은 클론**: `git merge-base --is-ancestor`가 리뷰 영수증 검증의 핵심이다. `scripts/review/review-receipt.sh` 의 `is_ancestor`, `verify_with`. Xcode Cloud 체크아웃이 전체 이력을 제공하는지 확인해야 한다.
 - **실기기 스모크**: `testflight-dev-smoke.sh`는 `TEST_DEVICE_UDID`와 `devicectl`을 요구한다. `scripts/release/testflight-dev-smoke.sh:312-357`. Xcode Cloud에는 연결된 실기기가 없다.
 - **보이는 시뮬레이터**: UI 테스트, 접근성 감사, 녹화는 로컬 GUI와 부팅된 시뮬레이터를 요구한다. `scripts/build/local-build.sh:439-468`, `scripts/dev/record-proof.sh:77`. Xcode Cloud의 원격 시뮬레이터로 대체할 수 없다.
 - **문서 불일치**: `.agents/skills/local-build/SKILL.md:12-13`은 `--deploy dev`, `--deploy prod`를 안내하지만, `scripts/build/local-build.sh`의 인자 처리에는 해당 옵션이 없다. 또한 `scripts/build/local-build.sh:97`는 preflight를 14개 검사라고 부르지만 `scripts/verify/preflight-doctor.sh:4`는 23개라고 부른다. 이관 작업 전에 문서를 고쳐야 한다.
