@@ -292,11 +292,12 @@ test("pre-push refuses a stamp under a lock taken by hand though its kind says g
   assert.equal(spoof.status, 1, output(spoof));
   assert.match(spoof.stderr, /^PUSH-STAMP: .*not a merge gate/m);
   assert.equal(stamps(), "");
-  // A process running scripts/verify/run-merge-gate.sh holds the lock: that is a gate, and the stamp goes out.
+  // A process running scripts/verify/run-merge-gate.sh holds the lock: that is a gate, and the stamp goes out. Run it
+  // through its shebang, as the real gate is (ps then shows /bin/bash), not as "bash <path>".
   const stub = path.join(repo, "scripts/verify/run-merge-gate.sh");
   fs.mkdirSync(path.dirname(stub), { recursive: true });
   fs.writeFileSync(stub, ["#!/bin/bash", '. ' + JSON.stringify(LOCK_LIB), 'lock_take gate "run-merge-gate.sh --base dev/build" || exit 2', "bash " + JSON.stringify(PUSH_STD) + ' fixture "$1"', ""].join("\n"), { mode: 0o755 });
-  const gate = spawnSync("bash", [stub, ref + ":" + ref], { cwd: repo, encoding: "utf8", env: lockEnv });
+  const gate = spawnSync(stub, [ref + ":" + ref], { cwd: repo, encoding: "utf8", env: lockEnv });
   assert.equal(gate.status, 0, output(gate));
   const sent = tag + "\t" + ref + "\n" + ok("rev-parse", "HEAD") + "\t" + ref + "^{}";
   assert.equal(stamps(), sent);
