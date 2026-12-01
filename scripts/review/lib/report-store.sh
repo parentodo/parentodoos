@@ -63,7 +63,7 @@ tool_current_rule() {
   [ "$mine" != "$ref" ] || return 0
   base="$(git merge-base HEAD "$integ" 2>/dev/null || true)"
   if [ -n "$base" ] && [ "$mine" = "$(tool_tree_lines HEAD)" ] && [ "$(git rev-parse --verify --quiet "$base:scripts/review")" = "$(git rev-parse --verify --quiet "$integ:scripts/review")" ]; then return 0; fi
-  RULE_REASON="TOOL-STALE: $SCRIPT_DIR is not local dev/build's scripts/review (${integ:0:12}), and dev/build changed scripts/review after this HEAD${base:+ branched at ${base:0:12}}, so this copy may miss a rule dev/build has, at $SCRIPT_DIR/review-receipt.sh:1. Fix: merge dev/build into the lane, or run dev/build's copy from here: d=\$(mktemp -d); git -C \"\$(git rev-parse --show-toplevel)\" archive refs/heads/dev/build scripts | tar -x -C \"\$d\"; bash \"\$d/scripts/review/review-receipt.sh\" <same arguments>."
+  RULE_REASON="TOOL-STALE: $SCRIPT_DIR is not local dev/build's scripts/review (${integ:0:12}), and dev/build changed scripts/review after this HEAD${base:+ branched at ${base:0:12}}, so this copy may miss a rule dev/build has, at $SCRIPT_DIR/review-receipt.sh:1. Fix: merge dev/build into the lane, or run dev/build's copy from here: d=\$(mktemp -d); git -C \"\$(git rev-parse --show-toplevel)\" archive refs/heads/dev/build scripts | tar -x -C \"\$d\"; /bin/bash -p \"\$d/scripts/review/review-receipt.sh\" <same arguments>."
   return 1
 }
 
