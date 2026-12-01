@@ -54,7 +54,7 @@ function gitRunsAProgram(args) {
     const words = [];
     for (let i = 0; i < rest.length; i++) {
       if (!rest[i].startsWith("-")) words.push(rest[i]);
-      else if (/^--(?:file|type|default|comment|blob)$/.test(rest[i])) i++;
+      else if (/^(?:-[ft]|--(?:file|type|default|comment|blob))$/.test(rest[i])) i++;
     }
     const verb = /^(?:set|get|list|unset|rename-section|remove-section|edit)$/.test(words[0] || "") ? words.shift() : null;
     if (verb === "get" || verb === "unset" || verb === "list") return false;
