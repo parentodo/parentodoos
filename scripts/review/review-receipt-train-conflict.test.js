@@ -62,7 +62,7 @@ function laneResolvesDevBuildConflict(t, file, resolved, { mode, codeLaneExec, c
   const states = { "dev/build ahead of origin": reviewed, "dev/build at origin": start, "dev/build at the merge": merge };
   return Object.entries(states).map(([when, devBuild]) => {
     git(repo, "update-ref", "refs/heads/dev/build", devBuild);
-    return [when, checkRange(repo, `${start}..lane`), merge];
+    return [when, checkRange(repo, `${start}..fix/lane`), merge];
   });
 }
 
@@ -184,7 +184,7 @@ test("range mode refuses a lane merge of dev/build that drops a change to a path
   const problems = [];
   for (const [when, devBuild] of Object.entries({ "dev/build ahead of origin": reviewed, "dev/build at origin": start, "dev/build at the merge": merge })) {
     git(repo, "update-ref", "refs/heads/dev/build", devBuild);
-    const checked = checkRange(repo, `${start}..lane`, { LC_ALL: "en_US.UTF-8" });
+    const checked = checkRange(repo, `${start}..fix/lane`, { LC_ALL: "en_US.UTF-8" });
     if (checked.status === 0 || !keepBothRefusal(merge).test(outputOf(checked))) problems.push(`${when}: exit ${checked.status}: ${outputOf(checked).trim()}`);
   }
   assert.deepEqual(problems, []);
@@ -211,7 +211,7 @@ test("range mode refuses a lane merge that keeps dev/build's copy of a file the 
   const merge = git(repo, "rev-parse", "HEAD");
   for (const devBuild of [reviewed, start, merge]) {
     git(repo, "update-ref", "refs/heads/dev/build", devBuild);
-    const checked = checkRange(repo, `${start}..lane`);
+    const checked = checkRange(repo, `${start}..fix/lane`);
     assert.notEqual(checked.status, 0, outputOf(checked));
     assert.ok(outputOf(checked).includes(short(merge)), outputOf(checked));
   }
@@ -239,7 +239,7 @@ test("range mode refuses a CRLF conflict rather than certify its keep-both", (t)
   const merge = git(repo, "rev-parse", "HEAD");
   for (const devBuild of [reviewed, start, merge]) {
     git(repo, "update-ref", "refs/heads/dev/build", devBuild);
-    const checked = checkRange(repo, `${start}..lane`);
+    const checked = checkRange(repo, `${start}..fix/lane`);
     assert.notEqual(checked.status, 0, outputOf(checked));
     assert.ok(outputOf(checked).includes(short(merge)), outputOf(checked));
   }
@@ -331,7 +331,7 @@ test("range mode refuses a self receipt of a train merge that drops the merged l
   assert.equal(self.status, 0, outputOf(self));
   for (const [when, devBuild] of Object.entries({ "dev/build ahead of origin": reviewed, "dev/build at origin": start, "dev/build at the merge": merge })) {
     git(repo, "update-ref", "refs/heads/dev/build", devBuild);
-    const checked = checkRange(repo, `${start}..lane`);
+    const checked = checkRange(repo, `${start}..fix/lane`);
     assert.notEqual(checked.status, 0, `${when}: a self receipt covers a dropped code change: ${outputOf(checked)}`);
     assert.match(outputOf(checked), new RegExp(`must keep both sides, but [0-9a-f]{12} does not at functions/src/c\\.js`), `${when}: ${outputOf(checked)}`);
   }
