@@ -99,8 +99,8 @@ gate_holds() {
   [[ "$lock_pid" =~ ^[0-9]+$ ]] || return 1
   shown="$(ps -ww -o args= -p "$lock_pid" 2>/dev/null)" || return 1
   [[ " $shown " != *" -c "* ]] || return 1
-  [[ "$shown" =~ (^|[[:space:]])bash[[:space:]]+([^[:space:]]*scripts/verify/run-merge-gate\.sh)([[:space:]]|$) ]] || return 1
-  script="${BASH_REMATCH[2]}"
+  [[ "$shown" =~ (^|[[:space:]])([^[:space:]]*/)?bash[[:space:]]+([^[:space:]]*scripts/verify/run-merge-gate\.sh)([[:space:]]|$) ]] || return 1
+  script="${BASH_REMATCH[3]}"
   cwd="$(sed -n 's/^cwd=//p' "$(lock_path)" | sed -n 1p)"
   [[ -n "$cwd" && -d "$cwd" ]] || return 1
   root="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)" || return 1

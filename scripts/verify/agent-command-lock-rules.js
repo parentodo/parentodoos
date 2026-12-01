@@ -118,8 +118,12 @@ function removesDevLockDir(program, args) {
   if (name === "gio") return (positionals[0] || "") === "trash" && positionals.slice(1).some(namesDevLockDir);
   if (DEV_LOCK_DIR_REMOVERS.has(name)) return positionals.some(namesDevLockDir);
   if (DEV_LOCK_DIR_MOVERS.has(name)) {
-    const target = args.includes("-t") || args.includes("--target-directory");
-    const sources = target || positionals.length <= 1 ? positionals : positionals.slice(0, -1);
+    // -t / --target-directory names the target, so no positional is a destination and every other word is a source.
+    const at = args.findIndex((arg) => arg === "-t" || arg === "--target-directory");
+    const targetGiven = at !== -1 || args.some((arg) => arg.startsWith("--target-directory="));
+    const skip = at === -1 ? -1 : at + 1;
+    const words = args.filter((arg, i) => arg !== "--" && !arg.startsWith("-") && i !== skip);
+    const sources = targetGiven || words.length <= 1 ? words : words.slice(0, -1);
     return sources.some(namesDevLockDir);
   }
   if (name === "zip") return args.some((arg) => arg === "--move" || /^-[A-Za-z]*m[A-Za-z]*$/.test(arg)) && positionals.some(namesDevLockDir);
