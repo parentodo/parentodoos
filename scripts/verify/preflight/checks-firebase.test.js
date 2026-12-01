@@ -172,3 +172,72 @@ test("the read and switch ignore the gate's fenced XDG_CONFIG_HOME and use the c
     assert.notEqual(seen, gateXdg, "the gate's fenced XDG_CONFIG_HOME must not reach firebase");
   }
 });
+
+// The K9b gate race: row 4 (local-build) and row 6 (run-checks --all) both run preflight, and two `firebase use` calls
+// share one configstore, so one sees the other's partial write. The check must retry that contention, not report a
+// failed switch.
+const CONTENDED = `
+lock="$FAKE_FIREBASE_LOCK"
+state="$FAKE_FIREBASE_STATE"
+if [ "\${1:-}" = use ]; then
+  if ! mkdir "$lock" 2>/dev/null; then
+    n=$(( $(cat "$state/contended" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$state/contended"
+    printf '%s\\n' 'login?'; exit 1
+  fi
+  trap 'rmdir "$lock" 2>/dev/null' EXIT
+  sleep 0.05
+  rmdir "$lock" 2>/dev/null
+  trap - EXIT
+  printf '%s\\n' 'parentodo-4e4c6 (current)'
+fi
+`;
+
+async function runTwoAtOnce(t, attempts) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-firebase-both-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const binDir = path.join(root, "bin");
+  const stateDir = path.join(root, "state");
+  fs.mkdirSync(binDir);
+  fs.mkdirSync(stateDir);
+  fs.writeFileSync(path.join(binDir, "firebase"), `#!/bin/bash\n${CONTENDED}\n`, { mode: 0o755 });
+  const script = [
+    "set -uo pipefail",
+    "refused=0",
+    'info() { :; }; ok() { :; }; warn() { :; }; err() { echo "err: $*"; }; say() { :; }',
+    'record() { if [ "$2" = refuse ] && [ "$3" = false ]; then refused=1; fi; }',
+    `REPO_TOPLEVEL="${root}"`,
+    "EXPECTED_FIREBASE_PROJECT=parentodo-4e4c6",
+    "NO_FIX=false",
+    `source "${checkSources[0]}"`,
+    `if [ -f "${checkSources[1]}" ]; then source "${checkSources[1]}"; fi`,
+    "check_firebase_project",
+    '[ "$refused" = 1 ] && exit 2 || exit 0',
+  ].join("\n");
+  const env = sealedEnv({
+    PATH: `${binDir}${path.delimiter}/bin${path.delimiter}/usr/bin`,
+    FAKE_FIREBASE_STATE: stateDir,
+    FAKE_FIREBASE_LOCK: path.join(root, "lock"),
+    PREFLIGHT_FIREBASE_ATTEMPTS: String(attempts),
+    PREFLIGHT_FIREBASE_RETRY_DELAY: "0.1",
+  });
+  const spawn = require("node:child_process").spawn;
+  const one = () => new Promise((resolve) => {
+    const child = spawn("/bin/bash", ["-c", script], { env });
+    let out = "";
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { out += d; });
+    child.on("close", (status) => resolve({ status, out }));
+  });
+  const [a, b] = await Promise.all([one(), one()]);
+  const contended = fs.existsSync(path.join(stateDir, "contended")) ? Number(fs.readFileSync(path.join(stateDir, "contended"), "utf8")) : 0;
+  return { a, b, contended };
+}
+
+test("two gate rows that use firebase at once both pass, and one attempt each does not", async (t) => {
+  const both = await runTwoAtOnce(t, 3);
+  assert.equal(both.a.status, 0, both.a.out);
+  assert.equal(both.b.status, 0, both.b.out);
+  assert.ok(both.contended >= 1, "the fixture must have made the calls contend");
+  const one = await runTwoAtOnce(t, 1);
+  assert.ok(one.a.status !== 0 || one.b.status !== 0, "with no retry the contention refuses one row");
+});
