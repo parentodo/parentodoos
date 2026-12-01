@@ -15,129 +15,148 @@ struct ExactDayTests {
         try #require(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)))
     }
 
-#if compiler(>=6.4)
-        @Test(
-            "the exact-day tool preserves one civil day with one write",
-            arguments: ["2026-12-25", "2026-12-31", "2027-01-01", "2028-02-29"]
+    @Test(
+        "the exact-day tool preserves one civil day with one write",
+        arguments: ["2026-12-25", "2026-12-31", "2027-01-01", "2028-02-29"]
+    )
+    func preservesExactDay(_ expected: String) async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let date = try #require(Date.fromISODateString(expected))
+        let lateEvening = try #require(calendar.date(bySettingHour: 23, minute: 0, second: 0, of: date))
+        // Pin today to the same civil day so the refusal never depends on the run date.
+        guard case let .ready(request) = ExactTodoCaptureDecision.request(
+            title: "Dentist appointment", day: lateEvening, calendar: calendar, today: lateEvening
+        ) else {
+            Issue.record("a pinned today must build the create")
+            return
+        }
+        let recorder = ExactDayRecordingCapture()
+        let previous = FuzzyTodoCaptureRuntime.capture
+        FuzzyTodoCaptureRuntime.capture = recorder
+        defer { FuzzyTodoCaptureRuntime.capture = previous }
+        _ = try await FuzzyTodoCaptureRuntime.submitReportingServer(request)
+
+        #expect(recorder.requests.count == 1)
+        let sent = try #require(recorder.requests.first)
+        #expect(sent.title == "Dentist appointment")
+        #expect(sent.windowStart == expected)
+        #expect(sent.windowEnd == expected)
+        #expect(sent.precision == .day)
+        #expect(sent.selection?.kind == .month)
+        #expect(sent.selection?.year == calendar.component(.year, from: lateEvening))
+        #expect(sent.selection?.month == calendar.component(.month, from: lateEvening))
+        #expect(sent.selection?.portion == .date)
+        #expect(sent.selection?.day == calendar.component(.day, from: lateEvening))
+        #expect(sent.dueAt == nil)
+        #expect(sent.subjectKind == .family)
+        #expect(sent.guideId == nil)
+        #expect(sent.memberIds.isEmpty)
+    }
+
+    @Test("a day that already ended is refused before any request is built")
+    func refusesEndedDay() throws {
+        let today = try civilDay(2026, 11, 30)
+        let twoDaysAgo = try civilDay(2026, 11, 28)
+        let built = ExactTodoCaptureDecision.request(
+            title: "Dentist appointment", day: twoDaysAgo, calendar: calendar, today: today
         )
-        @available(iOS 27.3, *)
-        func preservesExactDay(_ expected: String) async throws {
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = .current
-            let date = try #require(Date.fromISODateString(expected))
-            let lateEvening = try #require(calendar.date(bySettingHour: 23, minute: 0, second: 0, of: date))
-            let recorder = ExactDayRecordingCapture()
-            let previous = FuzzyTodoCaptureRuntime.capture
-            FuzzyTodoCaptureRuntime.capture = recorder
-            defer { FuzzyTodoCaptureRuntime.capture = previous }
-
-            let intent = CaptureExactTodoToolIntent()
-            intent.taskTitle = "Dentist appointment"
-            intent.day = lateEvening
-            _ = try await intent.perform()
-
-            #expect(recorder.requests.count == 1)
-            let request = try #require(recorder.requests.first)
-            #expect(request.title == "Dentist appointment")
-            #expect(request.windowStart == expected)
-            #expect(request.windowEnd == expected)
-            #expect(request.precision == .day)
-            #expect(request.selection?.kind == .month)
-            #expect(request.selection?.year == calendar.component(.year, from: lateEvening))
-            #expect(request.selection?.month == calendar.component(.month, from: lateEvening))
-            #expect(request.selection?.portion == .date)
-            #expect(request.selection?.day == calendar.component(.day, from: lateEvening))
-            #expect(request.dueAt == nil)
-            #expect(request.subjectKind == .family)
-            #expect(request.guideId == nil)
-            #expect(request.memberIds.isEmpty)
+        guard case .refusedPastWindow = built else {
+            Issue.record("an ended day must be refused on the client, got \(built)")
+            return
         }
-#endif
+    }
 
-        @Test("a day that already ended is refused before any request is built")
-        func refusesEndedDay() throws {
-            let today = try civilDay(2026, 11, 30)
-            let twoDaysAgo = try civilDay(2026, 11, 28)
-            let built = ExactTodoCaptureDecision.request(
-                title: "Dentist appointment", day: twoDaysAgo, calendar: calendar, today: today
-            )
-            guard case .refusedPastWindow = built else {
-                Issue.record("an ended day must be refused on the client, got \(built)")
-                return
-            }
+    @Test("a day that has not ended still builds the create")
+    func buildsDayThatHasNotEnded() throws {
+        let today = try civilDay(2026, 11, 30)
+        let tomorrow = try civilDay(2026, 12, 1)
+        let expected = tomorrow.isoDateString(in: calendar.timeZone)
+        let built = ExactTodoCaptureDecision.request(
+            title: "Dentist appointment", day: tomorrow, calendar: calendar, today: today
+        )
+        guard case let .ready(request) = built else {
+            Issue.record("a day that has not ended must build the create, got \(built)")
+            return
         }
+        #expect(request.windowStart == expected)
+        #expect(request.windowEnd == expected)
+        #expect(request.selection?.portion == .date)
+    }
 
-        @Test("a day that has not ended still builds the create")
-        func buildsDayThatHasNotEnded() throws {
-            let today = try civilDay(2026, 11, 30)
-            let tomorrow = try civilDay(2026, 12, 1)
-            let expected = tomorrow.isoDateString(in: calendar.timeZone)
-            let built = ExactTodoCaptureDecision.request(
-                title: "Dentist appointment", day: tomorrow, calendar: calendar, today: today
-            )
-            guard case let .ready(request) = built else {
-                Issue.record("a day that has not ended must build the create, got \(built)")
-                return
-            }
-            #expect(request.windowStart == expected)
-            #expect(request.windowEnd == expected)
-            #expect(request.selection?.portion == .date)
+    @Test("an exact day that is today is still created")
+    func keepsToday() throws {
+        let today = try civilDay(2026, 11, 30)
+        let built = ExactTodoCaptureDecision.request(
+            title: "Dentist appointment", day: today, calendar: calendar, today: today
+        )
+        guard case .ready = built else {
+            Issue.record("a day that has not ended must build the create, got \(built)")
+            return
         }
+    }
 
-        @Test("an exact day that is today is still created")
-        func keepsToday() throws {
-            let today = try civilDay(2026, 11, 30)
-            let built = ExactTodoCaptureDecision.request(
-                title: "Dentist appointment", day: today, calendar: calendar, today: today
-            )
-            guard case .ready = built else {
-                Issue.record("a day that has not ended must build the create, got \(built)")
-                return
-            }
+    @Test("the queued dialog does not claim a save")
+    func queuedTextIsNotASave() throws {
+        let day = try civilDay(2026, 11, 30)
+        let queued = ExactTodoCaptureText.queued(title: "Dentist appointment", spoken: "dentist")
+        let saved = ExactTodoCaptureText.saved(
+            title: "Dentist appointment", day: day, spoken: "dentist"
+        )
+        #expect(queued != saved)
+        #expect(queued.contains("Dentist appointment"))
+        #expect(!queued.hasPrefix("Saved"))
+    }
+
+    @Test("an acknowledged create still says saved")
+    func acknowledgedTextSaysSaved() throws {
+        let day = try civilDay(2026, 11, 30)
+        let reply = ExactTodoCaptureDecision.reply(
+            for: .acknowledged, title: "Dentist appointment", day: day, spoken: "dentist"
+        )
+        #expect(reply.hasPrefix("Saved"))
+    }
+
+    @Test("a rejected create is neither saved nor queued")
+    func rejectedTextIsFailure() throws {
+        let day = try civilDay(2026, 11, 30)
+        let reply = ExactTodoCaptureDecision.reply(
+            for: .rejected, title: "Dentist appointment", day: day, spoken: "dentist"
+        )
+        #expect(!reply.hasPrefix("Saved"))
+        #expect(!reply.hasPrefix("I'll add"))
+    }
+
+    @Test("a valid exact day is handed to the capture and answered as queued")
+    func validDayIsQueued() async throws {
+        let recorder = ExactDayRecordingCapture()
+        let previous = FuzzyTodoCaptureRuntime.capture
+        FuzzyTodoCaptureRuntime.capture = recorder
+        defer { FuzzyTodoCaptureRuntime.capture = previous }
+
+        let today = try civilDay(2026, 11, 30)
+        let tomorrow = try civilDay(2026, 12, 1)
+        guard case let .ready(request) = ExactTodoCaptureDecision.request(
+            title: "Dentist appointment", day: tomorrow, calendar: calendar, today: today
+        ) else {
+            Issue.record("tomorrow must build the create")
+            return
         }
+        let state = try await FuzzyTodoCaptureRuntime.submitReportingServer(request)
+        #expect(state == .queued)
+        #expect(recorder.requests.count == 1)
+        let reply = ExactTodoCaptureDecision.reply(
+            for: .queued, title: "Dentist appointment", day: tomorrow, spoken: "dentist"
+        )
+        #expect(!reply.hasPrefix("Saved"))
+    }
 
-        @Test("the queued dialog does not claim a save")
-        func queuedTextIsNotASave() throws {
-            let day = try civilDay(2026, 11, 30)
-            let queued = ExactTodoCaptureText.queued(title: "Dentist appointment", spoken: "dentist")
-            let saved = ExactTodoCaptureText.saved(
-                title: "Dentist appointment", day: day, spoken: "dentist"
-            )
-            #expect(queued != saved)
-            #expect(queued.contains("Dentist appointment"))
-            #expect(!queued.hasPrefix("Saved"))
-        }
-
-        @Test("a valid exact day is handed to the capture and answered as queued")
-        func validDayIsQueued() async throws {
-            let recorder = ExactDayRecordingCapture()
-            let previous = FuzzyTodoCaptureRuntime.capture
-            FuzzyTodoCaptureRuntime.capture = recorder
-            defer { FuzzyTodoCaptureRuntime.capture = previous }
-
-            let today = try civilDay(2026, 11, 30)
-            let tomorrow = try civilDay(2026, 12, 1)
-            guard case let .ready(request) = ExactTodoCaptureDecision.request(
-                title: "Dentist appointment", day: tomorrow, calendar: calendar, today: today
-            ) else {
-                Issue.record("tomorrow must build the create")
-                return
-            }
-            let state = try await FuzzyTodoCaptureRuntime.submitReportingServer(request)
-            #expect(state == .queued)
-            #expect(recorder.requests.count == 1)
-            let reply = ExactTodoCaptureDecision.reply(
-                for: .queued, title: "Dentist appointment", day: tomorrow, spoken: "dentist"
-            )
-            #expect(!reply.hasPrefix("Saved"))
-        }
-
-        @Test("the refusal dialog says the day passed and never claims a save")
-        func refusalTextIsHonest() throws {
-            let day = try civilDay(2026, 11, 30)
-            let refused = ExactTodoCaptureText.refusedPastWindow(day: day, spoken: "dentist")
-            #expect(!refused.contains("Saved"))
-        }
+    @Test("the refusal dialog says the day passed and never claims a save")
+    func refusalTextIsHonest() throws {
+        let day = try civilDay(2026, 11, 30)
+        let refused = ExactTodoCaptureText.refusedPastWindow(day: day, spoken: "dentist")
+        #expect(!refused.contains("Saved"))
+    }
 }
 
 @MainActor
