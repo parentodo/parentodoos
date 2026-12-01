@@ -412,6 +412,64 @@ test("refuses a file writer whose glob can match the dev/build lock file", () =>
   }
 });
 
+// /tmp is a symlink to /private/tmp, so removing or moving either folder empties the path that names the lock file, and
+// a root-owned folder is no help: sudo still removes it. A use of /tmp that leaves the folder in place stays allowed.
+test("refuses a command that removes or moves the folder that holds the dev/build lock", () => {
+  for (const command of [
+    "rm -rf /private/tmp",
+    "rm -rf /tmp",
+    "rm -rf /tmp/",
+    "rm -rf //tmp",
+    "rm -rf /tmp/.",
+    "sudo rm -rf /private/tmp",
+    "rmdir /private/tmp",
+    "unlink /tmp",
+    "trash /private/tmp",
+    "grm -rf /private/tmp",
+    "shred -u /tmp",
+    "mv /private/tmp /tmp-away",
+    "mv /tmp /tmp-away",
+    "gmv /tmp /tmp-away",
+    "mv -t /tmp-away /tmp",
+    "rm -rf /private",
+    "rm -rf /",
+    "rm -rf /t*",
+    "rm -rf /private/t*",
+    "rm -rf /*",
+    "find /private/tmp -maxdepth 1 -delete",
+    "find /tmp -delete",
+    "find /tmp -maxdepth 1 -exec rm {} +",
+    "find / -name x -delete",
+    "bash -c 'rm -rf /private/tmp'",
+    "hc exec --on imac /bin/zsh -lc 'mv /tmp /tmp-away'",
+    "xargs rm -rf /private/tmp",
+  ]) {
+    const verdict = evaluate(command);
+    assert.equal(verdict.id, "DEV-LOCK-TAMPER", command);
+    assert.match(verdict.message, /Fix: .*leave the lock's folder alone.*scripts\/build\/gate-running\.sh/, command);
+  }
+  for (const command of [
+    "ls /tmp",
+    "cat /tmp/x",
+    "mkdir -p /tmp/x",
+    "cd /tmp && pwd",
+    "du -sh /tmp",
+    "rm -rf /tmp/wt-*",
+    "rm -rf /tmp/*.xcresult",
+    "rm -f /private/tmp/claude-501/scratchpad/*.lock",
+    "rm /tmp/other-*.lock",
+    "mv /tmp/x /tmp-away/y",
+    "mv /tmp/x /tmp",
+    "cp -a /tmp/x /tmp-away",
+    "find /tmp -name x",
+    "find . -name '*.lock' -newer x",
+    "find /tmp/wt-x -delete",
+    "ls /tmp/*.lock",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
 // Only the lead pushes it, with the id of the commit it gated written out, so the push cannot send another commit than
 // the one the lead looked at.
 test("refuses a push to dev/build through push-std.sh unless it carries --lead-dev-build and a full commit id", () => {
