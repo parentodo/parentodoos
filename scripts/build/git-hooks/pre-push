@@ -146,14 +146,15 @@ lock_kind="$(sed -n 's/^kind=//p' "$(lock_path)")"
 lock_pid="$(sed -n 's/^pid=//p' "$(lock_path)" | sed -n 1p)"
 # A lock taken by hand writes kind=gate too. A stamp push also asks the process table: only a live run-merge-gate.sh,
 # run from the root of the worktree that took the lock, makes the kind a gate, so a hand-taken lock cannot send a stamp as
-# if a gate recorded it. A bash -c or a copy outside a worktree wears the name without being the gate.
+# if a gate recorded it. A bash -c or a copy outside a worktree wears the name without being the gate. The gate restarts
+# itself under clean_env with bash -p, so the -p flag is part of the same form.
 gate_holds() {
   local shown script cwd root want
   [[ "$lock_pid" =~ ^[0-9]+$ ]] || return 1
   shown="$(ps -ww -o args= -p "$lock_pid" 2>/dev/null)" || return 1
   [[ " $shown " != *" -c "* ]] || return 1
-  [[ "$shown" =~ (^|[[:space:]])([^[:space:]]*/)?bash[[:space:]]+([^[:space:]]*scripts/verify/run-merge-gate\.sh)([[:space:]]|$) ]] || return 1
-  script="${BASH_REMATCH[3]}"
+  [[ "$shown" =~ (^|[[:space:]])([^[:space:]]*/)?bash([[:space:]]+-p)?[[:space:]]+([^[:space:]]*scripts/verify/run-merge-gate\.sh)([[:space:]]|$) ]] || return 1
+  script="${BASH_REMATCH[4]}"
   cwd="$(sed -n 's/^cwd=//p' "$(lock_path)" | sed -n 1p)"
   [[ -n "$cwd" && -d "$cwd" ]] || return 1
   root="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)" || return 1

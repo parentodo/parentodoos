@@ -12,7 +12,7 @@ const { setLockOfThisMac, anchorEntryPoint, scratchLockScripts, lockScriptNames,
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
-const SCRIPTS = ["run-merge-gate.sh", "fetch-gate-stamps.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js", "lib/gate-stamp.js", "lib/tree-bytes.js", "risk-tier.js"];
+const SCRIPTS = ["run-merge-gate.sh", "fetch-gate-stamps.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "nightly-status.sh", "check-doc-line-cites.js", "lib/doc-cites-parse.js", "lib/doc-cites-drift.js", "lib/doc-cites-history.js", "lib/doc-cites-stamps.js", "lib/landing-base.js", "lib/changed-paths.js", "lib/gate-stamp.js", "lib/tree-bytes.js", "risk-tier.js"];
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
