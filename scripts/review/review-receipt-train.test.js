@@ -487,31 +487,34 @@ test("range mode refuses a shallow clone cut at the merge base, for a clean pull
 });
 
 // check-review-receipts.sh runs clean_env, which drops a caller's PATH, so a shim reaches the merge check only through the
-// tool itself. A git that refuses init makes the merge check's scratch repo fail to start; the tool reports that as a
-// check that could not run and refuses, rather than verdicting the merge.
-function refusingGitInit(t, repo) {
-  const outside = `${repo}-outside`;
+// tool itself. A mktemp that fails, or a git that refuses init after it, leaves the merge check unable to start; the tool
+// reports that as a check that could not run and refuses, rather than verdicting the merge.
+function mergeCheckShim(t, repo, name, body) {
+  const outside = `${repo}-${name}`;
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
   const bin = path.join(outside, "bin");
   fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\n[ "$1" = init ] && { echo 'git: init refused by the fixture' >&2; exit 128; }\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}`, { mode: 0o755 });
   return { bin, outside };
 }
+const refusingInit = () => ["git", `[ "$1" = init ] && { echo 'git: init refused by the fixture' >&2; exit 128; }\nexec /usr/bin/git "$@"\n`];
 
 test("range mode refuses a pull whose merge check cannot run, and says the check could not run", (t) => {
   const { repo, tip } = pullRepo(t, { origin: { "docs/bot.md": "bot\n" } });
   const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
-  const { bin } = refusingGitInit(t, repo);
-  const checked = run(repo, ["verify", "--base", `${merge}^1`, "--range-base", tip, merge], { PATH: `${bin}:${process.env.PATH}` });
-  assert.notEqual(checked.status, 0, outputOf(checked));
-  assert.match(outputOf(checked), /could not run git's merge/);
-  assert.doesNotMatch(outputOf(checked), /drops or changes a side|redo the pull/);
+  for (const [name, body] of [["mktemp", "echo 'mktemp: mkdtemp failed' >&2\nexit 1\n"], refusingInit()]) {
+    const { bin } = mergeCheckShim(t, repo, name, body);
+    const checked = run(repo, ["verify", "--base", `${merge}^1`, "--range-base", tip, merge], { PATH: `${bin}:${process.env.PATH}` });
+    assert.notEqual(checked.status, 0, `${name}: ${outputOf(checked)}`);
+    assert.match(outputOf(checked), /could not run git's merge/, name);
+    assert.doesNotMatch(outputOf(checked), /drops or changes a side|redo the pull/, name);
+  }
 });
 
 test("the merge check never removes a scratch dir it did not make", (t) => {
   const { repo, tip } = pullRepo(t, { origin: { "docs/bot.md": "bot\n" } });
   const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
-  const { bin, outside } = refusingGitInit(t, repo);
+  const { bin, outside } = mergeCheckShim(t, repo, "mktemp", "echo 'mktemp: nope' >&2\nexit 1\n");
   const victim = path.join(outside, "victim");
   fs.mkdirSync(victim, { recursive: true });
   fs.writeFileSync(path.join(victim, "keep.txt"), "keep\n");
