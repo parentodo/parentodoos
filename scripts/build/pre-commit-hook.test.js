@@ -111,7 +111,7 @@ test("a code commit on a lane branch is allowed", (t) => {
 });
 
 test("the agreed branch prefixes commit normally", (t) => {
-  for (const branch of ["feat/add-guide", "fix/branch-policy", "docs/note-2", "chore/bump-1", "design/empty-state"]) {
+  for (const branch of ["feat/add-guide", "fix/branch-policy", "docs/note-2", "chore/bump-1", "design/empty-state", "integ/2026-11-30-tk9b"]) {
     const lane = addWorktree(t, makeRepo(t), branch);
     const result = commitWithHook(lane, "src/app.sh", "echo hi\n");
     assert.equal(result.status, 0, `${branch}: ${result.stderr}`);
@@ -123,7 +123,7 @@ test("a branch name outside the agreed pattern is refused", (t) => {
     const lane = addWorktree(t, makeRepo(t), branch);
     const result = commitWithHook(lane, "src/app.sh", "echo hi\n");
     assert.equal(result.status, 1, branch);
-    assert.match(result.stderr, /BRANCH-NAME: the branch .* is not in the agreed form \^\(feat\|fix\|docs\|chore\|design\)\/\[a-z0-9-\]\+\$/, branch);
+    assert.match(result.stderr, /BRANCH-NAME: the branch .* is not in the agreed form \^\(feat\|fix\|docs\|chore\|design\|integ\)\/\[a-z0-9-\]\+\$/, branch);
   }
 });
 
