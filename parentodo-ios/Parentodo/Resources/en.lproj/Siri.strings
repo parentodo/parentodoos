@@ -19,6 +19,7 @@
 "Saved \"%@\" in ParenTodo for next week." = "Saved \"%@\" in ParenTodo for next week.";
 "Saved \"%@\" in ParenTodo for %@." = "Saved \"%@\" in ParenTodo for %2$@.";
 "I'll add \"%@\" to ParenTodo once it's saved." = "I'll add \"%@\" to ParenTodo once it's saved.";
+"I can't add a Todo for %@ because that day has already passed." = "I can't add a Todo for %@ because that day has already passed.";
 
 "January" = "January";
 "February" = "February";

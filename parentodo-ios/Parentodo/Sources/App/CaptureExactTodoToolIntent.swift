@@ -34,56 +34,34 @@ struct CaptureExactTodoToolIntent: AppIntent {
     var day: Date
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
+        let calendar = FuzzyTodoCaptureFlow.captureCalendar
         let title = taskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else {
             return .result(dialog: SiriDialog.dialog("What is the task?", spoken: taskTitle))
         }
-        do {
-            guard try await FuzzyTodoCaptureRuntime.submit(
-                makeRequest(title: title, calendar: calendar)
-            ) else {
-                return .result(dialog: FuzzyTodoCaptureFlow.dialog(for: .appNotReady, spoken: taskTitle))
-            }
+        switch ExactTodoCaptureDecision.request(
+            title: title, day: day, calendar: calendar, today: AppClock.device.now()
+        ) {
+        case .refusedPastWindow:
             return .result(dialog: IntentDialog(
-                stringLiteral: String(
-                    format: SiriDialog.text("Saved \"%@\" in ParenTodo for %@.", spoken: taskTitle),
-                    title,
-                    SiriDialog.spokenDate(day, spoken: taskTitle)
-                )
+                stringLiteral: ExactTodoCaptureText.refusedPastWindow(day: day, spoken: taskTitle)
             ))
-        } catch {
-            return .result(dialog: FuzzyTodoCaptureFlow.dialog(for: .failed, spoken: taskTitle))
+        case .ready(let request):
+            do {
+                guard let state = try await FuzzyTodoCaptureRuntime.submitReportingServer(request) else {
+                    return .result(dialog: FuzzyTodoCaptureFlow.dialog(for: .appNotReady, spoken: taskTitle))
+                }
+                return .result(dialog: IntentDialog(
+                    stringLiteral: ExactTodoCaptureDecision.reply(
+                        for: state, title: title, day: day, spoken: taskTitle
+                    )
+                ))
+            } catch {
+                return .result(dialog: IntentDialog(
+                    stringLiteral: ExactTodoCaptureText.failed(spoken: taskTitle)
+                ))
+            }
         }
     }
-
-    private func makeRequest(title: String, calendar: Calendar) -> CustomTodoCreationRequest {
-        let year = calendar.component(.year, from: day)
-        let month = calendar.component(.month, from: day)
-        let dayOfMonth = calendar.component(.day, from: day)
-        let window = DateSelection.resolve(
-            chip: .month(year: year, month: month),
-            portion: .specificDate,
-            selectedDate: day,
-            calendar: calendar
-        )
-        return CustomTodoCreationRequest(
-            title: title,
-            memberIds: [],
-            subjectKind: .family,
-            guideId: nil,
-            windowStart: window.windowStart,
-            windowEnd: window.windowEnd,
-            precision: window.precision,
-            dueAt: nil,
-            selection: TodoDateSelection(
-                kind: .month, year: year, month: month, portion: .date, day: dayOfMonth
-            ),
-            today: Date().isoDateString,
-            firstWeekday: calendar.firstWeekday
-        )
-    }
 }
-
 #endif

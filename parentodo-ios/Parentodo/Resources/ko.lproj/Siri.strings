@@ -19,6 +19,7 @@
 "Saved \"%@\" in ParenTodo for next week." = "ParenTodo에 \"%@\" 항목을 저장했습니다. 기간은 다음 주입니다.";
 "Saved \"%@\" in ParenTodo for %@." = "ParenTodo에 \"%@\" 항목을 저장했습니다. 날짜는 %2$@입니다.";
 "I'll add \"%@\" to ParenTodo once it's saved." = "ParenTodo에 \"%@\" 항목을 추가할게요. 저장이 끝나면 반영됩니다.";
+"I can't add a Todo for %@ because that day has already passed." = "이미 지난 날이라 %@에는 할 일을 추가할 수 없습니다.";
 
 "January" = "1월";
 "February" = "2월";
