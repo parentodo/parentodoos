@@ -977,7 +977,7 @@
     "from": "js: built product: a test bundle in PlugIns is read like any other file, never skipped by its name",
     "to": "js: built product: outside the merge gate a test bundle in PlugIns is read like any other file",
     "reason": "Round 9b skips PlugIns/<T>.xctest of a project.yml test target in the merge gate, so the old name is false there; the test runs outside the gate, where the bundle is still read, and still proves the otool -L hit and no skip.",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/privacy-product.test.js",
@@ -1040,69 +1040,69 @@
     "from": "js: the script-test row runs beside local-build",
     "to": "js: the script-test row and the local-build row run one after the other",
     "reason": "owner order 2026-12-01 removed the parallel gate, so the test now pins the two rows running one after the other",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: rows run at the same time: each row waits for a file the other writes",
     "to": "js: rows run one at a time, in plan order: each row starts after the one before it ended",
     "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: the first failing row stops the others, kills their process groups, and starts no queued row",
     "to": "js: the first failing row stops the run, reaps its process group, and starts no queued row",
     "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: a row in the order waits for its awaited row to pass, while the other rows run beside that row",
     "to": "js: a row in the order waits for its awaited row to pass",
     "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: a waiting row ahead of its awaited row in the table does not hold the only job slot",
     "to": "js: a waiting row ahead of its awaited row in the table does not block it",
     "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: a SIGKILL of the runner stops every row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
     "to": "js: a SIGKILL of the runner stops the running row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
     "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: a SIGKILL of the runner's process group stops every row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
     "to": "js: a SIGKILL of the runner's process group stops the running row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
     "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: a job limit of 1 runs one row at a time",
     "removed": true,
     "reason": "the jobs knob and the parallel rows are removed by owner order 2026-12-01; the serial order is pinned by the tests beside it",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/run-merge-gate.test.js",
     "from": "js: PARENTODO_GATE_JOBS=1 runs the rows one after another",
     "to": "js: the rows run one after another, with no setting to turn parallelism back on",
     "reason": "owner order 2026-12-01 removed PARENTODO_GATE_JOBS; the test now proves the env has no effect",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/run-merge-gate.test.js",
     "from": "js: a row the plan orders after another starts only once that row has passed",
     "to": "js: a row the plan orders after another starts only once that row has passed, and the rows keep plan order",
     "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins serial plan order",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   }
 ]
