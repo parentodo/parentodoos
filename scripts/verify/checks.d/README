@@ -164,10 +164,12 @@ Contract for one check
   --all on the pushed commit. changed-paths.test.js fails when the check reaches a file on no list. A check whose
   --all leaves its --staged work to another check (32 leaves the baseline to 11 --all) is on that check's list too.
   A runner line must match git ls-files with the exact case, since run-checks.sh compares it exactly.
-- The pin test is a bounded, written contract. changed-paths.test.js holds the tests, JUDGED and MUST_REACH;
-  scripts/verify/lib/pin-walk.js holds the walk, scripts/verify/lib/pin-rules.js holds ALLOW. The walk reads these forms, and only these:
+- The pin test is a bounded, written contract. changed-paths.test.js holds the tests (pin-walk-r5.test.js holds the
+  F1-F5 ones of review r5), JUDGED and MUST_REACH; scripts/verify/lib/pin-walk.js holds the walk, scripts/verify/lib/pin-js.js
+  the JS text it reads and scripts/verify/lib/pin-rules.js holds ALLOW. The walk reads these forms, and only these:
   - Shell: each file is parsed with the pinned sh-syntax parser (the one check 20 uses). A command word passes when
-    it is on ALLOW (each entry has its reason; some have a form that still fails: sed with f in a short option or
+    it is on ALLOW (each entry has its reason; some have a form that still fails: git with rebase --exec, bisect run,
+    --upload-pack or a core.fsmonitor it sets; sed with f in a short option or
     --file, or the e command; awk with an option other than -F or -v, system(), getline or a pipe to a string; perl
     without -e or with -I (F below); npm other than ci or install with --ignore-scripts (E below); swift other than build or --version;
     sort with a --co option; tee to a name with no extension, a runnable extension or a file the walk reaches; chmod that adds
@@ -187,20 +189,25 @@ Contract for one check
     dynamic, since node then runs every test file under its folder. node takes only the options of NODE_SAFE in pin-rules.js (test name and skip
     patterns, concurrency, timeout, a built-in --test-reporter, coverage, warning and memory options, --check); any
     other option fails as dynamic, --env-file and a reporter file included. A word with a "/" or a leading "." is a
-    site.
+    site. A file is read in the language its run site names (node, require and import: JS; bash, sh, zsh, source and .:
+    shell); when the name or the first line names another language, or the two of them disagree, the test fails. A
+    first line "#!/usr/bin/env -S ..." is read as that command, options included.
   - Code operands: the code of bash -c, trap and node -e or -p, in single quotes, double quotes or none, is read
     as shell or JS code of that line. In shell code a plain $name inside double quotes stays a variable reference.
     A relative require in node code resolves from the repo top, and after a cd it fails as dynamic.
-  - Folders: "$(dirname "$0")", "$(dirname "${BASH_SOURCE[0]}")", "${BASH_SOURCE[0]%/*}" and $SCRIPT_DIR name
-    the file's own folder. Any other variable does so only when each assignment of it in that file is
-    x="$(cd "$(dirname "$0")" && pwd)" or with pwd -P, or the same with "${BASH_SOURCE[0]}". A $VAR/ prefix of any
-    other variable is read as the repo top.
+  - Folders: "$(dirname "${BASH_SOURCE[0]}")", "${BASH_SOURCE[0]%/*}" and $SCRIPT_DIR name the file's own folder.
+    "$(dirname "$0")" names the folder of the check that runs, which is the file's own only when nothing sourced it.
+    Any other variable does so only when each assignment of it in that file is
+    x="$(cd "$(dirname "$0")" && pwd)" or with pwd -P, or the same with "${BASH_SOURCE[0]}"; the first takes the
+    folder of the check that runs, the second the file's own. A $VAR/ prefix of any other variable is read as the
+    repo top.
   - cd: a cd to "$PARENTODO_CHECK_ROOT", "${PARENTODO_CHECK_ROOT:-...}", "$(git rev-parse --show-toplevel)" or a
     variable that each assignment in the file sets to one of those keeps the repo top. After any other cd word (C below), up to
     the end of its ( ), $( ) or <( ), or else of the file, a relative name fails as dynamic, and each file run or
     sourced there is walked with every relative name dynamic (in JS: every spawn operand). A sourced file whose cd
     is outside a subshell fails, since the rest of the file that sources it runs in the new folder.
-  - JS: each file is read on its code, with comments and string text blanked. require, require.resolve and
+  - JS: each file is read on its code, with comments and string text blanked. A \u escape in that code fails, since it
+    can spell any identifier the scans read by name. require, require.resolve and
     import() of one relative string literal ("./", "../", "." or ".."), and a static import or export ... from a
     relative string at the start of a line (I below), are loads, resolved as node does: the file, with .js or .json, then a folder's package.json
     main, then its index.js. A bare module name is not a repo file. child_process,
@@ -264,7 +271,7 @@ Contract for one check
       match.
     - ALLOW unless forms: E npm reads the value of an option it does not know as the command (npm --tag ci run x).
       F perl runs a program file named before the -e (perl FILE -e 1). L1-L3 git runs a program through
-      -c core.fsmonitor and kin, grep -O and --exec-path.
+      -c alias.x='!...' and kin, grep -O and --exec-path.
     - Shell: J1-J3 a function defined under a false branch, after the call or inside ( ) still counts. J5 a file that
       bash -c code sources takes the functions of the outer file. O2 a [[ ]] arithmetic test runs a $( ) held in an
       array subscript of a variable's value.

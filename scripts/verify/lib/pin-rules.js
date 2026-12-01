@@ -22,6 +22,23 @@ function plutilWrites(args, ctx, site) {
   return out !== null ? out !== "-" : convert || format !== "raw";
 }
 const has = (re) => (args) => args.some((a) => re.test(a));
+// git runs a program it names: rebase --exec and bisect run take a command, --upload-pack names one, and a
+// core.fsmonitor in the config (set with -c, --config-env or git config) is run by git status.
+const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source", "--exec-path"]);
+function gitRunsAProgram(args) {
+  let at = 0;
+  while (at < args.length && args[at].startsWith("-")) at += GIT_VALUE_FLAGS.has(args[at]) ? 2 : 1;
+  const sub = args[at], rest = args.slice(at + 1);
+  for (let i = 0; i < at; i++) if ((args[i] === "-c" || args[i] === "--config-env") && /^core\.fsmonitor(?:=|$)/i.test(args[i + 1] || "")) return true;
+  if (/^(?:fetch|pull|push|clone|ls-remote)$/.test(sub) && rest.some((a) => /^--upload-pack(?:=|$)/.test(a))) return true;
+  if (sub === "rebase" && rest.some((a) => /^-x|^--exec(?:=|$)/.test(a))) return true;
+  if (sub === "bisect" && rest[0] === "run") return true;
+  if (sub === "config") {
+    if (rest.some((f) => /^--(?:get|get-all|get-regexp|list|unset|unset-all|remove-section|rename-section)(?:=|$)/.test(f))) return false;
+    if (rest.some((a) => !a.startsWith("-") && /^core\.fsmonitor$/i.test(a))) return true;
+  }
+  return false;
+}
 // lockf and flock lock a file descriptor, and run the words after it as a command. The descriptor is the last operand,
 // and every word before it is an option or the value of lockf's -t or flock's -w. Any other word is a command, and a
 // form other than these (lockf -k <file> <fd>) fails too, so an unlisted command never rides in as an operand.
@@ -48,7 +65,9 @@ const ALLOW = new Map(Object.entries({
   cut: W("cuts text"), tr: W("maps characters"), paste: W("joins lines"), wc: W("counts"), diff: W("compares files as data"),
   shasum: W("hashes files as data"), ps: W("lists processes"), uname: W("prints the system name"),
   "xcode-select": W("prints the Xcode path"),
-  git: W("reads and writes the repo; the hooks it can run are in isHarness; -c, --exec-path and grep -O can run a program (a known limit, checks.d/README)"),
+  // jsUnread: a JS call whose operand list is not one array literal (execFileSync("git", args)) is the named Class 4
+  // limit; refusing it would false-red changed-paths.js, repo-files.js and check-stamps.js.
+  git: { ...W("reads and writes the repo; the hooks it can run are in isHarness; rebase --exec, bisect run, --upload-pack and core.fsmonitor run a program, and -c alias, --exec-path and grep -O are a known limit (checks.d/README)", gitRunsAProgram), jsUnread: false },
   swiftlint: W("lints Swift sources; its rules come from .swiftlint.yml, a --staged trigger of checks 10 and 46"),
   find: W("lists files; the program after -exec, -execdir, -ok or -okdir is judged as a command of its own"),
   sed: W("edits text", (args) => args.some((a) => /^-[A-Za-z]*f|^--file/.test(a) || /\/[gIpw0-9]*e[gIp0-9]*$|(?:^|[;\n{])\s*e(?:\s|$)/.test(a))),

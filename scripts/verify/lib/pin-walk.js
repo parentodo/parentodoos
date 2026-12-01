@@ -8,6 +8,7 @@ const env = { ...process.env };
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"]) delete env[name];
 
 const { ALLOW, WRAPPERS, LOAD_FLAGS, NODE_VALUE, NODE_SAFE } = require("./pin-rules");
+const { STRING, jsCode, closing, parts, jsSources } = require("./pin-js");
 const REL = /^\.{1,2}(?:\/|$)/;
 
 let shellParser = null;
@@ -16,12 +17,17 @@ function parseShell(text) {
   return shellParser.parse(text, { variant: shellParser.LangVariant.LangBash });
 }
 
-const STRING = /^\s*(["'])([^"'\\\n]*)\1\s*$/;
-const DIR = /\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$\{SCRIPT_DIR\}|\$SCRIPT_DIR\b/g;
-const FOLDER = /^"\$\(cd "\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)" && pwd(?: -P)?\)"$/;
+// "$(dirname "$0")" names the folder of the check bash runs, not of the file it sources, so it resolves from the
+// process entry; "${BASH_SOURCE[0]}" and $SCRIPT_DIR name the file's own folder.
+const DIR = /\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$\{SCRIPT_DIR\}|\$SCRIPT_DIR\b/g;
+const DIR_ZERO = /\$\(dirname "\$0"\)/g;
+const FOLDER = /^"\$\(cd "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)" && pwd(?: -P)?\)"$/;
+const FOLDER_ZERO = /^"\$\(cd "\$\(dirname "\$0"\)" && pwd(?: -P)?\)"$/;
 const TOP = /^"?\$(?:\{PARENTODO_CHECK_ROOT\b.*\}|PARENTODO_CHECK_ROOT|\(git rev-parse --show-toplevel\))"?$/s;
 function shellArg(word, folders) {
-  const plain = word.replace(DIR, "@DIR@").replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (m, a, b) => (folders.has(a || b) ? "@DIR@" : m)).replace(/["']/g, "");
+  const plain = word.replace(DIR_ZERO, "@DIR0@").replace(DIR, "@DIR@").replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (m, a, b) => (folders.has(a || b) ? (folders.get(a || b) ? "@DIR0@" : "@DIR@") : m)).replace(/["']/g, "");
+  const zero = /^@DIR0@\/([\w.\/-]+)$/.exec(plain);
+  if (zero) return { form: "dollarRelative", spec: zero[1] };
   const rel = /^@DIR@\/([\w.\/-]+)$/.exec(plain);
   if (rel) return { form: "fileRelative", spec: rel[1] };
   const rooted = /^(?:\$\{?[A-Za-z_]\w*\}?\/)?([\w.\/-]+)$/.exec(plain);
@@ -85,10 +91,39 @@ function wordText(w, param) {
 const plainParam = (p) => p.type === "ParamExp" && !p.exp && !p.repl && !p.slice && !p.length && !p.excl && !p.index && !p.width && !(p.modifiers || []).length;
 const plainWord = (w) => !w || w.parts.every((p) => p.type === "Lit" || p.type === "SglQuoted" || plainParam(p) || (p.type === "DblQuoted" && p.parts.every((q) => q.type === "Lit" || plainParam(q))));
 
+// A file is read in the language its run site uses. Its name and its first line are separate claims, and the walk fails
+// when a claim disagrees with the run site or with the other claim, instead of trusting either.
+const JS_NAME = /\.[cm]?js$/;
+const SH_NAME = /\.(?:sh|bash|zsh|ksh|dash)$/;
+const INTERPRETER = { node: "js", nodejs: "js", bash: "sh", sh: "sh", zsh: "sh", ksh: "sh", dash: "sh" };
+const JS_WORDS = new Set(["node", "require", "import"]);
+const SH_WORDS = new Set(["source", ".", "bash", "sh", "zsh", "dash", "ksh"]);
+const languageName = (lang) => (lang === "js" ? "JavaScript" : "a shell script");
+const siteLang = (site) => (JS_WORDS.has(site.word) ? "js" : SH_WORDS.has(site.word) ? "sh" : null);
+function declaredLangs(file, text) {
+  const name = JS_NAME.test(file) ? "js" : SH_NAME.test(file) ? "sh" : null;
+  let shebang = null;
+  const first = text.split("\n")[0];
+  if (first.startsWith("#!")) {
+    const words = first.slice(2).trim().split(/\s+/);
+    let at = 0;
+    if (path.posix.basename(words[0] || "") === "env") while (at < words.length && (at === 0 || /^-/.test(words[at] || "") || /^[A-Za-z_]\w*=/.test(words[at] || ""))) at++;
+    shebang = INTERPRETER[path.posix.basename(words[at] || "")] || null;
+  }
+  return { name, shebang };
+}
+// "#!/usr/bin/env -S node -r ./x" runs that command, options included; the walk reads them as a command of line 1.
+// The kernel hands the interpreter this file as its operand, so a bare interpreter reads no stdin and names no site.
+function shebangSites(text) {
+  const m = /^#!\s*\S*\/env\s+(?:-S|--split-string)\s+(.+)$/.exec(text.split("\n")[0]);
+  if (!m) return [];
+  return shellScan(m[1].trim()).sites.filter((site) => !(site.form === "dynamic" && site.arg === "(stdin)")).map((site) => ({ ...site, line: 1 }));
+}
+
 function shellScan(text, moved = false) {
   const buf = Buffer.from(text);
   const raw = (n) => buf.subarray(n.start, n.end).toString();
-  const sites = [], words = [], defines = new Set(), assigns = new Map(), calls = [], folders = new Set(), cds = [], moves = moved ? [[1, Infinity]] : [];
+  const sites = [], words = [], defines = new Set(), assigns = new Map(), calls = [], folders = new Map(), cds = [], moves = moved ? [[1, Infinity]] : [];
   const assign = (name, line, literal, value) => (assigns.get(name) || assigns.set(name, []).get(name)).push({ line, literal, raw: value });
   let file;
   try {
@@ -154,7 +189,10 @@ function shellScan(text, moved = false) {
     for (const k of Object.keys(n)) if (!/^(?:start|end|type)$/.test(k) && n[k] && typeof n[k] === "object") visit(n[k], until);
   };
   visit(file, buf.length);
-  for (const [name, list] of assigns) if (list.every((a) => FOLDER.test(a.raw))) folders.add(name);
+  for (const [name, list] of assigns) {
+    if (list.every((a) => FOLDER_ZERO.test(a.raw))) folders.set(name, true);
+    else if (list.every((a) => FOLDER.test(a.raw))) folders.set(name, false);
+  }
   const topVar = (to) => { const list = assigns.get((/^"?\$\{?([A-Za-z_]\w*)\}?"?$/.exec(to) || [])[1]); return Boolean(list) && list.every((a) => TOP.test(a.raw)); };
   for (const [line, last, to] of cds) if (!TOP.test(to) && !topVar(to)) moves.push([line, last]);
   for (const [args, line] of calls) sites.push(...command(args, line));
@@ -166,61 +204,6 @@ function shellScan(text, moved = false) {
   return { sites, words, defines, assigns, leaves: moves.some(([, b]) => b === lineIn(buf, buf.length)) };
 }
 
-function jsCode(text, strings = false) {
-  const out = text.split("");
-  const blank = (a, b, keep) => { if (!keep) for (let k = a; k < b; k++) if (out[k] !== "\n") out[k] = " "; };
-  const regexAfter = /(?:^|[=(,:\[!&|?{};+\-*%<>~^]|\breturn|\btypeof|\bcase|\bvoid|\bdelete|\bnew|\bin|\bof)\s*$/;
-  const scan = (i, endChar) => {
-    for (; i < text.length; i++) {
-      const c = text[i];
-      if (endChar && c === endChar) return i;
-      if (c === "/" && text[i + 1] === "/") { const e = text.indexOf("\n", i); blank(i, e < 0 ? text.length : e); i = e < 0 ? text.length : e - 1; }
-      else if (c === "/" && text[i + 1] === "*") { const e = text.indexOf("*/", i + 2); blank(i, e < 0 ? text.length : e + 2); i = e < 0 ? text.length : e + 1; }
-      else if (c === '"' || c === "'") {
-        let k = i + 1;
-        for (; k < text.length && text[k] !== c && text[k] !== "\n"; k++) if (text[k] === "\\") k++;
-        blank(i + 1, k, strings); i = k;
-      } else if (c === "\x60") {
-        let k = i + 1;
-        while (k < text.length && text[k] !== "\x60") {
-          if (text[k] === "\\") { blank(k, k + 2, strings); k += 2; }
-          else if (text[k] === "$" && text[k + 1] === "{") k = scan(k + 2, "}") + 1;
-          else { blank(k, k + 1, strings); k++; }
-        }
-        i = k;
-      } else if (c === "/" && regexAfter.test(text.slice(Math.max(0, i - 12), i))) {
-        let k = i + 1, cls = false;
-        for (; k < text.length && text[k] !== "\n"; k++) {
-          if (text[k] === "\\") k++;
-          else if (text[k] === "[") cls = true;
-          else if (text[k] === "]") cls = false;
-          else if (text[k] === "/" && !cls) break;
-        }
-        blank(i + 1, k, strings); i = k;
-      } else if (c === "{" && endChar === "}") i = scan(i + 1, "}");
-    }
-    return i;
-  };
-  scan(0, "");
-  return out.join("");
-}
-function closing(code, open) {
-  let depth = 0;
-  for (let i = open; i < code.length; i++) {
-    if ("([{".includes(code[i])) depth++;
-    else if (")]}".includes(code[i]) && --depth === 0) return i;
-  }
-  return code.length;
-}
-function parts(code, from, to) {
-  const out = [];
-  let at = from;
-  for (let i = from; i <= to; i++) {
-    if (i === to || code[i] === ",") { if (code.slice(at, i).trim()) out.push([at, i]); at = i + 1; }
-    else if ("([{".includes(code[i])) i = closing(code, i);
-  }
-  return out;
-}
 const CHILD = /^(?:node:)?child_process$/;
 const CHILD_CALLS = /^(?:execFileSync|execFile|execSync|exec|spawnSync|spawn|fork)$/;
 const NEVER = /^(?:node:)?(?:module|vm|worker_threads)$/;
@@ -233,6 +216,9 @@ function jsScan(text, moved = false) {
   const sites = [];
   const calls = new Set();
   const fail = (i, arg, why) => sites.push({ line: lineOf(i), word: arg, arg, form: "fail", why });
+  // Outside strings, comments and regexes, a backslash can only be a unicode escape in an identifier: a
+  // backslash-u-0072 before equire spells require to node, so any such escape fails instead of being read as its name.
+  for (const m of code.matchAll(/\\u/g)) fail(m.index, "\\u", "a \\u escape in code can spell a name the walk cannot read");
   for (const m of code.matchAll(/(?<![.\w$])require\b/g)) {
     const after = code.slice(m.index + 7);
     const call = /^\s*\(/.exec(after);
@@ -305,103 +291,6 @@ function jsScan(text, moved = false) {
   return { sites, code };
 }
 
-const JS_SKIP = new Set(["const", "let", "var", "new", "typeof", "return", "true", "false", "null", "undefined", "process", "__dirname", "__filename", "JSON", "String", "Object", "Array", "Math", "async", "await", "function", "of", "in"]);
-function jsValue(code, text, expr, depth = 0) {
-  const e = expr.trim();
-  if (depth > 4 || !e) return null;
-  const s = STRING.exec(e);
-  if (s) return s[2];
-  const join = /^path\.(?:posix\.)?join\s*\(([\s\S]*)\)$/.exec(e);
-  if (join) { const v = splitTop(join[1]).map((p) => jsValue(code, text, p, depth + 1)); return v.every((x) => x !== null) ? path.posix.join(...v) : null; }
-  const plus = splitTop(e, "+");
-  if (plus.length > 1) { const v = plus.map((p) => jsValue(code, text, p, depth + 1)); return v.every((x) => x !== null) ? v.join("") : null; }
-  if (/^[A-Za-z_$][\w$]*$/.test(e)) { const d = new RegExp("(?:const|let|var)\\s+" + e.replace(/\$/g, "\\$") + "\\s*=\\s*([^;\\n]+)").exec(code); return d ? jsValue(code, text, text.slice(d.index + d[0].length - d[1].length, d.index + d[0].length), depth + 1) : null; }
-  return null;
-}
-function splitTop(s, sep = ",") {
-  const out = [];
-  let depth = 0, at = 0, q = null;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (q) { if (c === "\\") i++; else if (c === q) q = null; continue; }
-    if (c === '"' || c === "'" || c === "\x60") q = c;
-    else if ("([{".includes(c)) depth++;
-    else if (")]}".includes(c)) depth--;
-    else if (c === sep && !depth) { out.push(s.slice(at, i)); at = i + 1; }
-  }
-  out.push(s.slice(at));
-  return out.map((x) => x.trim()).filter(Boolean);
-}
-function jsFunctions(code) {
-  const out = [];
-  const body = (i) => {
-    while (/\s/.test(code[i])) i++;
-    if (code[i] === "{") return [i, closing(code, i)];
-    let depth = 0, k = i;
-    for (; k < code.length; k++) {
-      if ("([{".includes(code[k])) depth++;
-      else if (")]}".includes(code[k])) { if (--depth < 0) break; }
-      else if ((code[k] === "," || code[k] === ";") && !depth) break;
-    }
-    return [i, k];
-  };
-  const params = (s) => splitTop(s).map((p) => p.replace(/\s*=[\s\S]*$/, "").replace(/^\.\.\./, "").trim());
-  for (const m of code.matchAll(/\bfunction\b\s*([A-Za-z_$][\w$]*)?\s*\(/g)) {
-    const open = m.index + m[0].length - 1, close = closing(code, open);
-    const [from, to] = body(close + 1);
-    const named = m[1] || ((/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*$/.exec(code.slice(0, m.index)) || [])[1]);
-    out.push({ name: named || null, params: params(code.slice(open + 1, close)), from, to, at: m.index });
-  }
-  for (const m of code.matchAll(/(\(([^()]*(?:\([^()]*\)[^()]*)*)\)|[A-Za-z_$][\w$]*)\s*=>/g)) {
-    const [from, to] = body(m.index + m[0].length);
-    const named = (/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?$/.exec(code.slice(0, m.index)) || [])[1];
-    out.push({ name: named || null, params: params(m[2] !== undefined ? m[2] : m[1]), from, to, at: m.index });
-  }
-  return out;
-}
-function jsSources(text, arg, at) {
-  const code = jsCode(text);
-  const lineOf = (i) => text.slice(0, i).split("\n").length;
-  const fns = jsFunctions(code);
-  const scopes = (i) => fns.filter((f) => f.from <= i && i <= f.to).sort((a, b) => (b.from - a.from));
-  const out = [];
-  const declared = (id, from, to, before) => {
-    const re = new RegExp("(?:const|let|var)\\s+" + id.replace(/\$/g, "\\$") + "\\s*=(?![=>])\\s*", "g");
-    let last = null;
-    for (const d of code.slice(from, to).matchAll(re)) if (from + d.index < before && !scopes(from + d.index).some((f) => f.from > from && f.from < from + d.index)) last = from + d.index + d[0].length;
-    if (last === null) return null;
-    const end = parts(code, last, code.length)[0];
-    return text.slice(last, end ? end[1] : last).split(/;|\n(?=\s*(?:const|let|var|return|if|for)\b)/)[0].trim();
-  };
-  const seen = new Set();
-  const resolveId = (id, i, depth) => {
-    for (const f of [...scopes(i), { name: null, params: [], from: 0, to: code.length, top: true }]) {
-      const pos = f.params.indexOf(id);
-      if (pos >= 0) {
-        if (!f.name) return;
-        if (seen.has(f.name + "#" + pos)) return;
-        seen.add(f.name + "#" + pos);
-        if (depth > 8) { out.push({ line: lineOf(i), arg: id, value: null }); return; }
-        for (const c of code.matchAll(new RegExp("(?<![.\\w$])" + f.name.replace(/\$/g, "\\$") + "\\s*\\(", "g"))) {
-          if (c.index >= f.at && c.index <= f.at + f.name.length + 20) continue;
-          const open = c.index + c[0].length - 1;
-          const given = parts(code, open + 1, closing(code, open))[pos];
-          const raw = given ? text.slice(...given).trim() : "undefined";
-          if (/^[A-Za-z_$][\w$]*$/.test(raw)) { resolveId(raw, c.index, depth + 1); continue; }
-          out.push({ line: lineOf(c.index), arg: raw, value: jsValue(code, text, raw) });
-        }
-        return;
-      }
-      const rhs = declared(id, f.from, f.to, f.top ? code.length : i);
-      if (rhs !== null) {
-        if (!/^require\s*\(/.test(rhs)) out.push({ line: lineOf(code.indexOf(rhs.slice(0, 1), code.slice(0, i).lastIndexOf(id + " ="))), arg: rhs, value: jsValue(code, text, rhs) });
-        return;
-      }
-    }
-  };
-  for (const id of new Set((jsCode(arg).match(/(?<![.\w$])[A-Za-z_$][\w$]*(?!\s*:)/g) || []).filter((n) => !JS_SKIP.has(n)))) resolveId(id, at, 0);
-  return out;
-}
 const quoteArg = (arg) => (/\s/.test(arg) ? "'" + arg + "'" : arg);
 
 function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
@@ -465,11 +354,20 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
       return tried.find(isFile) || tried[0];
     };
     const defs = new Map(), loadEdges = [], movedFiles = new Set(pre), walkedAs = new Map(), leaving = new Set();
+    // The language each run site gives a file, the entry file whose $0 its process sees (a source keeps the entry, a run
+    // starts a new one), and the file that names it.
+    const languages = new Map(), entries = new Map([[seed, seed]]);
     const defsOf = (file) => defs.get(file) || defs.set(file, new Set()).get(file);
-    const reach = (rel, by, run, site) => {
+    const reach = (rel, by, run, site, fromFile) => {
       name(rel, by, run);
       if (site.loads) loadEdges.push([by.replace(/(?::\d+|#\w+)$/, ""), rel]);
       if (site.moved) movedFiles.add(rel);
+      const lang = siteLang(site);
+      if (lang) {
+        if (!languages.has(rel)) languages.set(rel, new Set());
+        languages.get(rel).add(lang);
+      }
+      entries.set(rel, run ? rel : entries.get(fromFile) || rel);
     };
     const commands = [];
     const answered = new Set();
@@ -483,7 +381,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
       if (++listed.sites === 2) problems.push(seed + ":" + listed.at + ": " + key + " " + quoteArg(site.arg) + " holds 2 sites, and one dynamic line answers one site. Fix: put each on its own line");
       if (!site.loads) runSites.add(key);
       if (site.test && file === seed) testRuns.add(key);
-      for (const p of listed.paths) reach(p, key, !site.loads, site);
+      for (const p of listed.paths) reach(p, key, !site.loads, site, file);
       return listed;
     };
     const judge = (file, site, js, text, own) => {
@@ -496,13 +394,15 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
         for (const s of inner.sites) judge(file, { ...s, line: site.line, ...(site.lang === "js" && s.form === "fileRelative" ? (site.moved ? { form: "dynamic" } : { form: "repoPath", spec: resolve("", s.spec) }) : {}) }, site.lang === "js", null, scope);
         return;
       }
-      if (site.form === "repoPath" || site.form === "fileRelative") {
-        const rel = site.form === "fileRelative" ? (js ? resolve(path.posix.dirname(file), site.spec) : relative(file, site.spec)) : path.posix.normalize(site.spec);
+      if (site.form === "repoPath" || site.form === "fileRelative" || site.form === "dollarRelative") {
+        const rel = site.form === "dollarRelative" ? relative(entries.get(file) || file, site.spec)
+          : site.form === "fileRelative" ? (js ? resolve(path.posix.dirname(file), site.spec) : relative(file, site.spec))
+            : path.posix.normalize(site.spec);
         if (isFile(rel)) {
           if (!/node_modules/.test(rel)) {
             if (site.test && file === seed) testRuns.add(key);
             if (!site.loads) runSites.add(key);
-            reach(rel, site.loads ? file + "#load" : key, !site.loads, site);
+            reach(rel, site.loads ? file + "#load" : key, !site.loads, site, file);
           }
           return;
         }
@@ -516,8 +416,8 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
           if (src.value === null && answered.has(file + ":" + src.line + " " + src.arg)) continue;
           if (src.value === null && answered.add(file + ":" + src.line + " " + src.arg)) answer(file, { line: src.line, word: "the value", arg: src.arg, form: "dynamic", why: "sets a value of " + quoteArg(site.arg) + " (used at " + key + ") that the walk cannot compute", loads: site.loads });
           else if (site.form === "code") { const sc = shellScan(src.value, site.moved); for (const s of sc.sites) judge(file, { ...s, line: src.line }, false, null, sc.defines); }
-          else if (isFile(src.value)) reach(src.value, key, !site.loads, site);
-          else if (isFile(resolve(path.posix.dirname(file), src.value) || "")) reach(resolve(path.posix.dirname(file), src.value), key, !site.loads, site);
+          else if (isFile(src.value)) reach(src.value, key, !site.loads, site, file);
+          else if (isFile(resolve(path.posix.dirname(file), src.value) || "")) reach(resolve(path.posix.dirname(file), src.value), key, !site.loads, site, file);
           else problems.push(seed + ": " + file + ":" + src.line + " gives " + quoteArg(site.arg) + " (used at " + key + ") the value " + src.value + ", which is no tracked file");
         }
       } else {
@@ -541,7 +441,14 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
       if (run || loader) judgedFiles.set(file, loader || judged.find((j) => j.re.test(file)));
       if (!isFile(file)) { problems.push(seed + ": " + file + " (named by " + from.get(file) + ") is no file; fix the name or the walk"); continue; }
       const text = fs.readFileSync(path.join(repo, file), "utf8");
-      const js = /\.[cm]?js$/.test(file) || /^#!.*\bnode\b/.test(text.split("\n")[0]);
+      const claim = declaredLangs(file, text);
+      const runLangs = languages.get(file);
+      const runLang = runLangs && runLangs.size === 1 ? [...runLangs][0] : null;
+      if (runLangs && runLangs.size > 1) problems.push(seed + ": " + file + " is run as JavaScript and as a shell script. Fix: run it one way");
+      else if (runLang && claim.name && runLang !== claim.name) problems.push(seed + ": " + file + " is run as " + languageName(runLang) + " but its name says " + languageName(claim.name) + ". Fix: name the file for the language that runs it");
+      else if (runLang && claim.shebang && runLang !== claim.shebang) problems.push(seed + ": " + file + " is run as " + languageName(runLang) + " but its first line says " + languageName(claim.shebang) + ". Fix: give the file a first line for the language that runs it");
+      else if (claim.name && claim.shebang && claim.name !== claim.shebang) problems.push(seed + ": " + file + " has a name that says " + languageName(claim.name) + " and a first line that says " + languageName(claim.shebang) + ". Fix: name the file and its first line for one language");
+      const js = (runLang || claim.shebang || claim.name) === "js";
       if (!js && /\.(?:py|rb|pl)$/.test(file)) { problems.push(seed + ": " + file + " (named by " + from.get(file) + ") is a file whose sites the walk cannot read. Fix: run it through a shell or node helper the walk reads"); continue; }
       walkedAs.set(file, movedFiles.has(file));
       const scan = js ? jsScan(text, movedFiles.has(file)) : shellScan(text, movedFiles.has(file));
@@ -551,6 +458,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
       if (scan.defines) scan.defines.forEach((d) => defsOf(file).add(d));
       if (scan.leaves) leaving.add(file);
       for (const site of scan.sites) judge(file, site, js, text);
+      for (const site of shebangSites(text)) judge(file, site, js, text);
     }
     if ([...movedFiles].some((f) => walkedAs.get(f) === false)) {
       problems.length = mark;
@@ -569,7 +477,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     };
     for (const { file, site, own } of commands) {
       const rule = ALLOW.get(site.word);
-      const unread = (site.js && !site.args) || site.undecoded;
+      const unread = site.undecoded || (site.js && !site.args && !(rule && rule.jsUnread === false));
       if (rule && !(rule.unless && (unread || rule.unless(site.args || [], ctx, site)))) continue;
       if (!rule && !site.wrapped && (own || sameProcess(file)).has(site.word)) continue;
       answer(file, { ...site, arg: site.arg, why: rule ? "is " + site.word + " in a form that can run a file or code (" + site.word + " " + rule.why + " only)" : "is a command the walk does not know: not on ALLOW in scripts/verify/lib/pin-walk.js and no function of this check" });
