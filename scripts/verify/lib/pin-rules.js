@@ -23,19 +23,43 @@ function plutilWrites(args, ctx, site) {
 }
 const has = (re) => (args) => args.some((a) => re.test(a));
 // git runs a program it names: rebase --exec and bisect run take a command, --upload-pack names one, and a
-// core.fsmonitor in the config (set with -c, --config-env or git config) is run by git status.
+// core.fsmonitor in the config (set with -c, -cNAME, --config-env or git config) is run by git status. A value of
+// false (or git's other false spellings) only disables it, and `git config core.fsmonitor` with no value reads it.
+const FSMONITOR = /^core\.fsmonitor(?:=(.*))?$/i;
 const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source", "--exec-path"]);
+const fsmonitorRuns = (word) => {
+  const m = FSMONITOR.exec(word || "");
+  return Boolean(m) && !/^(?:false|no|off|0)$/i.test(m[1] || "");
+};
+function fsmonitorEnv(args, end) {
+  for (let i = 0; i < end; i++) {
+    const a = args[i];
+    if ((a === "-c" || a === "--config-env") && fsmonitorRuns(args[i + 1])) return true;
+    if (/^-c./.test(a) && fsmonitorRuns(a.slice(2))) return true;
+    if (/^--config-env=/.test(a) && fsmonitorRuns(a.slice("--config-env=".length))) return true;
+  }
+  return false;
+}
 function gitRunsAProgram(args) {
   let at = 0;
   while (at < args.length && args[at].startsWith("-")) at += GIT_VALUE_FLAGS.has(args[at]) ? 2 : 1;
   const sub = args[at], rest = args.slice(at + 1);
-  for (let i = 0; i < at; i++) if ((args[i] === "-c" || args[i] === "--config-env") && /^core\.fsmonitor(?:=|$)/i.test(args[i + 1] || "")) return true;
+  if (fsmonitorEnv(args, at)) return true;
   if (/^(?:fetch|pull|push|clone|ls-remote)$/.test(sub) && rest.some((a) => /^--upload-pack(?:=|$)/.test(a))) return true;
-  if (sub === "rebase" && rest.some((a) => /^-x|^--exec(?:=|$)/.test(a))) return true;
+  // -x may ride in a cluster of short options (-ix, -xi).
+  if (sub === "rebase" && rest.some((a) => /^-[A-Za-z]*x|^--exec(?:=|$)/.test(a))) return true;
   if (sub === "bisect" && rest[0] === "run") return true;
   if (sub === "config") {
     if (rest.some((f) => /^--(?:get|get-all|get-regexp|list|unset|unset-all|remove-section|rename-section)(?:=|$)/.test(f))) return false;
-    if (rest.some((a) => !a.startsWith("-") && /^core\.fsmonitor$/i.test(a))) return true;
+    const words = [];
+    for (let i = 0; i < rest.length; i++) {
+      if (!rest[i].startsWith("-")) words.push(rest[i]);
+      else if (/^--(?:file|type|default|comment|blob)$/.test(rest[i])) i++;
+    }
+    const verb = /^(?:set|get|list|unset|rename-section|remove-section|edit)$/.test(words[0] || "") ? words.shift() : null;
+    if (verb === "get" || verb === "unset" || verb === "list") return false;
+    if (!FSMONITOR.test(words[0] || "")) return false;
+    return words[1] !== undefined && !/^(?:false|no|off|0)$/i.test(words[1]);
   }
   return false;
 }

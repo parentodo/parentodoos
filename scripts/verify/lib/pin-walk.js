@@ -112,12 +112,23 @@ function declaredLangs(file, text) {
   }
   return { name, shebang };
 }
-// "#!/usr/bin/env -S node -r ./x" runs that command, options included; the walk reads them as a command of line 1.
-// The kernel hands the interpreter this file as its operand, so a bare interpreter reads no stdin and names no site.
+// "#!/usr/bin/env -S node -r ./x" runs that command, options included, and Darwin runs "#!/usr/bin/env node -r ./x"
+// the same way without -S; the walk reads the words after env's own options as a command of line 1. The kernel hands
+// the interpreter this file as its operand, so a bare interpreter reads no stdin and names no site.
 function shebangSites(text) {
-  const m = /^#!\s*\S*\/env\s+(?:-S|--split-string)\s+(.+)$/.exec(text.split("\n")[0]);
+  const m = /^#!\s*\S*\/env\s+(.+)$/.exec(text.split("\n")[0]);
   if (!m) return [];
-  return shellScan(m[1].trim()).sites.filter((site) => !(site.form === "dynamic" && site.arg === "(stdin)")).map((site) => ({ ...site, line: 1 }));
+  const words = m[1].trim().split(/\s+/).filter(Boolean);
+  let at = 0;
+  while (at < words.length) {
+    const w = words[at];
+    if (w === "--") { at++; break; }
+    if (/^(?:-S|--split-string|-i|--ignore-environment|-0|--null)$/.test(w)) { at++; continue; }
+    if (/^(?:-u|--unset)$/.test(w)) { at += 2; continue; }
+    if (/^--unset=|^-u./.test(w) || /^[A-Za-z_]\w*=/.test(w)) { at++; continue; }
+    break;
+  }
+  return shellScan(words.slice(at).join(" ")).sites.filter((site) => !(site.form === "dynamic" && site.arg === "(stdin)")).map((site) => ({ ...site, line: 1 }));
 }
 
 function shellScan(text, moved = false) {

@@ -168,8 +168,10 @@ Contract for one check
   F1-F5 ones of review r5), JUDGED and MUST_REACH; scripts/verify/lib/pin-walk.js holds the walk, scripts/verify/lib/pin-js.js
   the JS text it reads and scripts/verify/lib/pin-rules.js holds ALLOW. The walk reads these forms, and only these:
   - Shell: each file is parsed with the pinned sh-syntax parser (the one check 20 uses). A command word passes when
-    it is on ALLOW (each entry has its reason; some have a form that still fails: git with rebase --exec, bisect run,
-    --upload-pack or a core.fsmonitor it sets; sed with f in a short option or
+    it is on ALLOW (each entry has its reason; some have a form that still fails: git with rebase --exec or -x (a
+    cluster such as -ix included), bisect run, --upload-pack, or a core.fsmonitor it turns on in any -c, -cNAME,
+    --config-env or git config form (a value of false only disables it, and a bare git config core.fsmonitor reads
+    it); sed with f in a short option or
     --file, or the e command; awk with an option other than -F or -v, system(), getline or a pipe to a string; perl
     without -e or with -I (F below); npm other than ci or install with --ignore-scripts (E below); swift other than build or --version;
     sort with a --co option; tee to a name with no extension, a runnable extension or a file the walk reaches; chmod that adds
@@ -191,7 +193,7 @@ Contract for one check
     other option fails as dynamic, --env-file and a reporter file included. A word with a "/" or a leading "." is a
     site. A file is read in the language its run site names (node, require and import: JS; bash, sh, zsh, source and .:
     shell); when the name or the first line names another language, or the two of them disagree, the test fails. A
-    first line "#!/usr/bin/env -S ..." is read as that command, options included.
+    first line "#!/usr/bin/env ..." is read as that command, options included; Darwin runs its options without -S too.
   - Code operands: the code of bash -c, trap and node -e or -p, in single quotes, double quotes or none, is read
     as shell or JS code of that line. In shell code a plain $name inside double quotes stays a variable reference.
     A relative require in node code resolves from the repo top, and after a cd it fails as dynamic.
@@ -249,8 +251,8 @@ Contract for one check
   deploy it from there, until a remote dev/build, main or prod/build push runs every check. Known limits under this
   cut (the classes of pre-review attack 5):
   - Class 1: a shell value is checked for its literal form only and never computed. A $VAR/ prefix is read as the
-    repo top, $SCRIPT_DIR is trusted by its name, "$(dirname "$0")" stays the file's folder after a cd, and
-    printf -v, mapfile, readarray, ${v:=} and declare -n set it unseen.
+    repo top, $SCRIPT_DIR is trusted by its name, "$(dirname "$0")" names the process entry's folder and is never
+    recomputed, and printf -v, mapfile, readarray, ${v:=} and declare -n set it unseen.
   - Class 2: a listed command word in a variable ("$NODE") hides its operands and the heredoc on its stdin, and so
     does a function whose body runs "$@" or "$1" behind such a line for the operands of each call of it.
   - Class 4: JS forms outside the matcher: promisify(execFile), spawnSync.call, require.main.require,
