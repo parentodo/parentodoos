@@ -277,8 +277,7 @@ test("pre-push refuses a merge-gate stamp unless the push holds the lock with ki
   assert.equal(stamps(), "");
 });
 
-// F-N3: a lock taken by hand writes kind=gate too, so a hand-taken lock sent a stamp a gate did write. A stamp push now
-// also asks ps for a live run-merge-gate.sh, so the hand-taken lock sends nothing and only a gate sends its stamp.
+// A lock taken by hand writes kind=gate too, so the stamp check must ask ps for a live run-merge-gate.sh, not trust kind.
 test("pre-push refuses a stamp under a lock taken by hand though its kind says gate", (t) => {
   const { repo, ok } = armed(t);
   const ref = "refs/gates/full/" + ok("rev-parse", "HEAD^{tree}");
@@ -287,6 +286,11 @@ test("pre-push refuses a stamp under a lock taken by hand though its kind says g
   const handTaken = bash(repo, '. "$0"; lock_take gate "a gate" && "$1" fixture "$2"', LOCK_LIB, PUSH_STD, ref + ":" + ref);
   assert.equal(handTaken.status, 1, output(handTaken));
   assert.match(handTaken.stderr, /^PUSH-STAMP: this push writes refs\/gates\/\S+ on fixture, and the dev\/build lock is held with kind gate by a process that is not a merge gate \(no live run-merge-gate\.sh holds it\), .* at refs\/gates\/\S+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im);
+  assert.equal(stamps(), "");
+  // A bash -c wearing the gate's argv0 is still no gate: the check reads the command line, not the name.
+  const spoof = bash(repo, '. "$0"; lock_take gate spoof && exec -a "bash scripts/verify/run-merge-gate.sh" bash -c ":; bash \\"$1\\" fixture \\"$2\\"" _ "$1" "$2"', LOCK_LIB, PUSH_STD, ref + ":" + ref);
+  assert.equal(spoof.status, 1, output(spoof));
+  assert.match(spoof.stderr, /^PUSH-STAMP: .*not a merge gate/m);
   assert.equal(stamps(), "");
   // A process running scripts/verify/run-merge-gate.sh holds the lock: that is a gate, and the stamp goes out.
   const stub = path.join(repo, "scripts/verify/run-merge-gate.sh");
