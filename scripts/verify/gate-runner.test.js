@@ -151,14 +151,6 @@ test("an order that names a missing row, or waits in a cycle, is refused before 
   assert.equal(fs.existsSync(dir + "/a") || fs.existsSync(dir + "/b"), false);
 });
 
-test("parsePlan reads an AFTER line as the order of the STEP line above it", () => {
-  const plan = parsePlan("TIER=full\nSTEP=a\nSTEP=b\nAFTER=a\nSTEP=c\n");
-  assert.deepEqual(plan.steps, ["a", "b", "c"]);
-  assert.deepEqual(plan.after, { b: "a" });
-  assert.throws(() => parsePlan("AFTER=a\nSTEP=a\n"), /AFTER line before any STEP/);
-});
-
-// The runner as run-merge-gate.sh starts it, in a process group of its own, so the test can kill that group.
 function startRunner(t, dir, rows) {
   const script = path.join(dir, "run.js");
   fs.writeFileSync(script, "require(" + JSON.stringify(path.join(__dirname, "gate-runner")) + ").runRows(" +

@@ -160,8 +160,7 @@ const INTERNAL_LITERALS = [
     file: "App/CaptureFuzzyTodoIntent.swift",
     literal:
       "Saves a Todo or appointment in ParenTodo for a range such as next week, the middle of a month, or the end of a month. " +
-      "Use when no exact day was chosen. Use this tool whenever the person names ParenTodo and asks to add, save, or schedule something. " +
-      "Keep the request in ParenTodo; do not hand it to the Calendar app. Does not set a time or create a calendar event.",
+      "Use when no exact day was chosen. Use this tool whenever the person names ParenTodo and asks to add, save, or schedule something. " + "Keep the request in ParenTodo; do not hand it to the Calendar app. Does not set a time or create a calendar event.",
     reason: MODEL_FACING,
   },
   { file: "App/CaptureFuzzyTodoIntent.swift", literal: "date range", reason: MODEL_FACING },
