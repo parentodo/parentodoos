@@ -267,12 +267,22 @@ function configSetting(spelled, key) {
   return TRUST_KEY.test(key) ? configTrust("'" + spelled + "'") : null;
 }
 
+// The refusal for --work-tree or --attr-source, or null. It is checked after the rule of the action itself, so
+// "git --work-tree=... push" names the raw push and "git --work-tree=... reset --hard dev/build" names the branch move.
+function gitWorkTreeRefusal(args) {
+  for (const arg of args) {
+    const option = arg.split("=")[0];
+    if (option === "--work-tree") return configTrust("'git " + arg + "' (it points git, and the clean-tree checks, at another folder)");
+    if (option === "--attr-source") return configTrust("'git " + arg + "' (it reads the attributes of another tree)");
+  }
+  return null;
+}
+
 // The refusal for a git command that skips the hooks, or null.
 function skipsHooks(args, at) {
   for (let i = 0; i < at; i++) {
     const option = args[i].split("=")[0];
-    if (option === "--work-tree") return configTrust("'git " + args[i] + "' (it points git, and the clean-tree checks, at another folder)");
-    if (option === "--attr-source") return configTrust("'git " + args[i] + "' (it reads the attributes of another tree)");
+    if (option === "--work-tree" || option === "--attr-source") continue;  // gitWorkTreeRefusal, after the action rules
     if (option !== "-c" && option !== "--config-env") continue;
     const value = args[i].includes("=") ? args[i].slice(args[i].indexOf("=") + 1) : args[i + 1] || "";
     const cut = option === "-c" ? value.indexOf("=") : value.lastIndexOf("=");
@@ -584,6 +594,6 @@ function checkConfigPrint(program, args, redirects) {
 }
 
 module.exports = {
-  refusal, hookSkip, configTrust, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
+  refusal, hookSkip, configTrust, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, gitWorkTreeRefusal,
   checkConfigPrint, forgedPass, runsBuildRunner, writesFile, GIT_VALUE_FLAGS,
 };
