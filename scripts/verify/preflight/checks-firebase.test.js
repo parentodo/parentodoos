@@ -1,6 +1,6 @@
-// check_firebase_project (checks.sh) reads `firebase use`. Under gate load that read can print 'login?' (a transient
-// auth/config miss), and the switch that follows can fail the same way. The check must retry a bounded number of times
-// before it refuses, and a persistent failure must still refuse.
+// check_firebase_project reads `firebase use`. Under gate load that read can fail (a transient auth/config miss;
+// the one observed printed 'login?'), and the switch that follows can fail the same way. The check must retry a
+// bounded number of times before it refuses, and a persistent failure must still refuse.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -12,13 +12,14 @@ const { sealedEnv } = require("../../build/lib/test-env");
 // checks-firebase.sh arrives with the fix; before it, the check lives in checks.sh.
 const checkSources = [path.join(__dirname, "checks.sh"), path.join(__dirname, "checks-firebase.sh")];
 
-// The read and the switch each count their own calls, so 'the first call' is the first read, not the first line
-// behind the two parses the old code ran.
+// Each fake counts its own read and switch calls, so a test can assert attempts ran, not just that the check refused.
+// A failed read exits nonzero, as the real CLI does on an auth failure.
 const FLAKY = `
 state="$FAKE_FIREBASE_STATE"
 if [ "\${1:-}" = use ] && [ "$#" -eq 1 ]; then
   n=$(( $(cat "$state/read" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$state/read"
-  if [ "$n" -eq 1 ]; then printf '%s\\n' 'login?'; else printf '%s\\n' 'parentodo-4e4c6 (current)'; fi
+  if [ "$n" -eq 1 ]; then printf '%s\\n' 'login?'; exit 1; fi
+  printf '%s\\n' 'parentodo-4e4c6 (current)'
 elif [ "\${1:-}" = use ]; then
   n=$(( $(cat "$state/switch" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$state/switch"
   if [ "$n" -eq 1 ]; then printf '%s\\n' 'login?' >&2; exit 1; fi
@@ -26,14 +27,37 @@ elif [ "\${1:-}" = use ]; then
 fi
 `;
 
+// A different auth-error wording than the observed 'login?'. Its last token is 'login', which the old text-only
+// retry accepted as a project id; the exit status must drive the retry instead.
+const AUTH_ERROR_RECOVERS = `
+state="$FAKE_FIREBASE_STATE"
+if [ "\${1:-}" = use ] && [ "$#" -eq 1 ]; then
+  n=$(( $(cat "$state/read" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$state/read"
+  if [ "$n" -eq 1 ]; then printf '%s\\n' 'Command requires authentication, please run firebase login'; exit 1; fi
+  printf '%s\\n' 'parentodo-4e4c6 (current)'
+fi
+`;
+
 const ALWAYS_FAILS = `
-if [ "\${1:-}" = use ]; then printf '%s\\n' 'login?'; [ "$#" -gt 1 ] && exit 1; fi
+state="$FAKE_FIREBASE_STATE"
+if [ "\${1:-}" = use ] && [ "$#" -eq 1 ]; then
+  n=$(( $(cat "$state/read" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$state/read"
+  printf '%s\\n' 'login?'; exit 1
+fi
+if [ "\${1:-}" = use ]; then
+  n=$(( $(cat "$state/switch" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$state/switch"
+  printf '%s\\n' 'login?'; exit 1
+fi
 `;
 
 const SWITCH_FLAKY = `
-if [ "\${1:-}" = use ] && [ "$#" -eq 1 ]; then printf '%s\\n' 'login?'; fi
-if [ "\${1:-}" = use ] && [ "$#" -gt 1 ]; then
-  n=$(( $(cat "$FAKE_FIREBASE_STATE/switch" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$FAKE_FIREBASE_STATE/switch"
+state="$FAKE_FIREBASE_STATE"
+if [ "\${1:-}" = use ] && [ "$#" -eq 1 ]; then
+  n=$(( $(cat "$state/read" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$state/read"
+  printf '%s\\n' 'login?'; exit 1
+fi
+if [ "\${1:-}" = use ]; then
+  n=$(( $(cat "$state/switch" 2>/dev/null || echo 0) + 1 )); printf '%s\\n' "$n" > "$state/switch"
   if [ "$n" -eq 1 ]; then printf '%s\\n' 'login?' >&2; exit 1; fi
   printf '%s\\n' 'parentodo-4e4c6 (current)'
 fi
@@ -72,30 +96,40 @@ function runCheck(t, { firebaseBody, noFix = false, withCli = true }) {
     PREFLIGHT_FIREBASE_RETRY_DELAY: "0",
   });
   const result = spawnSync("/bin/bash", ["-c", script], { encoding: "utf8", timeout: 300000, env });
-  const switchCalls = fs.existsSync(path.join(stateDir, "switch")) ? Number(fs.readFileSync(path.join(stateDir, "switch"), "utf8")) : 0;
-  return { result, switchCalls };
+  const count = (name) => (fs.existsSync(path.join(stateDir, name)) ? Number(fs.readFileSync(path.join(stateDir, name), "utf8")) : 0);
+  return { result, readCalls: count("read"), switchCalls: count("switch") };
 }
 
 test("a transient 'login?' on the read recovers on the next attempt and the check passes", (t) => {
-  const { result, switchCalls } = runCheck(t, { firebaseBody: FLAKY });
+  const { result, readCalls, switchCalls } = runCheck(t, { firebaseBody: FLAKY });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /record: firebase_project refuse true false firebase project=parentodo-4e4c6/, result.stdout);
-  assert.doesNotMatch(result.stdout, /SURVIVED refused=1/, result.stdout);
+  assert.equal(readCalls, 2, "the read failed once and retried");
   assert.equal(switchCalls, 0, "the recovered read did not need a switch");
 });
 
+test("a different auth-error wording on the read retries on exit status, not on the text 'login?'", (t) => {
+  const { result, readCalls } = runCheck(t, { firebaseBody: AUTH_ERROR_RECOVERS });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /record: firebase_project refuse true false firebase project=parentodo-4e4c6/, result.stdout);
+  assert.equal(readCalls, 2, "a nonzero read was retried even though its text did not say 'login?'");
+});
+
 test("a failed switch retries and a later switch fixes the project", (t) => {
-  const { result, switchCalls } = runCheck(t, { firebaseBody: SWITCH_FLAKY });
+  const { result, readCalls, switchCalls } = runCheck(t, { firebaseBody: SWITCH_FLAKY });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /record: firebase_project refuse true true switched firebase to parentodo-4e4c6/, result.stdout);
+  assert.equal(readCalls, 3, "the read used its whole bound before the switch");
   assert.equal(switchCalls, 2, "the switch ran once, failed, and recovered on the next attempt");
 });
 
 test("a persistent failure still refuses and the message names the attempts", (t) => {
-  const { result } = runCheck(t, { firebaseBody: ALWAYS_FAILS });
+  const { result, readCalls, switchCalls } = runCheck(t, { firebaseBody: ALWAYS_FAILS });
   assert.equal(result.status, 2, result.stdout + result.stderr);
   assert.match(result.stdout, /SURVIVED refused=1/, result.stdout);
   assert.match(result.stdout, /record: firebase_project refuse false false .*after 3 attempts/, result.stdout);
+  assert.equal(readCalls, 3, "the read is bounded at three attempts");
+  assert.equal(switchCalls, 3, "the switch is bounded at three attempts");
 });
 
 test("a missing firebase CLI warns without refusing", (t) => {
@@ -106,9 +140,10 @@ test("a missing firebase CLI warns without refusing", (t) => {
 });
 
 test("--no-fix refuses a failing read without switching the project", (t) => {
-  const { result, switchCalls } = runCheck(t, { firebaseBody: ALWAYS_FAILS, noFix: true });
+  const { result, readCalls, switchCalls } = runCheck(t, { firebaseBody: ALWAYS_FAILS, noFix: true });
   assert.equal(result.status, 2, result.stdout + result.stderr);
   assert.match(result.stdout, /SURVIVED refused=1/, result.stdout);
   assert.match(result.stdout, /rerun without --no-fix/, result.stdout);
+  assert.equal(readCalls, 3, "the read is bounded at three attempts");
   assert.equal(switchCalls, 0, "--no-fix must not run the switch");
 });

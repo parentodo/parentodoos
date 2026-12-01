@@ -1,17 +1,26 @@
-# Sourced by scripts/preflight-doctor.sh. `firebase use` can print 'login?'
-# under gate load (a transient auth/config miss), so the active read and the
-# switch each retry a bounded number of times before the check refuses.
+# Sourced by scripts/preflight-doctor.sh. `firebase use` can fail under gate
+# load (a transient auth/config miss; the one seen printed 'login?'), so the
+# active read and the switch each retry a bounded number of times before the
+# check refuses. A failed read is a nonzero exit OR a result that is not a
+# project id, so other auth-error wording is not mistaken for the project.
 read_firebase_active() {
-  local attempts="$1" delay="$2" attempt out active
+  local attempts="$1" delay="$2" attempt out rc active
   for (( attempt = 1; attempt <= attempts; attempt++ )); do
-    out="$(cd "${REPO_TOPLEVEL:-.}" && firebase use 2>/dev/null || true)"
-    active="$(printf '%s\n' "$out" | grep -Eo '[a-z0-9-]+ \(' | sed -n 1p | tr -d ' (' || true)"
-    if [ -z "$active" ]; then
-      # Fall back to parsing differently
-      active="$(printf '%s\n' "$out" | tail -1 | awk '{print $NF}' | tr -d '()' || true)"
+    rc=0
+    out="$(cd "${REPO_TOPLEVEL:-.}" && firebase use 2>/dev/null)" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      active="$(printf '%s\n' "$out" | grep -Eo '[a-z0-9-]+ \(' | sed -n 1p | tr -d ' (' || true)"
+      if [ -z "$active" ]; then
+        # Fall back to parsing differently
+        active="$(printf '%s\n' "$out" | tail -1 | awk '{print $NF}' | tr -d '()' || true)"
+      fi
+    else
+      active=""
     fi
+    # A project id is lowercase letters, digits and hyphens; anything else is
+    # error text, so retry rather than compare it to the expected id.
     case "$active" in
-      ''|*'login?'*) ;;
+      ''|*[!a-z0-9-]*) ;;
       *) printf '%s\n' "$active"; return 0 ;;
     esac
     if [ "$attempt" -lt "$attempts" ]; then sleep "$delay"; fi
@@ -26,6 +35,7 @@ check_firebase_project() {
     record firebase_project warn false false "firebase CLI missing" manual
     return
   fi
+  # The overrides are test seams; production uses 3 attempts, 2 s apart.
   local attempts="${PREFLIGHT_FIREBASE_ATTEMPTS:-3}"
   local delay="${PREFLIGHT_FIREBASE_RETRY_DELAY:-2}"
   local active
