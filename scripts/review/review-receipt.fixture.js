@@ -20,6 +20,10 @@ function gitEnv(extra = {}) {
     GIT_AUTHOR_EMAIL: "receipt@example.test",
     GIT_COMMITTER_NAME: "Receipt Test",
     GIT_COMMITTER_EMAIL: "receipt@example.test",
+    // A gate row runs its checks with a clean environment and no editor: "git merge --continue" there must take the
+    // recorded message instead of waiting for one.
+    GIT_EDITOR: "true",
+    GIT_SEQUENCE_EDITOR: "true",
     // These fixtures conclude landings on main; the branch policy admits a commit there only from the landing tool.
     PARENTODO_LANDING: "1",
     ...extra,
