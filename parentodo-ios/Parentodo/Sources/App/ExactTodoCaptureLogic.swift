@@ -25,6 +25,10 @@ enum ExactTodoCaptureDecision {
             selectedDate: day,
             calendar: calendar
         )
+        let todayString = today.isoDateString(in: calendar.timeZone)
+        guard !GuideCreationItems.hasEnded(window, today: todayString) else {
+            return .refusedPastWindow
+        }
         return .ready(CustomTodoCreationRequest(
             title: title,
             memberIds: [],
@@ -37,14 +41,16 @@ enum ExactTodoCaptureDecision {
             selection: TodoDateSelection(
                 kind: .month, year: year, month: month, portion: .date, day: dayOfMonth
             ),
-            today: today.isoDateString(in: calendar.timeZone),
+            today: todayString,
             firstWeekday: calendar.firstWeekday
         ))
     }
 
     static func reply(for state: TodoMutationState, title: String, day: Date, spoken: String) -> String {
         switch state {
-        case .queued, .acknowledged:
+        case .queued:
+            return ExactTodoCaptureText.queued(title: title, spoken: spoken)
+        case .acknowledged:
             return ExactTodoCaptureText.saved(title: title, day: day, spoken: spoken)
         case .rejected:
             return ExactTodoCaptureText.failed(spoken: spoken)
