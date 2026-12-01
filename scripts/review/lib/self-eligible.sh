@@ -92,6 +92,24 @@ self_eligible() {
   local LC_ALL=C
   local from="$1" to="$2" only="${3-}" plan out meta path key seen=$'\n' any=0 touches_tests=0 bad="" old_mode new_mode status
   if [ -z "$only" ]; then
+    # The tier table has no row for a symlink or for a .gitattributes at any depth, and its submodule row words its
+    # refusal differently; these three are refused here first. Plumbing with --ignore-submodules=none: no user config
+    # (diff.relative, diff.ignoreSubmodules) or .gitmodules hides a path.
+    while IFS= read -r -d '' meta; do
+      IFS= read -r -d '' path
+      read -r old_mode new_mode _ _ status <<<"${meta#:}"
+      if [ "$old_mode" = 120000 ] || [ "$new_mode" = 120000 ]; then
+        bad="$bad  $path (symlink)"$'\n'
+      elif [ "$old_mode" = 160000 ] || [ "$new_mode" = 160000 ]; then
+        bad="$bad  $path (submodule)"$'\n'
+      elif is_policy_path "$path"; then
+        bad="$bad  $path (agent or git configuration)"$'\n'
+      fi
+    done < <(git diff-tree -r -z --no-renames --ignore-submodules=none "$from" "$to")
+    if [ -n "$bad" ]; then
+      SELF_REASON="independent receipt is required: $from..$to changes files that are not docs or tests:"$'\n'"$bad"
+      return 1
+    fi
     # The base's tier tool says which paths a self receipt may cover. No verdict from it, or a floor above self, refuses.
     plan="$(base_plan "$from" "$to")"
     if [ -z "$plan" ]; then

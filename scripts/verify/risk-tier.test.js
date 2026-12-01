@@ -377,6 +377,7 @@ test("a script test that lists tracked files is a listed scanner or a named exce
   const NOT_SCANNERS = {
     "scripts/build/git-hooks.test.js": "lists a scratch repo",
     "scripts/verify/run-checks.test.js": "lists a scratch repo",
+    "scripts/verify/lib/tree-bytes.test.js": "lists a scratch repo",
     "scripts/verify/agentguard-checks.test.js": "runs the checks of row A on a clone",
     "scripts/build/lib/test-env.test.js": "skips test files, and a t0 or t1 range changes no other script",
     "parentodo-ios/scripts/project-yml-resources.test.js": "lists the folders of parentodo-ios, and a t0 or t1 range changes none",
