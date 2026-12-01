@@ -707,6 +707,23 @@ test("pre-commit runs the staged checks for a lane commit in a worktree", (t) =>
   assert.match(output(refused), /COMMIT-MSG/);
 });
 
+// git commit reads MERGE_HEAD's line as a revision, so a hand-edited MERGE_HEAD that names a branch instead of a sha
+// still makes the merge. pre-commit must judge that merge: reading MERGE_HEAD with rev-parse skipped every check on it.
+test("pre-commit judges a merge whose MERGE_HEAD names a branch instead of a sha", (t) => {
+  const { wt, inWt } = armedRepo(t);
+  inWt("checkout", "-q", "-b", "feat/other");
+  fs.mkdirSync(path.join(wt, "functions/src"), { recursive: true });
+  fs.writeFileSync(path.join(wt, "functions/src/other.js"), "module.exports = 2;\n");
+  inWt("add", "-A");
+  assert.equal(inWt("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "feat(functions): other").status, 0);
+  inWt("checkout", "-q", "fix/lane");
+  assert.equal(inWt("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-commit", "--no-ff", "feat/other").status, 0);
+  fs.writeFileSync(inWt("rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD").stdout.trim(), "feat/other\n");
+  const merged = inWt("commit", "-m", "merge feat/other");
+  assert.notEqual(merged.status, 0, "a merge with a hand-edited MERGE_HEAD must not land unjudged");
+  assert.match(output(merged), /MERGE-GATE|review-receipt|unknown revision/);
+});
+
 test("a commit through the hooks logs a pre-commit and a commit-msg line in the timing log of the clone", (t) => {
   const { repo, wt, inWt } = armedRepo(t);
   fs.writeFileSync(path.join(wt, "data/b.txt"), "clean\n");
