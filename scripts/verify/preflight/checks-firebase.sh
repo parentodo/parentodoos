@@ -3,11 +3,16 @@
 # active read and the switch each retry a bounded number of times before the
 # check refuses. A failed read is a nonzero exit OR a result that is not a
 # project id, so other auth-error wording is not mistaken for the project.
+# The merge gate fences a row by pointing XDG_CONFIG_HOME at a temp dir
+# (gate-runner.js rowEnv), but the firebase login lives under the caller's real
+# config. Run every firebase call with the caller's config (env -u
+# XDG_CONFIG_HOME falls back to the default under $HOME) so a fenced read can
+# still authenticate; the fence stays for the rest of the row.
 read_firebase_active() {
   local attempts="$1" delay="$2" attempt out rc active
   for (( attempt = 1; attempt <= attempts; attempt++ )); do
     rc=0
-    out="$(cd "${REPO_TOPLEVEL:-.}" && firebase use 2>/dev/null)" || rc=$?
+    out="$(cd "${REPO_TOPLEVEL:-.}" && env -u XDG_CONFIG_HOME firebase use 2>/dev/null)" || rc=$?
     if [ "$rc" -eq 0 ]; then
       active="$(printf '%s\n' "$out" | grep -Eo '[a-z0-9-]+ \(' | sed -n 1p | tr -d ' (' || true)"
       if [ -z "$active" ]; then
@@ -53,7 +58,7 @@ check_firebase_project() {
   say "fixing: firebase use $EXPECTED_FIREBASE_PROJECT"
   local attempt switched=false
   for (( attempt = 1; attempt <= attempts; attempt++ )); do
-    if (cd "${REPO_TOPLEVEL:-.}" && firebase use "$EXPECTED_FIREBASE_PROJECT") >/dev/null 2>&1; then
+    if (cd "${REPO_TOPLEVEL:-.}" && env -u XDG_CONFIG_HOME firebase use "$EXPECTED_FIREBASE_PROJECT") >/dev/null 2>&1; then
       switched=true
       break
     fi
