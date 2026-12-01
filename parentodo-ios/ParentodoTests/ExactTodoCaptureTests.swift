@@ -108,23 +108,24 @@ struct ExactDayTests {
         #expect(!queued.hasPrefix("Saved"))
     }
 
-    @Test("an acknowledged create still says saved")
+    @Test("an acknowledged create speaks the saved line")
     func acknowledgedTextSaysSaved() throws {
         let day = try civilDay(2026, 11, 30)
         let reply = ExactTodoCaptureDecision.reply(
             for: .acknowledged, title: "Dentist appointment", day: day, spoken: "dentist"
         )
-        #expect(reply.hasPrefix("Saved"))
+        #expect(reply == ExactTodoCaptureText.saved(
+            title: "Dentist appointment", day: day, spoken: "dentist"
+        ))
     }
 
-    @Test("a rejected create is neither saved nor queued")
+    @Test("a rejected create speaks the failure line")
     func rejectedTextIsFailure() throws {
         let day = try civilDay(2026, 11, 30)
         let reply = ExactTodoCaptureDecision.reply(
             for: .rejected, title: "Dentist appointment", day: day, spoken: "dentist"
         )
-        #expect(!reply.hasPrefix("Saved"))
-        #expect(!reply.hasPrefix("I'll add"))
+        #expect(reply == ExactTodoCaptureText.failed(spoken: "dentist"))
     }
 
     @Test("a valid exact day is handed to the capture and answered as queued")
@@ -157,6 +158,36 @@ struct ExactDayTests {
         let refused = ExactTodoCaptureText.refusedPastWindow(day: day, spoken: "dentist")
         #expect(!refused.contains("Saved"))
     }
+
+#if compiler(>=6.4)
+    // The wrapper reads AppClock.device, so these dates are a century from any gate run.
+    @Test("the tool refuses a past day and queues a future one through perform")
+    @available(iOS 27.3, *)
+    func performRefusesPastDayAndQueuesFutureDay() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let past = try #require(calendar.date(from: DateComponents(year: 2000, month: 1, day: 1, hour: 12)))
+        let future = try #require(calendar.date(from: DateComponents(year: 2099, month: 1, day: 1, hour: 12)))
+        let previous = FuzzyTodoCaptureRuntime.capture
+        defer { FuzzyTodoCaptureRuntime.capture = previous }
+
+        let pastRecorder = ExactDayRecordingCapture()
+        FuzzyTodoCaptureRuntime.capture = pastRecorder
+        let pastIntent = CaptureExactTodoToolIntent()
+        pastIntent.taskTitle = "Dentist appointment"
+        pastIntent.day = past
+        _ = try await pastIntent.perform()
+        #expect(pastRecorder.requests.isEmpty)
+
+        let futureRecorder = ExactDayRecordingCapture()
+        FuzzyTodoCaptureRuntime.capture = futureRecorder
+        let futureIntent = CaptureExactTodoToolIntent()
+        futureIntent.taskTitle = "Dentist appointment"
+        futureIntent.day = future
+        _ = try await futureIntent.perform()
+        #expect(futureRecorder.requests.count == 1)
+    }
+#endif
 }
 
 @MainActor
