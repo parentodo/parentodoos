@@ -315,8 +315,8 @@ test("check-review-receipts refuses a lane that merged dev/build into itself and
   const checked = checkRange(repo, tip + ".." + head);
   assert.notEqual(checked.status, 0, outputOf(checked));
   // The ff'd-onto lane's merge folds dev/build in and must not be covered by an ancestor-based receipt: the tool refuses
-  // it either as a wrong base or as no receipt naming the folded-in base. Either refusal closes the same fail-open.
-  assert.match(outputOf(checked), /(wrong base .*is not on the reviewed line|no APPROVE receipt names )/);
+  // it because its base is not the merged-in base (or as no receipt naming it). Either refusal closes the same fail-open.
+  assert.match(outputOf(checked), /(the lane merged .* covered only by a receipt whose base is|wrong base .*is not on the reviewed line|no APPROVE receipt names )/);
 });
 
 test("check-review-receipts passes a lane that merged dev/build into itself and is landed with a --no-ff merge", (t) => {

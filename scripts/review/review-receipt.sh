@@ -294,7 +294,7 @@ verify_with() {
   for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
-  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" scope_fail="" own_fail="" rejected="" line_fail=0 CHAIN_REASON="" CHAIN_LANDING_FAIL="" chain_tried=""
+  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" scope_fail="" own_fail="" rejected="" line_fail=0 lane_fail="" CHAIN_REASON="" CHAIN_LANDING_FAIL="" chain_tried=""
   # A line or pull merge changes nothing of its own, so the receipt of its merged side covers it. A lane merge needs
   # its own receipt.
   local parent_list first_parent merged_parent own_paths shape=lane
@@ -383,7 +383,7 @@ verify_with() {
     # exempt here: merge_scope_rule judges it against the lane's own receipt.
     if [ -n "${merged_parent:-}" ] && [ "$shape" = lane ] && on_integration_line "${merged_parent}" \
       && [ "$(field scope "$file")" != merge ] && [ "$r_base" != "$merged_parent" ]; then
-      base_fail="${base_fail:-$file}"
+      lane_fail="${lane_fail:-the lane merged ${merged_parent:0:12} into itself, so this merge is covered only by a receipt whose base is ${merged_parent:0:12}; receipt ${file##*/} starts at ${r_base:0:12}, so it does not review the merged-in base (@ $file)}"
       continue
     fi
     if [ "$r_verdict" != "APPROVE" ]; then
@@ -422,6 +422,9 @@ verify_with() {
   fi
   if [ -n "$own_fail" ]; then
     fail "$own_fail"
+  fi
+  if [ -n "$lane_fail" ]; then
+    fail "$lane_fail${CHAIN_REASON:+ (chain: $CHAIN_REASON)}"
   fi
   if [ -n "$base_fail" ]; then
     fail "wrong base for $rev_sha: receipt base $(field baseSha "$base_fail") is not on the reviewed line${CHAIN_REASON:+ (chain: $CHAIN_REASON)}"
