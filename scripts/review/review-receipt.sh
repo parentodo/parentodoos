@@ -2,8 +2,7 @@
 # Review receipts: a merge is impossible without an APPROVE receipt.
 #
 #   record --range <base>..<head> --reviewer <id> --author <id> --verdict <APPROVE|REQUEST_CHANGES> \
-#          --report <path> --evidence <lane report> [--allow-non-head] [--merge-only] [--migrate]
-#          --migrate completes a receipt that already exists (same fields), adding the report copies a newer rule wants
+#          --report <path> --evidence <lane report> [--allow-non-head] [--merge-only] [--migrate [--migrate-store <dir>]]
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
 #   verify [--base <sha> [--range-base <sha>]] [--report] [<rev>]  # default rev: HEAD; --range-base: the start of the range rev landed in; --report also runs verify-report
@@ -122,7 +121,7 @@ usage() {
 }
 
 cmd_record() {
-  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0 merge_only=0 migrate=0
+  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0 merge_only=0 migrate=0 migrate_store=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --range) [ $# -ge 2 ] || fail "--range needs a value"; range="$2"; shift 2 ;;
@@ -135,6 +134,7 @@ cmd_record() {
       --self) self=1; shift ;;
       --merge-only) merge_only=1; shift ;;
       --migrate) migrate=1; shift ;;
+      --migrate-store) [ $# -ge 2 ] || fail "--migrate-store needs a value"; migrate_store="$2"; shift 2 ;;
       *) fail "unknown argument: $1" ;;
     esac
   done
@@ -163,7 +163,7 @@ cmd_record() {
     fail "range head $head_sha is not this worktree's HEAD; pass --allow-non-head to record it anyway"
   fi
   [ -n "$base_sha" ] || fail "could not resolve base $base"
-  [ "$migrate" -eq 0 ] || migrate_rule "$self" "$head_sha" "$base_sha" "$reviewer" "$author" "$verdict"
+  [ "$migrate" -eq 0 ] || migrate_rule "$self" "$head_sha" "$base_sha" "$reviewer" "$author" "$verdict" "${migrate_store:-$RECEIPTS_DIR}"
   record_link_rules "$base_sha" "$head_sha" "$self" "$verdict" || fail "$CHAIN_REASON"
   if ! is_ancestor "$base_sha" "$head_sha"; then
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
