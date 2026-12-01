@@ -63,7 +63,16 @@ if [ "\${1:-}" = use ]; then
 fi
 `;
 
-function runCheck(t, { firebaseBody, noFix = false, withCli = true }) {
+// Records the XDG_CONFIG_HOME the CLI runs under. The read reports a wrong project and the switch the right one, so a
+// test sees both invocations take the caller's config.
+const RECORDS_XDG = `
+state="$FAKE_FIREBASE_STATE"
+printf '%s\\n' "\${XDG_CONFIG_HOME-unset}" >> "$state/xdg_seen"
+if [ "\${1:-}" = use ] && [ "$#" -eq 1 ]; then printf '%s\\n' 'parentodo-wrong (current)'; exit 0; fi
+if [ "\${1:-}" = use ]; then printf '%s\\n' 'parentodo-4e4c6 (current)'; exit 0; fi
+`;
+
+function runCheck(t, { firebaseBody, noFix = false, withCli = true, xdgConfigHome }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-firebase-retry-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const binDir = path.join(root, "bin");
@@ -94,10 +103,12 @@ function runCheck(t, { firebaseBody, noFix = false, withCli = true }) {
     // A real transient is seconds apart; a test that waits for it is a test no one runs.
     PREFLIGHT_FIREBASE_ATTEMPTS: "3",
     PREFLIGHT_FIREBASE_RETRY_DELAY: "0",
+    ...(xdgConfigHome ? { XDG_CONFIG_HOME: xdgConfigHome } : {}),
   });
   const result = spawnSync("/bin/bash", ["-c", script], { encoding: "utf8", timeout: 300000, env });
   const count = (name) => (fs.existsSync(path.join(stateDir, name)) ? Number(fs.readFileSync(path.join(stateDir, name), "utf8")) : 0);
-  return { result, readCalls: count("read"), switchCalls: count("switch") };
+  const lines = (name) => (fs.existsSync(path.join(stateDir, name)) ? fs.readFileSync(path.join(stateDir, name), "utf8").split("\n").filter(Boolean) : []);
+  return { result, readCalls: count("read"), switchCalls: count("switch"), xdgSeen: lines("xdg_seen") };
 }
 
 test("a transient 'login?' on the read recovers on the next attempt and the check passes", (t) => {
@@ -146,4 +157,18 @@ test("--no-fix refuses a failing read without switching the project", (t) => {
   assert.match(result.stdout, /rerun without --no-fix/, result.stdout);
   assert.equal(readCalls, 3, "the read is bounded at three attempts");
   assert.equal(switchCalls, 0, "--no-fix must not run the switch");
+});
+
+// The merge gate fences a row by pointing XDG_CONFIG_HOME at a temp dir (gate-runner.js rowEnv). The firebase login
+// lives under the caller's real config, so a fenced read authenticates as nobody and the check refuses. The read and the
+// switch must run with the caller's config even when the gate has fenced XDG_CONFIG_HOME.
+test("the read and switch ignore the gate's fenced XDG_CONFIG_HOME and use the caller's config", (t) => {
+  const gateXdg = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-xdg-"));
+  t.after(() => fs.rmSync(gateXdg, { recursive: true, force: true }));
+  const { result, xdgSeen } = runCheck(t, { firebaseBody: RECORDS_XDG, xdgConfigHome: gateXdg });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(xdgSeen.length >= 2, `the read and the switch both ran (saw ${xdgSeen.length})`);
+  for (const seen of xdgSeen) {
+    assert.notEqual(seen, gateXdg, "the gate's fenced XDG_CONFIG_HOME must not reach firebase");
+  }
 });
