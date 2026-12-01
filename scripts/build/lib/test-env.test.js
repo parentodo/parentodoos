@@ -12,7 +12,7 @@ const CONTEXT = [
   "PARENTODO_BG_STOP_SECONDS", "PARENTODO_BUILD_SLOT_MIN_FREE_GB", "PARENTODO_CHECK_ROOT", "PARENTODO_RATCHET_BASE", "PARENTODO_BUILD_SLOT_STATE_DIR", "PARENTODO_BUILD_SLOTS",
   "PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CONFIG_DIR", "PARENTODO_EMULATOR_LEASE_DIR", "PARENTODO_EMULATOR_LEASE_POLL_SECONDS",
   "PARENTODO_EMULATOR_LEASE_WAIT_SECONDS", "PARENTODO_GATE_HOLD_WARN_HOURS", "PARENTODO_EMULATOR_WARMUP_SECONDS", "PARENTODO_EMULATOR_WARM_WORKERS", "PARENTODO_EMULATOR_PORT_OFFSET", "PARENTODO_EMULATOR_STALL_SECONDS",
-  "PARENTODO_HOOK_SLOTS", "PARENTODO_HOOK_SLOTS_LONG", "PARENTODO_HOOK_SLOTS_SHORT", "PARENTODO_HOOK_SLOT_DIR", "PARENTODO_HOOK_WAIT", "PARENTODO_NIGHTLY_BRANCH", "PARENTODO_NIGHTLY_BUILDSLOT",
+  "PARENTODO_HOOK_SLOTS_LONG", "PARENTODO_HOOK_SLOTS_SHORT", "PARENTODO_HOOK_SLOT_DIR", "PARENTODO_HOOK_WAIT", "PARENTODO_NIGHTLY_BRANCH", "PARENTODO_NIGHTLY_BUILDSLOT",
   "PARENTODO_NIGHTLY_DIR", "PARENTODO_NIGHTLY_WORKTREE", "PARENTODO_RECORD_ROOT", "PARENTODO_REPLAY_SIMULATOR_IDS",
   "PARENTODO_SOURCE_REPO", "PARENTODO_WORKTREE_ROOT",
   "PARENTODO_REVIEW_RECEIPTS_DIR", "PARENTODO_RULES_PROJECT", "PARENTODO_SIM_DEVICES_DIR", "PARENTODO_SIMULATOR_GUI",
@@ -64,7 +64,8 @@ test("sealedEnv drops every git config variable of the caller and lets extra set
 
 test("every PARENTODO_ variable a script reads is either sealed from test children or named as context", () => {
   const files = execFileSync("git", ["ls-files", "scripts", "parentodo-ios/scripts"], { cwd: REPO, encoding: "utf8" }).split("\n")
-    .filter((file) => file && !/\.(test|fixture)\.js$/.test(file) && !file.includes("/fixtures/") && fs.existsSync(path.join(REPO, file)));
+    // Data files are not scripts: a rename that records an old test title, or a baseline, names no variable it reads.
+    .filter((file) => file && !/\.(test|fixture)\.js$/.test(file) && !file.includes("/fixtures/") && !/\.json$/.test(file) && fs.existsSync(path.join(REPO, file)));
   const read = new Set(files.flatMap((file) => fs.readFileSync(path.join(REPO, file), "utf8").match(/PARENTODO_[A-Z0-9_]*[A-Z0-9]/g) ?? []));
   // A TEST_RUNNER_<NAME> switch is sealed under its full name; the scan also sees <NAME> inside it.
   const sealed = (name) => SEALED.includes(name) || SEALED.includes("TEST_RUNNER_" + name) || name.startsWith(SEALED_PREFIX);
