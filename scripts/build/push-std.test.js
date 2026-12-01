@@ -275,12 +275,36 @@ test("pre-push refuses a merge-gate stamp unless the push holds the lock with ki
     assert.match(forged.stderr, /^PUSH-STAMP: this push writes refs\/gates\/\S+ on fixture, and what it sends \([0-9a-f]{12}\) is no stamp that a merge gate recorded under that name, .* at refs\/gates\/\S+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im, spec);
   }
   assert.equal(stamps(), "");
+});
+
+// A lock taken by hand writes kind=gate too, so the stamp check must ask ps for a live run-merge-gate.sh, not trust kind.
+test("pre-push refuses a stamp under a lock taken by hand though its kind says gate", (t) => {
+  const { repo, ok } = armed(t);
+  const ref = "refs/gates/full/" + ok("rev-parse", "HEAD^{tree}");
+  const stamps = () => ok("ls-remote", "fixture", "refs/gates/*");
   const tag = gateStamp.write(repo, ref);
-  const gate = underGate(ref + ":" + ref);
+  const handTaken = bash(repo, '. "$0"; lock_take gate "a gate" && "$1" fixture "$2"', LOCK_LIB, PUSH_STD, ref + ":" + ref);
+  assert.equal(handTaken.status, 1, output(handTaken));
+  assert.match(handTaken.stderr, /^PUSH-STAMP: this push writes refs\/gates\/\S+ on fixture, and the dev\/build lock is held with kind gate by a process that is not a merge gate \(no live run-merge-gate\.sh holds it\), .* at refs\/gates\/\S+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im);
+  assert.equal(stamps(), "");
+  // A bash -c wearing the gate's argv0 is still no gate: the check reads the command line, not the name.
+  const spoof = bash(repo, '. "$0"; lock_take gate spoof && exec -a "bash scripts/verify/run-merge-gate.sh" bash -c ":; bash \\"$1\\" fixture \\"$2\\"" _ "$1" "$2"', LOCK_LIB, PUSH_STD, ref + ":" + ref);
+  assert.equal(spoof.status, 1, output(spoof));
+  assert.match(spoof.stderr, /^PUSH-STAMP: .*not a merge gate/m);
+  assert.equal(stamps(), "");
+  // A process running scripts/verify/run-merge-gate.sh holds the lock: that is a gate, and the stamp goes out. Run it
+  // through its shebang, as the real gate is (ps then shows /bin/bash), not as "bash <path>".
+  const stub = path.join(repo, "scripts/verify/run-merge-gate.sh");
+  fs.mkdirSync(path.dirname(stub), { recursive: true });
+  fs.writeFileSync(stub, ["#!/bin/bash", '. ' + JSON.stringify(LOCK_LIB), 'lock_take gate "run-merge-gate.sh --base dev/build" || exit 2', "bash " + JSON.stringify(PUSH_STD) + ' fixture "$1"', ""].join("\n"), { mode: 0o755 });
+  const gate = spawnSync(stub, [ref + ":" + ref], { cwd: repo, encoding: "utf8", env: lockEnv });
   assert.equal(gate.status, 0, output(gate));
   const sent = tag + "\t" + ref + "\n" + ok("rev-parse", "HEAD") + "\t" + ref + "^{}";
   assert.equal(stamps(), sent);
-  byHand(":" + ref);
+  // A push by hand still deletes no stamp.
+  const del = bash(repo, '"$0" fixture ":$1"', PUSH_STD, ref);
+  assert.equal(del.status, 1, output(del));
+  assert.match(del.stderr, /^PUSH-STAMP: .*held with kind push/m);
   assert.equal(stamps(), sent, "a push by hand deleted the stamp");
 });
 

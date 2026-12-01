@@ -118,6 +118,25 @@ if [ -n "${PARENTODO_DEV_LOCK_PATH:-}" ]; then
 fi
 # The kind is what the taker wrote. It tells a stamp push of run-merge-gate.sh from a push by hand; it is no proof that a gate ran.
 lock_kind="$(sed -n 's/^kind=//p' "$(lock_path)")"
+lock_pid="$(sed -n 's/^pid=//p' "$(lock_path)" | sed -n 1p)"
+# A lock taken by hand writes kind=gate too. A stamp push also asks the process table: only a live run-merge-gate.sh,
+# run from the root of the worktree that took the lock, makes the kind a gate, so a hand-taken lock cannot send a stamp as
+# if a gate recorded it. A bash -c or a copy outside a worktree wears the name without being the gate.
+gate_holds() {
+  local shown script cwd root want
+  [[ "$lock_pid" =~ ^[0-9]+$ ]] || return 1
+  shown="$(ps -ww -o args= -p "$lock_pid" 2>/dev/null)" || return 1
+  [[ " $shown " != *" -c "* ]] || return 1
+  [[ "$shown" =~ (^|[[:space:]])([^[:space:]]*/)?bash[[:space:]]+([^[:space:]]*scripts/verify/run-merge-gate\.sh)([[:space:]]|$) ]] || return 1
+  script="${BASH_REMATCH[3]}"
+  cwd="$(sed -n 's/^cwd=//p' "$(lock_path)" | sed -n 1p)"
+  [[ -n "$cwd" && -d "$cwd" ]] || return 1
+  root="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)" || return 1
+  [[ -n "$root" && "$(cd "$root" 2>/dev/null && pwd -P)" == "$(cd "$cwd" && pwd -P)" ]] || return 1
+  [[ "$script" = /* ]] || script="$cwd/$script"
+  want="$cwd/scripts/verify/run-merge-gate.sh"
+  [[ -f "$script" && "$(cd "$(dirname "$script")" && pwd -P)/$(basename "$script")" == "$(cd "$(dirname "$want")" && pwd -P)/$(basename "$want")" ]]
+}
 lead_id="$(sed -n 's/^lead=//p' "$(lock_path)" | tail -1)"
 # git push keeps the lock. The checks below must not: a process one of them leaves behind would hold it after the push.
 lock_drop
@@ -233,7 +252,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         [ -f "$stamp_tool" ] || refuse "HOOKS: scripts/verify/lib/gate-stamp.js is missing, so this push cannot show that $remote_ref is a stamp a merge gate recorded, at scripts/verify/lib/gate-stamp.js:1. Fix: git checkout dev/build -- scripts/verify/lib/gate-stamp.js"
         node "$stamp_tool" check "$remote_ref" "$local_sha" || refuse "PUSH-STAMP: this push writes $remote_ref on $remote, and what it sends (${local_sha:0:12}) is no stamp that a merge gate recorded under that name, so it would pass a tree that no gate ran on, at $remote_ref." \
           "Fix: in the lane worktree run scripts/verify/run-merge-gate.sh --push; it runs the gate and sends the stamp of that run itself."
-      fi ;;
+      fi
+      gate_holds || refuse "PUSH-STAMP: this push writes $remote_ref on $remote, and the dev/build lock is held with kind gate by a process that is not a merge gate (no live run-merge-gate.sh holds it), so a lock taken by hand would send a stamp no gate recorded, at $remote_ref." \
+        "Fix: in the lane worktree run scripts/verify/run-merge-gate.sh --push; it holds the lock as a gate and sends the stamp of that run itself." ;;
   esac
   case "$remote_ref" in
     refs/heads/dev/build) lead_only "$remote_ref" "$local_sha" ;;
