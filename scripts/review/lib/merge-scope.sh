@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 MERGE_ONLY_ROW=8
 MERGE_ONLY_DEPTH=0
+MERGE_ONLY_SEEN=""
 MERGE_FIRST=""
 
 merge_only_shape() {
@@ -42,6 +43,16 @@ merge_scope_rule() {
   fi
   merge_only_shape "$head" "$(field baseSha "$receipt")" "$what" || return 1
   first="$MERGE_FIRST"
+  # The same head judged at the same depth gives the same answer, and every re-entry re-walks the row; a row past the
+  # limit made the fallback paths of each level re-enter each other until the run took minutes. A refusal recorded here
+  # (newline-framed "<head> <depth>=<reason>") is replayed at once instead.
+  local key_entry="$head $MERGE_ONLY_DEPTH="
+  case $'\n'"$MERGE_ONLY_SEEN" in
+    *$'\n'"$key_entry"*)
+      SCOPE_REASON="${MERGE_ONLY_SEEN#*$'\n'"$key_entry"}"
+      SCOPE_REASON="${SCOPE_REASON%%$'\n'*}"
+      return 1 ;;
+  esac
   if [ "$MERGE_ONLY_DEPTH" -ge "$MERGE_ONLY_ROW" ]; then
     SCOPE_REASON="MERGE-ONLY: $what, and under it are more than $MERGE_ONLY_ROW merge-only receipts in a row with no receipt of a full range, at $receipt:1. Fix: get the lane reviewed as a whole and record --range \$(scripts/review-receipt.sh range) without --merge-only."
     return 1
@@ -64,5 +75,6 @@ merge_scope_rule() {
     MERGE-ONLY:*|SCOPE:*) SCOPE_REASON="$out" ;;
     *) SCOPE_REASON="MERGE-ONLY: $what, and its first parent ${first:0:12} is not covered from where the lane left dev/build (${fork:0:12}) by a receipt of its own: $out, at $receipt:1. Fix: get the lane head $first reviewed and recorded from that commit, or have the whole range reviewed and record it without --merge-only." ;;
   esac
+  MERGE_ONLY_SEEN="$MERGE_ONLY_SEEN"$'\n'"$key_entry${SCOPE_REASON//$'\n'/ }"
   return 1
 }
