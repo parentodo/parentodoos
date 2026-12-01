@@ -80,6 +80,7 @@ const USER_TEXT_FILES = [
   "Repositories/AuthRepository.swift",
   "App/CaptureFuzzyTodoIntent.swift",
   "App/CaptureExactTodoToolIntent.swift",
+  "App/ExactTodoCaptureLogic.swift",
   "App/OpenParentodoIntent.swift",
   "App/ParentodoAppShortcuts.swift",
   "Store/FamilyDataStoreActor.swift",
