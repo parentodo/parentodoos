@@ -50,7 +50,7 @@ rerecord() {
   fi
   [[ "$(field baseSha "$receipt")" =~ ^[0-9a-f]{40}$ ]] && [ "$(field headSha "$receipt")" = "$head" ] \
     || fail "$receipt does not name base and head $head as full SHAs, so it is no receipt record wrote, at $receipt:1"
-  args=(record --range "$(field baseSha "$receipt")..$head" --verdict "$(field verdict "$receipt")" --allow-non-head)
+  args=(record --migrate --range "$(field baseSha "$receipt")..$head" --verdict "$(field verdict "$receipt")" --allow-non-head)
   for key in reviewer reportPath author laneReportPath; do
     value="$(field "$key" "$receipt")"
     case "$value" in *\\*) fail "$receipt names $key with a backslash, which field() reads back changed, at $receipt:1. Fix: run record by hand with the value as the review used it." ;; esac
@@ -69,7 +69,7 @@ rerecord() {
   receipt_scope "$receipt" || fail "$SCOPE_REASON"
   [ "$RECEIPT_SCOPE" != merge ] || args+=(--merge-only)
   tmp="$(mktemp -d "$store/.rerecord.XXXXXX")"
-  PARENTODO_REVIEW_RECEIPTS_DIR="$tmp" "$BASH" "$SCRIPT_DIR/review-receipt.sh" "${args[@]}" > /dev/null
+  PARENTODO_MIGRATE_FROM="$store" PARENTODO_REVIEW_RECEIPTS_DIR="$tmp" "$BASH" "$SCRIPT_DIR/review-receipt.sh" "${args[@]}" > /dev/null
   new="$tmp/${receipt##*/}"
   for key in $CARRIED; do
     old="$(field "$key" "$receipt")"

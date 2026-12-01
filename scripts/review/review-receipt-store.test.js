@@ -487,11 +487,11 @@ function toolRepo(t) {
   const head = commit(repo, "lane work");
   const own = path.join(repo, "scripts", "review", "review-receipt.sh");
   const tool = (script, args, cwd = repo) => spawnSync("bash", [script, ...args], { cwd, encoding: "utf8", env: gitEnv() });
-  const recordWith = (script, cwd = repo) => {
+  const recordWith = (script, cwd = repo, extra = []) => {
     const at = git(repo, "rev-parse", "HEAD");
     stampReport(repo, at);
     return tool(script, ["record", "--range", git(repo, "merge-base", "dev/build", "HEAD") + ".." + at, "--reviewer", REVIEWER, "--author", AUTHOR,
-      "--verdict", "APPROVE", "--report", path.join(repo, "report.md"), "--evidence", laneReport(repo, at)], cwd);
+      "--verdict", "APPROVE", "--report", path.join(repo, "report.md"), "--evidence", laneReport(repo, at), ...extra], cwd);
   };
   const moveDevBuildTool = (line) => {
     git(repo, "checkout", "-q", "dev/build");
@@ -523,6 +523,27 @@ test("record and import refuse a lane's copy of the tool once dev/build changed 
   assert.match(tool(own, ["import", bundle]).stderr, /TOOL-STALE: /);
   const current = recordWith(devBuildCopy());
   assert.equal(current.status, 0, current.stderr);
+});
+
+// A new receipt rule can block the receipts recorded before it (the K9a report copies needed a scratch-clone migration).
+// --migrate completes an existing receipt, and only that: it keeps every judged field and never records a new head.
+test("migrate completes an existing receipt from a stale tool and refuses a head that has none", (t) => {
+  const { repo, own, recordWith, moveDevBuildTool } = toolRepo(t);
+  assert.equal(recordWith(own).status, 0, "the lane's copy records while dev/build has not changed the tool");
+  moveDevBuildTool("newer rule");
+  git(repo, "checkout", "-q", "fix/lane");
+  const migrated = recordWith(own, repo, ["--migrate"]);
+  assert.equal(migrated.status, 0, migrated.stderr);
+  const at = git(repo, "rev-parse", "HEAD");
+  const receipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), at + ".json"), "utf8"));
+  assert.match(receipt.reportSha256 || "", /^[0-9a-f]{64}$/);
+  assert.equal(receipt.reviewer, REVIEWER);
+  assert.equal(receipt.verdict, "APPROVE");
+  commit(repo, "unreviewed work");
+  const noReceipt = recordWith(own, repo, ["--migrate"]);
+  assert.notEqual(noReceipt.status, 0, "a migration must not create a receipt");
+  assert.match(noReceipt.stderr, /MIGRATE: there is no receipt of /);
+  assert.match(recordWith(own).stderr, /TOOL-STALE: /, "a plain record still needs the current tool");
 });
 
 test("record and import refuse a lane's stale copy of the tool also when run from a subdirectory", (t) => {

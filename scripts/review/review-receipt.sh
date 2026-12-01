@@ -2,7 +2,8 @@
 # Review receipts: a merge is impossible without an APPROVE receipt.
 #
 #   record --range <base>..<head> --reviewer <id> --author <id> --verdict <APPROVE|REQUEST_CHANGES> \
-#          --report <path> --evidence <lane report> [--allow-non-head] [--merge-only]
+#          --report <path> --evidence <lane report> [--allow-non-head] [--merge-only] [--migrate]
+#          --migrate completes a receipt that already exists (same fields), adding the report copies a newer rule wants
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
 #   verify [--base <sha> [--range-base <sha>]] [--report] [<rev>]  # default rev: HEAD; --range-base: the start of the range rev landed in; --report also runs verify-report
@@ -71,6 +72,8 @@ source "$SCRIPT_DIR/lib/legacy-cutoff.sh"
 source "$SCRIPT_DIR/lib/report-store.sh"
 # shellcheck source=scripts/review/lib/merge-scope.sh
 source "$SCRIPT_DIR/lib/merge-scope.sh"
+# shellcheck source=scripts/review/lib/migrate-rule.sh
+source "$SCRIPT_DIR/lib/migrate-rule.sh"
 # shellcheck source=scripts/review/lib/verify-report.sh
 source "$SCRIPT_DIR/lib/verify-report.sh"
 
@@ -119,7 +122,7 @@ usage() {
 }
 
 cmd_record() {
-  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0 merge_only=0
+  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0 merge_only=0 migrate=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --range) [ $# -ge 2 ] || fail "--range needs a value"; range="$2"; shift 2 ;;
@@ -131,6 +134,7 @@ cmd_record() {
       --allow-non-head) allow_non_head=1; shift ;;
       --self) self=1; shift ;;
       --merge-only) merge_only=1; shift ;;
+      --migrate) migrate=1; shift ;;
       *) fail "unknown argument: $1" ;;
     esac
   done
@@ -144,7 +148,10 @@ cmd_record() {
   case "$verdict" in APPROVE|REQUEST_CHANGES) ;; *) fail "verdict must be APPROVE or REQUEST_CHANGES" ;; esac
   [ -f "$report" ] || fail "report path does not exist: $report"
   [ -z "$evidence" ] || [ -f "$evidence" ] || fail "evidence path does not exist: $evidence"
-  tool_current_rule || fail "$RULE_REASON"
+  # --migrate only completes a receipt that already exists: it adds the report copies a new rule wants to a review that
+  # was recorded before the rule, from a tool that may predate it. Every judged field must match that receipt, so it can
+  # never turn a stale tool into a new judgment. Normal records still need the current tool.
+  [ "$migrate" -eq 1 ] || tool_current_rule || fail "$RULE_REASON"
 
   local base head base_sha head_sha
   base="${range%%..*}"
@@ -156,6 +163,7 @@ cmd_record() {
     fail "range head $head_sha is not this worktree's HEAD; pass --allow-non-head to record it anyway"
   fi
   [ -n "$base_sha" ] || fail "could not resolve base $base"
+  [ "$migrate" -eq 0 ] || migrate_rule "$self" "$head_sha" "$base_sha" "$reviewer" "$author" "$verdict"
   record_link_rules "$base_sha" "$head_sha" "$self" "$verdict" || fail "$CHAIN_REASON"
   if ! is_ancestor "$base_sha" "$head_sha"; then
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
