@@ -130,6 +130,8 @@ test("no receipt rule names a commit sha outside the named pins, and LEGACY_BEFO
   const copies = [];
   for (const file of shellFiles) {
     fs.readFileSync(file, "utf8").split("\n").forEach((text, i) => {
+      // A rule names a sha in code; a full-line comment may cite a commit as evidence (the merge-shape replay notes do).
+      if (/^\s*#/.test(text)) return;
       if (!namedPin.test(text) && sha.test(text)) copies.push(`${path.relative(repoRoot, file)}:${i + 1} ${text.match(sha)[0]}`);
     });
   }
@@ -475,6 +477,9 @@ test("import refuses a human reviewer's receipt when an agent session imports it
 function toolRepo(t) {
   const repo = makeRepo(t);
   fs.cpSync(__dirname, path.join(repo, "scripts", "review"), { recursive: true });
+  // record's clean-tree check runs the verify tree-bytes helper beside the tool, so the lane's tool copy carries it.
+  fs.mkdirSync(path.join(repo, "scripts", "verify", "lib"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "..", "verify", "lib", "tree-bytes.js"), path.join(repo, "scripts", "verify", "lib", "tree-bytes.js"));
   git(repo, "add", "-A");
   git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "tool");
   git(repo, "branch", "dev/build");

@@ -28,6 +28,10 @@ chain_link_ok() {
   [ "$(field verdict "$f")" = APPROVE ] || { CHAIN_REASON="link $f is not APPROVE"; return 1; }
   [[ "$b" =~ ^[0-9a-f]{40}$ ]] && [[ "$h" =~ ^[0-9a-f]{40}$ ]] || { CHAIN_REASON="link $f names no full base and head SHA"; return 1; }
   chain_named "$f" "$h" || { CHAIN_REASON="link $f is not named for its head $h"; return 1; }
+  # A merge-only link is valid only where merge_scope_rule says so (its first parent has its own receipt); a row of
+  # merge-only receipts is fine, but one over a lane with no receipt is not.
+  receipt_scope "$f" || { CHAIN_REASON="$SCOPE_REASON"; return 1; }
+  if [ "$RECEIPT_SCOPE" = merge ]; then merge_scope_rule "$f" "$h" || { CHAIN_REASON="$SCOPE_REASON"; return 1; }; fi
   { [ "$b" != "$h" ] && is_ancestor "$b" "$h"; } || { CHAIN_REASON="link $f: its base is not below its head"; return 1; }
   if is_self_receipt "$f"; then
     [ -z "$(independent_rejection "$h")" ] || { CHAIN_REASON="an independent receipt rejects ${h:0:12}"; return 1; }

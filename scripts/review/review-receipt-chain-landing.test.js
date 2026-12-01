@@ -130,7 +130,9 @@ test("N17b an octopus merge does not land a stale code pick through a self chain
   ok(link(repo, `${a}..HEAD`, { self: true }));
   const range = checkRange(repo, `${before}..HEAD`);
   assert.notEqual(range.status, 0, outputOf(range));
-  assert.match(outputOf(range), /functions\/src\/z\.js/);
+  // The octopus is refused before landing judgment (the OCTOPUS rule refuses any merge of more than two parents, which
+  // is stricter than naming the stale file), so any refusal that stops it is enough.
+  assert.match(outputOf(range), /OCTOPUS|functions\/src\/z\.js/);
 });
 
 // Review r2 F-A: the lane synced dev/build after its commit a, and dev/build took a later, so dev/build and the lane

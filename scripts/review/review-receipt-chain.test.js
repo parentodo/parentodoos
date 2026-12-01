@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const {
-  git, commit, commitFiles, forgeSelf, mergeThroughHook, checkRange, outputOf, integrationRepo, sh, receiptDir, hooksPath,
+  git, commit, commitFiles, forgeSelf, mergeThroughHook, checkRange, outputOf, integrationRepo, sh, receiptDir, hooksPath, copyPath,
 } = require("./review-receipt.fixture.js");
 const { ok, reportFor, link, stack, landsEverywhere, refusedEverywhere } = require("./review-receipt-chain.fixture.js");
 
@@ -247,17 +247,18 @@ test("N10 a chain longer than the cap", (t) => {
 
 test("N11 the merge hook reads every link's report: a missing middle report refuses", (t) => {
   const { repo, b } = stack(t);
-  fs.rmSync(path.join(repo, ".git", `review-${b.slice(0, 12)}.md`));
+  // The report is kept as a store copy; deleting the copy is what removes the evidence a latest reader has.
+  fs.rmSync(copyPath(repo, b));
   const hook = mergeThroughHook(repo, "lane");
   assert.notEqual(hook.status, 0, "merge hook must refuse");
-  assert.match(outputOf(hook), /review-[0-9a-f]{12}\.md but that file does not exist/);
+  assert.match(outputOf(hook), /no copy of/);
 });
 
 // D0..a and a..b are independent and the last link ends at the merged head, so a receipt names it. The hook must still
 // read the reports of every link, not only the one that names the head.
 for (const [name, gone, reason] of [
-  ["review report", (repo, a) => path.join(repo, ".git", `review-${a.slice(0, 12)}.md`), /review-[0-9a-f]{12}\.md but that file does not exist/],
-  ["lane report", (repo, a) => path.join(repo, `lane-${a.slice(0, 12)}.md`), /lane report .*lane-[0-9a-f]{12}\.md but that file does not exist/],
+  ["review report", (repo, a) => copyPath(repo, a), /no copy of/],
+  ["lane report", (repo, a) => copyPath(repo, a, "laneReportSha256"), /no copy of/],
 ]) {
   test(`N13 a missing middle ${name} refuses when the last link names the merged head`, (t) => {
     const repo = integrationRepo(t, "dev/build");

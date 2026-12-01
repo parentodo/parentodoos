@@ -377,6 +377,15 @@ verify_with() {
         continue
       fi
     fi
+    # A lane that folded the base into itself is covered only by a receipt that starts at the merged-in base commit, so
+    # dev/build fast-forwarded onto such a lane cannot be covered by an ancestor-based receipt. The range base here is
+    # the folded-in base (it is on the line), while the merge's first parent is the lane's side. A merge-only receipt is
+    # exempt here: merge_scope_rule judges it against the lane's own receipt.
+    if [ -n "${merged_parent:-}" ] && [ "$shape" = lane ] && on_integration_line "${merged_parent}" \
+      && [ "$(field scope "$file")" != merge ] && [ "$r_base" != "$merged_parent" ]; then
+      base_fail="${base_fail:-$file}"
+      continue
+    fi
     if [ "$r_verdict" != "APPROVE" ]; then
       verdict_fail="${verdict_fail:-$file}"
       continue
