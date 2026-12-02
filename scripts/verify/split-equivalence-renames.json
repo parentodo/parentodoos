@@ -1124,6 +1124,6 @@
     "from": "js: the account deletion files run one file at a time",
     "to": "js: the account deletion files run one file at a time, each after the emulator goes quiet",
     "reason": "Row 5 flake: serializing the three files in one node --test call did not fix it, so each file now runs in its own call after wait-emulator-quiet.js. Same test, stronger claim, pinned by the rename.",
-    "commit": "0000000"
+    "commit": "3d6374c4f700b2f35109d5e140a767dde4f85b05"
   }
 ]
