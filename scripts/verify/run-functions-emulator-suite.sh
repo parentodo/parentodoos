@@ -96,7 +96,7 @@ emulator_lease_take "$OFFSET" "functions emulator suite" "$AUTH_PORT" "$FIRESTOR
 
 printf -v TEST_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${TESTS[@]}"
 printf -v WARM_ARGS ' %q' "$SCRIPT_DIR/warm-emulator-triggers.js" "$EMULATOR_LOG" "$PROJECT"
-EMULATOR_ENV="env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AUTH_PORT FUNCTIONS_EMULATOR_HOST=127.0.0.1:$FUNCTIONS_PORT"
+EMULATOR_ENV="env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AUTH_PORT FUNCTIONS_EMULATOR_HOST=127.0.0.1:$FUNCTIONS_PORT PARENTODO_EMULATOR_LOG=$EMULATOR_LOG"
 LATER_RUN=""
 if [[ ${#LATER_TESTS[@]} -gt 0 ]]; then
   # The later files write, purge and anonymize the same kinds of documents, and the triggers they fire run after

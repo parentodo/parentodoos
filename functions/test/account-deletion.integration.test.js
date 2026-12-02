@@ -20,7 +20,16 @@ const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
 const { unlinkedClient, commitBootstrap, linkedToMissingFamily } = require("./client-bootstrap");
 const { createLifecycleOperation } = require("../src/lifecycle-operations-store");
 
+const { waitQuiet } = require("../../scripts/verify/wait-emulator-quiet.js");
+
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
+// Each test's seeds fire emulator triggers that may still run when the next test starts; a deletion that meets one
+// then defers to the sweeper and returns inProgress where the test expects completed (row 5 flake of 2026-12-01 and
+// 2026-12-02). The suite hands over its copy of the emulator log, and each test waits for the log to go quiet first.
+const EMULATOR_LOG = process.env.PARENTODO_EMULATOR_LOG || null;
+test.beforeEach(async () => {
+  if (EMULATOR_LOG) await waitQuiet(EMULATOR_LOG, 2000, 120000);
+});
 for (const name of ["FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST", "FUNCTIONS_EMULATOR_HOST"]) {
   if (!process.env[name]) throw new Error(`Emulator integration prerequisites missing: ${name}. Run scripts/verify/run-functions-emulator-suite.sh.`);
 }

@@ -52,7 +52,7 @@ test("every Firestore trigger is warmed before node --test, and a failed warm-up
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.invoked,
-    /env FIRESTORE_EMULATOR_HOST=127\.0\.0\.1:8150 \S+ \S+ node \S+\/warm-emulator-triggers\.js \S+parentodo-functions-suite-log\.\S+ parentodo-4e4c6 && env FIRESTORE_EMULATOR_HOST=127\.0\.0\.1:8150 \S+ \S+ node --test /,
+    /env(?: \S+)+ node \S+\/warm-emulator-triggers\.js \S+parentodo-functions-suite-log\.\S+ parentodo-4e4c6 && env(?: \S+)+ node --test /,
   );
 });
 
