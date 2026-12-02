@@ -179,7 +179,13 @@
 # No covered file changed after 5a765e6d, so the sync line moves to 07b16775.
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
-sync cf9859c5864551a69a6a4ef4508a73637c5f95e8
+# 2026-12-01 (lane guide-s2, S2): FamilyDataStore.swift gained the Guide switch (guideAvailability at :83)
+# and its init argument (:172), and Models/GuideCreationItems.swift's unended(guide:) gained a timeZone argument
+# that FamilyDataStore.createFromGuide passes. None of the model's seams changed: the covered lineage didSet is
+# still the same two lines (:96-97, its cite moved by the two added lines), and the new value is production-identical
+# (calendar() is .current, the same zone the old default used). covered file(s) were read against the model; the
+# model was not changed.
+sync 684b4f3f3897aca7bd30082e03f54fcbc14233b0
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

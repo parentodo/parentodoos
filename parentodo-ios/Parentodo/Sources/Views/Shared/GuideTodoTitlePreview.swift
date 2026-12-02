@@ -9,10 +9,6 @@ struct GuideTodoTitlePreview: View {
     var onPrimary: (() -> Void)?
     var onClose: () -> Void
 
-    private var sortedItems: [GuideItem] {
-        guide.items.sorted { $0.sortOrder < $1.sortOrder }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
@@ -68,7 +64,7 @@ struct GuideTodoTitlePreview: View {
             .dsText(.body, ink: .heading)
             .accessibilityAddTraits(.isHeader)
 
-            ForEach(sortedItems, id: \.id) { item in
+            ForEach(guide.orderedItems, id: \.id) { item in
                 DSListRow(item.displayTitle, style: .guideDetail) {
                     DSCheckBadge(.small)
                 } trailing: {

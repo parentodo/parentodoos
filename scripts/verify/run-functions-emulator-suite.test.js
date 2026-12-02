@@ -52,8 +52,21 @@ test("every Firestore trigger is warmed before node --test, and a failed warm-up
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.invoked,
-    /env FIRESTORE_EMULATOR_HOST=127\.0\.0\.1:8150 \S+ \S+ node \S+\/warm-emulator-triggers\.js \S+parentodo-functions-suite-log\.\S+ parentodo-4e4c6 && env FIRESTORE_EMULATOR_HOST=127\.0\.0\.1:8150 \S+ \S+ node --test /,
+    /env(?: \S+)+ node \S+\/warm-emulator-triggers\.js \S+parentodo-functions-suite-log\.\S+ parentodo-4e4c6 && env(?: \S+)+ node --test /,
   );
+});
+
+// Row 5 of the Guide gate failed twice on account-deletion.integration.test.js (different tests) with the callable
+// returning inProgress. Each later file runs in its own node --test call, and the emulator must go quiet between them.
+test("the account deletion files run one file at a time, each after the emulator goes quiet", () => {
+  const result = runWithFakeFirebase(["--port-offset", "70"]);
+  assert.equal(result.status, 0, result.stderr);
+  for (const file of ["family-purge", "account-deletion", "formal-account-deletion-replay"]) {
+    assert.ok(result.invoked.includes(`node --test test/${file}.integration.test.js`), file);
+    assert.doesNotMatch(result.invoked, /--test [^;&]*' '/, "an empty argument reaches node");
+  }
+  assert.match(result.invoked, /node \S*wait-emulator-quiet\.js \S*parentodo-functions-suite-log\.\S+/);
+  assert.ok(result.invoked.indexOf("node --test test/family-purge") < result.invoked.indexOf("wait-emulator-quiet"), "the quiet wait comes after the file");
 });
 
 test("a failing emulator run fails the script through the output copy the warm-up reads", () => {

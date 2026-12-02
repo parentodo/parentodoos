@@ -70,17 +70,26 @@ struct GuideDesignCaptureRenderTests {
     private func assignment(
         _ guide: Guide, selected: FamilyMemberInfo?, showDatePicker: Bool = false
     ) -> some View {
-        GuideAssignmentView(
-            guide: guide,
-            availableChildren: [Self.child, Self.childWithoutBirthDate],
+        let items = selected == nil ? [] : resolvedItems(guide)
+        let preview = GuidePreview(
             isSchoolGuide: guide.anchorType == .schoolEntryDate,
+            anchorIsReady: true,
+            anchorDate: nil,
             entryYearDisplay: selected == nil ? nil : "2026年4月",
             entryYearAdjustmentDisplay: "",
-            resolvedItems: selected == nil ? [] : resolvedItems(guide),
+            items: items,
+            futureItemCount: items.count { !$0.isPast }
+        )
+        return GuideAssignmentView(
+            guide: guide,
+            availableChildren: [Self.child, Self.childWithoutBirthDate],
+            preview: selected == nil ? nil : preview,
+            birthDateTexts: [:],
+            latestBirthDate: Self.child.birthDate ?? Date(timeIntervalSince1970: 0),
             isSaving: false,
             selectedChild: .constant(selected),
             showDatePicker: .constant(showDatePicker),
-            pickedDate: .constant(Self.child.birthDate ?? .now),
+            pickedDate: .constant(Self.child.birthDate ?? Date(timeIntervalSince1970: 0)),
             entryYearAdjust: .constant(0),
             onClose: {},
             onSave: {}
@@ -100,9 +109,10 @@ struct GuideDesignCaptureRenderTests {
     func onboardingSelection() throws {
         let state = OnboardingState()
         state.step = .guideSelection
-        try capture(GuideSelectionView(state: state, onBack: {}, onComplete: {}), name: "10_onboarding03")
+        let guides = FamilyDataStore().guides
+        try capture(GuideSelectionView(state: state, guides: guides, onBack: {}, onComplete: {}), name: "10_onboarding03")
         state.selectedGuides = [try guide().id]
-        try capture(GuideSelectionView(state: state, onBack: {}, onComplete: {}), name: "10_onboarding03_selected")
+        try capture(GuideSelectionView(state: state, guides: guides, onBack: {}, onComplete: {}), name: "10_onboarding03_selected")
     }
 
     @Test("10 Guide card without a photo")

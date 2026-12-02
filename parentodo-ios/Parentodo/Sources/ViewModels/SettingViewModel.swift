@@ -11,15 +11,6 @@ final class SettingViewModel {
     private var confirmedLeaveMemberID: String?
     enum DestructiveAction: Equatable { case logout, leaveFamily }
 
-    struct GuidePresentationRow: Identifiable {
-        let id: String
-        let record: GuideRecord
-        let icon: String
-        let title: String
-        let subjectSummary: String
-        let hasPendingUpgrade: Bool
-    }
-
     var showLogoutConfirmation = false
     var confirmationAction: DestructiveAction = .logout
     var logoutError: String?

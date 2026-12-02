@@ -61,11 +61,21 @@ struct BottomBarCaptureTests {
     @Test("Guide selection, nothing chosen and chosen")
     func guideSelection() throws {
         try capture(
-            GuideSelectionView(state: guideState(selected: false), onBack: {}, onComplete: {}),
+            GuideSelectionView(
+                state: guideState(selected: false),
+                guides: FamilyDataStore().guides,
+                onBack: {},
+                onComplete: {}
+            ),
             name: "guide_selection_disabled"
         )
         try capture(
-            GuideSelectionView(state: guideState(selected: true), onBack: {}, onComplete: {}),
+            GuideSelectionView(
+                state: guideState(selected: true),
+                guides: FamilyDataStore().guides,
+                onBack: {},
+                onComplete: {}
+            ),
             name: "guide_selection"
         )
     }

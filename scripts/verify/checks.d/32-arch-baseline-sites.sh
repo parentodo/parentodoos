@@ -8,8 +8,9 @@
 # architecture checker, so a count set below the real number of sites fails at commit time, not later in Xcode.
 # 11-architecture.sh --staged looks only at Swift files, so this entry runs it on the whole tree.
 set -euo pipefail
-# run-checks: dynamic scripts/verify/checks.d/32-arch-baseline-sites.sh:29 "$check" -> scripts/verify/checks.d/11-architecture.sh
-# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:73 "$binary" -> none
+# run-checks: dynamic scripts/verify/checks.d/32-arch-baseline-sites.sh:30 "$check" -> scripts/verify/checks.d/11-architecture.sh
+# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:85 "$binary" -> none
+# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:32 swift -> none
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in

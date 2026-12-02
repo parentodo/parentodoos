@@ -9,7 +9,12 @@ struct GuideSelectionViewRenderTests {
     @MainActor func emptySelectionRender() {
         let state = OnboardingState()
         state.step = .guideSelection
-        let view = GuideSelectionView(state: state, onBack: {}, onComplete: {})
+        let view = GuideSelectionView(
+            state: state,
+            guides: FamilyDataStore().guides,
+            onBack: {},
+            onComplete: {}
+        )
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -19,7 +24,12 @@ struct GuideSelectionViewRenderTests {
         let state = OnboardingState()
         state.step = .guideSelection
         state.selectedGuides = ["us_ca_kindergarten_launch"]
-        let view = GuideSelectionView(state: state, onBack: {}, onComplete: {})
+        let view = GuideSelectionView(
+            state: state,
+            guides: FamilyDataStore().guides,
+            onBack: {},
+            onComplete: {}
+        )
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -85,8 +95,10 @@ struct GuideContentsRenderTests {
             availableChildren: [child],
             selectedChild: .constant(child),
             showDatePicker: .constant(false),
-            pickedDate: .constant(.now),
-            entryYearAdjust: .constant(0)
+            pickedDate: .constant(Date(timeIntervalSince1970: 0)),
+            entryYearAdjust: .constant(0),
+            birthDateTexts: [:],
+            latestBirthDate: Date(timeIntervalSince1970: 0)
         )
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)

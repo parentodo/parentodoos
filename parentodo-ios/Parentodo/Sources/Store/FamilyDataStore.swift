@@ -80,6 +80,8 @@ final class FamilyDataStore {
     @ObservationIgnored var clock: () -> Date
     /// Device calendar with its time zone, injected so a test can simulate a flight.
     @ObservationIgnored var calendar: () -> Calendar
+    /// The one Guide switch. Read only by the `guides` getter; the engine never reads it.
+    let guideAvailability: GuideAvailability
 
     // Raw data
     var authoritativeTodos: [Todo] = []
@@ -167,13 +169,15 @@ final class FamilyDataStore {
         familyRepo: FamilyRepositoryProtocol? = nil,
         userRepo: UserRepositoryProtocol? = nil,
         clock: @escaping () -> Date = Date.init,
-        calendar: @escaping () -> Calendar = { .current }
+        calendar: @escaping () -> Calendar = { .current },
+        guideAvailability: GuideAvailability = .offered
     ) {
         self.todoRepo = todoRepo ?? TodoRepository()
         self.familyRepo = familyRepo ?? FamilyRepository()
         self.userRepo = userRepo ?? UserRepository()
         self.clock = clock
         self.calendar = calendar
+        self.guideAvailability = guideAvailability
         self.availableGuides = GuideLoader.loadAll()
         self.hiddenHomeCategories = Self.loadHiddenHomeCategories()
         observeTimeEnvironmentChanges()

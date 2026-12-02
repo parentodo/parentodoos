@@ -239,7 +239,7 @@ struct NewEditPersistenceTests {
         // The May 2026 window must still lie ahead of the form's today (SR-074).
         let vm = NewEditViewModel(store: store, today: Date(timeIntervalSince1970: 1_777_636_800))
         vm.title = "Guide Todo"
-        vm.selectGuide(guide)
+        vm.selectGuide(guide.id)
         vm.selectChip(.month(year: 2026, month: 5))
         vm.selectPortion(.mid)
 

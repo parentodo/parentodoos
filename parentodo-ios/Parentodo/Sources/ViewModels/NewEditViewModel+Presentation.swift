@@ -27,12 +27,12 @@ extension NewEditViewModel {
     }
 
     struct GuideDisplayItem: Identifiable {
-        let record: GuideRecord
+        let summary: GuideSubscriptionSummary
         let title: String
         let icon: String
 
         var id: String {
-            record.id
+            summary.id
         }
     }
 
@@ -69,28 +69,15 @@ extension NewEditViewModel {
     }
 
     var guideDisplayItems: [GuideDisplayItem] {
-        store.activeGuides.compactMap { record in
-            guard let guide = store.availableGuides.first(
-                where: { $0.id == record.sourceGuideId }
-            ) else {
-                return nil
-            }
-            return GuideDisplayItem(
-                record: record,
-                title: guide.displayTitle,
-                icon: guide.icon
-            )
+        (store.guides?.subscribed ?? []).compactMap { summary in
+            guard let title = summary.title, let icon = summary.icon else { return nil }
+            return GuideDisplayItem(summary: summary, title: title, icon: icon)
         }
     }
 
     var monthChips: [DateChipCategory] {
-        let maxEnd: String? = {
-            guard let guideId = selectedGuide?.id else { return nil }
-            return store.todos
-                .filter { $0.guideId == guideId && $0.status.isActive }
-                .map(\.windowEnd)
-                .max()
-        }()
+        let guideID: String? = selectedGuide?.id
+        let maxEnd = guideID.flatMap { store.guides?.maxActiveWindowEnd(for: $0) }
         return DateSelection.monthChips(guideMaxWindowEnd: maxEnd, calendar: calendar)
     }
 

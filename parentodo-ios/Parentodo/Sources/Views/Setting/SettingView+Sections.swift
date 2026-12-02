@@ -31,11 +31,11 @@ extension SettingView {
                 .opacity(otherSectionOpacity)
                 SettingActiveGuidesSection(
                     rows: activeGuideRows,
-                    onUpgrade: { record in
-                        Task { await approveGuideUpgrade(record) }
+                    onUpgrade: { recordID in
+                        Task { await approveGuideUpgrade(recordID) }
                     },
-                    onRemove: { record in
-                        Task { await unsubscribeGuide(record) }
+                    onRemove: { recordID in
+                        Task { await unsubscribeGuide(recordID) }
                     }
                 )
                 .opacity(otherSectionOpacity)
@@ -60,12 +60,8 @@ extension SettingView {
         isEditingPeriodOrder ? DSOpacity.disabled : 1
     }
 
-    private var activeGuideRows: [SettingViewModel.GuidePresentationRow] {
-        viewModel?.guidePresentationRows(
-            records: store.activeGuides,
-            availableGuides: store.availableGuides,
-            membersById: store.membersById
-        ) ?? []
+    private var activeGuideRows: [GuidePresentationRow] {
+        store.guides?.presentationRows() ?? []
     }
 
     private var premiumPlanSection: some View {

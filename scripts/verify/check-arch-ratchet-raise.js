@@ -22,13 +22,15 @@ const SOURCES = "parentodo-ios/Parentodo/Sources/";
  * Entries that are new or whose count went up, as violation lines.
  * renames maps a path below Sources/ to the path it was renamed from.
  */
-function raised(baseText, headText, renames = new Map()) {
+function raised(baseText, headText, renames = new Map(), newRuleIDs = new Set()) {
   const base = JSON.parse(baseText).rules || {};
   const head = JSON.parse(headText).rules || {};
   const duplicate = duplicateProblem(headText);
   if (duplicate) return [duplicate];
   const problems = [];
   for (const ruleID of Object.keys(head).sort()) {
+    // A rule the same commit adds has no old sites to go down, so its baseline is written from today's tree.
+    if (!base[ruleID] && newRuleIDs.has(ruleID)) continue;
     const was = base[ruleID] || {};
     for (const file of Object.keys(head[ruleID]).sort()) {
       const from = renames.get(file);
@@ -162,20 +164,45 @@ function baseCommits(root, env) {
   return { commits: landing.commits };
 }
 
-/** The baseline text at a revision spec such as "HEAD:" or ":" (the index), or null when it has none. */
-function baselineAt(root, prefix) {
-  const spec = `${prefix}${BASELINE}`;
+/** The text of a file at a revision spec such as "HEAD:" or ":" (the index), or null when it has none there. */
+function fileAt(root, prefix, file) {
+  const spec = `${prefix}${file}`;
   return succeeds(root, ["cat-file", "-e", spec]) ? git(root, ["show", spec]) : null;
 }
 
-// The problems of head against one older copy of the baseline (null: none there yet). diffArgs list the renames.
-function judge(root, base, head, diffArgs) {
+function baselineAt(root, prefix) {
+  return fileAt(root, prefix, BASELINE);
+}
+
+const RULE_SET = "parentodo-ios/ArchitectureRules/Sources/architecture-check/LayerConfig+Sources.swift";
+
+/** The ids in LayerConfig.ratchetedRuleIDs, or an empty set when the file has none. */
+function ratchetedRuleIDs(text) {
+  const decl = text ? /ratchetedRuleIDs\s*:\s*Set<String>\s*=\s*\[/.exec(text) : null;
+  if (!decl) return new Set();
+  const block = text.slice(decl.index, text.indexOf("]", decl.index) + 1);
+  return new Set([...block.matchAll(/"([A-Z][A-Z0-9_]{2,})"/g)].map(([, id]) => id));
+}
+
+/**
+ * The rule ids the landing newly puts in ratchetedRuleIDs. Only these may bring a baseline entry in the same
+ * commit: a rule id quoted in some source but already ratcheted keeps its old, shrinking baseline.
+ */
+function newlyRatchetedRuleIDs(baseText, headText) {
+  const ids = ratchetedRuleIDs(headText);
+  for (const id of ratchetedRuleIDs(baseText)) ids.delete(id);
+  return ids;
+}
+
+// The problems of head against one older copy of the baseline (null: none there yet). diffArgs list the renames;
+// ruleTexts hold the rule-set file at the base and at the head.
+function judge(root, base, head, diffArgs, ruleTexts) {
   if (base === null) {
     const duplicate = duplicateProblem(head);
     return duplicate ? [duplicate] : [];
   }
   const renames = parseRenames(git(root, [...diffArgs, "--", SOURCES]));
-  return raised(base, head, renames);
+  return raised(base, head, renames, newlyRatchetedRuleIDs(ruleTexts.base, ruleTexts.head));
 }
 
 function run(mode, root, env) {
@@ -183,7 +210,8 @@ function run(mode, root, env) {
     if (!succeeds(root, ["rev-parse", "--verify", "--quiet", "HEAD"])) return { problems: [] };
     const head = baselineAt(root, ":");
     if (head === null) return { problems: [] };
-    return { problems: judge(root, baselineAt(root, "HEAD:"), head, ["diff", "--cached", "-M", "--name-status", "-z", "HEAD"]) };
+    const ruleTexts = { base: fileAt(root, "HEAD:", RULE_SET), head: fileAt(root, ":", RULE_SET) };
+    return { problems: judge(root, baselineAt(root, "HEAD:"), head, ["diff", "--cached", "-M", "--name-status", "-z", "HEAD"], ruleTexts) };
   }
   if (mode !== "--all") return { usage: true };
   const found = baseCommits(root, env);
@@ -191,7 +219,8 @@ function run(mode, root, env) {
   const file = path.join(root, BASELINE);
   const head = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
   if (head === null) return { problems: [] };
-  const problems = found.commits.flatMap((commit) => judge(root, baselineAt(root, `${commit}:`), head, ["diff", "-M", "--name-status", "-z", commit]));
+  const headRules = fs.existsSync(path.join(root, RULE_SET)) ? fs.readFileSync(path.join(root, RULE_SET), "utf8") : null;
+  const problems = found.commits.flatMap((commit) => judge(root, baselineAt(root, `${commit}:`), head, ["diff", "-M", "--name-status", "-z", commit], { base: fileAt(root, `${commit}:`, RULE_SET), head: headRules }));
   return { problems: [...new Set(problems)] };
 }
 

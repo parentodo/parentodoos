@@ -77,7 +77,7 @@ struct NewEditSelectionTests {
         store.activeGuides = [guide]
 
         let vm = NewEditViewModel(store: store)
-        vm.selectGuide(guide)
+        vm.selectGuide(guide.id)
 
         #expect(vm.selectedGuide?.id == "guide-1")
         #expect(

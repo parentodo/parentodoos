@@ -75,7 +75,7 @@ if violations.isEmpty {
     exit(0)
 } else {
     print("error: [Architecture] ❌ \(violations.count) violation(s). Fix all [ARCH:*] errors above before building.")
-    print("error: [Architecture] Dependency flow: Views → ViewModels → Repositories → Firebase")
+    print("error: [Architecture] Dependency flow: Views → ViewModels → Store → Repositories → Firebase")
     print("error: [Architecture] Rules: parentodo-ios/ArchitectureRules/Sources/architecture-check/LayerRule.swift; per-layer tables: LayerConfig*.swift; ratchet: scripts/verify/arch-ratchet-baseline.json")
     exit(1)
 }

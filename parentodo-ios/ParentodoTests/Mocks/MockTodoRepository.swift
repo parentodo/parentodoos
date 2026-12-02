@@ -35,6 +35,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedActorMemberId: String?
     var capturedGuide: Guide?
     var capturedOccurredOn: String?
+    var capturedGuideMemberPairs: [(guideId: String, memberId: String)] = []
 
     func createFromGuide(
         familyId: String,
@@ -49,6 +50,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedGuide = guide
         capturedMemberId = memberId
         capturedActorMemberId = actorMemberId
+        capturedGuideMemberPairs.append((guide.id, memberId))
     }
     func queueGuideCreate(
         familyId: String,

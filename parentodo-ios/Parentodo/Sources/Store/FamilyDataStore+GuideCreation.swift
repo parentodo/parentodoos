@@ -22,7 +22,13 @@ extension FamilyDataStore {
         // and the assignment screen disables Save for them. This runs before the GR-05 anchor and
         // GR-10 range checks, which only the drain makes, so an all-ended add with another anchor
         // shows S-6 here, while the same add queued earlier and sent late is refused.
-        let unendedGuide = GuideCreationItems.unended(guide, anchorDate: anchorDate, today: clock().isoDateString)
+        let timeZone = calendar().timeZone
+        let unendedGuide = GuideCreationItems.unended(
+            guide,
+            anchorDate: anchorDate,
+            today: clock().isoDateString(in: timeZone),
+            timeZone: timeZone
+        )
         guard !unendedGuide.items.isEmpty else {
             guideEndedNotices.record(
                 GuideEndedNotice(familyId: familyId, guideId: guide.id, guideTitle: guide.displayTitle)

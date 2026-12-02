@@ -20,6 +20,8 @@ import SwiftSyntax
 //   CivilMonthRules     Foundation year and month arithmetic, RecurrenceRule and month component moves outside
 //                       Models/CivilMonthMath.swift
 //   ViewDriftRules      ViewModel instantiation, store writes, accessibility ids
+//   UIBoundaryRules     Guide state, repository access, date and domain calculation, and FamilyDataStore
+//                       extensions outside their allow lists
 // =============================================================================
 
 final class ArchitectureVisitor: SyntaxVisitor {
@@ -54,11 +56,31 @@ final class ArchitectureVisitor: SyntaxVisitor {
         DeclarationRules.checkClassAnnotation(node, context: context)
         LayerBoundaryRules.checkClassConformsToView(node, context: context)
         DeclarationRules.checkDeinitCleanup(node, context: context)
+        UIBoundaryRules.checkViewDeclaration(
+            node.name.text, inheritance: node.inheritanceClause, at: node, context: context
+        )
+        return .visitChildren
+    }
+
+    override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+        UIBoundaryRules.checkViewDeclaration(
+            node.name.text, inheritance: node.inheritanceClause, at: node, context: context
+        )
+        return .visitChildren
+    }
+
+    override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
+        UIBoundaryRules.checkViewDeclaration(
+            node.name.text, inheritance: node.inheritanceClause, at: node, context: context
+        )
         return .visitChildren
     }
 
     override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
         DeclarationRules.checkActorDeinitCleanup(node, context: context)
+        UIBoundaryRules.checkViewDeclaration(
+            node.name.text, inheritance: node.inheritanceClause, at: node, context: context
+        )
         return .visitChildren
     }
 
@@ -117,21 +139,34 @@ final class ArchitectureVisitor: SyntaxVisitor {
         if node.parent?.is(MemberAccessExprSyntax.self) != true {
             CivilMonthRules.checkReference(node, context: context)
         }
+        UIBoundaryRules.checkTypeReference(node.baseName.text, at: node, context: context)
+        UIBoundaryRules.checkIdentifier(node.baseName.text, at: node, context: context)
         return .visitChildren
     }
 
     override func visit(_ node: IdentifierTypeSyntax) -> SyntaxVisitorContinueKind {
         CivilMonthRules.checkTypeName(node.name, at: node, context: context)
+        UIBoundaryRules.checkTypeReference(node.name.text, at: node, context: context)
         return .visitChildren
     }
 
     override func visit(_ node: MemberTypeSyntax) -> SyntaxVisitorContinueKind {
         CivilMonthRules.checkTypeName(node.name, at: node, context: context)
+        UIBoundaryRules.checkTypeReference(node.name.text, at: node, context: context)
         return .visitChildren
     }
 
     override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
         CivilMonthRules.checkExtension(node, context: context)
+        UIBoundaryRules.checkExtension(node, context: context)
+        UIBoundaryRules.checkViewDeclaration(
+            node.extendedType.trimmedDescription, inheritance: node.inheritanceClause, at: node, context: context
+        )
+        return .visitChildren
+    }
+
+    override func visit(_ node: KeyPathExprSyntax) -> SyntaxVisitorContinueKind {
+        UIBoundaryRules.checkKeyPath(node, context: context)
         return .visitChildren
     }
 
@@ -160,6 +195,7 @@ final class ArchitectureVisitor: SyntaxVisitor {
         CallShapeRules.checkTapGestureOverControls(node, calleeName: calleeName, context: context)
         CallShapeRules.checkInlineClosureArgument(node, calleeName: calleeName, context: context)
         LayerBoundaryRules.checkRepositoryInstantiation(node, calleeName: calleeName, context: context)
+        UIBoundaryRules.checkLabeledCall(node, calleeName: calleeName, context: context)
         AccessibilityRules.checkInteractiveIdentifier(node, context: context)
         return .visitChildren
     }

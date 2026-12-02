@@ -61,6 +61,11 @@ struct Guide: Identifiable, Codable, Sendable {
         LocalizedTextResolver.resolve(localizedSubtitle, fallback: subtitle, locale: locale)
     }
 
+    /// The order every Guide surface lists the items in.
+    var orderedItems: [GuideItem] {
+        items.sorted { $0.sortOrder < $1.sortOrder }
+    }
+
     func isApplicable(to child: Child) -> Bool {
         switch anchorType {
         case .dueDate:

@@ -21,9 +21,9 @@ struct NewEditGuideSection: View {
                     ForEach(viewModel.guideDisplayItems) { item in
                         SelectableChip(
                             label: item.title,
-                            isSelected: viewModel.selectedGuide?.id == item.record.id
+                            isSelected: viewModel.selectedGuide?.id == item.id
                         ) {
-                            selectGuide(item.record)
+                            selectGuide(item.id)
                         }
                     }
                 }
@@ -32,9 +32,9 @@ struct NewEditGuideSection: View {
         }
     }
 
-    private func selectGuide(_ guide: GuideRecord?) {
+    private func selectGuide(_ guideRecordID: String?) {
         withAnimation(.spring(duration: 0.3)) {
-            viewModel.selectGuide(guide)
+            viewModel.selectGuide(guideRecordID)
         }
     }
 }
