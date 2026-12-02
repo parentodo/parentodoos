@@ -25,12 +25,12 @@ case "${1:-}" in
   --staged)
     source scripts/verify/lib/select.sh
     select_staged ARCH -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules'
-    # A staged rule or rule test must pass its own suite before the commit: the checker build below does not run the
-    # tests, and a rule the commit adds has no other gate until the merge gate.
+    # A staged rule or rule test must pass its own suite before the push: the checker build below runs no test, and
+    # a rule the push adds has no other gate until the merge gate.
     if ! git diff --cached --quiet -- "$package"; then
       test_output="$(swift test -c release --package-path "$package" 2>&1)" || {
         printf '%s\n' "$test_output" | tail -40
-        echo "ARCH: the ArchitectureRules rule tests fail, so a rule that no longer holds cannot be committed, at $package/Tests:1. Fix: run swift test -c release --package-path $package and repair the failing test or the rule it covers."
+        echo "ARCH: the ArchitectureRules rule tests fail, so a rule that no longer holds cannot pass this check, at $package/Tests:1. Fix: run swift test -c release --package-path $package and repair the failing test or the rule it covers."
         exit 1
       }
     fi ;;

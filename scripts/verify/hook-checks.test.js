@@ -283,8 +283,8 @@ test("11-architecture says to install Xcode when the checker is not built yet an
   assert.doesNotMatch(result.stdout, /does not build/);
 });
 
-// 11-architecture runs the rules package's own tests when the commit stages the package, so a rule whose tests fail
-// is refused at the commit that changes it. A commit that touches only the app sources runs no rule test.
+// 11-architecture runs the rules package's own tests when the staged content changes the package, so a rule whose
+// tests fail is refused at the push that changes it. A change to only the app sources runs no rule test.
 test("11-architecture runs the ArchitectureRules tests when the rules package is staged, and only then", (t) => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-check11-bin-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
