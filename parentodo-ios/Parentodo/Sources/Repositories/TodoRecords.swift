@@ -38,6 +38,9 @@ struct Todo: Identifiable, Sendable, Equatable {
     let pendingPurgeAt: Date?
     let previousStatus: TodoStatus?
 
+    /// A custom Todo edits its own fields; a Guide Todo takes its window and rule from the Guide (U26).
+    var isDetailsEditable: Bool { guideId == nil }
+
     init(
         id: String,
         guideId: String? = nil,
