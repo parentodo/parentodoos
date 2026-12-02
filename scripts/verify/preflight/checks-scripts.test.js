@@ -188,3 +188,69 @@ test("the script tests run without the MERGE_GATE of the preflight that starts t
   const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, MERGE_GATE: "true" }) });
   assert.match(result.stdout, /record: script_tests warn true false 1 script test files pass none/, result.stdout + result.stderr);
 });
+
+// Owner 2026-12-01: two people (an engineer and a designer whose agent writes app and docs code) do not need the gate
+// to re-run the harness self-tests on every landing. The gate trusts a matching stamp when the landing cannot change
+// the machinery those tests judge. Architecture checks still run in their own rows, and a stamp is writable, so a
+// harness change before the base always runs the whole set.
+function landingFixture(t, { changed, ref = "dev/build" }) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-trust-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => {
+    const result = spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8", env: sealedEnv() });
+    assert.equal(result.status, 0, args.join(" ") + ": " + result.stderr);
+    return result.stdout;
+  };
+  git("init", "-q", "-b", "main");
+  fs.mkdirSync(path.join(root, "scripts"));
+  fs.writeFileSync(path.join(root, "scripts", "counted.test.js"), 'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("ok", () => {});\n');
+  git("add", "-A");
+  git("commit", "-qm", "base");
+  if (ref) git("update-ref", `refs/heads/${ref}`, "HEAD");
+  git("checkout", "-q", "-b", "lane");
+  if (changed) {
+    fs.mkdirSync(path.dirname(path.join(root, changed)), { recursive: true });
+    fs.writeFileSync(path.join(root, changed), "struct Changed {}\n");
+    git("add", "-A");
+    git("commit", "-qm", "the lane changes " + changed);
+  }
+  const runs = path.join(root, ".git", "runs");
+  const script = [
+    "set -euo pipefail",
+    'info() { :; }; ok() { :; }; warn() { :; }; err() { :; }',
+    'record() { echo "record: $*"; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+  ].join("\n");
+  const run = (extra = {}) => {
+    const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, RUNS_FILE: runs, ...extra }) });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return result.stdout;
+  };
+  const count = () => (fs.existsSync(runs) ? fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length : 0);
+  return { root, run, count };
+}
+
+test("MERGE_GATE trusts a matching stamp when the landing changes no harness file", (t) => {
+  const f = landingFixture(t, { changed: "parentodo-ios/Parentodo/Sources/Models/Changed.swift" });
+  f.run();
+  assert.equal(f.count(), 1);
+  const gate = f.run({ MERGE_GATE: "true" });
+  assert.equal(f.count(), 1, "the gate re-ran the script tests over a matching stamp: " + gate);
+  assert.match(gate, /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
+});
+
+test("MERGE_GATE runs the script tests when the landing changes a harness file before the base", (t) => {
+  const f = landingFixture(t, { changed: "scripts/x.js" });
+  f.run();
+  const gate = f.run({ MERGE_GATE: "true" });
+  assert.equal(f.count(), 2, "a harness change ran no script test: " + gate);
+  assert.match(gate, /record: script_tests warn true false 1 script test files pass none/);
+});
+
+test("MERGE_GATE runs the script tests when no landing base can be found", (t) => {
+  const f = landingFixture(t, { changed: "parentodo-ios/Parentodo/Sources/Models/Changed.swift", ref: null });
+  f.run();
+  const gate = f.run({ MERGE_GATE: "true" });
+  assert.equal(f.count(), 2, "an unknown base skipped the script tests: " + gate);
+});
