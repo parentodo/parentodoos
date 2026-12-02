@@ -165,7 +165,7 @@ function workTreeEnvRefusal(setWords) {
     : null;
 }
 
-function setRefusal(setWords, keyword = false, program = "", gitVerb = "") {
+function setRefusal(setWords, keyword = false, program = "") {
   const configEnv = setWords.find((word) => GIT_CONFIG_ENV.test(word));
   if (configEnv) {
     return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
@@ -181,11 +181,10 @@ function setRefusal(setWords, keyword = false, program = "", gitVerb = "") {
   if (setWords.some((word) => GIT_ATTR_SOURCE_ENV.test(word))) return configTrust("'GIT_ATTR_SOURCE' (it reads the attributes of another tree)");
   // A git command judges its own prefix after the rule of its action (workTreeEnvRefusal), so a branch move or a raw
   // push keeps its name and advice; every other program that could pass the env to git refuses here.
-  const isGit = program === "git" || program.endsWith("/git");
-  // A ref-moving git verb is judged by checkLeadBranch, which reads the worktree the command names; every other git
-  // command, and every other program that could pass the env to git, refuses here.
-  const judgedByLeadRule = isGit && /^(reset|checkout|switch|branch|update-ref)$/.test(gitVerb);
-  if (!judgedByLeadRule && setWords.some((word) => GIT_WORK_TREE_ENV.test(word))) return configTrust("'GIT_WORK_TREE' (it points git, and the clean-tree checks, at another folder)");
+  // A git command judges its own GIT_WORK_TREE after the rule of its action (workTreeEnvRefusal at the end of the git
+  // case), so a push or a lead branch move keeps its own name and advice; every other program refuses here:
+  // docs/policies/operations/skill-routing.md blocks a GIT_WORK_TREE= prefix for any command.
+  if (program !== "git" && setWords.some((word) => GIT_WORK_TREE_ENV.test(word))) return configTrust("'GIT_WORK_TREE' (it points git, and the clean-tree checks, at another folder)");
   const configFile = setWords.find(namesConfigFile);
   if (configFile) return configTrust("'" + configFile.split(/[[+=]/)[0] + "' with a file other than /dev/null (it can set core.hooksPath or a filter command)");
   const configHome = setWords.find((word) => CONFIG_HOME_ENV.test(word));
@@ -220,8 +219,7 @@ function evaluatorFor(commitRefusal) {
     const { program, args, inner, keyword } = unwrap(tokens, assigns);
     if (program === "builtin") return evaluateTokens([...assigns, ...args], pipedInto, depth, subs, redirects, world);
     const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : []), ...namedBy(program, args)];
-    const gitVerb = program === "git" || program.endsWith("/git") ? args[firstPositional(args, GIT_VALUE_FLAGS)] || "" : "";
-    const setVerdict = setRefusal(setWords, keyword, program, gitVerb);
+    const setVerdict = setRefusal(setWords, keyword, program);
     if (setVerdict) return setVerdict;
     if (assigns.some((word) => GIT_DIR_ENV.test(word)) && runsBuildRunner(program, args)) return forgedPass();
     const locked = [...args, ...redirects];
@@ -277,7 +275,7 @@ function evaluatorFor(commitRefusal) {
         return runPackage(args.slice(/^(dlx|exec|run)$/.test(args[at] || "") ? at + 1 : at), pipedInto, depth, subs, redirects, world);
       }
       case "git":
-        return checkGit(args, command, { commitRefusal }) || checkLeadBranch(args, world, assigns) || gitWorkTreeRefusal(args);
+        return checkGit(args, command, { commitRefusal }) || checkLeadBranch(args, world, assigns) || workTreeEnvRefusal(assigns) || gitWorkTreeRefusal(args);
       case "gcloud":
       case "gsutil":
         return checkGcloud(program, args, command);

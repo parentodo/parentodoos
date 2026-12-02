@@ -181,7 +181,6 @@ test("refuses a command that moves the local dev/build or main", () => {
     "cd /land && git reset -- docs/a.md",
     "cd /elsewhere && git reset --hard fix/x",
     "git --git-dir=/land/.git reset --keep HEAD^",
-    "cd /land && GIT_WORK_TREE=/tmp/export git reset --hard HEAD~2",
     "git symbolic-ref --short -q HEAD",
     "git symbolic-ref refs/heads/dev/build",
     "git symbolic-ref -d refs/heads/dev/build",
@@ -195,6 +194,9 @@ test("refuses a command that moves the local dev/build or main", () => {
   ]) {
     assert.equal(idOf(command, world), "allowed", command);
   }
+  // docs/policies/operations/skill-routing.md blocks a GIT_WORK_TREE= prefix on every command; the action rules only
+  // decide which refusal names it.
+  assert.equal(idOf("cd /land && GIT_WORK_TREE=/tmp/export git reset --hard HEAD~2", world), "GIT-CONFIG-TRUST");
   assert.equal(idOf("git reset --hard fix/x"), "allowed", "evaluate without a git reader asked for the branch");
   assert.throws(() => evaluate("kill 4242", 0, false, () => HOLDER), /world/, "a session reader passed in place of the world turns the kill rule off without a word");
 });
