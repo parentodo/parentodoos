@@ -62,7 +62,7 @@ struct HomeTodoRow: View {
             isExpanded: isExpanded,
             archiveTitle: lifecycleViewModel.secondaryLifecycleButtonTitle(for: todo),
             canArchive: lifecycleViewModel.canPerformSecondaryLifecycleAction(todo, store: store),
-            canEdit: todo.guideId == nil,
+            canEdit: todo.isDetailsEditable,
             onExpand: onExpand,
             onScheduleEdit: onScheduleEdit,
             onEdit: onEdit,

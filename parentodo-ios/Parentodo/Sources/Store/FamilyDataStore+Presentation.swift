@@ -198,6 +198,16 @@ extension FamilyDataStore {
         }
     }
 
+    /// The todos a notification names, with Guide titles resolved by the Store, never by the App (U28).
+    func notificationTitledTodos() -> [Todo] {
+        TodoTitleResolver.displayTitled(todos, guides: availableGuides)
+    }
+
+    /// What a notification title depends on: the Guide ids (U28).
+    func notificationGuideIDs() -> [String] {
+        availableGuides.map(\.id)
+    }
+
     func detectGuideUpgradeNotice(oldTodos: [Todo], newTodos: [Todo]) {
         guard !oldTodos.isEmpty else { return }
         let oldVersions = Dictionary(uniqueKeysWithValues: oldTodos.map { ($0.id, $0.guideVersion ?? 0) })
