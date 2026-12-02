@@ -195,7 +195,6 @@ final class UIBoundaryRuleTests: XCTestCase {
         let block = """
         struct ParentodoAppSetup {
             let userRepository: UserRepositoryProtocol
-            let guides = AvailableGuides()
         }
         """
         let found = try violations(at: "App/ParentodoApp.swift", block)
@@ -273,6 +272,16 @@ final class UIBoundaryRuleTests: XCTestCase {
         XCTAssertEqual(count("UI_ALLOWED_FILE_NO_VIEW", in: appState), 1)
         XCTAssertEqual(count("UI_ALLOWED_FILE_NO_VIEW", in: app), 1)
         XCTAssertEqual(count("UI_ALLOWED_FILE_NO_VIEW", in: views), 0)
+    }
+
+    // A qualified `SwiftUI.View` must not slip past the guard in an allowed file.
+    func testQualifiedSwiftUIViewIsRejectedInAnAllowedFile() throws {
+        let found = try violations(at: "App/AppState.swift", """
+        struct SneakyPanel: SwiftUI.View {
+            var body: some SwiftUI.View { EmptyView() }
+        }
+        """)
+        XCTAssertEqual(count("UI_ALLOWED_FILE_NO_VIEW", in: found), 1)
     }
 
     // `struct ParentodoApp: App` is not a View; the guard must not fire on it.

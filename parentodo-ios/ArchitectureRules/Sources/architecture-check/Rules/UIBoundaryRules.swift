@@ -60,7 +60,9 @@ enum UIBoundaryRules {
         _ name: String, inheritance: InheritanceClauseSyntax?, at node: some SyntaxProtocol, context: TraversalContext
     ) {
         guard let inheritance,
-              inheritance.inheritedTypes.contains(where: { $0.type.trimmedDescription == "View" }) else { return }
+              inheritance.inheritedTypes.contains(where: { inherited in
+                  inherited.type.trimmedDescription.split(separator: ".").last.map(String.init) == "View"
+              }) else { return }
         for rule in context.rules {
             guard case let .forbidViewDeclaration(inFiles, text) = rule,
                   inFiles.contains(context.relativePath) else { continue }
