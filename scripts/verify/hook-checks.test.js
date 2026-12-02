@@ -283,6 +283,53 @@ test("11-architecture says to install Xcode when the checker is not built yet an
   assert.doesNotMatch(result.stdout, /does not build/);
 });
 
+// 11-architecture runs the rules package's own tests when the commit stages the package, so a rule whose tests fail
+// is refused at the commit that changes it. A commit that touches only the app sources runs no rule test.
+test("11-architecture runs the ArchitectureRules tests when the rules package is staged, and only then", (t) => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-check11-bin-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  const swiftLog = path.join(bin, "swift.log");
+  fs.writeFileSync(path.join(bin, "swift"), [
+    "#!/bin/bash",
+    '[ "$1" = --version ] && { echo "Swift version 6.2"; exit 0; }',
+    'echo "swift $*" >> "$FAKE_SWIFT_LOG"',
+    'exit "${FAKE_TEST_RC:-0}"',
+    "",
+  ].join("\n"), { mode: 0o755 });
+  const PATH = pathWith(t, ["bash", "env", "git", "dirname", "shasum", "perl", "cut", "mkdir", "stat", "tail", "touch", "uname", "xcode-select"]) + ":" + bin;
+  const env = (tree) => ({ PATH, PARENTODO_BUILD_VOLUME_ROOT: tree.repo, FAKE_SWIFT_LOG: swiftLog });
+  const key = (tree) => tree.run("--key", env(tree)).stdout.trim();
+  const cacheChecker = (tree) => {
+    const dir = path.join(tree.repo, "DerivedData", "architecture-check", key(tree));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "architecture-check"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+  };
+  const swiftCalls = () => (fs.existsSync(swiftLog) ? fs.readFileSync(swiftLog, "utf8") : "");
+
+  const rules = sandbox(t, "11-architecture.sh", {
+    "parentodo-ios/ArchitectureRules/Package.swift": "// swift-tools-version: 5.9\n",
+    "parentodo-ios/ArchitectureRules/Tests/ArchitectureRulesTests/RuleTests.swift": "import XCTest\n",
+    "parentodo-ios/Parentodo/Sources/App.swift": "struct App {}\n",
+  }, ["scripts/build/build-paths.sh"]);
+  cacheChecker(rules);
+  fs.rmSync(swiftLog, { force: true });
+  const passed = rules.run("--staged", env(rules));
+  assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+  assert.match(swiftCalls(), /^swift test -c release --package-path parentodo-ios\/ArchitectureRules$/m);
+  const failed = rules.run("--staged", { ...env(rules), FAKE_TEST_RC: "1" });
+  assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+  assert.match(failed.stdout, /ARCH: the ArchitectureRules rule tests fail.*Fix: run swift test/);
+
+  const sources = sandbox(t, "11-architecture.sh", {
+    "parentodo-ios/Parentodo/Sources/App.swift": "struct App {}\n",
+  }, ["scripts/build/build-paths.sh"]);
+  cacheChecker(sources);
+  fs.rmSync(swiftLog, { force: true });
+  const plain = sources.run("--staged", env(sources));
+  assert.equal(plain.status, 0, plain.stdout + plain.stderr);
+  assert.doesNotMatch(swiftCalls(), /swift test/, "a sources-only commit runs no rule test");
+});
+
 // Review probe B5: with an unreadable index these two checks exited 0, because the git failure was swallowed.
 test("10-swiftlint and 13-doc-source-paths stop when git cannot read the index", (t) => {
   const { run, repo } = sandbox(t, "10-swiftlint.sh", { [SWIFT]: "struct Fine {}\n" }, ["parentodo-ios/.swiftlint.yml", "scripts/verify/check-doc-source-paths.sh", "scripts/verify/checks.d/13-doc-source-paths.sh"]);

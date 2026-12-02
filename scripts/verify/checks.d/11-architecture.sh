@@ -15,19 +15,29 @@
 # cached binary, since its own user can write that file like a pass: it builds in its scratch path, runs that build,
 # and still puts it in the cache for lane runs.
 # --warm (make setup) only builds that cached checker, so the first commit does not wait for it. --key prints the key.
-# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:73 "$binary" -> none
+# --staged also runs "swift test" for the rules package when the commit stages a change under it, so a rule test
+# fails at the commit that changes it instead of only in the merge gate.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
+package=parentodo-ios/ArchitectureRules
 case "${1:-}" in
   --staged)
     source scripts/verify/lib/select.sh
-    select_staged ARCH -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' ;;
+    select_staged ARCH -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules'
+    # A staged rule or rule test must pass its own suite before the commit: the checker build below does not run the
+    # tests, and a rule the commit adds has no other gate until the merge gate.
+    if ! git diff --cached --quiet -- "$package"; then
+      test_output="$(swift test -c release --package-path "$package" 2>&1)" || {
+        printf '%s\n' "$test_output" | tail -40
+        echo "ARCH: the ArchitectureRules rule tests fail, so a rule that no longer holds cannot be committed, at $package/Tests:1. Fix: run swift test -c release --package-path $package and repair the failing test or the rule it covers."
+        exit 1
+      }
+    fi ;;
   --all|--warm|--key) ;;
   *) echo "usage: 11-architecture.sh --staged|--all|--warm|--key" >&2; exit 2 ;;
 esac
 
-package=parentodo-ios/ArchitectureRules
 cache="$(scripts/build/build-paths.sh derived-data-root)/architecture-check"
 inputs=("$package/Package.swift" "$package/Package.resolved" "$package/Sources")
 untracked="$(git ls-files -o --exclude-standard -- "${inputs[@]}")"
@@ -76,3 +86,5 @@ if [ "$status" -ne 0 ]; then
   echo "ARCH: the Swift sources break an architecture rule at the file:line of each [ARCH:...] error above. Fix: apply the Fix text of each error. Do not edit the rules to make it pass."
   exit 1
 fi
+# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:31 swift -> none
+# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:83 "$binary" -> none
