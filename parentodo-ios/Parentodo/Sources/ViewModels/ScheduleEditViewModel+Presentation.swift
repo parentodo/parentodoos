@@ -15,16 +15,18 @@ extension ScheduleEditViewModel {
 
     var shiftedEndDate: Date? {
         guard let currentEndDate, let shiftedStartDate else { return nil }
-        guard isGuideTodo else {
+        switch ScheduleShiftService.shiftPath(for: todo) {
+        case .directCustomMove:
             let end = ShiftRequestBuilder.customWindowEnd(start: todo, newStart: shiftedStartDate)
             return end.flatMap(Date.fromISODateString)
+        case .chooseIntent:
+            return ShiftRequestBuilder.shiftedWindowEnd(
+                stepperShiftOffset,
+                currentEnd: currentEndDate,
+                shiftedStart: shiftedStartDate,
+                calendar: calendar
+            )
         }
-        return ShiftRequestBuilder.shiftedWindowEnd(
-            stepperShiftOffset,
-            currentEnd: currentEndDate,
-            shiftedStart: shiftedStartDate,
-            calendar: calendar
-        )
     }
 
     var totalDeltaDays: Int {

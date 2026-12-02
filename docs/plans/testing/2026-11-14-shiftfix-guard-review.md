@@ -79,7 +79,7 @@ from the task prompt instead:
 
 1. **Call-site audit** — `grep shiftWithChain|shiftSolo` over `Sources/`: 4 VM
    call sites (`ScheduleEditViewModel+Execution.swift`) now all
-   pass `anchorDates` (lines 118/127/136/256); the store layer
+   pass `anchorDates` (one per call); the store layer
    (`FamilyDataStoreScheduleShift.swift:32-39,97-105`) already passed anchors
    at base (`git show dev/build:` confirms zero `anchorDates` in the VM file at
    base). No production call site was missed; the `[:]` defaults keep any

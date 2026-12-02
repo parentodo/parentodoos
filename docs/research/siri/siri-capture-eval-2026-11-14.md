@@ -34,8 +34,8 @@ FamilyDataStore.createCustomTodos     operations 큐
 서버 receipt + Todo                   Home 행
 ```
 
-인텐트 진입은 `CaptureFuzzyTodoIntent.swift:228`(고정 문구)와 `:291`(`.tool`)이다.
-실행 본문은 `:280`과 `:313`에서 같은 `FuzzyTodoCaptureFlow.run`을 호출한다.
+인텐트 진입은 `CaptureFuzzyTodoIntent.swift:228`(고정 문구)와 `:261`(`.tool`)이다.
+실행 본문은 `:249`와 `:283`에서 같은 `FuzzyTodoCaptureFlow.run`을 호출한다.
 모델 리더는 iOS 26.0 이상에서만 동작하고, 모델이 없으면 `nil`을 돌려준다
 (`FuzzyTodoModelReader.swift:44-45`).
 

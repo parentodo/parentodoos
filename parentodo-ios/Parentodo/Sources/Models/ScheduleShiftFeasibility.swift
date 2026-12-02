@@ -11,6 +11,17 @@ struct ShiftPlanContext {
 /// The shift feasibility the schedule sheet asks for. The Store supplies the anchor dates, calendar and today;
 /// the planning and the past-window floor stay in Models.
 extension ScheduleShiftService {
+    /// U19: the one Guide-versus-Custom branch. A Guide Todo asks for the intent step and replays the
+    /// solo-relative planner; a Custom Todo moves straight to the chosen start.
+    enum ShiftPath {
+        case chooseIntent
+        case directCustomMove
+    }
+
+    static func shiftPath(for todo: Todo) -> ShiftPath {
+        todo.guideId == nil ? .directCustomMove : .chooseIntent
+    }
+
     /// The stepper's one question: does this offset keep every written row on or after today? A Custom Todo
     /// moves straight to the offset start; a Guide Todo replays the solo-relative planner.
     static func stepperFeasibility(
@@ -18,7 +29,8 @@ extension ScheduleShiftService {
         offset: DateComponents,
         calendar: Calendar
     ) -> ShiftFeasibility {
-        guard context.target.guideId != nil else {
+        switch shiftPath(for: context.target) {
+        case .directCustomMove:
             guard let start = Date.fromISODateString(context.target.windowStart),
                   let targetStart = offset.applyingAsSingleTodoOffset(to: start, calendar: calendar) else {
                 return .refusedPastWindow
@@ -28,8 +40,9 @@ extension ScheduleShiftService {
                 newStartDate: targetStart.isoDateString,
                 today: context.today
             )
+        case .chooseIntent:
+            return moveFeasibility(context, offset: offset, mode: .soloRelative)
         }
-        return moveFeasibility(context, offset: offset, mode: .soloRelative)
     }
 
     static func moveFeasibility(

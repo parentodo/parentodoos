@@ -316,8 +316,7 @@ struct HomeCompletionIntentEquivalenceTests {
     @Test("N9: a pending Todo asks for the date, a done Todo reverts or asks for the interval")
     func intentBranches() {
         let pending = intervalTodo("dose-1", sortOrder: 1_000, windowStart: "2026-05-01", minInterval: nil)
-        var done = doneDose(windowStart: "2026-05-20")
-        done.id = "dose-2"
+        let done = doneDose(windowStart: "2026-05-20")
         let inside = family([pending, done])
         // 05-20 is 19 days after 05-01, so undoing keeps the 10-day interval: revert now.
         #expect(inside.completionIntent(for: "dose-2") == .revert)
@@ -336,8 +335,7 @@ struct HomeCompletionIntentEquivalenceTests {
     @Test("N9: the completion sheet completes only a pending Todo")
     func completeOnlyPending() {
         let pending = intervalTodo("dose-1", sortOrder: 1_000, windowStart: "2026-05-01", minInterval: nil)
-        var done = doneDose(windowStart: "2026-05-20")
-        done.id = "dose-2"
+        let done = doneDose(windowStart: "2026-05-20")
         let store = family([pending, done])
         #expect(store.completePendingTodo(todoId: "dose-1", occurredOn: "2026-05-01"))
         #expect(store.completePendingTodo(todoId: "dose-2", occurredOn: nil) == false)

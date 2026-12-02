@@ -118,13 +118,21 @@
 # 2026-12-02 (lane guide-s3b1, S3b-1): the no-past floor moved out of ScheduleEditViewModel+Feasibility and
 # +Execution into Models/ShiftFeasibility and ScheduleShiftService.stepperFeasibility/moveFeasibility, which the
 # Store calls with its anchors, calendar and the sheet's today. The rule, its refusals, their order and the written
-# rows are unchanged; the ViewModel methods keep their names and delegate. At parent 1e8511190: check.sh (core
-# 2,553,456 distinct / 12,468,089 generated, selection 8,578), mutations.sh 42/42, check-traces-current.sh (300
-# traces) and check-state-graph-current.sh (2,322,992 edges from 38,876 states) passed.
-sync 1e851119082160981f55f52274d74b03ca50d193
+# rows are unchanged; the ViewModel methods keep their names and delegate. With the sync line at parent bd979e00a,
+# the checks passed on bd979e00a's tree: check.sh (core 2,553,456 distinct / 12,468,089 generated, selection 8,578),
+# mutations.sh 42/42, check-traces-current.sh (300 traces) and check-state-graph-current.sh (2,322,992 edges from
+# 38,876 states). This follow-up only adds the shiftPath helper, the pure intent split and the coverage additions,
+# and the Swift replays in the unit phase run the new tree. The new engine files are covered so a later change to
+# the floor trips this check.
+sync bd979e00ac88a8c40a374252edd1859a3d32096a
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
+parentodo-ios/Parentodo/Sources/Models/ShiftFeasibility.swift
+parentodo-ios/Parentodo/Sources/Models/ScheduleShiftFeasibility.swift
+parentodo-ios/Parentodo/Sources/Models/ShiftRequestBuilder.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreShiftPlan.swift
+parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Selection.swift
 functions/src/lifecycle-shift.js
 functions/src/lifecycle-dates.js
 functions/src/lifecycle.js

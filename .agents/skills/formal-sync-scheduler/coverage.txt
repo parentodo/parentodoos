@@ -187,9 +187,10 @@ parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.sw
 # model was not changed.
 # 2026-12-02 (lane guide-s3b1, S3b-1): FamilyDataStore gained an injected authUid closure for a Siri capture that
 # arrives before load, and FamilyDataStore+TodoToggle gained completion intent methods that decide the toggle; the
-# toggle's transactions, lineage and listeners are unchanged. At parent 1e8511190: check.sh (75 runs) and
-# mutations.sh 42/42 passed.
-sync 1e851119082160981f55f52274d74b03ca50d193
+# toggle's transactions, lineage and listeners are unchanged. With the sync line at parent bd979e00a, check.sh
+# (75 runs) and mutations.sh 42/42 passed on bd979e00a's tree. This follow-up only splits the pure decision from
+# the revert call and does not touch the toggle.
+sync bd979e00ac88a8c40a374252edd1859a3d32096a
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

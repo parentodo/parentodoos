@@ -58,11 +58,12 @@ extension ScheduleEditViewModel {
     }
 
     private func continueDateSelection() {
-        if isGuideTodo {
+        switch ScheduleShiftService.shiftPath(for: todo) {
+        case .chooseIntent:
             guard validateGuideIntervalSelection() else { return }
             sheetStep = .shiftModeSelect
-            return
+        case .directCustomMove:
+            Task { await executeCustomShift() }
         }
-        Task { await executeCustomShift() }
     }
 }

@@ -89,7 +89,7 @@ UI는 새 읽기를 추가하지 않는다.
 
 ### transitionTodoStatus
 
-- Store: `FamilyDataStore`의 토글 경로 (`FamilyDataStore+TodoToggle.swift:134`).
+- Store: `FamilyDataStore`의 토글 경로 (`FamilyDataStore+TodoToggle.swift:143`).
 - Repository: `TodoRepository.toggleTodoStatus` (`TodoRepository.swift`).
 - 큐: operation 타입 `statusTransition`을 `enqueue`하고 drain한다.
 - 실행: `drainResolvedServerOperation`이 `clientLifecycleMutation`을 먼저 호출한다 (`TodoMutationQueueRepository.swift:266`).

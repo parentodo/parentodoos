@@ -180,7 +180,9 @@ extension HomeView {
             pendingCompletionTodo = todo
         case .some(.confirmRevert(let prompt)):
             revertIntervalPrompt = prompt
-        case .some(.revert), .none:
+        case .some(.revert):
+            store.performRevert(todoId: todo.id)
+        case .none:
             break
         }
     }
@@ -201,8 +203,13 @@ extension HomeView {
     }
 
     private func undoCompletedTodo(_ prompt: CompletionUndoPrompt) {
-        if case .some(.confirmRevert(let intervalPrompt)) = store.completionIntent(for: prompt.todoId) {
+        switch store.completionIntent(for: prompt.todoId) {
+        case .some(.revert):
+            store.performRevert(todoId: prompt.todoId)
+        case .some(.confirmRevert(let intervalPrompt)):
             revertIntervalPrompt = intervalPrompt
+        case .some(.recordDate), .none:
+            break
         }
         withAnimation(.spring()) {
             completionUndoPrompt = nil
