@@ -28,11 +28,13 @@ case "${1:-}" in
     # A staged rule or rule test must pass its own suite before the push: the checker build below runs no test, and
     # a rule the push adds has no other gate until the merge gate.
     if ! git diff --cached --quiet -- "$package"; then
-      test_output="$(swift test -c release --package-path "$package" 2>&1)" || {
+      test_status=0
+      test_output="$(swift test -c release --package-path "$package" 2>&1)" || test_status=$?
+      if [ "$test_status" -ne 0 ]; then
         printf '%s\n' "$test_output" | tail -40
         echo "ARCH: the ArchitectureRules rule tests fail, so a rule that no longer holds cannot pass this check, at $package/Tests:1. Fix: run swift test -c release --package-path $package and repair the failing test or the rule it covers."
         exit 1
-      }
+      fi
     fi ;;
   --all|--warm|--key) ;;
   *) echo "usage: 11-architecture.sh --staged|--all|--warm|--key" >&2; exit 2 ;;
