@@ -100,12 +100,20 @@ EMULATOR_ENV="env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUT
 LATER_RUN=""
 if [[ ${#LATER_TESTS[@]} -gt 0 ]]; then
   # The later files write, purge and anonymize the same kinds of documents, and the triggers they fire run after
-  # their writes: run in parallel they made the deleteAccount callable return inProgress under gate load (row 5
-  # failed on 2026-12-01 and 2026-12-02 on different tests of account-deletion.integration.test.js). One file at
-  # a time keeps the emulator's state attributable to one test file.
-  printf -v LATER_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} --test-concurrency=1 "${LATER_TESTS[@]}"
+  # their writes, sometimes after the test that wrote them ends. Each later file therefore runs in its own
+  # node --test call, with a wait for the emulator to go quiet between them: a trigger still running when the next
+  # file starts made the deleteAccount callable return inProgress (row 5 failed on 2026-12-01 and 2026-12-02 on
+  # different tests of account-deletion.integration.test.js).
+  LATER_ARGS=""
+  if [[ ${#NODE_FLAGS[@]} -gt 0 ]]; then printf -v LATER_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"}; fi
+  printf -v QUIET_ARGS ' %q' "$SCRIPT_DIR/wait-emulator-quiet.js" "$EMULATOR_LOG"
+  later_loop='first=$?'
+  for later in "${LATER_TESTS[@]}"; do
+    printf -v later_one ' %q' "$later"
+    later_loop+="; $EMULATOR_ENV node --test$LATER_ARGS$later_one || first=1; $EMULATOR_ENV node$QUIET_ARGS >/dev/null 2>&1 || true"
+  done
   # Both groups run even when the first fails; the exit status fails when either did.
-  LATER_RUN="; first=\$?; $EMULATOR_ENV node --test$LATER_ARGS && exit \$first"
+  LATER_RUN="; ${later_loop}; exit \$first"
 fi
 cd "$REPO_DIR"
 # The cold function worker load limit every emulator start gets (450 s floor): see scripts/dev/emulator-discovery-timeout.sh.

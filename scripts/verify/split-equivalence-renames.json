@@ -1118,5 +1118,12 @@
     "to": "js: a rule newly added to ratchetedRuleIDs may bring its baseline; an old or zero-entry rule may not",
     "reason": "Review 2026-12-01: same exception tightening at the unit level; the zero-entry half is new.",
     "commit": "42921554e82cffb26fe86cef8f1cda6e992a46da"
+  },
+  {
+    "file": "scripts/verify/run-functions-emulator-suite.test.js",
+    "from": "js: the account deletion files run one file at a time",
+    "to": "js: the account deletion files run one file at a time, each after the emulator goes quiet",
+    "reason": "Row 5 flake: serializing the three files in one node --test call did not fix it, so each file now runs in its own call after wait-emulator-quiet.js. Same test, stronger claim, pinned by the rename.",
+    "commit": "0000000"
   }
 ]
