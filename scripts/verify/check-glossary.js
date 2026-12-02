@@ -38,6 +38,7 @@ const ALLOW = [
   { file: /^scripts\/review\/(lib\/report-rules\.sh|review-receipt-identity\.test\.js)$/, re: /template placeholder/, reason: "a review report that still holds the unfilled report form; the word is about the report, not a Guide" },
   { file: /^parentodo-ios\/Parentodo\/Sources\/Models\/Calendar\+Gregorian\.swift$/, re: /templates/, reason: "comment about DateFormatter date-format templates" },
   { file: /^scripts\/review\/(lib\/merge-shape\.sh|review-receipt-train\.test\.js)$/, re: /--template=|GIT_TEMPLATE_DIR/, reason: "git init's own flag and env var for the files it copies into a new repo, not a Guide" },
+  { file: /^scripts\/verify\/arch-ratchet-baseline\.json$/, re: /"Views\/Onboarding\/TodoSetSelectionView\.swift"/, reason: "the ratchet baseline must name the real source path; that file predates the Guide term and is renamed in S5" },
 ];
 
 function isAllowed(rel, line) {

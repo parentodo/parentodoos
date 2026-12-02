@@ -13,6 +13,7 @@ extension LayerConfig {
         "NO_AMBIENT_CALENDAR", "NO_RAW_NOW", "NO_NOW_FALLBACK", "ONE_GREGORIAN_FACTORY",
         "NO_TRY_OPTIONAL_CODEC", "VIEW_NO_SWALLOWED_ASYNC_ERROR", "NO_RAW_ERROR_TEXT",
         "CONCURRENCY_ESCAPE_HATCH",
+        "UI_NO_GUIDE_STATE", "UI_NO_DOMAIN_CALC", "UI_NO_REPOSITORY", "UI_NO_STORE_EXTENSION",
     ]
 
     /// The only file that may read the device clock and calendar.
@@ -120,8 +121,158 @@ extension LayerConfig {
                     fix: "Write the id as lowercase words and digits joined by '-', for example \"setting-member-archive\". Interpolated values such as \"todo-row-\\(id)\" are fine."
                 )
             ),
-        ]
+            .forbidTypeReference(
+                typeNames: [
+                    "GuideLoader", "GuideItem", "GuideCreationItems", "GuideCreatePlan", "GuideAnchor*", "GuideRecord",
+                ],
+                allowedPathPrefixes: guideStateAllowed,
+                text: guideStateText
+            ),
+            .forbidTypeReference(
+                typeNames: [
+                    "ScheduleResolver", "ScheduleShiftService", "ScheduleShiftReplay", "TrackClassifier", "PromotionEngine",
+                ],
+                allowedPathPrefixes: domainCalculationAllowed,
+                text: domainCalculationText
+            ),
+            .forbidLabeledCall(
+                name: "date",
+                firstArgumentLabel: "byAdding",
+                allowedPathPrefixes: domainCalculationAllowed,
+                text: domainCalculationText
+            ),
+            .forbidLabeledCall(
+                name: "date",
+                firstArgumentLabel: "from",
+                allowedPathPrefixes: domainCalculationAllowed,
+                text: domainCalculationText
+            ),
+            .forbidLabeledCall(
+                name: "dateComponents",
+                firstArgumentLabel: "from",
+                allowedPathPrefixes: domainCalculationAllowed,
+                text: domainCalculationText
+            ),
+            .forbidLabeledCall(
+                name: "component",
+                firstArgumentLabel: "from",
+                allowedPathPrefixes: domainCalculationAllowed,
+                text: domainCalculationText
+            ),
+            .forbidLabeledCall(
+                name: "startOfDay",
+                firstArgumentLabel: "for",
+                allowedPathPrefixes: domainCalculationAllowed,
+                text: domainCalculationText
+            ),
+            .forbidLabeledCall(
+                name: "daysBetween",
+                firstArgumentLabel: nil,
+                allowedPathPrefixes: domainCalculationAllowed,
+                text: domainCalculationText
+            ),
+            .forbidLabeledCall(
+                name: "applyingAsSingleTodoOffset",
+                firstArgumentLabel: nil,
+                allowedPathPrefixes: domainCalculationAllowed,
+                text: domainCalculationText
+            ),
+            .forbidMemberReference(
+                baseName: nil,
+                memberName: "windowStart",
+                allowedPathPrefixes: domainCalculationAllowed,
+                text: domainCalculationText
+            ),
+            .forbidMemberReference(
+                baseName: nil,
+                memberName: "windowEnd",
+                allowedPathPrefixes: domainCalculationAllowed,
+                text: domainCalculationText
+            ),
+            .forbidTypeReference(
+                typeNames: [
+                    "AuthRepositoryProtocol", "UserRepositoryProtocol", "FamilyRepositoryProtocol",
+                    "TodoRepositoryProtocol", "GeoRepositoryProtocol", "AccountReauthenticating",
+                    "TodoServerMutationAPI", "TodoLifecycleAPIClient", "TodoSyncStorage",
+                    "UserRepository", "TodoRepository", "FamilyRepository", "AuthRepository", "GeoRepository",
+                ],
+                allowedPathPrefixes: repositoryAllowed,
+                text: repositoryText
+            ),
+            .forbidIdentifier(
+                names: [
+                    "authRepository", "userRepository", "familyRepository", "todoRepository", "geoRepository",
+                    "familyRepo", "todoRepo", "userRepo",
+                ],
+                allowedPathPrefixes: repositoryAllowed,
+                text: repositoryText
+            ),
+            .forbidExtension(
+                of: "FamilyDataStore",
+                allowedPathPrefixes: storeExtensionAllowed,
+                text: storeExtensionText
+            ),
+            .forbidViewDeclaration(
+                inFiles: ["App/AppState.swift", "App/ParentodoApp.swift"],
+                text: RuleText(
+                    ruleID: "UI_ALLOWED_FILE_NO_VIEW",
+                    message: "declares a View in a file the UI rules allow by name, so a View could hide from the layer checks.",
+                    fix: "Move the View to Views/ and keep this file to onboarding state or app setup."
+                )
+            ),
+        ] + guideStateMemberRules
     )
+
+    private static let guideStateAllowed = ["Models/", "Store/", "Repositories/", "App/AppState.swift"]
+
+    private static let domainCalculationAllowed = [
+        "Models/", "Store/", "Repositories/", "App/RescheduleCoordinator", "App/AppState.swift",
+    ]
+
+    private static let repositoryAllowed = [
+        "Store/", "Repositories/", "App/Session.swift", "App/ParentodoApp.swift", "App/DeviceDataEraser.swift",
+        "App/RescheduleCoordinator.swift", "App/FirestoreSyncRecoveryPolicy.swift",
+    ]
+
+    private static let storeExtensionAllowed = ["Store/", "Models/TodoMutationReadiness.swift"]
+
+    private static let guideStateText = RuleText(
+        ruleID: "UI_NO_GUIDE_STATE",
+        message: "reads Guide state or a Guide type; v1 has no Guide screen, and this logic moves behind store.guides.",
+        fix: "Move the logic into Models, Store or Repositories and read a display value the Store builds."
+    )
+
+    private static let domainCalculationText = RuleText(
+        ruleID: "UI_NO_DOMAIN_CALC",
+        message: "does domain or date calculation in the UI, so the rule lives in a screen instead of Models or Store.",
+        fix: "Move it into Models or a Store intent method, and pass the result in as a value."
+    )
+
+    private static let repositoryText = RuleText(
+        ruleID: "UI_NO_REPOSITORY",
+        message: "holds or calls a repository from the UI, so the call cannot be tested apart from the screen.",
+        fix: "Add a Store intent method or a service in Store/ that makes the call, and call that from the View or ViewModel."
+    )
+
+    private static let storeExtensionText = RuleText(
+        ruleID: "UI_NO_STORE_EXTENSION",
+        message: "extends FamilyDataStore outside Store/, so Store behavior sits in the UI layer.",
+        fix: "Move the extension into Store/ (Models/TodoMutationReadiness.swift for readiness logic)."
+    )
+
+    /// One member rule per Guide state name. They share one rule id so the ratchet
+    /// counts a file's sites together whether the name is read as a member or a key path.
+    private static let guideStateMemberRules: [LayerRule] = [
+        "activeGuides", "availableGuides", "guideSubscriptions", "guideId", "subscriptionId",
+        "isApplicable", "selectedGuides", "guideUpgradeNotice", "guideEndedNotice", "updateMemberBirthDate",
+    ].map { member in
+        .forbidMemberReference(
+            baseName: nil,
+            memberName: member,
+            allowedPathPrefixes: guideStateAllowed,
+            text: guideStateText
+        )
+    }
 
     /// Shown-to-parent error text; applied to Views/ and ViewModels/.
     static let rawErrorText = LayerRule.forbidMemberReference(

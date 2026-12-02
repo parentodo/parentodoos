@@ -205,6 +205,28 @@ enum LayerRule {
     case forbidFoundationMonthMath(
         helperFile: String, helperFunctions: [String], allowedExtensions: [AllowedDateExtension], text: RuleText
     )
+
+    /// A reference to one of `typeNames` is allowed only in files whose Sources-relative path starts with one of
+    /// `allowedPathPrefixes`. A name in a type position, as a call's base, or as an expression's base all count.
+    /// A name ending in `*` matches every name with that prefix.
+    case forbidTypeReference(typeNames: [String], allowedPathPrefixes: [String], text: RuleText)
+
+    /// A call named `name` is allowed only in files whose Sources-relative path starts with one of
+    /// `allowedPathPrefixes`. When `firstArgumentLabel` is set, the call's first argument must carry that label;
+    /// when the first argument has no label, the second argument's label is compared. A nil label matches the name
+    /// whatever its arguments.
+    case forbidLabeledCall(name: String, firstArgumentLabel: String?, allowedPathPrefixes: [String], text: RuleText)
+
+    /// A reference to one of `names`, as an expression, a member name, or a key path component, is allowed only in
+    /// files whose Sources-relative path starts with one of `allowedPathPrefixes`.
+    case forbidIdentifier(names: [String], allowedPathPrefixes: [String], text: RuleText)
+
+    /// `extension <typeName>` is allowed only in files whose Sources-relative path starts with one of
+    /// `allowedPathPrefixes`.
+    case forbidExtension(of: String, allowedPathPrefixes: [String], text: RuleText)
+
+    /// A type that conforms to `View` is forbidden in the named files (paths below Sources/).
+    case forbidViewDeclaration(inFiles: [String], text: RuleText)
 }
 
 /// An extension of a date type that may stay outside the CIVIL_MONTH_MATH helper file, with the only members it may

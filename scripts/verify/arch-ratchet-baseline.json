@@ -439,6 +439,218 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
       }
     },
+    "UI_NO_DOMAIN_CALC": {
+      "App/ExactTodoCaptureLogic.swift": {
+        "count": 5,
+        "reason": "S1: the exact-capture date math moved out of CaptureExactTodoToolIntent into this file in the k8 train; measured on dev/build 4d8488206 and moved in S3/N11"
+      },
+      "ViewModels/HomeNotificationViewModel.swift": {
+        "count": 2,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "ViewModels/NewEditViewModel+DateSelection.swift": {
+        "count": 14,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "ViewModels/NewEditViewModel+Presentation.swift": {
+        "count": 4,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "ViewModels/NewEditViewModel+Saving.swift": {
+        "count": 9,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "ViewModels/NewEditViewModel.swift": {
+        "count": 2,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "ViewModels/OnboardingFlowViewModel.swift": {
+        "count": 2,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "ViewModels/ScheduleEditViewModel+Execution.swift": {
+        "count": 12,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "ViewModels/ScheduleEditViewModel+Feasibility.swift": {
+        "count": 9,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "ViewModels/ScheduleEditViewModel+Presentation.swift": {
+        "count": 11,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "ViewModels/ScheduleEditViewModel+Selection.swift": {
+        "count": 1,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "ViewModels/ScheduleEditViewModel.swift": {
+        "count": 1,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "Views/Contents/GuideChildSelectionView.swift": {
+        "count": 3,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "Views/Contents/GuideDetailView.swift": {
+        "count": 3,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "Views/Main/ArchivedTodosView.swift": {
+        "count": 2,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "Views/Main/TodoCompletionDateSheet.swift": {
+        "count": 1,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      },
+      "Views/Main/TodoItemRowFigma.swift": {
+        "count": 2,
+        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+      }
+    },
+    "UI_NO_GUIDE_STATE": {
+      "App/ExactTodoCaptureLogic.swift": {
+        "count": 1,
+        "reason": "S1 UI boundary rule: measured on the rebased dev/build 4d8488206"
+      },
+      "App/ParentodoApp.swift": {
+        "count": 2,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "ViewModels/NewEditViewModel+Presentation.swift": {
+        "count": 4,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "ViewModels/NewEditViewModel+Saving.swift": {
+        "count": 1,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "ViewModels/NewEditViewModel+SubjectSelection.swift": {
+        "count": 3,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "ViewModels/NewEditViewModel.swift": {
+        "count": 1,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "ViewModels/OnboardingFlowViewModel.swift": {
+        "count": 2,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "ViewModels/ScheduleEditViewModel+Presentation.swift": {
+        "count": 4,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "ViewModels/SettingViewModel+GuidePresentation.swift": {
+        "count": 3,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "ViewModels/SettingViewModel.swift": {
+        "count": 2,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Contents/GuideDetailView.swift": {
+        "count": 4,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Filter/FilterView.swift": {
+        "count": 1,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Main/HomeView+Alerts.swift": {
+        "count": 2,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Main/HomeView+Notifications.swift": {
+        "count": 1,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Main/HomeViewComponents.swift": {
+        "count": 1,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/NewEdit/NewEditFormSections.swift": {
+        "count": 1,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Onboarding/OnboardingFlowView.swift": {
+        "count": 1,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Onboarding/TodoSetSelectionView.swift": {
+        "count": 9,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Setting/SettingSections.swift": {
+        "count": 2,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Setting/SettingView+Rows.swift": {
+        "count": 2,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Setting/SettingView+Sections.swift": {
+        "count": 2,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      },
+      "Views/Shared/GuideTodoTitlePreview.swift": {
+        "count": 1,
+        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
+      }
+    },
+    "UI_NO_REPOSITORY": {
+      "App/RootView.swift": {
+        "count": 11,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      },
+      "ViewModels/InviteCodeEntryViewModel.swift": {
+        "count": 5,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      },
+      "ViewModels/LoginViewModel.swift": {
+        "count": 4,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      },
+      "ViewModels/OnboardingFlowViewModel.swift": {
+        "count": 13,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      },
+      "ViewModels/SettingViewModel.swift": {
+        "count": 22,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      },
+      "Views/Auth/LoginView.swift": {
+        "count": 1,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      },
+      "Views/Main/MainTabView.swift": {
+        "count": 15,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      },
+      "Views/Onboarding/InviteCodeEntryView.swift": {
+        "count": 5,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      },
+      "Views/Onboarding/OnboardingFlowView.swift": {
+        "count": 5,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      },
+      "Views/Setting/SettingView+Header.swift": {
+        "count": 4,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      },
+      "Views/Setting/SettingView.swift": {
+        "count": 18,
+        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
+      }
+    },
+    "UI_NO_STORE_EXTENSION": {
+      "App/CaptureFuzzyTodoIntent.swift": {
+        "count": 1,
+        "reason": "FamilyDataStore extension in an App Intent file; S3b-1 moves it into Store/."
+      }
+    },
     "VIEW_NO_SWALLOWED_ASYNC_ERROR": {}
   }
 }
