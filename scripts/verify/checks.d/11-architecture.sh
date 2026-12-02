@@ -88,5 +88,5 @@ if [ "$status" -ne 0 ]; then
   echo "ARCH: the Swift sources break an architecture rule at the file:line of each [ARCH:...] error above. Fix: apply the Fix text of each error. Do not edit the rules to make it pass."
   exit 1
 fi
-# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:31 swift -> none
-# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:83 "$binary" -> none
+# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:32 swift -> none
+# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:85 "$binary" -> none
