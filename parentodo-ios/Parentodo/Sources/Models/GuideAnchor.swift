@@ -69,6 +69,20 @@ struct GuideAnchor: Codable, Equatable, Sendable {
     }
 }
 
+extension GuideAnchor {
+    /// A school-entry Guide's target year from the child's birth year in the injected calendar.
+    static func schoolEntryYear(
+        birthDate: Date,
+        guide: Guide,
+        adjustment: Int,
+        calendar: Calendar
+    ) -> Int? {
+        guard guide.anchorType == .schoolEntryDate else { return nil }
+        let birthYear = Calendar.gregorian(matching: calendar).component(.year, from: birthDate)
+        return birthYear + (guide.schoolSystem?.birthYearOffset ?? 6) + adjustment
+    }
+}
+
 enum GuideAnchorResolution {
     static func civilNoonAnchor(kind: AnchorKind, birthCivilDate: String?, subscription: GuideSubscription?) -> Date? {
         switch kind {

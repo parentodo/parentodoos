@@ -277,6 +277,38 @@ final class OnboardingState {
         selectedGuides.formIntersection(guideIDs)
     }
 
+    func keepOnlyGuides(in catalog: [Guide]) {
+        keepOnlyGuides(withIDs: Set(catalog.map(\.id)))
+    }
+
+    // MARK: - Guide selection
+
+    var selectedGuideCount: Int {
+        selectedGuides.count
+    }
+
+    var selectedGuideIDs: Set<String> {
+        selectedGuides
+    }
+
+    func isGuideSelected(_ guideID: String) -> Bool {
+        selectedGuides.contains(guideID)
+    }
+
+    func toggleGuide(_ guideID: String) {
+        if selectedGuides.contains(guideID) {
+            selectedGuides.remove(guideID)
+        } else {
+            selectedGuides.insert(guideID)
+        }
+    }
+
+    /// The onboarding completion condition lives here. Today a family must pick one Guide;
+    /// the v1 rebuild, which drops the Guide step, removes the condition.
+    var guideSelectionComplete: Bool {
+        !selectedGuides.isEmpty
+    }
+
     func reset() {
         step = .invitePrompt
         selectedChildCount = 1

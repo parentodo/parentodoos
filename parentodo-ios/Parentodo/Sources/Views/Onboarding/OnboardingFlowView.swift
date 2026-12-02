@@ -8,6 +8,7 @@ struct OnboardingFlowView: View {
 
     private let inviteToken: String?
     private let inviteFamilyId: String?
+    private let familyDataStore: FamilyDataStore
 
     init(
         userRepository: UserRepositoryProtocol,
@@ -18,6 +19,7 @@ struct OnboardingFlowView: View {
     ) {
         self.inviteToken = inviteToken
         self.inviteFamilyId = inviteFamilyId
+        self.familyDataStore = familyDataStore
 
         let vm = OnboardingFlowViewModel(
             userRepository: userRepository,
@@ -42,7 +44,7 @@ struct OnboardingFlowView: View {
                 if showsCompletion {
                     OnboardingCompletionView(
                         childCount: onboardingState.children.count,
-                        guideCount: onboardingState.selectedGuides.count,
+                        guideCount: onboardingState.selectedGuideCount,
                         joinedFamily: viewModel.effectiveInviteToken != nil,
                         onContinue: finishCompletion
                     )
@@ -111,6 +113,7 @@ struct OnboardingFlowView: View {
             GuideSelectionView(
                 state: onboardingState,
                 isCompleting: viewModel.isCreatingFamily,
+                guides: familyDataStore.guides,
                 onBack: moveBackFromGuides,
                 onComplete: triggerCompleteOnboarding
             )

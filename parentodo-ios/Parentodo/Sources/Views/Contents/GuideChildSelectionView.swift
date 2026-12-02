@@ -10,14 +10,6 @@ struct GuideChildSelectionState {
         entryYearAdjust = 0
         showDatePicker = child.birthDate == nil
     }
-
-    static func birthDateText(_ date: Date, deviceCalendar: Calendar = .current) -> String {
-        let calendar = Calendar.gregorian(matching: deviceCalendar)
-        let year = calendar.component(.year, from: date)
-        let month = calendar.component(.month, from: date)
-        let day = calendar.component(.day, from: date)
-        return "\(year).\(month).\(day)"
-    }
 }
 
 struct GuideChildSelectionView: View {
@@ -26,6 +18,8 @@ struct GuideChildSelectionView: View {
     @Binding var showDatePicker: Bool
     @Binding var pickedDate: Date
     @Binding var entryYearAdjust: Int
+    let birthDateTexts: [String: String]
+    let latestBirthDate: Date
 
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.space12) {
@@ -56,7 +50,8 @@ struct GuideChildSelectionView: View {
                             } label: {
                                 ChildDateCard(
                                     child: child,
-                                    isSelected: selectedChild?.id == child.id
+                                    isSelected: selectedChild?.id == child.id,
+                                    birthDateTexts: birthDateTexts
                                 )
                             }
                             .buttonStyle(.plain)
@@ -94,7 +89,8 @@ struct GuideChildSelectionView: View {
                 GuideBirthDatePicker(
                     childName: selectedChild?.name,
                     showDatePicker: $showDatePicker,
-                    pickedDate: $pickedDate
+                    pickedDate: $pickedDate,
+                    latestBirthDate: latestBirthDate
                 )
             }
         }
@@ -117,6 +113,7 @@ private struct GuideBirthDatePicker: View {
     let childName: String?
     @Binding var showDatePicker: Bool
     @Binding var pickedDate: Date
+    let latestBirthDate: Date
 
     var body: some View {
         VStack(spacing: DSSpacing.space8) {
@@ -134,7 +131,7 @@ private struct GuideBirthDatePicker: View {
             DatePicker(
                 AppStrings.guides("content.assignment.birthdate_picker", defaultValue: "Select birth date"),
                 selection: $pickedDate,
-                in: ...Date.now,
+                in: ...latestBirthDate,
                 displayedComponents: .date
             )
             .datePickerStyle(.wheel)
@@ -215,6 +212,7 @@ private struct GuideItemPreview: View {
 private struct ChildDateCard: View {
     let child: FamilyMemberInfo
     let isSelected: Bool
+    let birthDateTexts: [String: String]
 
     var body: some View {
         DSCard(.memberSelection(isSelected: isSelected)) {
@@ -230,7 +228,7 @@ private struct ChildDateCard: View {
     }
 
     private var birthdateCapsule: some View {
-        Text(child.birthDate.map { GuideChildSelectionState.birthDateText($0) } ?? "")
+        Text(birthDateTexts[child.id] ?? "")
             .dsText(.caption, ink: .secondary)
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: DSControlHeight.greyCapsule)

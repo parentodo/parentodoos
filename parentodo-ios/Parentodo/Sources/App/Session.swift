@@ -21,7 +21,12 @@ final class SessionGraph {
         self.userRepository = userRepository
         self.familyRepository = familyRepository
         self.todoRepository = todoRepository
-        store = FamilyDataStore(todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository)
+        store = FamilyDataStore(
+            todoRepo: todoRepository,
+            familyRepo: familyRepository,
+            userRepo: userRepository,
+            guideAvailability: .offered
+        )
         loginViewModel = LoginViewModel(
             authRepository: authRepository,
             userRepository: userRepository,

@@ -169,9 +169,9 @@ struct SettingBirthDateEditSheet: View {
 }
 
 struct SettingActiveGuidesSection: View {
-    let rows: [SettingViewModel.GuidePresentationRow]
-    let onUpgrade: (GuideRecord) -> Void
-    let onRemove: (GuideRecord) -> Void
+    let rows: [GuidePresentationRow]
+    let onUpgrade: (String) -> Void
+    let onRemove: (String) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -195,18 +195,18 @@ struct SettingActiveGuidesSection: View {
                             AppStrings.settings("settings.guide.upgrade", defaultValue: "Upgrade"),
                             variant: .grey,
                             size: .row,
-                            accessibilityIdentifier: "setting-guide-upgrade-\(row.record.id)"
+                            accessibilityIdentifier: "setting-guide-upgrade-\(row.id)"
                         ) {
-                            onUpgrade(row.record)
+                            onUpgrade(row.id)
                         }
                     }
                     DSButton(
                         AppStrings.settings("settings.guide.remove", defaultValue: "Remove"),
                         variant: .greyAccent,
                         size: .row,
-                        accessibilityIdentifier: "setting-guide-remove-\(row.record.id)"
+                        accessibilityIdentifier: "setting-guide-remove-\(row.id)"
                     ) {
-                        onRemove(row.record)
+                        onRemove(row.id)
                     }
                 }
             }

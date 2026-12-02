@@ -1,8 +1,10 @@
 import Foundation
 extension NewEditViewModel {
-    func selectGuide(_ guide: GuideRecord?) {
-        selectedGuide = guide
-        guard let guide else { return }
+    func selectGuide(_ guideRecordID: String?) {
+        selectedGuide = guideRecordID.flatMap { id in
+            store.guides?.subscribed.first { $0.id == id }
+        }
+        guard let guide = selectedGuide else { return }
         let covered = coveredMemberIds(for: guide)
         guard !covered.isEmpty else { return }
         selectedChildIds = covered
@@ -10,9 +12,9 @@ extension NewEditViewModel {
     }
 
     /// Subscription members that still have a visible card, so the lock never hides every card.
-    private func coveredMemberIds(for guide: GuideRecord) -> Set<String> {
+    private func coveredMemberIds(for guide: GuideSubscriptionSummary) -> Set<String> {
         let visible = Set(subjectMembers.map(\.id))
-        return Set(guide.guideSubscriptions.compactMap(\.subjectMemberId)).intersection(visible)
+        return Set(guide.subjectMemberIds).intersection(visible)
     }
 
     func selectFamilySubject() {

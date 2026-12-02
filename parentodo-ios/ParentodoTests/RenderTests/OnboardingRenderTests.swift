@@ -76,6 +76,7 @@ struct OnboardingScreenRenderTests {
 
         let view = GuideSelectionView(
             state: state,
+            guides: FamilyDataStore().guides,
             onBack: {},
             onComplete: {}
         )

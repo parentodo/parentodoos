@@ -96,8 +96,13 @@ extension HomeView {
     }
 
     private var guideNoticeDialog: HomeDialog? {
-        if let notice = store.guideUpgradeNotice { return .guideUpdate(notice) }
-        return store.guideEndedNotice.map { .guideAddNotice($0) }
+        guard let notice = store.guides?.notice else { return nil }
+        switch notice {
+        case .upgrade(let message):
+            return .guideUpdate(message)
+        case .addedNothing(let endedNotice):
+            return .guideAddNotice(endedNotice)
+        }
     }
 
     private var lifecycleDialog: HomeDialog? {
@@ -111,8 +116,8 @@ extension HomeView {
         switch dialog {
         case .lifecycleError: lifecycleViewModel.errorMessage = nil
         case .archive: lifecycleViewModel.cancelArchiveConfirmation()
-        case .guideUpdate: store.dismissGuideUpgradeNotice()
-        case .guideAddNotice: store.dismissGuideEndedNotice()
+        case .guideUpdate(let message): store.guides?.dismiss(.upgrade(message))
+        case .guideAddNotice(let notice): store.guides?.dismiss(.addedNothing(notice))
         case .revertIntervalViolation: revertIntervalPrompt = nil
         }
     }

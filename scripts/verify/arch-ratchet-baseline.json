@@ -175,14 +175,6 @@
       "ViewModels/OnboardingFlowViewModel.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "Views/Contents/GuideChildSelectionView.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "Views/Contents/GuideDetailView.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
       }
     },
     "NO_NOW_FALLBACK": {
@@ -318,14 +310,6 @@
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
-      "Views/Contents/GuideChildSelectionView.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "Views/Contents/GuideDetailView.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
       "Views/Main/ScheduleEditComponents.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
@@ -453,7 +437,7 @@
         "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
       },
       "ViewModels/NewEditViewModel+Presentation.swift": {
-        "count": 4,
+        "count": 3,
         "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
       },
       "ViewModels/NewEditViewModel+Saving.swift": {
@@ -465,7 +449,7 @@
         "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
       },
       "ViewModels/OnboardingFlowViewModel.swift": {
-        "count": 2,
+        "count": 1,
         "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
       },
       "ViewModels/ScheduleEditViewModel+Execution.swift": {
@@ -486,14 +470,6 @@
       },
       "ViewModels/ScheduleEditViewModel.swift": {
         "count": 1,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "Views/Contents/GuideChildSelectionView.swift": {
-        "count": 3,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "Views/Contents/GuideDetailView.swift": {
-        "count": 3,
         "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
       },
       "Views/Main/ArchivedTodosView.swift": {
@@ -518,48 +494,20 @@
         "count": 2,
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
       },
-      "ViewModels/NewEditViewModel+Presentation.swift": {
-        "count": 4,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
       "ViewModels/NewEditViewModel+Saving.swift": {
         "count": 1,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "ViewModels/NewEditViewModel+SubjectSelection.swift": {
-        "count": 3,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "ViewModels/NewEditViewModel.swift": {
-        "count": 1,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "ViewModels/OnboardingFlowViewModel.swift": {
-        "count": 2,
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
       },
       "ViewModels/ScheduleEditViewModel+Presentation.swift": {
         "count": 4,
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
       },
-      "ViewModels/SettingViewModel+GuidePresentation.swift": {
-        "count": 3,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
       "ViewModels/SettingViewModel.swift": {
-        "count": 2,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "Views/Contents/GuideDetailView.swift": {
-        "count": 4,
+        "count": 1,
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
       },
       "Views/Filter/FilterView.swift": {
         "count": 1,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "Views/Main/HomeView+Alerts.swift": {
-        "count": 2,
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
       },
       "Views/Main/HomeView+Notifications.swift": {
@@ -567,34 +515,6 @@
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
       },
       "Views/Main/HomeViewComponents.swift": {
-        "count": 1,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "Views/NewEdit/NewEditFormSections.swift": {
-        "count": 1,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "Views/Onboarding/OnboardingFlowView.swift": {
-        "count": 1,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "Views/Onboarding/TodoSetSelectionView.swift": {
-        "count": 9,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "Views/Setting/SettingSections.swift": {
-        "count": 2,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "Views/Setting/SettingView+Rows.swift": {
-        "count": 2,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "Views/Setting/SettingView+Sections.swift": {
-        "count": 2,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "Views/Shared/GuideTodoTitlePreview.swift": {
         "count": 1,
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
       }

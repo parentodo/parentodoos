@@ -214,7 +214,7 @@
 
 - **규칙**: anchor는 `birth_date`·`due_date`(Member의 `birth_civil_date`), `school_entry_date`·`wedding_date`(Guide 구독의 `anchor.date`, 종류가 같을 때만) 넷이다.
 - **예외**: 구독 `anchor_backfill == "conflict"`이면 서버는 anchor를 모르는 것으로 본다. iOS `civilNoonAnchor`는 conflict를 보지 않지만, 이동 전에 conflict 구독을 따로 거부한다(SR-022).
-- **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md`, `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:5`, `parentodo-ios/Parentodo/Sources/Models/GuideAnchor.swift:72`, `functions/src/lifecycle-dates.js:152`(`guideAnchorCivilDate`).
+- **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md`, `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:5`, `parentodo-ios/Parentodo/Sources/Models/GuideAnchor.swift:86`, `functions/src/lifecycle-dates.js:152`(`guideAnchorCivilDate`).
 - **TLA 모델**: wrong. anchor가 상수 `<<0, 0, 0>>`이고, `AnchorContained`는 "이동 없는 window는 anchor를 포함한다"고 하지만 실제 규칙은 대부분 `distance`로 anchor에서 떨어진 window를 만든다.
 - **Node 테스트**: yes. `functions/test/civil-guide-anchor.test.js` › "Guide anchors resolve from the Member's civil birth date or the subscription anchor only".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/GuideCivilAnchorTests.swift` › anchorResolution.
@@ -224,7 +224,7 @@
 
 - **규칙**: 출생일은 Member `birth_civil_date`(`YYYY-MM-DD`)로, 입학일 anchor는 구독의 `anchor: {kind, date, school_system, entry_year}`로 저장하고, 생성 날짜는 기기 시간대의 그날이다.
 - **예외**: 기존 `birth_date` Timestamp는 선택한 날의 UTC 정오로 계속 쓴다.
-- **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "결정(제안)", `parentodo-ios/Parentodo/Sources/Models/GuideAnchor.swift:21`, `parentodo-ios/Parentodo/Sources/Models/GuideAnchor.swift:91`(`MemberBirthDate.fields`).
+- **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "결정(제안)", `parentodo-ios/Parentodo/Sources/Models/GuideAnchor.swift:21`, `parentodo-ios/Parentodo/Sources/Models/GuideAnchor.swift:105`(`MemberBirthDate.fields`).
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/civil-guide-anchor.test.js` › "F1a: a Seoul birth-date edit recalculates from the civil birth day, not the Timestamp's UTC day".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/GuideCivilAnchorPersistenceTests.swift` › subscriptionDocumentStoresAnchor.
@@ -322,7 +322,7 @@
 ### SR-029 Guide 추가는 오늘 이전에 끝나는 항목을 만들지 않는다 (결정)
 
 - **규칙**: Guide를 추가하면 `window_end < today`인 항목은 Todo로 만들지 않는다(오늘 끝나는 항목은 만든다). 화면의 "지난 항목" 표시와 저장 개수도 같은 기준을 쓴다.
-- **예외**: 없음. 화면 문구 `content.assignment.past_items_skipped`("Todos whose dates have already passed will not be added.", `parentodo-ios/Parentodo/Sources/Views/Contents/GuideChildSelectionView.swift:189`), Figma 흐름(`docs/figma-sync/baseline-2026-11-15.md` :195), `docs/data-model-implementation-gap-report.md` MI-09(:338-344)는 이 규칙과 같다.
+- **예외**: 없음. 화면 문구 `content.assignment.past_items_skipped`("Todos whose dates have already passed will not be added.", `parentodo-ios/Parentodo/Sources/Views/Contents/GuideChildSelectionView.swift:186`), Figma 흐름(`docs/figma-sync/baseline-2026-11-15.md` :195), `docs/data-model-implementation-gap-report.md` MI-09(:338-344)는 이 규칙과 같다.
 - **결정 (2026-11-22, Q-11)**: 지난 항목은 만들지 않는다. 기준은 `window_end < today`다. 저장 개수 표시도 이 기준에 맞춘다.
 - **코드 반영 (2026-11-22, 레인 decided-uncovered)**: 코드가 결정과 같다.
   - 생성: `FamilyDataStore.createFromGuide`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`)가 `GuideCreationItems.unended`(`parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`)로 `window_end < today`인 항목을 빼고 저장소에 넘긴다. 남는 항목이 없으면 아무것도 보내지 않고 오류 없이 끝난다(온보딩 `OnboardingFlowViewModel`도 이 함수를 부르므로, 모든 항목이 끝난 Guide 때문에 온보딩이 멈추지 않는다). 두 호출자(`GuideDetailView.saveGuide`, 온보딩)는 모두 이 store 함수를 거친다. 저장소 payload(`guideCreatePayload`)와 배출은 넘겨받은 항목만 쓰고, Rules(`parentodo-ios/firestore.rules:801`)는 `todo_creates`가 비지 않았는지와 첫 항목만 본다.
@@ -344,7 +344,7 @@
   - 화면: Home dialog(`HomeDialog.guideItemsEnded`, 제목 "No Todos Added" / "追加されたTodoなし" / "추가된 할 일 없음")가 Guide 제목을 넣은 문구(`home.alert.guide_items_ended.message`)를 보여 준다. Guide 제목을 넣은 것은 다음 실행 때 보이는 알림이 어느 Guide인지 알게 하려는 구현 판단이다.
   - Q-H(앱이 닫혀 있는 동안의 거부를 다음 실행 때 한 번 보여 줌)는 이 브랜치에 코드가 없다. operation 리스너는 첫 snapshot의 거부를 기준선으로 보고 알리지 않는다(`FamilyDataStore+Listeners.swift`). 그래서 S-6은 Q-H 코드를 쓰지 않고 위 기기 보관으로 같은 동작을 만든다.
 - **현재 코드**: Guide를 추가하면 끝나지 않은 항목만 만든다. 오늘 끝나는 항목은 만든다.
-- **출처**: 소유자 결정 2026-11-22(Q-11), `parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:90`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideAssignmentView.swift`.
+- **출처**: 소유자 결정 2026-11-22(Q-11), `parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`, `parentodo-ios/Parentodo/Sources/Store/Guide/GuideService.swift:172`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideAssignmentView.swift`.
 - **TLA 모델**: no.
 - **Node 테스트**: no.
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift` › addingAGuideSendsOnlyUnendedItems, pastMarkerUsesWindowEnd, allEndedGuideIsNotSent. `parentodo-ios/ParentodoTests/GuideEndedNoticeTests.swift`(S-6: 다시 실행해도 남고 닫으면 사라짐, 같은 Guide는 하나, 문구 3개 언어, 추가할 때 알림). `parentodo-ios/ParentodoTests/GuideCreationDrainTodayTests.swift`(투영, 큐에 넣은 날과 보내는 날이 다른 시계). `parentodo-ios/ParentodoTests/Integration/GuideCreationDrainTodayIntegrationTests.swift`(에뮬레이터: 큐에 넣은 뒤 시계를 옮겨 배출하면 끝난 항목은 쓰지 않고, 모두 끝났으면 승인만 하고 S-6 알림을 남긴다).
@@ -831,7 +831,7 @@
 - **코드 반영**: 저장되는 복원 쓰기는 모두 위 규칙을 따른다.
   - 서버: `restoredGuideWindow`(`functions/src/restore-window.js:25`)가 `guideAnchorCivilDate` + `resolveWindow`로 계산하고, `restoredWindowFields`(`functions/src/restore-window.js:35`)가 같은 transaction에서 anchor 주인 Member와 subscription을 읽는다. `restoreTodo`(`functions/src/todo-lifecycle.js:104`), `restoreMember` 연쇄 복원(`functions/src/members.js:183`), `cascadeMemberArchive` 복원 분기(`functions/src/member-cascade.js:121`)가 이것을 쓴다.
   - iOS: 복원 client transaction이 Member와 subscription을 읽고(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift:120`), `TodoRestoreWindow.fields`(`parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`)가 `ScheduleShiftReplay.restoredWindow`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:83`)로 서버와 같은 window를 만든다. 이 함수는 `ScheduleShiftReplay.window`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:39`)를 부른다. `undoDeleteTodo`도 같은 `.restore` 경로라서 같이 다시 계산한다.
-  - iOS 화면(낙관적 로컬 전이): `TodoLifecycleTransitionFactory.restore`·`undoDelete`(`parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:51`, `:128`)도 같은 `restoredWindow`로 window를 바로 바꾼다. 그래서 복원을 누르면 서버 응답 전에(오프라인이어도) 새 window가 보인다. anchor는 store가 Member와 Guide subscription 모델에서 `GuideAnchorResolution.restoreAnchor`(`parentodo-ios/Parentodo/Sources/Models/GuideAnchor.swift:85`)로 찾는다(`restoreAnchorDates`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleAnchor.swift:9`). Member 복원의 로컬 미러(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:94`)도 같다.
+  - iOS 화면(낙관적 로컬 전이): `TodoLifecycleTransitionFactory.restore`·`undoDelete`(`parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:51`, `:128`)도 같은 `restoredWindow`로 window를 바로 바꾼다. 그래서 복원을 누르면 서버 응답 전에(오프라인이어도) 새 window가 보인다. anchor는 store가 Member와 Guide subscription 모델에서 `GuideAnchorResolution.restoreAnchor`(`parentodo-ios/Parentodo/Sources/Models/GuideAnchor.swift:99`)로 찾는다(`restoreAnchorDates`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleAnchor.swift:9`). Member 복원의 로컬 미러(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:94`)도 같다.
   - Rules: `restoredWindowRecompute`(`parentodo-ios/firestore.rules:489`)는 pending 복원, `schedule_rule`·`anchor_ref`가 있고 pinned가 아닌 Todo, 엄격한 civil date, 시작 ≤ 끝일 때만 복원 쓰기의 window 변경을 받는다(`validClientRestoreUpdate`, `parentodo-ios/firestore.rules:499`). window 필드가 없는 예전 복원 쓰기도 그대로 받는다.
 - **출처**: `docs/data-model-decisions.md` §2.2 "Acceptance (M3)", `functions/src/restore-window.js:25`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`, `parentodo-ios/firestore.rules:489`.
 - **TLA 모델**: no(두 상태가 없다).

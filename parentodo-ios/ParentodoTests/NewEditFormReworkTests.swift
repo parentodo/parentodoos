@@ -180,7 +180,7 @@ struct NewEditFormReworkTests {
         store.activeGuides = [guide]
         let vm = makeViewModel(store: store, today: injectedToday)
 
-        vm.selectGuide(guide)
+        vm.selectGuide(guide.id)
         #expect(vm.isSubjectOptionEnabled(.family) == false)
         let memberOptions = vm.subjectPickerOptions.filter {
             $0.category == .member

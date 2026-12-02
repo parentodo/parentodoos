@@ -3,22 +3,18 @@ import SwiftUI
 struct GuideSelectionView: View {
     @Bindable var state: OnboardingState
     var isCompleting = false
+    var guides: GuideService?
     var onBack: () -> Void
     var onComplete: () -> Void
 
     @State private var previewGuide: Guide?
 
-    private let guides = GuideLoader.loadAll()
-
     private var availableGuides: [Guide] {
-        guard !state.children.isEmpty else { return guides }
-        return guides.filter { guide in
-            state.children.contains { guide.isApplicable(to: $0) }
-        }
+        guides?.catalog(for: state.children) ?? []
     }
 
     private var selectedGuideCount: Int {
-        state.selectedGuides.count
+        state.selectedGuideCount
     }
 
     private var selectionSummary: String {
@@ -81,7 +77,7 @@ struct GuideSelectionView: View {
                             ForEach(availableGuides) { guide in
                                 GuideSelectionCard(
                                     guide: guide,
-                                    isSelected: state.selectedGuides.contains(guide.id),
+                                    isSelected: state.isGuideSelected(guide.id),
                                     targetText: targetText(for: guide),
                                     onPreview: { previewGuide = guide },
                                     onToggle: { toggleSelection(for: guide) }
@@ -106,7 +102,7 @@ struct GuideSelectionView: View {
                 title: nextButtonTitle,
                 loadingTitle: AppStrings.onboarding("onboarding.state.saving", defaultValue: "Saving..."),
                 identifier: "onboarding-guide-next",
-                isDisabled: selectedGuideCount == 0,
+                isDisabled: !state.guideSelectionComplete,
                 isLoading: isCompleting,
                 disabledReason: AppStrings.onboarding(
                     "onboarding.guides.required_short",
@@ -154,7 +150,7 @@ struct GuideSelectionView: View {
                 defaultValue: "Applies to matching child profiles"
             )
         }
-        let count = state.children.filter { guide.isApplicable(to: $0) }.count
+        let count = guides?.applicableChildCount(guideId: guide.id, children: state.children) ?? 0
         return AppStrings.format(
             "Onboarding", "onboarding.guides.target.count",
             defaultValue: "Applies to %d child profiles",
@@ -163,22 +159,18 @@ struct GuideSelectionView: View {
     }
 
     private func previewPrimaryTitle(for guide: Guide) -> String {
-        if state.selectedGuides.contains(guide.id) {
+        if state.isGuideSelected(guide.id) {
             return AppStrings.settings("settings.guide.remove", defaultValue: "Remove")
         }
         return AppStrings.common("app.action.add", defaultValue: "Add")
     }
 
     private func removeUnavailableSelections() {
-        state.keepOnlyGuides(withIDs: Set(availableGuides.map(\.id)))
+        state.keepOnlyGuides(in: availableGuides)
     }
 
     private func toggleSelection(for guide: Guide) {
-        if state.selectedGuides.contains(guide.id) {
-            state.selectedGuides.remove(guide.id)
-        } else {
-            state.selectedGuides.insert(guide.id)
-        }
+        state.toggleGuide(guide.id)
     }
 }
 

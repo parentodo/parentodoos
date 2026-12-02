@@ -22,7 +22,7 @@
 \*   FirestoreTodoSyncStorage.swift (TodoSyncStorage.swift): op doc write, the cached queue the drain
 \*     loads, the transaction runner, the Todo and ops listeners
 \*   TodoMutationOperationCodec.swift operationPrecedes (:104-109): the drain's (createdAt, id) order
-\*   FamilyDataStoreMutationOwnership.swift lineage (:39-123), FamilyDataStore.swift didSet (:95-96)
+\*   FamilyDataStoreMutationOwnership.swift lineage (:39-123), FamilyDataStore.swift didSet (:96-97)
 \*   FamilyDataStoreScheduleShift.swift persistChainShift / applyCommitted (:190-251)
 \*   FamilyDataStore+TodoToggle.swift (:15-115): the toggle lineage finishes at enqueue
 \*   FamilyDataStore+Listeners.swift (:52-145): two listeners, a silent first ops snapshot

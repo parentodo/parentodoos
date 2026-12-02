@@ -190,7 +190,7 @@ struct NewEditSubjectTests {
         let vm = NewEditViewModel(store: store)
         vm.title = "Guide Todo"
 
-        vm.selectGuide(guide)
+        vm.selectGuide(guide.id)
 
         #expect(vm.selectedSubjectKind == .family)
         #expect(vm.selectedChildIds.isEmpty)

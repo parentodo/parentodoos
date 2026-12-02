@@ -1,4 +1,5 @@
 # F-6 duration 규칙 수정 계획 (2026-11-26)
+<!-- cites-at: ad0508e4e45f201f8d077997591544caf0aaa4d9 -->
 
 상태: 조사·계획. 코드 변경 없음, 실행한 시험 없음. 기준 `lead/dev-build` (`ad0508e4`). 줄 번호는 모두 이 커밋 기준이다.
 범위: anchor를 아는 Guide Todo가 **duration이 있는 규칙**으로 월·연 이동, 복원, 재계산될 때의 window 끝(F-6, CR-022·CR-043). duration이 없는 규칙의 iOS 문제는 `fix/ios-custom-month-shift`가 고치므로 여기서 다루지 않는다.

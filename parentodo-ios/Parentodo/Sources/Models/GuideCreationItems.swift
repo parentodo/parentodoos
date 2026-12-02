@@ -15,8 +15,8 @@ enum GuideCreationItems {
         creates.filter { $0.windowEnd >= today }
     }
 
-    /// The Guide with only the items whose window has not ended on `today`.
-    static func unended(_ guide: Guide, anchorDate: Date, today: String) -> Guide {
+    /// The Guide with only the items whose window has not ended on `today`, in `timeZone`.
+    static func unended(_ guide: Guide, anchorDate: Date, today: String, timeZone: TimeZone) -> Guide {
         Guide(
             id: guide.id,
             anchorType: guide.anchorType,
@@ -27,7 +27,10 @@ enum GuideCreationItems {
             localizedSubtitle: guide.localizedSubtitle,
             icon: guide.icon,
             items: guide.items.filter {
-                !hasEnded(ScheduleResolver.resolve(anchor: anchorDate, rule: $0.scheduleRule), today: today)
+                !hasEnded(
+                    ScheduleResolver.resolve(anchor: anchorDate, rule: $0.scheduleRule, timeZone: timeZone),
+                    today: today
+                )
             }
         )
     }

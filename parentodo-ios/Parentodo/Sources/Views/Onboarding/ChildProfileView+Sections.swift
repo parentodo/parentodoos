@@ -81,7 +81,7 @@ extension ChildProfileView {
         return Button(action: prepareDatePicker) {
             DSFieldChrome(lines: .single, state: dateError == nil ? .idle : .invalid) {
                 if let birthDate {
-                    Text(GuideChildSelectionState.birthDateText(birthDate, deviceCalendar: calendar))
+                    Text(GuideDateText.birthDate(birthDate, calendar: calendar))
                         .dsText(.body, ink: .input)
                 } else {
                     Text(
@@ -102,7 +102,7 @@ extension ChildProfileView {
                 : dateFieldTitle
         )
         .accessibilityValue(
-            birthDate.map { GuideChildSelectionState.birthDateText($0, deviceCalendar: calendar) } ?? ""
+            birthDate.map { GuideDateText.birthDate($0, calendar: calendar) } ?? ""
         )
         .accessibilityIdentifier(birthDate == nil ? "onboarding-child-date-choose" : "onboarding-child-date")
     }
