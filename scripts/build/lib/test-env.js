@@ -22,6 +22,9 @@ const SEALED = [
   "PARENTODO_BUILD_NO_SLOT",
   // run-checks.sh adds a "<check> <seconds>s" line per check, which a test that reads the runner output does not expect.
   "PARENTODO_CHECKS_TIMING",
+  // The functions suite hands its copy of the emulator log to the account-deletion tests, which wait for the log to go
+  // quiet between tests; a child that inherits the suite's path reads the right log.
+  "PARENTODO_EMULATOR_LOG",
   // The hook check pool's size, like GATE_JOBS: a test child that inherits it runs a different number of check processes.
   "PARENTODO_CHECK_JOBS",
   "PARENTODO_CHECK_NAME",
