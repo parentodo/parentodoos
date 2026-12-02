@@ -16,34 +16,12 @@ enum ExactTodoCaptureDecision {
         calendar: Calendar,
         today: Date
     ) -> ExactTodoCaptureRequest {
-        let year = calendar.component(.year, from: day)
-        let month = calendar.component(.month, from: day)
-        let dayOfMonth = calendar.component(.day, from: day)
-        let window = DateSelection.resolve(
-            chip: .month(year: year, month: month),
-            portion: .specificDate,
-            selectedDate: day,
-            calendar: calendar
-        )
-        let todayString = today.isoDateString(in: calendar.timeZone)
-        guard !GuideCreationItems.hasEnded(window, today: todayString) else {
+        switch ExactCaptureResolver.resolve(day: day, calendar: calendar, today: today) {
+        case .refusedPastWindow:
             return .refusedPastWindow
+        case .ready(let capture):
+            return .ready(CustomTodoCreationRequest(title: title, capture: capture))
         }
-        return .ready(CustomTodoCreationRequest(
-            title: title,
-            memberIds: [],
-            subjectKind: .family,
-            guideId: nil,
-            windowStart: window.windowStart,
-            windowEnd: window.windowEnd,
-            precision: window.precision,
-            dueAt: nil,
-            selection: TodoDateSelection(
-                kind: .month, year: year, month: month, portion: .date, day: dayOfMonth
-            ),
-            today: todayString,
-            firstWeekday: calendar.firstWeekday
-        ))
     }
 
     static func reply(for state: TodoMutationState, title: String, day: Date, spoken: String) -> String {

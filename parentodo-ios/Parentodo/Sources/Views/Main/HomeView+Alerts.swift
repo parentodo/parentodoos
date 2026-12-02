@@ -129,9 +129,7 @@ extension HomeView {
                 expandedTodoId = nil
                 lifecycleViewModel.confirmArchive(store: store)
             case let .revertIntervalViolation(prompt):
-                if store.todos.first(where: { $0.id == prompt.todoId })?.status == .done {
-                    store.toggleTodo(prompt.todoId)
-                }
+                store.confirmRevertAfterIntervalWarning(todoId: prompt.todoId)
                 revertIntervalPrompt = nil
             case .lifecycleError, .guideUpdate, .guideAddNotice:
                 break

@@ -65,3 +65,13 @@ final class ScheduleEditViewModel {
 extension Int {
     var nilIfZero: Int? { self == 0 ? nil : self }
 }
+
+extension ScheduleEditViewModel.ShiftMode {
+    var todoShiftMode: TodoShiftMode {
+        switch self {
+        case .soloRelative: return .soloRelative
+        case .soloPinned: return .soloPinned
+        case .withChain: return .chain
+        }
+    }
+}

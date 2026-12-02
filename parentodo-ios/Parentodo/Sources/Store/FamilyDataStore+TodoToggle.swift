@@ -11,6 +11,38 @@ private struct TodoToggleContext: Sendable {
 extension FamilyDataStore {
     // MARK: - Mutations
 
+    /// N9: what a tap on a Home row means. A pending Todo opens the date sheet; a done Todo either asks
+    /// for the interval confirmation or reverts now.
+    enum HomeCompletionIntent: Equatable {
+        case recordDate
+        case revert
+        case confirmRevert(RevertIntervalPrompt)
+    }
+
+    func completionIntent(for todoId: String) -> HomeCompletionIntent? {
+        guard let todo = todos.first(where: { $0.id == todoId }) else { return nil }
+        guard todo.status == .pending else {
+            if let prompt = revertIntervalPrompt(for: todo) { return .confirmRevert(prompt) }
+            toggleTodo(todo.id)
+            return .revert
+        }
+        return .recordDate
+    }
+
+    /// U25: the user accepted the interval warning. Revert only if the Todo is still done.
+    func confirmRevertAfterIntervalWarning(todoId: String) {
+        guard todos.first(where: { $0.id == todoId })?.status == .done else { return }
+        toggleTodo(todoId)
+    }
+
+    /// N9: the completion sheet. Complete only if the Todo is still pending; true means the toggle started.
+    @discardableResult
+    func completePendingTodo(todoId: String, occurredOn: String?) -> Bool {
+        guard todos.first(where: { $0.id == todoId })?.status == .pending else { return false }
+        toggleTodo(todoId, occurredOn: occurredOn)
+        return true
+    }
+
     @discardableResult
     func toggleTodo(_ id: String, occurredOn: String? = nil) -> Task<Void, Never>? {
         guard let familyId,

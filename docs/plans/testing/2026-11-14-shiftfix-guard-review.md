@@ -78,7 +78,7 @@ from the task prompt instead:
 ## Verification performed (independent, not taken from executor claims)
 
 1. **Call-site audit** — `grep shiftWithChain|shiftSolo` over `Sources/`: 4 VM
-   call sites (`ScheduleEditViewModel+Execution.swift:114,122,131,251`) now all
+   call sites (`ScheduleEditViewModel+Execution.swift`) now all
    pass `anchorDates` (lines 118/127/136/256); the store layer
    (`FamilyDataStoreScheduleShift.swift:32-39,97-105`) already passed anchors
    at base (`git show dev/build:` confirms zero `anchorDates` in the VM file at

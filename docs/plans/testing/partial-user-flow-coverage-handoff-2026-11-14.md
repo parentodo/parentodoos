@@ -78,7 +78,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
   서버 receipt와 Todo의 다음 달 중순 기간·제목·family 대상을 단언한다. Home 렌더링은 다루지 않는다.
 - `parentodo-ios/ParentodoTests/FuzzyCaptureDialogTests.swift:40`:
   queued/saved/failed의 결과와 문구 차이를 검증한다. 이 역시 resolver와 capture 대역을 사용한다.
-- `parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:71`:
+- `parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift`:
   실제 경로는 `resolvePlan` → `FuzzyTodoModelReader.read` → plan 변환 → 제출이다.
 - [[research/siri/siri-capture-eval-2026-11-09]]: 발화 표가 있으나 실행 기록은 미실행이다.
   과거 빌드·고정 날짜·파서라는 표현을 현재 모델 경로와 구분해야 한다.
@@ -178,7 +178,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
   `pending && window_end < today`, 종료일이 오늘인 경우 제외(SR-015), 종료일순 정렬과 인덱스 조회 모양.
 - `parentodo-ios/ParentodoTests/Integration/TodoRepositoryIntegrationTests.swift:98`:
   서버 조회가 직접 시드한 overdue pending만 반환하는지 확인한다.
-- `parentodo-ios/ParentodoTests/RenderTests/HomeViewExtendedRenderTests.swift:115`:
+- `parentodo-ios/ParentodoTests/RenderTests/HomeViewExtendedRenderTests.swift`:
   overdue 데이터로 렌더한 이미지가 nil이 아닌지만 확인한다.
   섹션 텍스트·건수·행 위치·탭 동작의 단언은 아니다.
 - `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycle.swift:246,285`:

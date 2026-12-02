@@ -115,7 +115,13 @@
 # 2026-11-29 (lane fix/mutations-zero-run): the 2026-11-26 fixup pointed four chain mutants at ShiftCore.tla, but this model
 # defines SortsBefore, ChainCandidates and ChainScope itself and never EXTENDS ShiftCore, so TLC read none of those mutations
 # and they could not be killed. They name FuzzyDateScheduler.tla again (bdd2a547); mutations.sh caught 42/42.
-sync 138c228184e36e811b0c6ce78397bb5afd5c442a
+# 2026-12-02 (lane guide-s3b1, S3b-1): the no-past floor moved out of ScheduleEditViewModel+Feasibility and
+# +Execution into Models/ShiftFeasibility and ScheduleShiftService.stepperFeasibility/moveFeasibility, which the
+# Store calls with its anchors, calendar and the sheet's today. The rule, its refusals, their order and the written
+# rows are unchanged; the ViewModel methods keep their names and delegate. At parent 1e8511190: check.sh (core
+# 2,553,456 distinct / 12,468,089 generated, selection 8,578), mutations.sh 42/42, check-traces-current.sh (300
+# traces) and check-state-graph-current.sh (2,322,992 edges from 38,876 states) passed.
+sync 1e851119082160981f55f52274d74b03ca50d193
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift

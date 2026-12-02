@@ -27,7 +27,7 @@ extension ScheduleEditViewModel {
     func openDatePicker() {
         sheetStep = .datePicker
         if selectedDate == nil {
-            selectedDate = Date.fromISODateString(todo.windowStart)
+            selectedDate = todo.windowStartDate
         }
     }
 

@@ -175,19 +175,13 @@ extension HomeView {
     }
 
     func completeTodo(_ todo: Todo) {
-        if todo.status == .pending {
+        switch store.completionIntent(for: todo.id) {
+        case .some(.recordDate):
             pendingCompletionTodo = todo
-        } else {
-            revertCompletedTodo(todo)
-        }
-    }
-
-    /// SR-097 (Q-12): a revert that would break the Todo's minimum interval waits for confirmation.
-    func revertCompletedTodo(_ todo: Todo) {
-        if let prompt = store.revertIntervalPrompt(for: todo) {
+        case .some(.confirmRevert(let prompt)):
             revertIntervalPrompt = prompt
-        } else {
-            store.toggleTodo(todo.id)
+        case .some(.revert), .none:
+            break
         }
     }
 
@@ -207,11 +201,9 @@ extension HomeView {
     }
 
     private func undoCompletedTodo(_ prompt: CompletionUndoPrompt) {
-        guard let todo = store.todos.first(where: { $0.id == prompt.todoId }), todo.status == .done else {
-            completionUndoPrompt = nil
-            return
+        if case .some(.confirmRevert(let intervalPrompt)) = store.completionIntent(for: prompt.todoId) {
+            revertIntervalPrompt = intervalPrompt
         }
-        revertCompletedTodo(todo)
         withAnimation(.spring()) {
             completionUndoPrompt = nil
         }

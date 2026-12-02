@@ -93,7 +93,7 @@ extension NewEditViewModel {
 
     var dateHeaderText: String {
         let window = resolvedWindow
-        guard let start = Date.fromISODateString(window.windowStart) else { return "" }
+        guard let start = window.startDate else { return "" }
         let dayText = headerDayFormatter.string(from: start)
 
         switch window.precision {
@@ -103,13 +103,13 @@ extension NewEditViewModel {
             let showsWeekday = selectedChip == .today || selectedChip == .tomorrow
             return showsWeekday ? "\(dayText) \(shortWeekdaySymbol(for: start))" : dayText
         default:
-            guard let end = Date.fromISODateString(window.windowEnd) else { return dayText }
+            guard let end = window.endDate else { return dayText }
             return "\(dayText) - \(headerDayFormatter.string(from: end))"
         }
     }
 
     private func shortWeekdaySymbol(for date: Date) -> String {
-        let index = calendar.component(.weekday, from: date) - 1
+        let index = CustomDateSelection.weekdayIndex(of: date, calendar: calendar)
         let symbols = calendar.shortWeekdaySymbols
         return symbols.indices.contains(index) ? symbols[index] : ""
     }

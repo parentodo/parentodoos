@@ -2,11 +2,11 @@ import Foundation
 
 extension ScheduleEditViewModel {
     var currentStartDate: Date? {
-        Date.fromISODateString(todo.windowStart)
+        todo.windowStartDate
     }
 
     var currentEndDate: Date? {
-        Date.fromISODateString(todo.windowEnd)
+        todo.windowEndDate
     }
 
     var shiftedStartDate: Date? {
@@ -16,13 +16,12 @@ extension ScheduleEditViewModel {
     var shiftedEndDate: Date? {
         guard let currentEndDate, let shiftedStartDate else { return nil }
         guard isGuideTodo else {
-            let end = try? ScheduleShiftService.customWindowEnd(
-                start: todo.windowStart, end: todo.windowEnd, newStart: shiftedStartDate.isoDateString
-            )
+            let end = ShiftRequestBuilder.customWindowEnd(start: todo, newStart: shiftedStartDate)
             return end.flatMap(Date.fromISODateString)
         }
-        return stepperShiftOffset.applyingAsSingleTodoOffset(
-            toWindowEnd: currentEndDate,
+        return ShiftRequestBuilder.shiftedWindowEnd(
+            stepperShiftOffset,
+            currentEnd: currentEndDate,
             shiftedStart: shiftedStartDate,
             calendar: calendar
         )
@@ -30,11 +29,11 @@ extension ScheduleEditViewModel {
 
     var totalDeltaDays: Int {
         guard let currentStartDate, let shiftedStartDate else { return 0 }
-        return calendar.dateComponents(
-            [.day],
+        return ShiftRequestBuilder.totalDays(
             from: currentStartDate,
-            to: shiftedStartDate
-        ).day ?? 0
+            to: shiftedStartDate,
+            calendar: calendar
+        )
     }
 
     var hasStepperChanges: Bool {
@@ -57,10 +56,7 @@ extension ScheduleEditViewModel {
 
     var deltaDays: Int? {
         guard let targetDate = resolvedTargetDate else { return nil }
-        return try? ScheduleShiftService.daysBetween(
-            todo.windowStart,
-            targetDate.isoDateString
-        )
+        return try? ShiftRequestBuilder.dayCount(windowStartOf: todo, targetDate: targetDate)
     }
 
     var formattedCurrentStart: String {
@@ -112,10 +108,7 @@ extension ScheduleEditViewModel {
 
     func applyStepperDelta(to base: Date?) -> Date? {
         guard let base else { return nil }
-        return stepperShiftOffset.applyingAsSingleTodoOffset(
-            to: base,
-            calendar: calendar
-        )
+        return ShiftRequestBuilder.applying(stepperShiftOffset, to: base, calendar: calendar)
     }
 
     var stepperShiftOffset: DateComponents {

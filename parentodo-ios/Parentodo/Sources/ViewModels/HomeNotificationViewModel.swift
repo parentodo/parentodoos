@@ -35,9 +35,7 @@ final class HomeNotificationViewModel {
     }
 
     func rowID(for todo: Todo) -> String {
-        let prefix = todo.status == .pending
-            ? TimeCategory.from(windowStart: todo.windowStart, windowEnd: todo.windowEnd).id
-            : "notification"
+        let prefix = todo.status == .pending ? todo.timeCategory.id : "notification"
         let section = prefix == TimeCategory.reschedule.id ? "reschedule" : prefix
         return "\(section):\(todo.renderIdentity)"
     }
