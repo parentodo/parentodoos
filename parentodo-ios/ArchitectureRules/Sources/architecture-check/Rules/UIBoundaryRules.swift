@@ -69,24 +69,18 @@ enum UIBoundaryRules {
     }
 
     /// A key path component is not a member access node, so `.map(\.windowEnd)` and the
-    /// Guide state names are read from the key path text here.
+    /// Guide state names are read from the key path text here. Identifier rules need no
+    /// branch: `KeyPathPropertyComponentSyntax.declName` is a `DeclReferenceExprSyntax`,
+    /// which the declaration-reference pass already checks, and checking it again would
+    /// count the same component twice.
     static func checkKeyPath(_ node: KeyPathExprSyntax, context: TraversalContext) {
         let keyPath = node.trimmedDescription
         for rule in context.rules {
-            switch rule {
-            case let .forbidIdentifier(names, allowedPathPrefixes, text):
-                guard !isAllowed(allowedPathPrefixes, context) else { continue }
-                for name in names where mentionsMember(keyPath, name) {
-                    context.record(text, subject: "reads key path '\(keyPath)'", at: node)
-                }
-            case let .forbidMemberReference(baseName, memberName, allowedPathPrefixes, text):
-                guard baseName == nil,
-                      !isAllowed(allowedPathPrefixes, context),
-                      mentionsMember(keyPath, memberName) else { continue }
-                context.record(text, subject: "reads key path '\(keyPath)'", at: node)
-            default:
-                continue
-            }
+            guard case let .forbidMemberReference(baseName, memberName, allowedPathPrefixes, text) = rule,
+                  baseName == nil,
+                  !isAllowed(allowedPathPrefixes, context),
+                  mentionsMember(keyPath, memberName) else { continue }
+            context.record(text, subject: "reads key path '\(keyPath)'", at: node)
         }
     }
 
