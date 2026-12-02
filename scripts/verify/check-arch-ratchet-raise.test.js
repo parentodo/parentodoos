@@ -251,3 +251,30 @@ test("a git mv with its entry moved passes --staged and --all; moving the entry 
   assert.strictEqual(moved.status, 1, moved.out);
   assert.match(moved.out, /adds a new entry for Models\/Other\.swift/);
 });
+
+// S1 of the Guide park: the four UI rules arrive with a baseline of today's violations. A rule the same commit adds has
+// no old sites to go down, so its entries are allowed there and nowhere else.
+test("a rule the same commit adds may bring its baseline; an old rule may not be raised even when named", () => {
+  const fresh = doc({ UI_NO_GUIDE_STATE: { "Views/GuideDetailView.swift": entry(12) } });
+  assert.deepStrictEqual(raised(doc({}), fresh, new Map(), new Set(["UI_NO_GUIDE_STATE"])), []);
+  assert.strictEqual(raised(doc({}), fresh).length, 1, "without the rule in the same commit the new entry is still refused");
+  const old = raised(doc({ NO_RAW_NOW: { "Models/A.swift": entry(2) } }), doc({ NO_RAW_NOW: { "Models/A.swift": entry(3) } }), new Map(), new Set(["NO_RAW_NOW"]));
+  assert.strictEqual(old.length, 1, "the exception covers new rule ids only");
+});
+
+test("--staged lets a new rule id in when the same commit adds it to the checker sources", (t) => {
+  const repo = scratchRepo(t, "dev/build");
+  const baseline = doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, UI_NO_GUIDE_STATE: { "Views/GuideDetailView.swift": entry(12) } });
+  repo.put(BASELINE, baseline);
+  repo.put("parentodo-ios/ArchitectureRules/Sources/architecture-check/LayerConfig+Sources.swift", 'let uiGuideState = "UI_NO_GUIDE_STATE"\n');
+  repo.git("add", "-A");
+  const withRule = runCheck(repo.root, "--staged");
+  assert.strictEqual(withRule.status, 0, withRule.out);
+  const other = scratchRepo(t, "dev/build");
+  other.put(BASELINE, baseline);
+  other.put("parentodo-ios/ArchitectureRules/Sources/architecture-check/LayerConfig+Sources.swift", "// no rule here\n");
+  other.git("add", "-A");
+  const without = runCheck(other.root, "--staged");
+  assert.strictEqual(without.status, 1, without.out);
+  assert.match(without.out, /ARCH_RATCHET_RAISED: the UI_NO_GUIDE_STATE baseline adds a new entry/);
+});

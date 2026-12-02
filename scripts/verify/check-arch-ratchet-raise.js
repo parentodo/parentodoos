@@ -22,13 +22,15 @@ const SOURCES = "parentodo-ios/Parentodo/Sources/";
  * Entries that are new or whose count went up, as violation lines.
  * renames maps a path below Sources/ to the path it was renamed from.
  */
-function raised(baseText, headText, renames = new Map()) {
+function raised(baseText, headText, renames = new Map(), newRuleIDs = new Set()) {
   const base = JSON.parse(baseText).rules || {};
   const head = JSON.parse(headText).rules || {};
   const duplicate = duplicateProblem(headText);
   if (duplicate) return [duplicate];
   const problems = [];
   for (const ruleID of Object.keys(head).sort()) {
+    // A rule the same commit adds has no old sites to go down, so its baseline is written from today's tree.
+    if (!base[ruleID] && newRuleIDs.has(ruleID)) continue;
     const was = base[ruleID] || {};
     for (const file of Object.keys(head[ruleID]).sort()) {
       const from = renames.get(file);
@@ -168,14 +170,27 @@ function baselineAt(root, prefix) {
   return succeeds(root, ["cat-file", "-e", spec]) ? git(root, ["show", spec]) : null;
 }
 
-// The problems of head against one older copy of the baseline (null: none there yet). diffArgs list the renames.
-function judge(root, base, head, diffArgs) {
+// The rule ids the same landing adds to the architecture checker: a quoted id in an added line of its sources.
+// ruleDiff is the plain diff of the landing (["diff", "--cached"] or ["diff", <base>]), without name-only flags.
+function addedRuleIDs(root, ruleDiff) {
+  const ids = new Set();
+  const diff = git(root, [...ruleDiff, "-U0", "--", "parentodo-ios/ArchitectureRules/Sources"]);
+  for (const line of diff.split("\n")) {
+    if (!line.startsWith("+") || line.startsWith("+++")) continue;
+    for (const [, id] of line.matchAll(/"([A-Z][A-Z0-9_]{2,})"/g)) ids.add(id);
+  }
+  return ids;
+}
+
+// The problems of head against one older copy of the baseline (null: none there yet). diffArgs list the renames,
+// ruleDiff the added rule sources.
+function judge(root, base, head, diffArgs, ruleDiff) {
   if (base === null) {
     const duplicate = duplicateProblem(head);
     return duplicate ? [duplicate] : [];
   }
   const renames = parseRenames(git(root, [...diffArgs, "--", SOURCES]));
-  return raised(base, head, renames);
+  return raised(base, head, renames, addedRuleIDs(root, ruleDiff));
 }
 
 function run(mode, root, env) {
@@ -183,7 +198,7 @@ function run(mode, root, env) {
     if (!succeeds(root, ["rev-parse", "--verify", "--quiet", "HEAD"])) return { problems: [] };
     const head = baselineAt(root, ":");
     if (head === null) return { problems: [] };
-    return { problems: judge(root, baselineAt(root, "HEAD:"), head, ["diff", "--cached", "-M", "--name-status", "-z", "HEAD"]) };
+    return { problems: judge(root, baselineAt(root, "HEAD:"), head, ["diff", "--cached", "-M", "--name-status", "-z", "HEAD"], ["diff", "--cached"]) };
   }
   if (mode !== "--all") return { usage: true };
   const found = baseCommits(root, env);
@@ -191,7 +206,7 @@ function run(mode, root, env) {
   const file = path.join(root, BASELINE);
   const head = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
   if (head === null) return { problems: [] };
-  const problems = found.commits.flatMap((commit) => judge(root, baselineAt(root, `${commit}:`), head, ["diff", "-M", "--name-status", "-z", commit]));
+  const problems = found.commits.flatMap((commit) => judge(root, baselineAt(root, `${commit}:`), head, ["diff", "-M", "--name-status", "-z", commit], ["diff", commit]));
   return { problems: [...new Set(problems)] };
 }
 
