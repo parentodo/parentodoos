@@ -193,7 +193,7 @@ test("the script tests run without the MERGE_GATE of the preflight that starts t
 // to re-run the harness self-tests on every landing. The gate trusts a matching stamp when the landing cannot change
 // the machinery those tests judge. Architecture checks still run in their own rows, and a stamp is writable, so a
 // harness change before the base always runs the whole set.
-function landingFixture(t, { changed, ref = "dev/build" }) {
+function landingFixture(t, { changed, mutate, ref = "dev/build" }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-trust-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const git = (...args) => {
@@ -204,6 +204,9 @@ function landingFixture(t, { changed, ref = "dev/build" }) {
   git("init", "-q", "-b", "main");
   fs.mkdirSync(path.join(root, "scripts"));
   fs.writeFileSync(path.join(root, "scripts", "counted.test.js"), 'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("ok", () => {});\n');
+  fs.mkdirSync(path.join(root, "tools"), { recursive: true });
+  fs.writeFileSync(path.join(root, "scripts", "other.js"), "module.exports = 1;\n");
+  fs.writeFileSync(path.join(root, "tools", "moved.js"), "module.exports = 2;\n");
   git("add", "-A");
   git("commit", "-qm", "base");
   if (ref) git("update-ref", `refs/heads/${ref}`, "HEAD");
@@ -213,6 +216,11 @@ function landingFixture(t, { changed, ref = "dev/build" }) {
     fs.writeFileSync(path.join(root, changed), "struct Changed {}\n");
     git("add", "-A");
     git("commit", "-qm", "the lane changes " + changed);
+  }
+  if (mutate) {
+    mutate({ root, git });
+    git("add", "-A");
+    git("commit", "-qm", "the lane mutation");
   }
   const runs = path.join(root, ".git", "runs");
   const script = [
@@ -253,4 +261,33 @@ test("MERGE_GATE runs the script tests when no landing base can be found", (t) =
   f.run();
   const gate = f.run({ MERGE_GATE: "true" });
   assert.equal(f.count(), 2, "an unknown base skipped the script tests: " + gate);
+});
+
+// Review 1 of the stamp trust: the digest leaves out most of parentodo-ios/ParentodoTests, and check-test-hygiene and
+// check-test-no-skip read that whole tree, so a test-only landing must run the set.
+test("MERGE_GATE runs the script tests when the landing changes ParentodoTests or ParentodoUITests", (t) => {
+  for (const changed of ["parentodo-ios/ParentodoTests/Foo.swift", "parentodo-ios/ParentodoUITests/U.swift"]) {
+    const f = landingFixture(t, { changed });
+    f.run();
+    const gate = f.run({ MERGE_GATE: "true" });
+    assert.equal(f.count(), 2, changed + " skipped the script tests: " + gate);
+  }
+});
+
+test("MERGE_GATE runs the script tests when a rename, a deletion or a nested AGENTS.md touches the harness", (t) => {
+  const mutations = [
+    ["rename into the harness", ({ git }) => git("mv", "tools/moved.js", "scripts/moved.js")],
+    ["rename out of the harness", ({ git }) => git("mv", "scripts/other.js", "tools/other-moved.js")],
+    ["deleted harness file", ({ git }) => git("rm", "-q", "scripts/other.js")],
+    ["nested AGENTS.md", ({ root }) => {
+      fs.mkdirSync(path.join(root, "docs", "sub"), { recursive: true });
+      fs.writeFileSync(path.join(root, "docs", "sub", "AGENTS.md"), "# policy\n");
+    }],
+  ];
+  for (const [name, mutate] of mutations) {
+    const f = landingFixture(t, { mutate });
+    f.run();
+    const gate = f.run({ MERGE_GATE: "true" });
+    assert.equal(f.count(), 2, name + " skipped the script tests: " + gate);
+  }
 });

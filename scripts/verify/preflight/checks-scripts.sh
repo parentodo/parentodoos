@@ -293,8 +293,10 @@ script_tests_stamp_path() {
 # refuse한다. 통과하면 체크아웃 digest(`build/lib/input-digest.sh` 의 `input_digest`, 렌더 suite 건너뛰기와 공용)를
 # worktree의 git 디렉터리(`parentodo-script-tests.stamp`, `PARENTODO_SCRIPT_TESTS_STAMP`로 바꿀 수 있음)에
 # 남기고, 다음 실행은 digest가 같으면 건너뛴다. 머지 게이트(`MERGE_GATE=true`)는 그 landing이 하니스 파일을 건드리지 않을 때만
-# stamp를 믿고, 하니스(`scripts/`, `.agents/`, `.claude/`, `functions/tools/` 또는 어느 깊이의 `AGENTS.md`·`CLAUDE.md`)가 diff에
-# 있거나 base를 판정할 수 없으면 늘 돌린다(오너 2026-12-01: 앱과 functions가 제품이고 하니스는 도구다). 통과하면 stamp는 남긴다. digest는 node 버전과, iOS 앱 테스트
+# stamp를 믿고, 하니스(`scripts/`, `.githooks/`, `.agents/`, `.claude/`, `functions/tools/`, `functions/package*.json`, 루트
+# `package*.json`, `parentodo-ios/ParentodoTests/`, `parentodo-ios/ParentodoUITests/` — 테스트 위생 검사가 그 트리를 전부 읽는다 —
+# 또는 어느 깊이의 `AGENTS.md`·`CLAUDE.md`)가 diff에 있거나 base를 판정할 수 없으면 늘 돌린다(오너 2026-12-01: 앱과 functions가
+# 제품이고 하니스는 도구다). 통과하면 stamp는 남긴다. digest는 node 버전과, iOS 앱 테스트
 # 트리(`parentodo-ios/ParentodoTests/`,
 # `parentodo-ios/ParentodoUITests/`)를 뺀 모든 추적·미추적 파일의 이름과 내용을 덮는다. 스크립트 테스트나 그 테스트가 부르는 스크립트가 실제
 # 체크아웃에서 읽는 이 트리의 파일은 `checks-scripts.sh`의 `SCRIPT_TESTS_DIGEST_REINCLUDE`에 적는다. 테스트가 그런 파일을 이름으로
@@ -304,18 +306,13 @@ script_tests_stamp_path() {
 # The bases are the ones scripts/verify/lib/landing-base.js names; an unknown base or a git failure returns 1, so the
 # gate fails closed and runs the set.
 script_tests_harness_untouched_by_landing() {
-  local root="${REPO_TOPLEVEL:-.}" lib dir bases="" commit="" changed=""
-  dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
-  lib="$dir/landing-base.js"
-  bases="$(cd "$root" && node -e '
-    const { landingBase } = require(process.argv[1]);
-    const found = landingBase(process.cwd(), undefined, process.env);
-    if (found.error) process.exit(1);
-    process.stdout.write(found.commits.join("\n"));' "$lib" 2>/dev/null)" || return 1
+  local root="${REPO_TOPLEVEL:-.}" dir bases="" commit="" changed=""
+  dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  bases="$(cd "$root" && node "$dir/landing-bases.js" 2>/dev/null)" || return 1
   [ -n "$bases" ] || return 1
   while IFS= read -r commit; do
     [ -n "$commit" ] || continue
-    changed="$(cd "$root" && node "$dir/changed-paths.js" --from "$commit" -- scripts .agents .claude functions/tools functions/package.json functions/package-lock.json ':(glob)**/AGENTS.md' ':(glob)**/CLAUDE.md' 2>/dev/null)" || return 1
+    changed="$(cd "$root" && node "$dir/../lib/changed-paths.js" --from "$commit" -- scripts .githooks .agents .claude functions/tools functions/package.json functions/package-lock.json package.json package-lock.json parentodo-ios/ParentodoTests parentodo-ios/ParentodoUITests ':(glob)**/AGENTS.md' ':(glob)**/CLAUDE.md' 2>/dev/null)" || return 1
     [ -z "$changed" ] || return 1
   done <<<"$bases"
   return 0
