@@ -79,6 +79,17 @@ final class UIBoundaryRuleTests: XCTestCase {
         XCTAssertEqual(count("UI_NO_REPOSITORY", in: found), 3)
     }
 
+    // A key path component is a DeclReferenceExpr too, so \.todoRepo is one site, not two.
+    func testRepositoryKeyPathCountsOnce() throws {
+        let found = try violations(at: "ViewModels/KeyPathFixtureViewModel.swift", """
+        @Observable
+        final class KeyPathFixtureViewModel {
+            let keyPath = \\.todoRepo
+        }
+        """)
+        XCTAssertEqual(count("UI_NO_REPOSITORY", in: found), 1)
+    }
+
     // App/CaptureFuzzyTodoIntent.swift:24: the extension hid a Store behavior in the UI layer.
     func testStoreExtensionOutsideStoreIsRejected() throws {
         let block = """
