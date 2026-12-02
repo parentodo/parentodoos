@@ -11,6 +11,7 @@ const { raised, parseRenames } = require("./check-arch-ratchet-raise");
 const SCRIPT = path.join(__dirname, "check-arch-ratchet-raise.js");
 const BASELINE = "scripts/verify/arch-ratchet-baseline.json";
 const SOURCES = "parentodo-ios/Parentodo/Sources";
+const RULE_SET = "parentodo-ios/ArchitectureRules/Sources/architecture-check/LayerConfig+Sources.swift";
 const today = fs.readFileSync(path.join(__dirname, "..", "..", BASELINE), "utf8");
 const entry = (count) => ({ count, reason: "old" });
 const doc = (rules) => JSON.stringify({ rules });
@@ -35,6 +36,7 @@ function scratchRepo(t, branch) {
   git("init", "-q", "-b", branch);
   put(`${SOURCES}/Models/A.swift`, "struct A {\n    let made = Date()\n    let name = \"a\"\n    let size = 1\n}\n");
   put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } }));
+  put(RULE_SET, 'extension LayerConfig {\n    static let ratchetedRuleIDs: Set<String> = ["NO_RAW_NOW"]\n}\n');
   git("add", "-A");
   git("commit", "-q", "-m", "base");
   return { root, git, put };
@@ -252,29 +254,45 @@ test("a git mv with its entry moved passes --staged and --all; moving the entry 
   assert.match(moved.out, /adds a new entry for Models\/Other\.swift/);
 });
 
-// S1 of the Guide park: the four UI rules arrive with a baseline of today's violations. A rule the same commit adds has
-// no old sites to go down, so its entries are allowed there and nowhere else.
-test("a rule the same commit adds may bring its baseline; an old rule may not be raised even when named", () => {
+// S1 of the Guide park: the four UI rules arrive with a baseline of today's violations. A rule the same landing adds
+// to ratchetedRuleIDs has no old sites to go down, so its entries are allowed there and nowhere else.
+test("a rule newly added to ratchetedRuleIDs may bring its baseline; an old or zero-entry rule may not", () => {
   const fresh = doc({ UI_NO_GUIDE_STATE: { "Views/GuideDetailView.swift": entry(12) } });
   assert.deepStrictEqual(raised(doc({}), fresh, new Map(), new Set(["UI_NO_GUIDE_STATE"])), []);
-  assert.strictEqual(raised(doc({}), fresh).length, 1, "without the rule in the same commit the new entry is still refused");
+  assert.strictEqual(raised(doc({}), fresh).length, 1, "without the rule in the same landing the new entry is still refused");
   const old = raised(doc({ NO_RAW_NOW: { "Models/A.swift": entry(2) } }), doc({ NO_RAW_NOW: { "Models/A.swift": entry(3) } }), new Map(), new Set(["NO_RAW_NOW"]));
   assert.strictEqual(old.length, 1, "the exception covers new rule ids only");
+  const zero = raised(doc({ VIEW_NO_SWALLOWED_ASYNC_ERROR: {} }), doc({ VIEW_NO_SWALLOWED_ASYNC_ERROR: { "Models/B.swift": entry(1) } }));
+  assert.strictEqual(zero.length, 1, "a ratcheted rule that already has a (zero-entry) baseline gains no entry");
 });
 
-test("--staged lets a new rule id in when the same commit adds it to the checker sources", (t) => {
-  const repo = scratchRepo(t, "dev/build");
+test("--staged lets a new rule id in only when the same commit adds it to ratchetedRuleIDs", (t) => {
   const baseline = doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, UI_NO_GUIDE_STATE: { "Views/GuideDetailView.swift": entry(12) } });
-  repo.put(BASELINE, baseline);
-  repo.put("parentodo-ios/ArchitectureRules/Sources/architecture-check/LayerConfig+Sources.swift", 'let uiGuideState = "UI_NO_GUIDE_STATE"\n');
-  repo.git("add", "-A");
-  const withRule = runCheck(repo.root, "--staged");
-  assert.strictEqual(withRule.status, 0, withRule.out);
-  const other = scratchRepo(t, "dev/build");
-  other.put(BASELINE, baseline);
-  other.put("parentodo-ios/ArchitectureRules/Sources/architecture-check/LayerConfig+Sources.swift", "// no rule here\n");
-  other.git("add", "-A");
-  const without = runCheck(other.root, "--staged");
-  assert.strictEqual(without.status, 1, without.out);
-  assert.match(without.out, /ARCH_RATCHET_RAISED: the UI_NO_GUIDE_STATE baseline adds a new entry/);
+  const withRule = scratchRepo(t, "dev/build");
+  withRule.put(BASELINE, baseline);
+  withRule.put(RULE_SET, 'extension LayerConfig {\n    static let ratchetedRuleIDs: Set<String> = ["NO_RAW_NOW", "UI_NO_GUIDE_STATE"]\n}\n');
+  withRule.git("add", "-A");
+  const passed = runCheck(withRule.root, "--staged");
+  assert.strictEqual(passed.status, 0, passed.out);
+
+  // Review 2026-12-01: quoting the id in any added source line was enough. It must be in ratchetedRuleIDs.
+  const quoted = scratchRepo(t, "dev/build");
+  quoted.put(BASELINE, baseline);
+  quoted.put("parentodo-ios/ArchitectureRules/Sources/architecture-check/Notes.swift", 'let uiGuideState = "UI_NO_GUIDE_STATE"\n');
+  quoted.git("add", "-A");
+  const refused = runCheck(quoted.root, "--staged");
+  assert.strictEqual(refused.status, 1, refused.out);
+  assert.match(refused.out, /ARCH_RATCHET_RAISED: the UI_NO_GUIDE_STATE baseline adds a new entry/);
+
+  // The rule is already ratcheted with a zero-entry baseline, and its id is quoted in the staged sources.
+  const zero = scratchRepo(t, "dev/build");
+  zero.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, VIEW_NO_SWALLOWED_ASYNC_ERROR: {} }));
+  zero.put(RULE_SET, 'extension LayerConfig {\n    static let ratchetedRuleIDs: Set<String> = ["NO_RAW_NOW", "VIEW_NO_SWALLOWED_ASYNC_ERROR"]\n}\n');
+  zero.git("commit", "-qam", "the rule arrives with no sites");
+  zero.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, VIEW_NO_SWALLOWED_ASYNC_ERROR: { "Models/B.swift": entry(1) } }));
+  zero.put("parentodo-ios/ArchitectureRules/Sources/architecture-check/Notes.swift", 'let swallowed = "VIEW_NO_SWALLOWED_ASYNC_ERROR"\n');
+  zero.git("add", "-A");
+  const zeroed = runCheck(zero.root, "--staged");
+  assert.strictEqual(zeroed.status, 1, zeroed.out);
+  assert.match(zeroed.out, /ARCH_RATCHET_RAISED: the VIEW_NO_SWALLOWED_ASYNC_ERROR baseline adds a new entry/);
 });
