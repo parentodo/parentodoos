@@ -78,9 +78,11 @@ const CONFIG_EXT = [".yml", ".yaml", ".plist", ".strings", ".xcstrings", ".xccon
 const TEST_TYPES = new Set(["bundle.unit-test", "bundle.ui-testing"]);
 // Left out of the config sweep: build output and package checkouts at the parentodo-ios root, node_modules and .git
 // anywhere. A source folder is walked whole, because Xcode compiles every source file in it.
-const ROOT_SKIP_DIRS = new Set(["build", "DerivedData", ".build", "Pods"]);
+// Compared lower-cased: a build that put its output at .derivedData (or DErivedData) is build output too, and a
+// built .app carries NSUserTrackingUsageDescription and ATTrackingManager strings of its own.
+const ROOT_SKIP_DIRS = new Set(["build", "deriveddata", ".build", ".deriveddata", "pods"]);
 const SKIP_DIRS = new Set(["node_modules", ".git"]);
-const configSkip = (name, rel) => SKIP_DIRS.has(name) || (rel === "" && ROOT_SKIP_DIRS.has(name));
+const configSkip = (name, rel) => SKIP_DIRS.has(name) || (rel === "" && ROOT_SKIP_DIRS.has(name.toLowerCase()));
 const SKIP_FILES = /^GoogleService-Info.*\.plist$/;
 
 // project.yml as XcodeGen resolves it, with no environment expansion: type "json" is the spec with every include file
