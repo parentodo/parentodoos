@@ -106,6 +106,18 @@ const PROJECT_YML = [
   "",
 ].join("\n");
 
+// The main checkout of 2026-12-02 carried a 5.8 GB parentodo-ios/.derivedData from an old build; its built app's
+// Info.plist and strings tripped this scan with ATT strings the app does not ship.
+test("a build output folder at the parentodo-ios root is left out, whenever its case", (t) => {
+  const dir = iosFixture(t, PROJECT_YML, {
+    "Parentodo/Sources/App.swift": "struct App {}\n",
+    ".derivedData/Build/Products/Debug-iphoneos/Parentodo.app/Info.plist": "<key>NSUserTrackingUsageDescription</key>\n",
+    "DerivedData/Build/Products/Debug-iphoneos/Parentodo.app/Info.plist": "<key>NSUserTrackingUsageDescription</key>\n",
+  });
+  const text = JSON.stringify(scan(dir));
+  assert.ok(!/deriveddata/i.test(text), text.slice(0, 400));
+});
+
 test("the scan reads every source file a shipping target compiles, as project.yml lists them", (t) => {
   const dir = iosFixture(t, PROJECT_YML, {
     "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n",
