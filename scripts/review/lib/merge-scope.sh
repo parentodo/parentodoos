@@ -46,7 +46,7 @@ merge_scope_rule() {
   # The same head judged at the same depth gives the same answer, and every re-entry re-walks the row; a row past the
   # limit made the fallback paths of each level re-enter each other until the run took minutes. A refusal recorded here
   # (newline-framed "<head> <depth>=<reason>") is replayed at once instead.
-  local key_entry="$head $MERGE_ONLY_DEPTH="
+  local key_entry="$head $covered $MERGE_ONLY_DEPTH="
   case $'\n'"$MERGE_ONLY_SEEN" in
     *$'\n'"$key_entry"*)
       SCOPE_REASON="${MERGE_ONLY_SEEN#*$'\n'"$key_entry"}"

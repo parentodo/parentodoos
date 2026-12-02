@@ -163,7 +163,7 @@ cmd_record() {
     fail "range head $head_sha is not this worktree's HEAD; pass --allow-non-head to record it anyway"
   fi
   [ -n "$base_sha" ] || fail "could not resolve base $base"
-  [ "$migrate" -eq 0 ] || migrate_rule "$self" "$head_sha" "$base_sha" "$reviewer" "$author" "$verdict" "${migrate_store:-$RECEIPTS_DIR}"
+  [ "$migrate" -eq 0 ] || migrate_rule "$self" "$head_sha" "$base_sha" "$reviewer" "$author" "$verdict" "${migrate_store:-$RECEIPTS_DIR}" "$merge_only" "$report" "$evidence"
   record_link_rules "$base_sha" "$head_sha" "$self" "$verdict" || fail "$CHAIN_REASON"
   if ! is_ancestor "$base_sha" "$head_sha"; then
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
