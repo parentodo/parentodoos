@@ -127,3 +127,29 @@ test("a valid baseline-only commit passes every hook", (t) => {
   const result = commit("test(e2e): edit a baseline reason");
   assert.equal(result.status, 0, result.text);
 });
+
+// Mutant 5 of the Guide park design: a View that calls ScheduleResolver must be refused. Check 11 is pre-push tier,
+// so the commit that adds the View passes and the refusal comes from the whole-tree run that a push would make.
+test("33: a View that calls ScheduleResolver is refused by check 11", (t) => {
+  if (skipBuilt) return t.skip(skipBuilt);
+  const rel = "parentodo-ios/Parentodo/Sources/Views/LeakyView.swift";
+  fs.mkdirSync(path.dirname(path.join(tree, rel)), { recursive: true });
+  fs.writeFileSync(path.join(tree, rel), [
+    "struct LeakyView: View {",
+    "    var body: some View {",
+    "        Text(ScheduleResolver.resolve(anchor: anchor, rule: rule).start)",
+    "    }",
+    "}",
+    "",
+  ].join("\n"));
+  git(["add", rel]);
+  const added = commit("test(e2e): add a View that calculates a Guide window");
+  assert.equal(added.status, 0, added.text);
+  const checked = spawnSync(
+    path.join(tree, "scripts/verify/run-checks.sh"),
+    ["--commit", "HEAD", "--only", "11-architecture"],
+    { cwd: tree, encoding: "utf8" }
+  );
+  assert.equal(checked.status, 1, checked.stdout + checked.stderr);
+  assert.match(checked.stderr, /\[ARCH:UI_NO_DOMAIN_CALC\]/);
+});

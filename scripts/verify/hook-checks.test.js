@@ -328,6 +328,14 @@ test("11-architecture runs the ArchitectureRules tests when the rules package is
   const plain = sources.run("--staged", env(sources));
   assert.equal(plain.status, 0, plain.stdout + plain.stderr);
   assert.doesNotMatch(swiftCalls(), /swift test/, "a sources-only commit runs no rule test");
+
+  // --all, --warm and --key never run the rule tests, whatever is staged; verify-arch.sh owns the test pass at --all.
+  for (const mode of ["--all", "--warm"]) {
+    fs.rmSync(swiftLog, { force: true });
+    const other = rules.run(mode, env(rules));
+    assert.equal(other.status, 0, mode + ": " + other.stdout + other.stderr);
+    assert.doesNotMatch(swiftCalls(), /swift test/, mode + " runs no rule test");
+  }
 });
 
 // Review probe B5: with an unreadable index these two checks exited 0, because the git failure was swallowed.
