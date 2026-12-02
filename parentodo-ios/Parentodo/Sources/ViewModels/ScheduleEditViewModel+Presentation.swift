@@ -15,7 +15,7 @@ extension ScheduleEditViewModel {
 
     var shiftedEndDate: Date? {
         guard let currentEndDate, let shiftedStartDate else { return nil }
-        switch ScheduleShiftService.shiftPath(for: todo) {
+        switch todo.shiftPath {
         case .directCustomMove:
             let end = ShiftRequestBuilder.customWindowEnd(start: todo, newStart: shiftedStartDate)
             return end.flatMap(Date.fromISODateString)

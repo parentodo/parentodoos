@@ -121,10 +121,10 @@
 # rows are unchanged; the ViewModel methods keep their names and delegate. With the sync line at parent bd979e00a,
 # the checks passed on bd979e00a's tree: check.sh (core 2,553,456 distinct / 12,468,089 generated, selection 8,578),
 # mutations.sh 42/42, check-traces-current.sh (300 traces) and check-state-graph-current.sh (2,322,992 edges from
-# 38,876 states). This follow-up only adds the shiftPath helper, the pure intent split and the coverage additions,
-# and the Swift replays in the unit phase run the new tree. The new engine files are covered so a later change to
-# the floor trips this check.
-sync bd979e00ac88a8c40a374252edd1859a3d32096a
+# 38,876 states). This follow-up at e2761982c only adds the shiftPath helper, the pure intent split and the coverage
+# additions, and the Swift replays in the unit phase run the new tree. The new engine files are covered so a later
+# change to the floor trips this check.
+sync e2761982c6c2fa0fb5ba453756235c5d1a2673c9
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
