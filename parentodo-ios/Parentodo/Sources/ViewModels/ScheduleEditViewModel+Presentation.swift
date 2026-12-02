@@ -41,19 +41,9 @@ extension ScheduleEditViewModel {
         totalDeltaDays != 0
     }
 
-    var isGuideTodo: Bool {
-        todo.guideId != nil
-    }
+    var isGuideTodo: Bool { todo.isGuideTodo }
 
-    var guideName: String? {
-        guard let guideId = todo.guideId else { return nil }
-        guard let guideRecord = store.activeGuides.first(where: { $0.id == guideId }) else {
-            return nil
-        }
-        return store.availableGuides.first(
-            where: { $0.id == guideRecord.sourceGuideId }
-        )?.displayTitle
-    }
+    var guideName: String? { store.guideName(for: todo) }
 
     var resolvedTargetDate: Date? {
         if let selectedDate {

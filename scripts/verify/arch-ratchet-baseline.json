@@ -498,10 +498,6 @@
         "count": 1,
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
       },
-      "ViewModels/ScheduleEditViewModel+Presentation.swift": {
-        "count": 4,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
       "ViewModels/SettingViewModel.swift": {
         "count": 1,
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."

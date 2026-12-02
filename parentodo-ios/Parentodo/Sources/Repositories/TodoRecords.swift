@@ -41,6 +41,9 @@ struct Todo: Identifiable, Sendable, Equatable {
     /// A custom Todo edits its own fields; a Guide Todo takes its window and rule from the Guide (U26).
     var isDetailsEditable: Bool { guideId == nil }
 
+    /// A Todo that came from a Guide; the name it shows comes from the Store (U18).
+    var isGuideTodo: Bool { guideId != nil }
+
     init(
         id: String,
         guideId: String? = nil,
