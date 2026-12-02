@@ -1,0 +1,128 @@
+# Real-code mutants for mutations-replay.sh (design section 3.2, mutants 1-10, and S8b's two keeps). Each block mutates the real
+# coordinator; the graph replay (FormalReconcilerGraphReplayTests) must then fail at least one walk.
+# Block: "## ID Name | file | code site", then pairs of "--- old" / "+++ new" text; each old text must occur exactly
+# once in the file. SM8 reverts S6, SM9 reverts S7, SM10a and SM10b take the readiness gate and the next submit out of S8, and
+# SM11a and SM11b drop S8b's keep at the first activation and at a nil-session reset, and SM12 undoes Q-F4.
+
+## SM1 RemovalAfterAdds | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | the plan's removals run after the add loop
+--- old
+        removePendingNotifications(with: plan.identifiersToRemove)
+
+        var committedIdentifiers = plan.stableIdentifiers
++++ new
+        var committedIdentifiers = plan.stableIdentifiers
+--- old
+        Self.scheduledIdentifiers = committedIdentifiers
+        ScheduledNotificationRequestIdentities.values = plan.requestIdentities.filter {
++++ new
+        removePendingNotifications(with: plan.identifiersToRemove)
+        Self.scheduledIdentifiers = committedIdentifiers
+        ScheduledNotificationRequestIdentities.values = plan.requestIdentities.filter {
+
+## SM2 NoTrailingCheck | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift | the trailing permission check is deleted
+--- old
+        // A refusal that lands during the pass must not leave its adds claimed.
+        _ = await permissionAllowsScheduling()
++++ new
+
+
+## SM3 NoAddGenGuard | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | no generation guard after an add
+--- old
+            guard context.sessionGeneration == Self.sessionGeneration else {
+                // New reconciliation waits for these removal calls to return, not for OS queue completion.
++++ new
+            guard !context.sessionGeneration.uuidString.isEmpty else {
+                // New reconciliation waits for these removal calls to return, not for OS queue completion.
+
+## SM4 FailedAddClaimed | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | a failed add is claimed
+--- old
+            if added {
+                committedIdentifiers.insert(request.identifier)
+            }
++++ new
+            _ = added
+            committedIdentifiers.insert(request.identifier)
+
+## SM5 IdentityByIdOnly | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | a claimed identifier counts as stable whatever its content
+--- old
+            scheduledIdentifiers.contains(identifier)
+                && ScheduledNotificationRequestIdentities.values[identifier]
+                    == requestIdentities[identifier]
++++ new
+            scheduledIdentifiers.contains(identifier)
+
+## SM6 WipeEveryPass | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift | the launch wipe runs on every pass
+--- old
+        guard !Self.processLaunchCleanupDone else { return }
++++ new
+
+
+## SM7 ChangeNoArm | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift | a store change does not arm the debounce
+--- old
+        self.members = members
+        schedulePendingReschedule()
++++ new
+        self.members = members
+
+## SM8 PlanBeforeChain | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | S6 reverted: the plan is read before the pass waits on the chain
+--- old
+        let previous = Self.reconciliationTail
+        let task = Task { @MainActor in
+            await previous?.value
+            guard generation == Self.sessionGeneration else { return }
+            let (context, allocated) = allocatedNotifications(now: now)
++++ new
+        let previous = Self.reconciliationTail
+        let (context, allocated) = allocatedNotifications(now: now)
+        let task = Task { @MainActor in
+            await previous?.value
+            guard generation == Self.sessionGeneration else { return }
+
+## SM9 DropNotLinked | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift | S7 reverted: the denied drop awaits the tail but does not link into it
+--- old
+            let previous = Self.reconciliationTail
+            let link = Task { @MainActor in
+                await previous?.value
+                self.dropScheduledClaims()
+            }
+            Self.reconciliationTail = link
+            await link.value
+            return false
++++ new
+            await Self.reconciliationTail?.value
+            dropScheduledClaims()
+            return false
+
+## SM10a RefreshUngated | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift | S8 without the readiness gate: the refresh runs a pass in any session (model R1)
+--- old
+        while !(session != nil && briefingConfigReady) {
++++ new
+        while false {
+
+## SM10b RefreshNoRearm | parentodo-ios/Parentodo/Sources/App/BackgroundTaskRegistrar.swift | S8 without the next submit (model R2)
+--- old
+        submit()
+        let work = Task { @MainActor in
++++ new
+        let work = Task { @MainActor in
+
+## SM11a ActivationClears | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift | S8b without the keep at activation: the first activation of a process clears the queue (model M18)
+--- old
+        let clearsQueue = Self.sessionSeenInProcess
+        Self.logger.debug("activateSession clears: \(clearsQueue)")
++++ new
+        let clearsQueue = true
+        Self.logger.debug("activateSession clears: \(clearsQueue)")
+
+## SM11b NilResetClears | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift | S8b without the keep at a nil-session reset: a reset before any session clears the queue (model M19)
+--- old
+        let clearsQueue = signedOut || Self.sessionSeenInProcess
++++ new
+        let clearsQueue = true
+
+## SM12 DayNoArm | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift | Q-F4 undone: a day or time-zone change does not re-plan (model M20)
+--- old
+        Self.logger.debug("day or time zone changed: debounce armed")
+        schedulePendingReschedule()
++++ new
+        Self.logger.debug("day or time zone changed: debounce armed")

@@ -20,7 +20,8 @@ struct CustomTodoCreationSubjectPersistenceTests {
             )
         )
 
-        let viewModel = NewEditViewModel(store: store)
+        // The May 2026 window must still lie ahead of the form's today (SR-074).
+        let viewModel = NewEditViewModel(store: store, today: Date(timeIntervalSince1970: 1_777_636_800))
         let grandmaOption = try #require(
             viewModel.subjectPickerOptions.first { $0.label == "Grandma" }
         )

@@ -7,7 +7,7 @@
 set -euo pipefail
 
 case "${1:-}" in
-  --staged|--all) exit 0 ;;
+  --staged|--all) exit 0 ;;  # green-ok: reads only a commit message, and the README contract has every check accept --staged and --all
   --commit-msg) [ $# -eq 2 ] || { echo "usage: 80-commit-subject.sh --commit-msg <file>" >&2; exit 2; } ;;
   *) echo "usage: 80-commit-subject.sh --staged|--all|--commit-msg <file>" >&2; exit 2 ;;
 esac

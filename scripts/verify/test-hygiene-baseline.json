@@ -530,6 +530,32 @@
         "count": 3,
         "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
       }
+    },
+    "TEST_LINE_SCAN": {
+      "scripts/build/gate-running.test.js": {
+        "count": 1,
+        "reason": "reads one header line of gate-running.sh (the documented wait loop) with find(startsWith) over the whole split file. It judges a documented comment, not code structure; read it with a header slice, then lower the count."
+      },
+      "scripts/review/review-receipt.test.js": {
+        "count": 1,
+        "reason": "legacyLines reads scripts/review/legacy-receipts.txt, a list with one receipt per line and # comment lines, and drops the comment lines with startsWith. A line is the record of that file, so no entry can span two; it is data, not source. Found when the rule learned a path taken by destructuring from a relative require (attack A6, 2026-11-27). Stays while the list stays line-based."
+      },
+      "scripts/verify/functions-test-deps.test.js": {
+        "count": 1,
+        "reason": "strips whole-line // comments of every functions source line by line, then tests each line for import( and fs reassignment, so a trailing comment or a call split over two lines is misjudged. Rewrite on functions/tools/js-tokens.js, then lower the count."
+      },
+      "scripts/build/gate-hold.test.js": {
+        "count": 1,
+        "reason": "reads each tracked shell file's lines to find the one that references the lock library outside a full-line comment; the line that sources a library is the unit the test names, and a reference split over two lines is a shell error. Kept line-based by design."
+      },
+      "scripts/verify/check-ios-source-scans.test.js": {
+        "count": 1,
+        "reason": "lineOfTool computes the line number of a needle in the checker's own text for a message, so any split gives the same number and it judges no source. Kept."
+      },
+      "scripts/verify/hook-tiers.test.js": {
+        "count": 1,
+        "reason": "shellCode returns a shell file's code lines so a runner call can be placed inside the shell function that holds it; a function body and its braces are lines, and a call split over two lines is a shell error at the call. Kept line-based."
+      }
     }
   }
 }

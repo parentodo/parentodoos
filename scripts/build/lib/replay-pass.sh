@@ -108,13 +108,21 @@ replay_assign() {
 }
 
 # replay_run_one <run index> <simulator>: the row's env reaches this run's xcodebuild alone. xcodebuild hands the test
-# process only variables named TEST_RUNNER_<NAME>, as <NAME>.
+# process only variables named TEST_RUNNER_<NAME>, as <NAME>. An env value "@digest" becomes the run's input digest
+# (the tree's HEAD tree hash when the run has no digest), so a tree with other inputs gets another value: the seed that
+# rotates the shards of a sample tier.
 replay_run_one() {
-  local i="$1" simulator="$2" xcresult started
+  local i="$1" simulator="$2" xcresult started envs="${REPLAY_RUN_ENVS[$1]}" seed
   xcresult="$(replay_xcresult "$i")"
   started=$(date +%s)
+  if [[ "$envs" == *@digest* ]]; then
+    seed="${REPLAY_RUN_DIGESTS[$i]:-}"
+    [ -n "$seed" ] || seed="$(git -C "$REPO_DIR" rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null || echo unseeded)"
+    envs="${envs//@digest/$seed}"
+    log "replay-${REPLAY_RUN_NAMES[$i]} seed ${seed:0:12} (its input digest; the shards it samples follow from it)"
+  fi
   (
-    [ -z "${REPLAY_RUN_ENVS[$i]}" ] || export ${REPLAY_RUN_ENVS[$i]}
+    [ -z "$envs" ] || export $envs
     REPLAY_PASS_TIMEOUT="${REPLAY_RUN_LIMITS[$i]}"
     run_test_pass "replay-${REPLAY_RUN_NAMES[$i]}" "$simulator" "$xcresult" YES \
       "-only-testing:ParentodoTests/${REPLAY_RUN_SUITES[$i]}" "-parallel-testing-enabled" "NO"

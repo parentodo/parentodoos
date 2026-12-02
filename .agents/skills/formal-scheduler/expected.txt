@@ -1,0 +1,37 @@
+# RescheduleCoordinator.tla verdicts, read by check.sh.
+# cfg  expected  workers  set
+#   expected: pass, or the invariant TLC must name. A cfg whose expected value is an invariant pins a defect the
+#             landed code still has (a fix missing from FIX, or REFRESH = "none"); check.sh fails when it passes or names
+#             another invariant.
+#   workers:  1 for every expected failure, so the trace is the shortest one; auto otherwise.
+#   set:      fast (check.sh, the default) or deep (check.sh --deep; --all runs both).
+# When a fix lands, move its codetoday row to pass in the fix commit.
+CodeTodayRace          pass                     auto  fast
+CodeTodayActivation    pass                     auto  fast
+CodeTodayDrop          pass                     auto  fast
+CodeTodayDay           pass                     auto  fast
+CodeTodayWide          pass                     auto  fast
+DropRaceCtxFixOnly     QuiescentExactMatch      1     fast
+LaunchWipeNoKeep       NoBlindWipe              1     fast
+DayOpenNoArm           NoStaleDayWhileReady     1     fast
+ActivationCtxFix       pass                     auto  fast
+DayRefresh             pass                     auto  fast
+DayRefreshSuspended    pass                     auto  fast
+DropRaceBothFixes      pass                     auto  fast
+K_Core                 pass                     auto  fast
+K_Core_noI4            pass                     auto  deep
+K_CoreFg               pass                     auto  deep
+K_Perm                 pass                     auto  fast
+K_Fail                 pass                     auto  fast
+K_M12                  pass                     auto  deep
+K_L4                   pass                     auto  fast
+GraphRefresh           pass                     auto  fast
+GraphRace              pass                     auto  fast
+GraphSession           pass                     auto  fast
+GraphPermission        pass                     auto  fast
+GraphRaceNoPrio        pass                     auto  deep
+GraphSessionNoPrio     pass                     auto  deep
+GraphPermissionNoPrio  pass                     auto  deep
+Decided                pass                     auto  deep
+Decided3               pass                     auto  deep
+DecidedLife            pass                     auto  deep

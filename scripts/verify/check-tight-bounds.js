@@ -32,7 +32,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const lib = require("./test-hygiene-lib.js");
-const { changedPaths } = require("./lib/changed-paths");
 
 const ROOT = lib.REPO_ROOT;
 const SCRIPT_PATH = /^scripts\/(?:.*\/)?[^/]+\.(?:sh|[mc]?js)$/;
@@ -108,7 +107,7 @@ function scan(file, text) {
 
 function listFiles(mode) {
   const names = mode === "staged"
-    ? changedPaths({ root: ROOT, staged: true, side: "present" })
+    ? lib.stagedNames(ROOT, ["scripts/verify/checks.d/64-tight-bounds.sh"])
     : git(["ls-files", "-z"]).split("\x00").filter(Boolean);
   return names.filter(inScope).map((file) => ({
     file,

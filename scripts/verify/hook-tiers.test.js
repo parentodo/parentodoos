@@ -25,7 +25,7 @@ function sandbox(t, checks, files = {}) {
   const verify = path.join(repo, "scripts", "verify");
   fs.mkdirSync(path.join(verify, "checks.d"), { recursive: true });
   fs.mkdirSync(path.join(verify, "lib"));
-  for (const file of ["run-checks.sh", "lib/changed-paths.js"]) fs.copyFileSync(path.join(__dirname, file), path.join(verify, file));
+  for (const file of ["run-checks.sh", "lib/run-check.sh", "lib/changed-paths.js", "lib/tree-bytes.js"]) fs.copyFileSync(path.join(__dirname, file), path.join(verify, file));
   fs.writeFileSync(path.join(verify, "checks.d", "README"), "contract\n");
   fs.writeFileSync(path.join(repo, "data.txt"), "clean\n");
   for (const [name, body] of Object.entries(checks)) fs.writeFileSync(path.join(verify, "checks.d", name), "#!/usr/bin/env bash\n" + body + "\n", { mode: 0o755 });

@@ -2,7 +2,11 @@
 # Shared by check.sh and mutations.sh (sourced, not run): find Java and the pinned tla2tools.jar, rewrite a cfg
 # to keep only some invariants or properties, and run TLC on one cfg.
 
-PINNED_JAR_SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+# PINNED_JAR_SHA256 and the jar and Java lookups come from scripts/verify/lib/tla-toolchain.sh, shared by every formal skill.
+TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/verify/lib" && pwd)/tla-toolchain.sh}"
+[[ -f "$TLA_TOOLCHAIN" ]] || { echo "ERROR: the TLA+ toolchain file is missing at $TLA_TOOLCHAIN (set TLA_TOOLCHAIN)" >&2; exit 2; }
+# shellcheck source=../../../scripts/verify/lib/tla-toolchain.sh
+source "$TLA_TOOLCHAIN"
 
 # Sets TLA2TOOLS and JAVA, or prints one ERROR line and exits 2.
 find_toolchain() {
@@ -38,6 +42,21 @@ cfg_names() {
        blk != "" && NF { print blk, $1 }' "$1"
 }
 
+# sole_property <cfg>: the name, when the cfg's one checked block is PROPERTIES and holds one line with one name and
+# nothing else (a comment or a second name there makes it print nothing); else nothing.
+sole_property() {
+  [[ "$(grep -cE '^(INVARIANTS?|PROPERTY|PROPERTIES)([[:space:]]|$)' "$1")" -eq 1 ]] || return 0
+  awk '/^PROPERTIES[[:space:]]*$/ { on = 1; next }
+       /^[^[:space:]]/ { on = 0 }
+       on && NF { lines++; name = $1; if (NF > 1 || $1 ~ /^(\\\*|\(\*)/) odd = 1 }
+       END { if (lines == 1 && !odd) print name }' "$1"
+}
+
+# stopped_on <name>: true when the last run_tlc stopped on that invariant or property.
+stopped_on() {
+  [[ -n "$1" && "$TLC_VIOLATED" == "$1" ]]
+}
+
 # keep_only <cfg> <out-cfg> <name>...: out-cfg is cfg with only the given names checked, each in the block
 # it had in cfg (a name not in cfg, such as a probe, goes to INVARIANTS).
 keep_only() {
@@ -61,8 +80,9 @@ keep_only() {
 }
 
 # run_tlc <spec> <cfg> <out-dir>: runs TLC (-workers 4 and -Xmx6g unless TLC_WORKERS or TLC_XMX say otherwise)
-# and writes out-dir/tlc.log. Sets TLC_SECS, TLC_DISTINCT, TLC_VIOLATED (the invariant or property TLC names,
-# "temporal" for a liveness counterexample, empty if none) and TLC_DONE (1 when TLC finished with no error).
+# and writes out-dir/tlc.log. Sets TLC_SECS, TLC_DISTINCT, TLC_VIOLATED (the invariant or property TLC names; for a
+# liveness counterexample, which TLC does not name, the cfg's one property, or "temporal" when the cfg checks more than
+# one name; empty if none) and TLC_DONE (1 when TLC finished with no error).
 run_tlc() {
   local spec="$1" cfg="$2" out="$3" start
   rm -rf "$out"
@@ -76,7 +96,8 @@ run_tlc() {
   TLC_DISTINCT="$(sed -n 's/.* \([0-9,]*\) distinct states found.*/\1/p' "${out}/tlc.log" | tail -1 | tr -d ,)"
   TLC_VIOLATED="$(sed -n -E 's/^Error: (Invariant|Action property) ([A-Za-z0-9_]+) is violated.*/\2/p' "${out}/tlc.log" | sed -n 1p)"
   if [[ -z "$TLC_VIOLATED" ]] && grep -q '^Error: Temporal properties were violated' "${out}/tlc.log"; then
-    TLC_VIOLATED=temporal
+    TLC_VIOLATED="$(sole_property "$cfg")"
+    TLC_VIOLATED="${TLC_VIOLATED:-temporal}"
   fi
   TLC_DONE=0
   if grep -q '^Model checking completed. No error has been found.' "${out}/tlc.log"; then TLC_DONE=1; fi

@@ -13,12 +13,13 @@
 // link target (agents.md behind CLAUDE.md -> AGENTS.md) is a known gap: see issue #137 (https://github.com/parentodo/parentodoos/issues/137).
 // --paths classifies the list alone.
 // CLI:
-//   node scripts/verify/diff-risk.js --range <base>..<head>   print tier, reasons and gate
-//   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list
+//   node scripts/verify/diff-risk.js --range <base>..<head>   print the plan of the range and its gate rows (for a
+//                                                             person; MERGE-GATE asks merge-gate.js)
+//   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list taken as modified at HEAD
 "use strict";
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const lister = require("./lib/changed-paths");
+const lister = require("./lib/changed-paths.js");
 
 const DESIGN = [
   [/^parentodo-ios\/Parentodo\/Sources\/Views\//, "screen code (Views)"],
@@ -35,7 +36,10 @@ const RANK = { docs: 0, design: 1, full: 2, calendar: 3 };
 
 // --gate adds the merge-gate=only replay row FormalAnchorGraphReplayRest (the anchor graph shards the unit pass leaves
 // out), while GATE_ANCHOR_REPLAY_PASS in scripts/build/local-build.sh is on; off by owner order 2026-11-26.
-const FULL_LOCAL_BUILD_ROW = "~/.local/bin/buildslot scripts/local-build.sh --gate --phase rules,functions,unit,integration,app";
+// FSCHED_GRAPH_SHARDS=all replays every reconciler graph shard (owner rule Q-F3). --formal-checked-by-gate: the
+// check-formal-model.js --gate row ran formal-scheduler/check.sh on this tree, so local-build does not run it again
+// (lib/formal-step.sh).
+const FULL_LOCAL_BUILD_ROW = "FSCHED_GRAPH_SHARDS=all ~/.local/bin/buildslot scripts/local-build.sh --gate --phase rules,functions,unit,integration,app --formal-checked-by-gate";
 // Offset 450 keeps the emulator suites off the build-slot offsets local-build leases, the default suite and the
 // rules (300) and lifecycle (420) suites; functions-emulator-gate.test.js checks every fixed port (firebase-tools
 // picks a free Firestore websocket port). Two runs at 450 on one Mac take turns on its emulator lease.
@@ -55,6 +59,8 @@ const FULL = [
   "node scripts/verify/check-formal-model.js --gate",
   FULL_LOCAL_BUILD_ROW,
   FUNCTIONS_EMULATOR_ROW,
+  // Every git-hook check on the whole tree: a lane push runs the push-range checks over its range only.
+  "scripts/verify/run-checks.sh --all",
 ];
 
 // The run-checks.sh rows: every git-hook check on the tree that lands, less the ones another row of the tier runs
@@ -74,16 +80,17 @@ const GATES = {
   calendar: [...FULL, CALENDAR_TIER_B_ROW],
 };
 
-// A row that starts only once another row of its tier has passed (gate-runner.js); every other row starts at once.
+// A row that starts only once another row of its gate has passed (gate-runner.js); every other row starts at once.
 // The emulator suite's fixed waits fail beside the unit pass's CPU load (full gates on 48d5cf18 and eb40f848).
 const AFTER = {
   [FUNCTIONS_EMULATOR_ROW]: FULL_LOCAL_BUILD_ROW,
   [CALENDAR_TIER_B_ROW]: FUNCTIONS_EMULATOR_ROW,
 };
 
-// The AFTER entries for one tier. A misspelt entry would drop its order without a word, so an entry whose row is in
-// no tier, or whose awaited row is missing from a tier its row is in, throws.
-function afterFor(tier, gates = GATES, after = AFTER) {
+// The AFTER entries for one gate (none for a short gate, whose rows are not in GATES). A misspelt entry would drop its
+// order without a word, so an entry whose row is in no gate, or whose awaited row is missing from a gate its row is
+// in, throws.
+function afterFor(kind, gates = GATES, after = AFTER) {
   for (const [row, awaited] of Object.entries(after)) {
     if (!Object.values(gates).some((rows) => rows.includes(row))) {
       throw new Error("diff-risk.js AFTER: '" + row + "' is not a GATES row. Fix: name the row exactly as GATES lists it.");
@@ -94,7 +101,7 @@ function afterFor(tier, gates = GATES, after = AFTER) {
       }
     }
   }
-  return Object.fromEntries(Object.entries(after).filter(([row]) => gates[tier].includes(row)));
+  return Object.fromEntries(Object.entries(after).filter(([row]) => (gates[kind] || []).includes(row)));
 }
 
 // readBy: docs path -> why it needs the full gate (testReaders); the docs tier runs no test, so a doc a test reads
@@ -245,6 +252,11 @@ function classify(paths, links = [], at = null) {
   const readBy = at && docs.length ? testReaders(docs, at) : new Map();
   let tier = "docs";
   const reasons = [];
+  const linkRels = new Set(links.map(({ rel }) => rel));
+  for (const file of paths.filter((file) => linkRels.has(file))) {
+    reasons.push(file + ": a symlink, which check 14 must judge (a chain of them under docs/ can build a skill folder)");
+    tier = "full";
+  }
   for (const [file, changed] of shown) {
     const result = tierOf(file, readBy);
     if (RANK[result.tier] >= RANK.full) reasons.push(changed + ": " + result.why + (changed === file ? "" : " (read as " + file + " through a symlink)"));

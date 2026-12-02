@@ -228,15 +228,7 @@
         "count": 3,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
-      "ViewModels/TodoLifecycleViewModel+PermanentDelete.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
-      },
       "ViewModels/TodoLifecycleViewModel+Transitions.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
-      },
-      "ViewModels/TodoLifecycleViewModel.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
@@ -254,15 +246,7 @@
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
-      "App/CaptureExactTodoToolIntent.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
       "App/CaptureFuzzyTodoIntent.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "App/RescheduleCoordinator+Scheduling.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
@@ -419,10 +403,6 @@
     },
     "ONE_GREGORIAN_FACTORY": {
       "App/AppState.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
-      },
-      "App/CaptureExactTodoToolIntent.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
       },

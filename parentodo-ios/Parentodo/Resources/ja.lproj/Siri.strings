@@ -19,6 +19,7 @@
 "Saved \"%@\" in ParenTodo for next week." = "ParenTodoに「%@」を保存したよ。期間は来週だよ。";
 "Saved \"%@\" in ParenTodo for %@." = "ParenTodoに「%@」を保存したよ。日付は%2$@だよ。";
 "I'll add \"%@\" to ParenTodo once it's saved." = "ParenTodoに「%@」を追加するね。保存が終わったら反映されるよ。";
+"I can't add a Todo for %@ because that day has already passed." = "この日はもう過ぎているので、%@にはTodoを追加できないよ。";
 
 "January" = "1月";
 "February" = "2月";

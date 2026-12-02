@@ -3,10 +3,13 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { setLockOfThisMac, anchorEntryPoint } = require("../build/lib/lock-fixture");
 
 const scriptPath = path.join(__dirname, "review-receipt.sh");
 const checkerPath = path.join(__dirname, "check-review-receipts.sh");
 const hooksPath = path.join(__dirname, "..", "build", "git-hooks");
+const { putTool } = require("../verify/risk-tier.fixture.js");
+const lockLib = path.join(__dirname, "..", "build", "lib", "flock-unit.sh");
 
 function gitEnv(extra = {}) {
   return {
@@ -17,6 +20,12 @@ function gitEnv(extra = {}) {
     GIT_AUTHOR_EMAIL: "receipt@example.test",
     GIT_COMMITTER_NAME: "Receipt Test",
     GIT_COMMITTER_EMAIL: "receipt@example.test",
+    // A gate row runs its checks with a clean environment and no editor: "git merge --continue" there must take the
+    // recorded message instead of waiting for one.
+    GIT_EDITOR: "true",
+    GIT_SEQUENCE_EDITOR: "true",
+    // These fixtures conclude landings on main; the branch policy admits a commit there only from the landing tool.
+    PARENTODO_LANDING: "1",
     ...extra,
   };
 }
@@ -52,6 +61,7 @@ function makeRepo(t) {
     path.join(repo, "report.md"),
     "# independent review\n\n- recommendation: APPROVE\n\n## DONE-VERIFIED\n\n✔ Test run with 4 tests in 1 suite passed after 0.200 seconds.\n"
   );
+  putTool(repo);
   commit(repo, "base");
   return repo;
 }
@@ -117,12 +127,26 @@ function scenario(t, setup, change) {
 
 const recordSelf = (repo, range, extra = []) => record(repo, range, "APPROVE", ["--self", ...extra]);
 
+function storeCopy(repo, file) {
+  const bytes = fs.readFileSync(file);
+  const sha = require("node:crypto").createHash("sha256").update(bytes).digest("hex");
+  fs.mkdirSync(path.join(receiptDir(repo), "reports"), { recursive: true });
+  fs.writeFileSync(path.join(receiptDir(repo), "reports", `${sha}.md`), bytes);
+  return sha;
+}
+
+function copyPath(repo, head, key = "reportSha256") {
+  const receipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8"));
+  return path.join(receiptDir(repo), "reports", `${receipt[key]}.md`);
+}
+
 function forgeSelf(repo, base, head, verdict = "APPROVE") {
   stampReport(repo, head);
   fs.mkdirSync(receiptDir(repo), { recursive: true });
+  const reportPath = path.join(repo, "report.md");
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.self.json`), JSON.stringify({
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "lane-1", kind: "self",
-    verdict, reportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
+    verdict, reportPath, reportSha256: storeCopy(repo, reportPath), recordedAt: new Date().toISOString(),
   }));
 }
 
@@ -175,7 +199,28 @@ function sh(repo, ...args) {
   return spawnSync("git", args, { cwd: repo, encoding: "utf8", env: gitEnv() });
 }
 
-const checkRange = (repo, range) => spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv() });
+function landCopiesRule(repo, line = "dev/build") {
+  const env = gitEnv({ GIT_INDEX_FILE: path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "copies-rule-index") });
+  const plumb = (args, input) => {
+    const result = spawnSync("git", args, { cwd: repo, encoding: "utf8", env, input });
+    assert.equal(result.status, 0, `git ${args.join(" ")} failed: ${result.stderr}`);
+    return result.stdout.trim();
+  };
+  const before = git(repo, "rev-parse", `refs/heads/${line}`);
+  plumb(["read-tree", before]);
+  const toolRoot = path.join(__dirname, "..", "..");
+  const added = spawnSync("git", ["--git-dir", git(repo, "rev-parse", "--absolute-git-dir"), "--work-tree", toolRoot, "add", "scripts/review"], { cwd: toolRoot, encoding: "utf8", env });
+  assert.equal(added.status, 0, added.stderr);
+  const tree = plumb(["write-tree"]);
+  const lane = plumb(["commit-tree", tree, "-p", before, "-m", "keep report copies"]);
+  const landing = plumb(["commit-tree", tree, "-p", before, "-p", lane, "-m", "Merge the report copies"]);
+  git(repo, "update-ref", `refs/heads/${line}`, landing);
+  if (sh(repo, "symbolic-ref", "-q", "HEAD").stdout.trim() === `refs/heads/${line}`) git(repo, "reset", "-q", "--hard");
+  return { before, lane, landing };
+}
+const legacyBefore = (repo) => run(repo, ["legacy-before"]);
+
+const checkRange = (repo, range, extraEnv = {}) => spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv(extraEnv) });
 const outputOf = (result) => `${result.stdout}${result.stderr}`;
 
 function integrationRepo(t, integration) {
@@ -184,4 +229,34 @@ function integrationRepo(t, integration) {
   return repo;
 }
 
-module.exports = { REVIEWER, AUTHOR, stampReport, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };
+function prePushTree(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-hooks-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const hooks = path.join(dir, "build", "git-hooks");
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.mkdirSync(path.join(dir, "build", "lib"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "verify", "lib"), { recursive: true });
+  for (const hook of ["pre-push", "post-merge"]) fs.copyFileSync(path.join(hooksPath, hook), path.join(hooks, hook));
+  // pre-push sources the lock unit and asks gate-hold-check before it runs a check. Both are the tree's own, so no
+  // push of this fixture reads the lock of this Mac or counts a merge gate that runs outside it. clean_env and its
+  // table restarts each hook once with the caller environment dropped, and check-inputs is sourced after that.
+  for (const lib of ["flock-unit.sh", "gate-hold-check.sh", "clean-env.sh", "clean-env.allow", "check-inputs.sh"]) fs.copyFileSync(path.join(hooksPath, "..", "lib", lib), path.join(dir, "build", "lib", lib));
+  setLockOfThisMac(path.join(dir, "build", "lib", "flock-unit.sh"), path.join(dir, "this-mac.lock"));
+  anchorEntryPoint(path.join(dir, "build", "lib", "gate-hold-check.sh"), dir);
+  fs.copyFileSync(path.join(__dirname, "..", "verify", "lib", "gate-stamp.js"), path.join(dir, "verify", "lib", "gate-stamp.js"));
+  fs.writeFileSync(path.join(dir, "verify", "run-checks.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "verify", "lib", "changed-paths.js"), "\n");
+  fs.symlinkSync(__dirname, path.join(dir, "review"));
+  return hooks;
+}
+
+// A push under the dev/build lock of a test, as every real push runs: pre-push refuses one that does not hold it.
+function pushUnderLock(t, repo, args) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-lock-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const hooks = prePushTree(t);
+  const script = '. "$0"; lock_take push "pre-push in review-receipt tests" && exec git -c core.hooksPath="$1" push "${@:2}"';
+  return spawnSync("bash", ["-c", script, lockLib, hooks, ...args], { cwd: repo, encoding: "utf8", env: gitEnv({ PARENTODO_DEV_LOCK_PATH: path.join(dir, "dev-build.lock") }) });
+}
+
+module.exports = { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo, prePushTree, pushUnderLock, landCopiesRule, legacyBefore };

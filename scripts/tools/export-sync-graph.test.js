@@ -48,7 +48,7 @@ const S0 = {
   cacheOps: { d1: ["queued"] }, base: { d1: false }, reported: { d1: [] },
   direct: { d1: { ...NO_SLOT, op: 1, ph: "call" } },
   drain: { d1: { slot: NO_SLOT, run: false, again: false, conf: [], loaded: false, list: [] } },
-  sched: { d1: false }, retry: { d1: false },
+  sched: { d1: 0 }, retry: { d1: false },
   used: { loss: 0, ackFail: 0, restart: 0, day: 0, rewrite: 0, deact: 0, offline: 0 },
 };
 const STALE = "400 failed-precondition stale_updated_at";
@@ -123,7 +123,7 @@ test("the output bytes do not depend on line order or repeated lines", async () 
     for (const [dir, blocks] of [[dirs[0], BLOCKS], [dirs[1], shuffled]]) {
       const log = path.join(dir, "tlc.log");
       fs.writeFileSync(log, logOf(blocks).join("\n") + "\n");
-      const run = spawnSync(process.execPath, [CONVERTER, log, path.join(dir, "out"), JAR_SHA], { encoding: "utf8" });
+      const run = spawnSync(process.execPath, [CONVERTER, log, path.join(dir, "out"), JAR_SHA, "landed/ShiftOnly.cfg"], { encoding: "utf8" });
       assert.equal(run.status, 0, run.stderr);
       assert.match(run.stdout, /^EXPORT ShiftOnly: \d+ edge lines, 4 edges, 5 states, depth 2/);
     }
@@ -212,4 +212,13 @@ test("the CLI refuses a call without a jar sha256", () => {
   const run = spawnSync(process.execPath, [CONVERTER, "tlc.log", "out"], { encoding: "utf8" });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /usage: export-sync-graph.js/);
+});
+
+test("the CLI refuses a cfg that is not landed/<scenario>.cfg", () => {
+  for (const cfg of [undefined, "ShiftOnly.cfg", "landed/out", "landed/../ShiftOnly.cfg"]) {
+    const args = [CONVERTER, "tlc.log", "out", JAR_SHA, ...(cfg === undefined ? [] : [cfg])];
+    const run = spawnSync(process.execPath, args, { encoding: "utf8" });
+    assert.equal(run.status, 1, String(cfg));
+    assert.match(run.stderr, /usage: export-sync-graph.js/, String(cfg));
+  }
 });

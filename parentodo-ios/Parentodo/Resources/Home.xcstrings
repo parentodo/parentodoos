@@ -461,52 +461,6 @@
         }
       }
     },
-    "home.alert.permanent_delete.message": {
-      "comment": "Permanent delete confirmation body.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permanently deletes the selected deleted todo."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選択した削除済みTodoを完全に削除します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "선택한 삭제된 할 일을 영구적으로 삭제합니다."
-          }
-        }
-      }
-    },
-    "home.alert.permanent_delete.title": {
-      "comment": "Permanent delete confirmation title.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permanent Delete"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完全に削除"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "영구 삭제"
-          }
-        }
-      }
-    },
     "home.lifecycle.archive": {
       "comment": "Todo archive action.",
       "localizations": {
@@ -576,29 +530,6 @@
         }
       }
     },
-    "home.lifecycle.delete": {
-      "comment": "Todo delete action.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "削除"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "삭제"
-          }
-        }
-      }
-    },
     "home.lifecycle.edit": {
       "comment": "Todo edit action.",
       "localizations": {
@@ -618,29 +549,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "편집"
-          }
-        }
-      }
-    },
-    "home.lifecycle.permanent_delete": {
-      "comment": "Todo permanent delete action.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permanent Delete"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完全に削除"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "영구 삭제"
           }
         }
       }

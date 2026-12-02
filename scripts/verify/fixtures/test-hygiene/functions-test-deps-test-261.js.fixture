@@ -1,0 +1,16 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const ROOT = path.resolve(__dirname, "../..");
+
+test("functions/ has no dynamic import(), no ES module and no test that replaces an fs function", () => {
+  const files = ["index.js", ...["src", "test", "tools"].flatMap((dir) => fs.readdirSync(path.join(ROOT, "functions", dir), { recursive: true }).map((name) => path.join(dir, name)))];
+  assert.deepEqual(files.filter((name) => /\.(mjs|cjs)$/.test(name)), []);
+  const found = [];
+  for (const name of files.filter((one) => one.endsWith(".js") && !one.startsWith(path.join("test", "fixtures")))) {
+    fs.readFileSync(path.join(ROOT, "functions", name), "utf8").split("\n").forEach((line, index) => {
+      if (/^\s*\/\//.test(line)) return;
+      if (/(^|[^.\w])import\s*\(/.test(line) || /\bfs(\.promises)?\.\w+\s*=[^=]/.test(line) || /mock\.(method|fn)\(\s*fs\b/.test(line)) found.push("functions/" + name + ":" + (index + 1));
+    });
+  }
+  assert.deepEqual(found, []);
+});

@@ -31,20 +31,20 @@ struct SyncDefectPinTests {
         #expect(status(store, "t2") == .pending, "the queued Complete flipped back to pending on screen")
     }
 
-    @Test("D7 Swift half: an internal callable error stays queued for retry")
-    func d7InternalCallableErrorStaysQueuedForRetry() {
-        // Swift half of the D7 pin (SY-11, lead call LC-S5); the Node half is functions/test/sync-defect-pins.test.js.
-        // not_active_parent, not_family_member and actor_member_mismatch reach the device as the callable's generic
-        // internal error. The device classifies it as .server, which is retryable, so the drain keeps the op queued
-        // and retries it forever. LC-S5 is a server fix (those reasons become permission-denied); its commit changes
-        // the body below to the new reply, and this pin then asserts .permissionDenied and a rejection.
-        let body = Data(#"{"error":{"status":"INTERNAL","message":"The operation could not be completed."}}"#.utf8)
+    @Test("D7 Swift half: a membership refusal classifies as permission-denied, a terminal code")
+    func d7MembershipRefusalIsRejected() {
+        // Swift half of D7 (SY-11, lead call LC-S5), fixed on the server: commitChainShift now answers
+        // not_active_parent, not_family_member and actor_member_mismatch as permission-denied (the Node half,
+        // functions/test/sync-defect-pins.test.js, pins that reply). The device classes the reply as .permissionDenied,
+        // a terminal code, so the op is rejected instead of retried forever. This half pins the client's side of
+        // that contract; the client code did not change.
+        let body = Data(#"{"error":{"status":"PERMISSION_DENIED","message":"not_active_parent"}}"#.utf8)
 
-        let error = TodoLifecycleErrorClassifier.classify(data: body, status: 500)
+        let error = TodoLifecycleErrorClassifier.classify(data: body, status: 403)
 
-        #expect(error == .server("The operation could not be completed."))
-        #expect(TodoMutationErrorCode.server.isRetryable)
-        #expect(TodoMutationTerminalMapper.map(.server) == .remainQueued(.server))
+        #expect(error == .permissionDenied)
+        #expect(!TodoMutationErrorCode.permissionDenied.isRetryable)
+        #expect(TodoMutationTerminalMapper.map(.permissionDenied) == .reject(.permissionDenied))
     }
 
     @Test("D8 the first operations snapshot raises no alert for an own rejected op")

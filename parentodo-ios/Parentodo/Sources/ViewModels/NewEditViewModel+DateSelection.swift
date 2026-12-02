@@ -18,6 +18,43 @@ extension NewEditViewModel {
         return start...end
     }
 
+    /// The day the past-window rule (SR-074) checks against. Edit mode keeps `today` from the
+    /// sheet's opening for prefill matching, so it reads the store clock instead; a sheet left open
+    /// past midnight then still refuses a window that ended yesterday.
+    var pastCheckDay: Date {
+        isEditing ? store.clock() : today
+    }
+
+    /// The civil today every past-window check and the create request use.
+    var todayCivil: String {
+        pastCheckDay.isoDateString(in: calendar.timeZone)
+    }
+
+    func isPortionSelectable(_ portion: MonthPortionSelection) -> Bool {
+        guard case .month(let year, let month) = selectedChip else { return true }
+        return DateSelection.isSelectable(
+            year: year, month: month, portion: portion, calendar: calendar, today: pastCheckDay
+        )
+    }
+
+    /// Picker days: the month scope from today on (SR-032). The edit of a day Todo also offers its
+    /// stored day, so the picker shows the day the save keeps; another past day is refused on save.
+    var datePickerRange: ClosedRange<Date>? {
+        guard let scope = monthScope else { return nil }
+        var first = max(scope.lowerBound, calendar.startOfDay(for: pastCheckDay))
+        if let storedDay = editingStoredDay, scope.contains(storedDay) {
+            first = min(first, storedDay)
+        }
+        return first <= scope.upperBound ? first...scope.upperBound : nil
+    }
+
+    private var editingStoredDay: Date? {
+        guard let todo = editingTodo, todo.precision == .day else { return nil }
+        let parts = todo.windowStart.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
     /// Picker seed: today when the chip is the current month, otherwise day 1 of that month.
     var datePickerSeedDate: Date {
         let now = Date()

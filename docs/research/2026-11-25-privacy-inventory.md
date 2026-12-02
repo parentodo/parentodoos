@@ -32,10 +32,10 @@
 
 ### 2.1 Firestore에 저장하는 사용자 데이터 (앱 기능)
 
-- **사용자 문서 `users/{uid}`**: `uid`, `email`, `signUpDate`, `lastLoginDate`, `locale`, `onboarded`, `family_id`, `member_id`, `attConsentStatus`. 연결됨, 추적 아님. 보관 기간은 계정이 있는 동안이고, 계정 삭제 설계가 지운다. 근거: `Sources/Repositories/UserRepository.swift:69-114`, `parentodo-ios/firestore.rules:1220-1223`.
+- **사용자 문서 `users/{uid}`**: `uid`, `email`, `signUpDate`, `lastLoginDate`, `locale`, `onboarded`, `family_id`, `member_id`, `attConsentStatus`. 연결됨, 추적 아님. 보관 기간은 계정이 있는 동안이고, 계정 삭제 설계가 지운다. 근거: `Sources/Repositories/UserRepository.swift:69-114`, `parentodo-ios/firestore.rules:1228-1231`.
   - Apple 분류 후보: Contact Info > Email Address, Identifiers > User ID.
 - **`lastLoginCity`, `lastLoginCountry`**: 2026-11-10부터 새로 쓰이지 않는다. `GeoRepository.fetchLoginCity()`가 항상 `nil`을 반환한다(`Sources/Repositories/GeoRepository.swift`). 하지만 Rules가 아직 이 필드를 허용하고, 그 전에 가입한 사용자 문서에는 값이 남아 있을 수 있다(미확인). 남아 있다면 Coarse Location이다.
-- **Member 문서 `family/{fid}/members/{mid}`**: `name`, `role`, `gender`, `birth_date`, `birth_civil_date`, `is_born`, `anchors`, `user_id`. 연결됨, 추적 아님. 근거: `firestore.rules:1095-1107`, `Sources/Repositories/FamilyRepository.swift:152-180`.
+- **Member 문서 `family/{fid}/members/{mid}`**: `name`, `role`, `gender`, `birth_date`, `birth_civil_date`, `is_born`, `anchors`, `user_id`. 연결됨, 추적 아님. 근거: `firestore.rules:1103-1115`, `Sources/Repositories/FamilyRepository.swift:152-180`.
   - 아직 태어나지 않은 아이는 `birth_date`에 출산 예정일을 담는다(`Sources/Models/ScheduleResolver.swift:149` "For pregnant members, birthDate stores the due date", `AnchorKind.dueDate` `Sources/Models/DataModelSchedulePolicy.swift:7`).
   - Apple 분류 후보: Contact Info > Name, Other Data(생일·성별), **Sensitive Info**(출산 예정일, 임신 상태).
 - **Todo, 구독, operation 문서**: 제목, 메모(`memo`), 일정 창, 완료 기록, 행위자 uid·member id. 연결됨, 추적 아님.
@@ -79,14 +79,14 @@
 
 ### 2.5 Firebase App Check
 
-- `DeviceCheckProviderFactory`를 쓴다(`Sources/App/ParentodoApp.swift:26, 51`). Firebase 문서: "If the DeviceCheck provider is installed, collects the DCDevice token from DeviceCheck." 출처: https://firebase.google.com/docs/ios/app-store-data-collection
+- `DeviceCheckProviderFactory`를 쓴다(`Sources/App/ParentodoApp.swift:26, 54`). Firebase 문서: "If the DeviceCheck provider is installed, collects the DCDevice token from DeviceCheck." 출처: https://firebase.google.com/docs/ios/app-store-data-collection
 - 초대 조회(`lookupFamilyInvite`)에만 App Check를 강제한다(`functions/src/index-invites.js:67`. `functions/` 전체에서 `enforceAppCheck`는 이 1건이다). DeviceCheck 토큰은 기기 정품 확인용이고 사용자 계정에 저장하지 않는다. Apple 분류에서는 Device ID 후보로 검토할 수 있지만, 사기 방지(App Functionality)용 단기 토큰이라 별도 선언하지 않는 쪽이 일반적이다(판단, Q3에 포함).
 
 ### 2.6 ATT (App Tracking Transparency)
 
-- 온보딩 뒤 `ATTPromptView`가 `requestTrackingAuthorization()`을 부르고, 결과 문자열을 `users/{uid}.attConsentStatus`에 저장한다(`Sources/Views/Auth/ATTPromptView.swift:66-67`, `Sources/App/RootView.swift:108`).
+- 온보딩 뒤 `ATTPromptView`가 `requestTrackingAuthorization()`을 부르고, 결과 문자열을 `users/{uid}.attConsentStatus`에 저장한다(`Sources/Views/Auth/ATTPromptView.swift:66-67`, `Sources/App/RootView.swift:110`).
 - `Info.plist` 문구: "We use this to show you relevant parenting content and offers." 화면 문구: "Used to deliver personalized content and recommendations for your child."
-- 하지만 IDFA를 읽는 코드(`advertisingIdentifier`)가 없고, Analytics도 IDFA를 빼는 Core 변형이다. 저장소 전체에서 `attConsentStatus`는 쓰기(`UserRepository.swift:104-107`), Rules 값 검증(`firestore.rules:1243-1244, 1304-1305`), 모델 필드(`Sources/Models/ParentodoUser.swift:13`)에만 나온다. `functions/`에는 없다. 동의 결과로 동작을 바꾸는 코드는 없다. **추적하지 않으면서 추적 동의를 묻는 상태다.**
+- 하지만 IDFA를 읽는 코드(`advertisingIdentifier`)가 없고, Analytics도 IDFA를 빼는 Core 변형이다. 저장소 전체에서 `attConsentStatus`는 쓰기(`UserRepository.swift:104-107`), Rules 값 검증(`firestore.rules:1251-1252, 1312-1313`), 모델 필드(`Sources/Models/ParentodoUser.swift:13`)에만 나온다. `functions/`에는 없다. 동의 결과로 동작을 바꾸는 코드는 없다. **추적하지 않으면서 추적 동의를 묻는 상태다.**
 
 ### 2.7 Siri, App Intents, Foundation Models
 
@@ -100,7 +100,7 @@
 - `logCallable`은 모든 callable의 요청, 응답, 오류를 한 줄 JSON으로 남긴다. 필드는 `uid`, `databaseId`, `input`(=`request.data`), `output`이다(`functions/src/callable-logging.js:19-50`).
   - 가리는 키는 `token`, `inviteToken`, `shortCode`, `password` 등이다. `children`은 개수로 줄인다.
   - 그 밖의 입력은 그대로 남는다. 확인한 입력에는 family id, member id, todo id, 날짜, 보관(archive) 사유가 있다. 사용자 정의 Todo callable(`resolveCustomTodoWindow`)의 입력에는 제목이 없다(`Sources/Repositories/TodoLifecycleAPIRequests.swift:82-102`). 모든 callable의 출력을 전수 확인하지는 않았다.
-- 오류 로그(`functions/src/index-shared.js:21, 38`)와 트리거 로그(`member-triggers.js`, `index-notifications.js`)는 family id, member id, uid를 남긴다.
+- 오류 로그(`functions/src/index-shared.js:23, 44`)와 트리거 로그(`member-triggers.js`, `index-notifications.js`)는 family id, member id, uid를 남긴다.
 - 앱은 FirebaseFunctions SDK를 링크하지 않는다(`project.yml`). callable은 `Endpoint.swift`를 거쳐 HTTP로 부른다. Cloud Run 요청 로그에 호출자 IP가 남는지는 확인하지 않았다(미확인).
 - Cloud Trace: `functions/src/telemetry.js`가 OpenTelemetry로 HTTP·gRPC span을 보낸다. 샘플 비율 기본값은 1이다.
 - 보관: Cloud Logging `_Default` 버킷의 프로젝트 기본값은 30일이고 설정할 수 있다. 출처: https://cloud.google.com/logging/quotas (표 "_Default project 30 days Configurable"). 실제 버킷 설정과 Trace 보관 기간은 미확인이다(Q5).

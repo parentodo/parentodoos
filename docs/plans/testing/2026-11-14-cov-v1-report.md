@@ -15,7 +15,7 @@ Siri 모호한 날짜 캡처가 실제 Store를 통해 제출되고 서버 drain
   `store.authoritativeTodos`에도 같은 ID, `store.todosFor(category)`에도 같은 ID.
 - Home 근거: `parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Sections.swift:62`이
   `store.todosFor(category)`를 렌더한다. `todosFor`는 `recompute()`가 `todos`에서 만든
-  `groupedTodos`를 읽는다 (`FamilyDataStoreLifecycle.swift:242-244`, `FamilyDataStore.swift:247`).
+  `groupedTodos`를 읽는다 (`FamilyDataStoreLifecycle.swift:242-244`, `FamilyDataStore.swift:248`).
 
 ## 실행
 

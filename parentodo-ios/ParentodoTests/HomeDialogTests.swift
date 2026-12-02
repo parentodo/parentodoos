@@ -5,10 +5,9 @@ import Testing
 @Suite("Home dialogs")
 @MainActor
 struct HomeDialogTests {
-    @Test("Archive sits side by side; permanent delete stacks; notices stack their one button")
+    @Test("Archive sits side by side; notices stack their one button")
     func layouts() {
         #expect(HomeDialog.archive.modal(dismiss: {}, confirm: {}).layout == .horizontal)
-        #expect(HomeDialog.permanentDelete.modal(dismiss: {}, confirm: {}).layout == .vertical)
         #expect(HomeDialog.lifecycleError("x").modal(dismiss: {}, confirm: {}).layout == .vertical)
         #expect(HomeDialog.guideUpdate("x").modal(dismiss: {}, confirm: {}).layout == .vertical)
     }

@@ -1,17 +1,9 @@
 import Foundation
 import Observation
 
-enum PermanentDeleteUIState: Equatable {
-    case unavailable(String)
-    case requiresUndoWindow(Date)
-    case requiresConfirmation
-}
-
 @Observable @MainActor
 final class TodoLifecycleViewModel {
-    var pendingSoftDeleteTodo: Todo?
     var pendingArchiveTodo: Todo?
-    var pendingPermanentDeleteTodo: Todo?
     var errorMessage: String?
 
     let transitionService: TodoStatusTransitionService
@@ -23,14 +15,6 @@ final class TodoLifecycleViewModel {
     ) {
         self.transitionService = transitionService
         self.nowProvider = nowProvider
-    }
-
-    var isSoftDeleteConfirmationPresented: Bool {
-        pendingSoftDeleteTodo != nil
-    }
-
-    var isPermanentDeleteConfirmationPresented: Bool {
-        pendingPermanentDeleteTodo != nil
     }
 
     var isArchiveConfirmationPresented: Bool {
@@ -70,18 +54,6 @@ final class TodoLifecycleViewModel {
         canApply(.undoDelete, to: todo, store: store)
     }
 
-    func canSoftDelete(_ todo: Todo, store: FamilyDataStore? = nil) -> Bool {
-        canApply(.softDelete, to: todo, store: store)
-    }
-
-    func canRequestPermanentDelete(_ todo: Todo, store: FamilyDataStore) -> Bool {
-        permanentDeleteState(for: todo, store: store) == .requiresConfirmation
-    }
-
-    func softDeleteButtonTitle(for todo: Todo) -> String {
-        AppStrings.home("home.lifecycle.delete", defaultValue: "Delete")
-    }
-
     func archiveButtonTitle(for todo: Todo) -> String {
         todo.status == .archived
             ? AppStrings.home("home.lifecycle.archived", defaultValue: "Archived")
@@ -107,39 +79,6 @@ final class TodoLifecycleViewModel {
             return canRestore(todo, store: store)
         case .pending, .done, .skipped:
             return canArchive(todo)
-        }
-    }
-
-    func requestSoftDeleteConfirmation(for todo: Todo, store: FamilyDataStore? = nil) {
-        errorMessage = nil
-        do {
-            _ = try transitionService.softDelete(
-                todo: todo,
-                actorMemberId: "preview",
-                now: nowProvider(),
-                archivedMemberProtected: archivedMemberProtected(todo, store: store)
-            )
-            pendingSoftDeleteTodo = todo
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func cancelSoftDeleteConfirmation() {
-        pendingSoftDeleteTodo = nil
-    }
-
-    func confirmSoftDelete(store: FamilyDataStore) {
-        guard let todo = pendingSoftDeleteTodo else { return }
-        pendingSoftDeleteTodo = nil
-        runValidatedTransition(store: store, todo: todo) { service, actor, now, protected in
-            _ = try service.softDelete(
-                todo: todo,
-                actorMemberId: actor,
-                now: now,
-                archivedMemberProtected: protected
-            )
-            store.softDeleteTodo(todo.id)
         }
     }
 

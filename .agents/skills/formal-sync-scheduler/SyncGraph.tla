@@ -13,7 +13,7 @@
 \*   "H ## <header>"                       once, at ASSUME time: scenario, FIX, Todos, devices, scripts, budgets
 \*   "I ## <state>"                        the initial state
 \*   "E ## <state> ## <step> ## <outcome> ## <state after>"   one per edge TLC generates
-\* A state is ToString(View): a record of every variable except the ghosts.
+\* A state is ToString(View): a record of every variable except the ghosts and subj (TRUE in every exported scenario).
 \* step: "<action> <arg> <path> <choice>", "-" for an unused field. arg is the device, Todo or uid.
 \*   Send: choice keep or lose when online (lose = the reply is lost after the server step), "-" offline.
 \*   Ack: choice ok, or fail for an injected ack-transaction failure.
@@ -24,11 +24,21 @@
 \*   offline (no request left the device): "network"
 EXTENDS SyncScheduler
 
-\* The wire reply below is the code today's (FIX = {"Q09"}). A fix step that adds a switch to FIX in the
-\* landed cfgs (QA, LC2, QC, LC5 change replies) extends ShiftWire and StatusWire in the same commit. Q09 changes
-\* no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295, index-todos.js:84);
-\* the client now classes it as past (TodoLifecycleAPIErrorMapping.swift:16-22).
-ASSUME FIX \subseteq {"Q09"}
+\* The wire reply below is the code today's (FIX = {"Q09", "LC5", "LC5e", "OT", "LC5s", "LC5g"}). LC5e changes no reply, only
+\* what the device does when the Rules deny its rejection write. LC5s enables the server sweep (GraphNext's Sweep step) and
+\* LC5g changes no reply, only which op-doc reads a gone device's transaction may make; landed/Deactivate.cfg sets LC5g, no
+\* landed cfg sets LC5s yet.
+\* A fix step that adds a switch to FIX in the landed cfgs (QA, LC2, QC change replies) extends ShiftWire and StatusWire in
+\* the same commit. LC5 maps an inactive parent's not_active_parent to permission-denied (index-todos.js commitChainShift
+\* mapping). Q09 changes no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295,
+\* index-todos.js:84); the client now classes it as past (TodoLifecycleAPIErrorMapping.swift:16-22).
+ASSUME FIX \subseteq {"Q09", "LC5", "LC5e", "OT", "LC5s", "LC5g"}
+\* No exported scenario holds a create (CreateDenied is checked, not exported): GraphNext has no UserCreate or
+\* ArchiveSubject, Wire has no create reply, and subj, which only ArchiveSubject changes, stays TRUE, so View leaves it out.
+ASSUME ~HasCreates
+\* No landed scenario has a purge or a re-join: GraphNext, Wire, the Header budgets and the converter's enabledActions
+\* leave out UserPurge and Rejoin. Add them there with the first such graph.
+ASSUME MaxRejoin = 0 /\ Scenario # "PurgeOnly"
 
 View == [srv |-> srv, rev |-> rev, today |-> today, active |-> active, srvOps |-> srvOps,
          receipt |-> receipt, ops |-> ops, nextOp |-> nextOp, online |-> online, pc |-> pc,
@@ -46,12 +56,13 @@ Header == [scenario |-> Scenario, fix |-> FIX, todos |-> [t \in Todos |-> Rank[t
            devices |-> [d \in Devices |-> Uid[d]], script |-> Script,
            initStart |-> InitStart, initStatus |-> InitStatus, today0 |-> Today0,
            budgets |-> [loss |-> MaxLoss, ackFail |-> MaxAckFail, restart |-> MaxRestart, day |-> MaxDay,
-                        rewrite |-> MaxRewrite, deact |-> MaxDeactivate, offline |-> MaxOffline]]
+                        rewrite |-> MaxRewrite, deact |-> MaxDeactivate, offline |-> MaxOffline,
+                        otherDenial |-> MaxOtherDenial]]
 ASSUME PrintT("H" \o Sep \o ToString(Header))
 
 \* commitChainShift's reply, by the first ShiftEval branch that holds (no ghost is read). Callable
 \* statuses as HTTP: failed-precondition and invalid-argument 400, internal 500 (callableError,
-\* index-shared.js:15-27: an unmapped reason such as not_active_parent becomes internal).
+\* index-shared.js:15-27: an unmapped reason becomes internal; with LC5, not_active_parent is permission-denied, 403).
 RowText(c) == c \o "," \o N(srv'[c].start) \o "," \o srv'[c].status \o "," \o N(srv'[c].rev)
 ShiftWire(i) ==
   LET o == ops[i]
@@ -59,7 +70,9 @@ ShiftWire(i) ==
       suffix == SuffixOf(SrvRows, t)
       scopeOk == IF o.kind = "chain" THEN o.ids = suffix \/ o.ids = PendingOf(SrvRows) ELSE o.ids = {t}
       scope == IF o.kind = "chain" THEN suffix ELSE {t}
-      w == CASE Uid[o.dev] \notin active -> [out |-> "internal", text |-> "500 internal The operation could not be completed."]
+      w == CASE Uid[o.dev] \notin active ->
+                  IF Fixed("LC5") THEN [out |-> "permission", text |-> "403 permission-denied not_active_parent"]
+                  ELSE [out |-> "internal", text |-> "500 internal The operation could not be completed."]
            []   srv[t].status # "pending" -> [out |-> "stale", text |-> "400 failed-precondition target_not_pending"]
            []   ~scopeOk -> [out |-> "invalid", text |-> "400 invalid-argument incomplete_chain_scope"]
            []   \E c \in scope : srv[c].rev # o.exp[c] -> [out |-> "stale", text |-> "400 failed-precondition stale_updated_at"]
@@ -68,12 +81,23 @@ ShiftWire(i) ==
                    text |-> "400 failed-precondition window_end_before_today"]
            []   OTHER -> LET rs == ByRank(scope) IN
                   [out |-> "ok", text |-> "200 ok " \o Words([k \in DOMAIN rs |-> RowText(rs[k])])]
-  IN IF Assert(w.out = ShiftEval(i, today).out, <<"SyncGraph ShiftWire disagrees with ShiftEval", i, w.out>>) THEN w.text ELSE ""
+  \* Send's DenyChoice, read back from used: an active parent refused for a reason that is not membership.
+  IN IF used'.deny > used.deny THEN "403 permission-denied actor_member_mismatch"
+     \* OT: after the membership checks, a rejected op doc refuses the shift (chain-shift.js).
+     ELSE IF Fixed("OT") /\ srvOps[i].st = "rejected" /\ Uid[o.dev] \in active
+          /\ ~(Fixed("QA") /\ receipt[i] # NoReceipt)
+     THEN "400 failed-precondition operation_terminal"
+     ELSE IF Assert(w.out = ShiftEval(i, today).out, <<"SyncGraph ShiftWire disagrees with ShiftEval", i, w.out>>) THEN w.text ELSE ""
 \* clientLifecycleMutation: Rules refuse an inactive parent; transitionFields refuses a status change.
 StatusWire(i) ==
   LET o == ops[i]
       out == CASE Uid[o.dev] \notin active -> "permission" [] srv[o.todo].status # o.cur -> "stale" [] OTHER -> "ok"
-  IN IF Assert(out = StatusEval(i).out, <<"SyncGraph StatusWire disagrees with StatusEval", i, out>>) THEN "txn " \o out ELSE ""
+  \* Send's DenyChoice widened to status ops (a Rules denial of an active parent's write). No landed cfg can reach it
+  \* (landed/ has MaxOtherDenial > 0 only in Deactivate.cfg, a ShiftOnly script), so there is no wire text: a cfg that did
+  \* would fail here instead of exporting a "txn ok/stale/permission" that the replays would misread.
+  IN IF Assert(used'.deny = used.deny, <<"SyncGraph StatusWire: a status denial has no wire text, no landed cfg reaches it", i>>)
+        /\ Assert(out = StatusEval(i).out, <<"SyncGraph StatusWire disagrees with StatusEval", i, out>>)
+     THEN "txn " \o out ELSE ""
 
 Wire(d, p) ==
   LET i == Slot(d, p).op IN
@@ -84,7 +108,8 @@ Step(a, x, p, c) == a \o " " \o x \o " " \o p \o " " \o c
 Changed == LET a == View b == View' IN [k \in {x \in DOMAIN a : a[x] # b[x]} |-> b[k]]
 Emit(step, out) == PrintT("E" \o Sep \o step \o Sep \o out \o Sep \o ToString(Changed))
 Dev(a, d) == Emit(Step(a, d, "-", "-"), "-")
-SendChoice(d) == IF ~online[d] THEN "-" ELSE IF used'.loss > used.loss THEN "lose" ELSE "keep"
+SendChoice(d) == IF ~online[d] THEN "-" ELSE IF used'.loss > used.loss THEN "lose"
+                 ELSE IF used'.deny > used.deny THEN "deny" ELSE "keep"
 AckChoice == IF used'.ackFail > used.ackFail THEN "fail" ELSE "ok"
 
 GraphInit == Init /\ PrintT("I" \o Sep \o ToString(View))
@@ -112,5 +137,6 @@ GraphNext ==
      \/ DayPasses /\ Emit(Step("DayPasses", "-", "-", "-"), "-")
      \/ \E t \in Todos : \/ ServerRewrite(t) /\ Emit(Step("ServerRewrite", t, "-", "-"), "-")
                          \/ Reactivate(t) /\ Emit(Step("Reactivate", t, "-", "-"), "-")
-     \/ \E u \in Uids : Deactivate(u) /\ Emit(Step("Deactivate", u, "-", "-"), "-")
+     \/ \E u \in Uids : \/ Deactivate(u) /\ Emit(Step("Deactivate", u, "-", "-"), "-")
+                        \/ Sweep(u) /\ Emit(Step("Sweep", u, "-", "-"), "-")
 =============================================================================

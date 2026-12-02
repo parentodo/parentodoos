@@ -59,12 +59,12 @@ test("hook: a self receipt cannot merge a code lane", (t) => {
 test("hook: a refused code merge cannot be finished with a plain git commit", (t) => {
   const repo = makeRepo(t);
   git(repo, "config", "core.hooksPath", hooksPath);
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   commitFiles(repo, "code", { "functions/src/a.js": "module.exports = 1;\n" });
   git(repo, "checkout", "-q", "main");
   commit(repo, "main work");
 
-  const merged = sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane");
+  const merged = sh(repo, "merge", "--no-ff", "-m", "merge lane", "fix/lane");
   assert.notEqual(merged.status, 0);
   const committed = sh(repo, "commit", "--no-edit");
   assert.notEqual(committed.status, 0, "plain git commit must not conclude a merge that has no receipt");
@@ -76,14 +76,14 @@ test("hook: a receipted merge with a conflict can be concluded with git commit",
   const repo = makeRepo(t);
   commitFiles(repo, "shared", { "shared.txt": "line\n" });
   const base = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   const laneHead = commitFiles(repo, "lane edit", { "shared.txt": "line from lane\n" });
   assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
   git(repo, "checkout", "-q", "main");
   commitFiles(repo, "main edit", { "shared.txt": "line from main\n" });
   git(repo, "config", "core.hooksPath", hooksPath);
 
-  assert.notEqual(sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane").status, 0, "conflict");
+  assert.notEqual(sh(repo, "merge", "--no-ff", "-m", "merge lane", "fix/lane").status, 0, "conflict");
   fs.writeFileSync(path.join(repo, "shared.txt"), "line from main\nline from lane\n");
   git(repo, "add", "shared.txt");
   const committed = sh(repo, "commit", "--no-edit");
@@ -99,7 +99,7 @@ function docsLaneBehindCode(t) {
   git(repo, "checkout", "-q", "-b", "dev/build");
   commitFiles(repo, "code", { "functions/src/c.js": "module.exports = 1;\n" });
   const start = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   const laneHead = commitFiles(repo, "docs lane", { "docs/x.md": "# x\n" });
   assert.equal(recordSelf(repo, `${start}..${laneHead}`).status, 0);
   git(repo, "checkout", "-q", "dev/build");
@@ -110,7 +110,7 @@ function docsLaneBehindCode(t) {
 
 test("hook: a self-receipted docs lane merges through git merge --no-commit and git commit", (t) => {
   const { repo } = docsLaneBehindCode(t);
-  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "lane").status, 0);
+  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "fix/lane").status, 0);
   const committed = sh(repo, "commit", "--no-edit");
   assert.equal(committed.status, 0, `${committed.stdout}${committed.stderr}`);
   assert.equal(git(repo, "show", "HEAD:functions/src/c.js"), "module.exports = 2;");
@@ -118,17 +118,18 @@ test("hook: a self-receipted docs lane merges through git merge --no-commit and 
 
 test("hook: a self-receipted docs lane merges through git merge", (t) => {
   const { repo } = docsLaneBehindCode(t);
-  const merged = sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane");
+  const merged = sh(repo, "merge", "--no-ff", "-m", "merge lane", "fix/lane");
   assert.equal(merged.status, 0, `${merged.stdout}${merged.stderr}`);
 });
 
 test("hook: a self receipt cannot conclude a merge that takes the lane's copy of a code file (A1)", (t) => {
   const { repo } = docsLaneBehindCode(t);
-  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "lane").status, 0);
-  git(repo, "checkout", "lane", "--", "functions/src/c.js");
+  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "fix/lane").status, 0);
+  git(repo, "checkout", "fix/lane", "--", "functions/src/c.js");
   const committed = sh(repo, "commit", "--no-edit");
   assert.notEqual(committed.status, 0, "the merge reverts dev/build's c.js, which a self receipt cannot cover");
-  assert.match(`${committed.stdout}${committed.stderr}`, /independent receipt is required/);
+  // The keep-both rule refuses the pick before any receipt lookup; a self receipt could never cover it either.
+  assert.match(`${committed.stdout}${committed.stderr}`, /(must keep both sides|independent receipt is required)/);
   assert.ok(`${committed.stdout}${committed.stderr}`.includes("functions/src/c.js"), committed.stderr);
   assert.equal(sh(repo, "rev-parse", "--verify", "--quiet", "MERGE_HEAD").status, 0, "merge still in progress");
 });
@@ -138,15 +139,15 @@ test("hook: a self receipt cannot land a criss-cross merge that reverts code (A2
   git(repo, "checkout", "-q", "-b", "dev/build");
   commitFiles(repo, "code", { "functions/src/c.js": "module.exports = 1;\n" });
   const b0 = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   const l1 = commitFiles(repo, "code lane", { "functions/src/c.js": "module.exports = 2;\n" });
   assert.equal(record(repo, `${b0}..${l1}`).status, 0);
   git(repo, "checkout", "-q", "dev/build");
   const d1 = commitFiles(repo, "docs on dev/build", { "docs/d1.md": "# d1\n" });
-  assert.equal(sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane").status, 0);
+  assert.equal(sh(repo, "merge", "--no-ff", "-m", "merge lane", "fix/lane").status, 0);
   const d2 = git(repo, "rev-parse", "HEAD");
   // The lane merges D1 (not D2) into itself, puts c.js back and adds docs: D1..L2 is docs only.
-  git(repo, "checkout", "-q", "lane");
+  git(repo, "checkout", "-q", "fix/lane");
   assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", d1).status, 0);
   git(repo, "checkout", b0, "--", "functions/src/c.js");
   fs.mkdirSync(path.join(repo, "docs"), { recursive: true });
@@ -168,7 +169,7 @@ test("hook: a self receipt cannot land a criss-cross merge that reverts code (A2
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "config", "core.hooksPath", hooksPath);
 
-  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "lane").status, 0);
+  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "fix/lane").status, 0);
   assert.notEqual(git(repo, "diff", "--cached", "--name-only", d2, "--", "functions/src/c.js"), "", "the merge reverts c.js");
   const committed = sh(repo, "commit", "--no-edit");
   assert.notEqual(committed.status, 0, "the merge lands a code revert, which a self receipt cannot cover");
@@ -177,7 +178,7 @@ test("hook: a self receipt cannot land a criss-cross merge that reverts code (A2
   assert.equal(git(repo, "rev-parse", "HEAD"), d2, "no merge commit was made");
 
   git(repo, "merge", "--abort");
-  const merged = sh(repo, "merge", "--no-ff", "-m", "merge lane again", "lane");
+  const merged = sh(repo, "merge", "--no-ff", "-m", "merge lane again", "fix/lane");
   assert.notEqual(merged.status, 0, "git merge is refused the same way");
   assert.match(`${merged.stdout}${merged.stderr}`, /independent receipt is required/);
 });
@@ -186,20 +187,20 @@ test("hook: an independently receipted code lane still merges through git merge 
   const repo = makeRepo(t);
   git(repo, "checkout", "-q", "-b", "dev/build");
   const base = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   const laneHead = commitFiles(repo, "code lane", { "functions/src/a.js": "module.exports = 1;\n" });
   assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
   git(repo, "checkout", "-q", "dev/build");
   commitFiles(repo, "code on dev/build", { "functions/src/b.js": "module.exports = 2;\n" });
   git(repo, "config", "core.hooksPath", hooksPath);
-  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "lane").status, 0);
+  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "fix/lane").status, 0);
   const committed = sh(repo, "commit", "--no-edit");
   assert.equal(committed.status, 0, `${committed.stdout}${committed.stderr}`);
 });
 
 test("hook: a self-receipted merge that adds content of its own is still refused", (t) => {
   const { repo } = docsLaneBehindCode(t);
-  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "lane").status, 0);
+  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "fix/lane").status, 0);
   fs.writeFileSync(path.join(repo, "docs/x.md"), "# x\n\nadded in the merge\n");
   git(repo, "add", "docs/x.md");
   const committed = sh(repo, "commit", "--no-edit");

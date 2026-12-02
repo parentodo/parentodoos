@@ -7,7 +7,8 @@ cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in
   --staged)
-    git diff --cached --quiet -- parentodo-ios/project.yml scripts/verify/verify-arch.sh scripts/verify/checks.d/10-swiftlint.sh scripts/verify/checks.d/11-architecture.sh && exit 0 ;;
+    source scripts/verify/lib/select.sh
+    select_staged VERIFY_ARCH_PARITY -- parentodo-ios/project.yml scripts/verify/verify-arch.sh scripts/verify/checks.d/10-swiftlint.sh scripts/verify/checks.d/11-architecture.sh ;;
   --all) ;;
   *) echo "usage: 30-verify-arch-parity.sh --staged|--all" >&2; exit 2 ;;
 esac

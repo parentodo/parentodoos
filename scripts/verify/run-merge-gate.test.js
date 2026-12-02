@@ -2,96 +2,28 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { sealedEnv } = require("../build/lib/test-env");
 const { once } = require("node:events");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { hookTree } = require("../build/git-hooks.fixture.js");
 const { firstText, fifo, told } = require("../build/lib/test-wait");
 const { setLockOfThisMac, anchorEntryPoint, scratchLockScripts, lockScriptNames, hostileValues, outputOf } = require("../build/lib/lock-fixture");
+const { SCRIPTS, git, copyWithRequires, withFakeToolsFirstOnPath, lane, gate, stamp } = require("./run-merge-gate.fixture.js");
 
-for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
-
-const SCRIPTS = ["run-merge-gate.sh", "fetch-gate-stamps.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js", "lib/gate-stamp.js"];
-
-function git(cwd, ...args) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  assert.equal(r.status, 0, "git " + args.join(" ") + "\n" + r.stderr);
-  return r.stdout.trim();
-}
-
-// A lane's gate runs the real check 14, so the fixture holds that script and every module it requires. A split of the
-// check adds modules the hand-written copy list would miss, and the gate then prints no DOC_LINE_POLICY line; the walk
-// follows the relative requires instead, and throws on one it cannot resolve rather than ship a fixture with a gap.
-function copyWithRequires(from, into, base = __dirname) {
-  const copied = new Set();
-  const visit = (file) => {
-    if (copied.has(file)) return;
-    copied.add(file);
-    const dest = path.join(into, path.relative(base, file));
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(file, dest);
-    for (const [, spec] of fs.readFileSync(file, "utf8").matchAll(/(?:require\s*\(\s*|from\s+|import\s*\(\s*|import\s+)["'](\.[^"']*)["']/g)) {
-      const target = path.resolve(path.dirname(file), spec);
-      const rel = path.relative(base, target);
-      if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) throw new Error(`relative require ${spec} in ${file} leaves ${base}`);
-      if (!fs.existsSync(target)) throw new Error(`relative require ${spec} in ${file} names no file at ${target}`);
-      visit(target);
-    }
-  };
-  visit(from);
-}
-
-// A lane one commit ahead of dev/build whose diff-risk.js puts every change in the full tier with the given rows,
-// and orders them by after (a waiting row to the row it waits for).
-// functions: also give the lane a functions/ package and the deps check, with a fake npm that installs (true) or fails.
-function lane(t, rows, after = {}, { functions } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-merge-gate-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const bin = path.join(dir, "bin");
-  fs.mkdirSync(bin);
-  for (const tool of ["xcodebuild", "xcrun"]) fs.writeFileSync(path.join(bin, tool), "#!/bin/sh\necho " + tool + "\n", { mode: 0o755 });
-  const repo = path.join(dir, "repo");
-  fs.mkdirSync(path.join(repo, "scripts/verify/lib"), { recursive: true });
-  git(dir, "init", "-q", "-b", "dev/build", repo);
-  git(repo, "config", "user.email", "t@example.com");
-  git(repo, "config", "user.name", "T");
-  for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
-  for (const f of ["lib/flock-unit.sh", "lib/gate-hold-check.sh", "push-std.sh"]) {
-    fs.mkdirSync(path.dirname(path.join(repo, "scripts/build", f)), { recursive: true });
-    fs.copyFileSync(path.join(__dirname, "../build", f), path.join(repo, "scripts/build", f));
-  }
-  // The lock of this Mac and the entry points are this lane's own: a merge gate holds the real lock, and its row is an
-  // ancestor of this test.
-  setLockOfThisMac(path.join(repo, "scripts/build/lib/flock-unit.sh"), path.join(dir, "this-mac.lock"));
-  anchorEntryPoint(path.join(repo, "scripts/build/lib/gate-hold-check.sh"), repo);
-  if (functions !== undefined) {
-    for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]) {
-      fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
-      fs.copyFileSync(path.join(__dirname, "../..", f), path.join(repo, f));
-    }
-    fs.mkdirSync(path.join(repo, "functions"));
-    fs.writeFileSync(path.join(repo, "functions/package.json"), '{ "name": "functions" }\n');
-    fs.writeFileSync(path.join(repo, "functions/package-lock.json"), '{ "lockfileVersion": 3 }\n');
-    fs.writeFileSync(path.join(repo, ".gitignore"), "functions/node_modules\n");
-    fs.mkdirSync(path.join(dir, "volume"));
-    fs.writeFileSync(path.join(bin, "npm"), functions
-      ? "#!/bin/sh\necho \"$*\" >> '" + path.join(dir, "npm-calls") + "'\nmkdir -p node_modules/firebase-admin && echo '{}' > node_modules/firebase-admin/package.json && cp package-lock.json node_modules/.package-lock.json\n"
-      : "#!/bin/sh\necho 'npm error network'\nexit 1\n", { mode: 0o755 });
-  }
-  fs.writeFileSync(path.join(repo, "scripts/verify/diff-risk.js"), "const RANK = { docs: 0, design: 1, full: 2 };\nconst GATES = { docs: [], design: [], full: " + JSON.stringify(rows) + " };\nconst AFTER = " + JSON.stringify(after) + ";\nmodule.exports = { RANK, GATES, afterFor: (tier) => (tier === 'full' ? AFTER : {}), classify: (paths) => ({ tier: 'full', reasons: paths.map((p) => p + ': logic'), gate: GATES.full }) };\n");
-  git(repo, "add", ".");
-  git(repo, "commit", "-qm", "base");
-  git(repo, "checkout", "-qb", "lane");
-  fs.writeFileSync(path.join(repo, "change.js"), "1\n");
-  git(repo, "add", ".");
-  git(repo, "commit", "-qm", "change");
-  // A dev/build lock per lane: a real merge gate holds the real one while it runs this file.
-  return { dir, repo, env: sealedEnv({ TMPDIR: dir, PATH: bin + path.delimiter + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: path.join(dir, "volume"), PARENTODO_DEV_LOCK_PATH: path.join(dir, "dev-build.lock") }) };
-}
-
-const gate = ({ repo, env }, extra = {}) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--base", "dev/build"], { cwd: repo, env: { ...env, ...extra }, encoding: "utf8" });
-const stamp = (repo) => git(repo, "for-each-ref", "--format=%(refname)", "refs/gates/");
+// "bash run-merge-gate.sh" imports a caller's exported functions (an exec among them) before
+// clean_env runs. Run as a program, its #!/bin/bash -p imports none.
+test("no repo file starts run-merge-gate.sh through a shell", () => {
+  const root = path.join(__dirname, "..", "..");
+  const shellForm = /(^|[\s;&|(`'"])(\/bin\/)?(ba|z|da|k)?sh(\s+-\S+)*\s+\S*run-merge-gate\.sh/;
+  const spawnForm = /\bspawn(Sync)?\(\s*["'](\/bin\/)?(ba)?sh["']\s*,\s*\[\s*["'][^"']*run-merge-gate\.sh/;
+  const files = git(root, "grep", "-lF", "run-merge-gate.sh").split("\n").filter(Boolean);
+  const callers = files.flatMap((f) => {
+    const text = fs.readFileSync(path.join(root, f), "utf8");
+    const form = /\.m?js$/.test(f) ? spawnForm : shellForm;
+    return [...text.matchAll(new RegExp(form.source, "gm"))].map((m) => f + ":" + ((text.slice(0, m.index).match(/\n/g) || []).length + 1) + ": " + m[0].trim());
+  });
+  assert.deepEqual(callers, []);
+});
 
 test("every row passing records the full gate stamp for HEAD's tree and prints the log dir and a timing table", (t) => {
   const l = lane(t, ["echo one", "echo two"]);
@@ -102,6 +34,30 @@ test("every row passing records the full gate stamp for HEAD's tree and prints t
   assert.deepEqual(fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), "utf8")).sort(), ["one\n", "two\n"]);
   assert.match(r.stdout, /\[gate\] 1 +passed +\d+\.\ds +0 +echo one/);
   assert.match(r.stdout, /\[gate\] 2 +passed +\d+\.\ds +0 +echo two/);
+});
+
+test("run-merge-gate.sh runs gate-runner.js and merge-gate.js in a clean env, and its rows keep this Mac's names", (t) => {
+  const l = lane(t, ['echo "$PARENTODO_CPU_ARCH $XDG_CONFIG_HOME" > ../row.txt']);
+  const fake = path.join(l.dir, "fake");
+  fs.mkdirSync(fake);
+  fs.writeFileSync(path.join(fake, "node"), "#!/bin/sh\necho ran >> '" + path.join(l.dir, "node.ran") + "'\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(l.dir, "preload.js"), "require('fs').appendFileSync(" + JSON.stringify(path.join(l.dir, "preload.ran")) + ", 'ran');\n");
+  fs.writeFileSync(path.join(l.dir, "startup.sh"), "echo ran >> '" + path.join(l.dir, "startup.ran") + "'\n");
+  const caller = {
+    ...l.env, PATH: fake + path.delimiter + l.env.PATH, NODE_OPTIONS: "--require " + path.join(l.dir, "preload.js"), BASH_ENV: path.join(l.dir, "startup.sh"), PARENTODO_NEW_THING: "1",
+    GOOGLE_APPLICATION_CREDENTIALS: path.join(l.dir, "decoy.json"), CLOUDSDK_CONFIG: l.dir, XDG_CONFIG_HOME: l.dir, PARENTODO_CPU_ARCH: "arm64",
+  };
+  const r = spawnSync("scripts/verify/run-merge-gate.sh", ["--base", "dev/build"], { cwd: l.repo, env: caller, encoding: "utf8" });
+  assert.equal(fs.existsSync(path.join(l.dir, "node.ran")), false, "a node first on the caller's PATH ran the gate");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(stamp(l.repo), "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}"));
+  assert.equal(fs.existsSync(path.join(l.dir, "preload.ran")), false, "the caller's NODE_OPTIONS reached gate-runner.js");
+  assert.equal(fs.existsSync(path.join(l.dir, "startup.ran")), false, "the caller's BASH_ENV ran in run-merge-gate.sh");
+  const plan = JSON.parse(fs.readFileSync(path.join(l.dir, "plan-env.json"), "utf8"));
+  assert.deepEqual([plan.GOOGLE_APPLICATION_CREDENTIALS, plan.CLOUDSDK_CONFIG, plan.XDG_CONFIG_HOME, plan.PARENTODO_NEW_THING], ["/var/empty/no-credentials.json", "/var/empty", undefined, undefined], "merge-gate.js env");
+  const [arch, config] = fs.readFileSync(path.join(l.dir, "row.txt"), "utf8").trim().split(" ");
+  assert.equal(arch, "arm64", "a row lost a name of this Mac");
+  assert.ok(config.startsWith(/\[gate\] logs: (\S+)/.exec(r.stdout)[1] + path.sep), "the row's config folder is not its own: " + config);
 });
 
 // Review gate-cache-key r4 F3: a pass is a ref its own user can write, so the merge gate runs every row on a tree it
@@ -175,7 +131,6 @@ test("a tree whose functions dependencies cannot be installed is refused before 
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
   assert.equal(stamp(l.repo), "");
 });
-
 test("a tree without functions/node_modules gets the dependencies installed once and linked before the rows run", (t) => {
   const l = lane(t, ["test -f functions/node_modules/firebase-admin/package.json && touch ran"], {}, { functions: true });
   const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
@@ -338,7 +293,7 @@ test("--fetch-stamps fetches the stamps on origin and runs no row", (t) => {
   const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
   git(l.repo, "push", "-q", "origin", "HEAD:" + ref);
   assert.equal(stamp(l.repo), "");
-  const old = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--fetch-stamps"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  const old = spawnSync("scripts/verify/run-merge-gate.sh", ["--fetch-stamps"], { cwd: l.repo, env: l.env, encoding: "utf8" });
   assert.equal(old.status, 2, old.stdout + old.stderr);
   assert.match(old.stderr, /run scripts\/verify\/fetch-gate-stamps\.sh\.$/m);
   const inGate = spawnSync("bash", ["scripts/verify/fetch-gate-stamps.sh"], { cwd: l.repo, env: { ...l.env, MERGE_GATE: "true" }, encoding: "utf8" });
@@ -350,7 +305,6 @@ test("--fetch-stamps fetches the stamps on origin and runs no row", (t) => {
   assert.equal(stamp(l.repo), ref);
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
 });
-
 test("a dirty tree is refused before any row runs", (t) => {
   const l = lane(t, ["touch ran"]);
   fs.writeFileSync(path.join(l.repo, "change.js"), "2\n");
@@ -359,7 +313,6 @@ test("a dirty tree is refused before any row runs", (t) => {
   assert.match(r.stderr, /uncommitted changes/);
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
 });
-
 test("a row that commits leaves no tier stamp, with the row cache off too", (t) => {
   const l = lane(t, ["echo more >> change.js && git commit -qam more"]);
   const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
@@ -402,7 +355,7 @@ test("a gate on a lock path of its own runs no row beside the gate that holds th
 
 // A gate whose one row says "up" through a FIFO and then waits for a word on another, started in a process group of its own.
 function heldGate(t, l, extra = {}) {
-  const gate = spawn("bash", ["scripts/verify/run-merge-gate.sh"], { cwd: l.repo, env: { ...l.env, ...extra }, stdio: ["ignore", "ignore", "pipe"], detached: true });
+  const gate = spawn("scripts/verify/run-merge-gate.sh", [], { cwd: l.repo, env: { ...l.env, ...extra }, stdio: ["ignore", "ignore", "pipe"], detached: true });
   t.after(() => { try { process.kill(-gate.pid, "SIGKILL"); } catch {} });
   return gate;
 }
@@ -451,7 +404,7 @@ test("--push sends the stamp through pre-push while the gate still holds the loc
   fs.rmSync(runner);
   fs.writeFileSync(runner, '#!/usr/bin/env bash\ncat "$PARENTODO_DEV_LOCK_PATH" > "$(dirname "$PARENTODO_DEV_LOCK_PATH")/holder-at-push"\n', { mode: 0o755 });
   git(l.repo, "config", "core.hooksPath", hooks);
-  const r = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--push"], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" }, encoding: "utf8" });
+  const r = spawnSync("scripts/verify/run-merge-gate.sh", ["--push"], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
   assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", ref));
@@ -471,11 +424,11 @@ test("a gate session keeps the lock from a failed run to its rerun, and the reru
   const holder = spawn("bash", [path.join(build, "gate-hold.sh"), "start", "train-c"], { cwd: l.repo, env: l.env, stdio: ["ignore", "pipe", "inherit"] });
   t.after(() => holder.kill("SIGKILL"));
   await firstText(holder, holder.stdout);
-  const run = (...args) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", ...args], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
+  const run = (...args) => spawnSync("scripts/verify/run-merge-gate.sh", [...args], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
   // Another lane, in its own worktree, that reuses the label: its gate is no run of this session.
   const other = path.join(l.dir, "other");
   git(l.repo, "worktree", "add", "-q", "-b", "other", other);
-  const foreign = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--session", "train-c", "--push"], { cwd: other, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
+  const foreign = spawnSync("scripts/verify/run-merge-gate.sh", ["--session", "train-c", "--push"], { cwd: other, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
   assert.equal(foreign.status, 2, foreign.stdout + foreign.stderr);
   assert.match(foreign.stderr, new RegExp("^dev-build-lock: the gate session 'train-c' belongs to the worktree \\S+/repo, and this command runs in \\S+/other\\. "));
   assert.doesNotMatch(foreign.stdout, /\[gate\]/, "a row ran");
@@ -538,16 +491,21 @@ test("a process the dependency install leaves behind does not hold the lock afte
   assert.equal(takeLock(l, "0").status, 0, "a process npm left behind holds the lock after the gate");
 });
 
-test("PARENTODO_GATE_JOBS=1 runs the rows one after another", (t) => {
+// The gate ran every row at once until 2026-12-01; on the M4 that measured about six times slower per row. There is
+// no jobs setting any more, and the rows run one after another with nothing to set.
+test("the rows run one after another, with no setting to turn parallelism back on", (t) => {
   const l = lane(t, [1, 2].map(() => "echo start >> ../seq; sleep 0.2; echo end >> ../seq"));
-  const r = gate(l, { PARENTODO_GATE_JOBS: "1", PARENTODO_GATE_NO_CACHE: "1" });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(fs.readFileSync(path.join(l.dir, "seq"), "utf8"), "start\nend\nstart\nend\n");
+  for (const env of [{ PARENTODO_GATE_NO_CACHE: "1" }, { PARENTODO_GATE_JOBS: "2", PARENTODO_GATE_NO_CACHE: "1" }]) {
+    const r = gate(l, env);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(fs.readFileSync(path.join(l.dir, "seq"), "utf8"), "start\nend\nstart\nend\n", JSON.stringify(env));
+    fs.rmSync(path.join(l.dir, "seq"), { force: true });
+  }
 });
 
 test("Ctrl-C stops every row's process group and writes no stamp", async (t) => {
   const l = lane(t, ["sleep 300 & echo $! > ../child.pid; wait"]);
-  const child = spawn("bash", ["scripts/verify/run-merge-gate.sh"], { cwd: l.repo, env: l.env, stdio: "ignore" });
+  const child = spawn("scripts/verify/run-merge-gate.sh", [], { cwd: l.repo, env: l.env, stdio: "ignore" });
   const pidFile = path.join(l.dir, "child.pid");
   for (let i = 0; i < 6000 && !(fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim()); i++) await new Promise((r) => setTimeout(r, 50));
   const sleeper = Number(fs.readFileSync(pidFile, "utf8"));
@@ -567,11 +525,71 @@ test("a plan whose order names a missing row is refused before any row runs", (t
   assert.equal(stamp(l.repo), "");
 });
 
-test("a row the plan orders after another starts only once that row has passed", (t) => {
+test("a row the plan orders after another starts only once that row has passed, and the rows keep plan order", (t) => {
   const rows = ["sleep 0.3; touch ../build.done", "[ -f ../build.done ] || exit 9", "echo beside"];
   const l = lane(t, rows, { [rows[1]]: rows[0] });
   const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^\[gate\] 2 waits for row 1$/m);
-  assert.ok(r.stdout.indexOf("[gate] start   3/3") < r.stdout.indexOf("[gate] passed  1/3"), "row 3 waited too:\n" + r.stdout);
+  assert.ok(r.stdout.indexOf("[gate] start   3/3") > r.stdout.indexOf("[gate] passed  2/3"), "row 3 started before the rows before it ended:\n" + r.stdout);
+});
+
+// The next two tests write no stamp by hand: the gate records it, and MERGE-GATE then looks it up by the same name.
+const shortPlan = (rows) => "console.log(" + JSON.stringify(["TIER=T1", "TOKENS=tests", "REASON=Only tests changed (change.js).", "GATE=t1", "ACCEPTS=t1,t2,full", "RECEIPT=self", ...rows.map((row) => "STEP=" + row), "HIT=change.js script-test"].join("\n")) + ");\n";
+const mergeGate = (l) => spawnSync("node", ["scripts/verify/merge-gate.js", "--all"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+
+test("a short gate records its stamp under the tree and the base, and the landing merge then passes MERGE-GATE", (t) => {
+  const l = lane(t, ["echo full-row"], {}, { baseTool: shortPlan(["echo short-row"]) });
+  const base = git(l.repo, "rev-parse", "dev/build");
+  const r = gate(l);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^run-merge-gate: tier=T1 gate=t1 base=[0-9a-f]{12}: Only tests changed/m);
+  assert.match(r.stdout, /\[gate\] 1 +passed .* echo short-row/);
+  assert.doesNotMatch(r.stdout, /full-row/);
+  const ref = "refs/gates/t1/" + git(l.repo, "rev-parse", "HEAD^{tree}") + "/" + base;
+  assert.equal(stamp(l.repo), ref);
+  git(l.repo, "update-ref", "refs/remotes/origin/dev/build", base);
+  git(l.repo, "checkout", "-q", "dev/build");
+  git(l.repo, "merge", "-q", "--no-ff", "-m", "Merge lane", "lane");
+  const landed = mergeGate(l);
+  assert.equal(landed.status, 0, landed.stderr);
+  git(l.repo, "update-ref", "-d", ref);
+  const bare = mergeGate(l);
+  assert.equal(bare.status, 1, "without the stamp the same merge is refused");
+  assert.match(bare.stderr, /^MERGE-GATE: merge \w+ into dev\/build is T1 and needs the t1 gate: /);
+});
+
+// Owner decision D2. Row A of the t0 gate runs every check, MERGE-GATE among them (the stub below is that check), on
+// a dev/build that has the commit and not yet its stamp.
+test("a direct docs commit on dev/build gets its t0 stamp from the gate, although the gate's own row runs MERGE-GATE", (t) => {
+  const l = lane(t, [], {}, { extra: { "scripts/verify/run-checks.sh": "#!/bin/bash\nexec node scripts/verify/merge-gate.js --all\n" } });
+  const base = git(l.repo, "rev-parse", "dev/build");
+  git(l.repo, "update-ref", "refs/remotes/origin/dev/build", base);
+  git(l.repo, "checkout", "-q", "dev/build");
+  fs.mkdirSync(path.join(l.repo, "docs"));
+  fs.writeFileSync(path.join(l.repo, "docs/note.md"), "a note\n");
+  git(l.repo, "add", ".");
+  git(l.repo, "commit", "-qm", "docs: a direct note");
+  const before = mergeGate(l);
+  assert.equal(before.status, 1);
+  assert.match(before.stderr, /^MERGE-GATE: commits on dev\/build that came in without a merge .* is T0 and needs the t0 gate: Only docs changed \(docs\/note\.md\)/);
+  const r = spawnSync("scripts/verify/run-merge-gate.sh", ["--base", "HEAD~1"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /\[gate\] 1 +passed .* PARENTODO_GATE_ROW=1 scripts\/verify\/run-checks\.sh --all/);
+  assert.equal(stamp(l.repo), "refs/gates/t0/" + git(l.repo, "rev-parse", "HEAD^{tree}") + "/" + base);
+  const after = mergeGate(l);
+  assert.equal(after.status, 0, after.stderr);
+});
+
+test("the gate refuses a base that is not part of HEAD: base..HEAD would not be what lands", (t) => {
+  const l = lane(t, ["echo one"]);
+  git(l.repo, "checkout", "-q", "dev/build");
+  fs.writeFileSync(path.join(l.repo, "moved.js"), "1\n");
+  git(l.repo, "add", ".");
+  git(l.repo, "commit", "-qm", "dev/build moved");
+  git(l.repo, "checkout", "-q", "lane");
+  const r = gate(l);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /^MERGE-GATE: dev\/build is not part of HEAD, .* Fix: git merge dev\/build, then rerun\.$/m);
+  assert.equal(stamp(l.repo), "");
 });

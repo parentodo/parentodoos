@@ -155,6 +155,38 @@ function guideSubscriptionCommit(subscriptionId, itemId) {
     owner.idToken,
     { ...deletedChildSubscription, unsubscribed_at: n(), active: b(true), updated_at: ts() }
   ));
+  // M-SYNC (.agents/skills/formal-sync-scheduler/SyncScheduler.tla CreateEval) relies on this denial: a queued guideCreate
+  // whose writeMissing branch writes only the Todos is refused once its subject child is archived (validGuideTodoCreate,
+  // activeChildMember). The active-child control shows the Todo-only write is otherwise allowed.
+  for (const [child, archived] of [["child-1", false], ["child-create-archived", true]]) {
+    const createSubscriptionId = `create-writemissing-guide__${child}`;
+    if (archived) {
+      await seedAdmin(`${root}/members/${child}`, { ...bootstrapChildDoc(), archived_at: ts(), archived_by: s("parent-1") });
+    }
+    await seedAdmin(`${root}/guideSubscriptions/${createSubscriptionId}`, guideSubscription({
+      guide_id: s("create-writemissing-guide"),
+      guide_document_id: s("create-writemissing-guide"),
+      subject_member_id: s(child),
+      anchor_ref: map({ owner_member_id: s(child), kind: s("school_entry_date") }),
+    }));
+    const writeMissing = commit([{
+      path: `${root}/todos/${createSubscriptionId}__create-item`,
+      fields: validGuideTodo({
+        guide_id: s("create-writemissing-guide"),
+        source_guide_id: s("create-writemissing-guide"),
+        source_guide_item_id: s("create-item"),
+        subscription_id: s(createSubscriptionId),
+        subject_member_id: s(child),
+        anchor_ref: map({ owner_member_id: s(child), kind: s("school_entry_date") }),
+        updated_by: s("parent-1"),
+      }),
+    }], owner.idToken);
+    if (archived) {
+      await expectDenied("M-SYNC CreateEval: a Guide Todo create for an archived child is denied", writeMissing);
+    } else {
+      await expectAllowed("M-SYNC CreateEval control: the same Guide Todo create for an active child is allowed", writeMissing);
+    }
+  }
   const guideSubscriptionId = "us_ca_grade8_events__child-1";
   const guideTodoId = `${guideSubscriptionId}__us_ca_g8_01`;
   const atomicGuideSubscription = guideSubscription();

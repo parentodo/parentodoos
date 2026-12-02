@@ -11,6 +11,7 @@
       "deact": 0,
       "loss": 1,
       "offline": 0,
+      "otherDenial": 0,
       "restart": 0,
       "rewrite": 0
     },
@@ -19,7 +20,10 @@
       "d2": "u2"
     },
     "fix": [
-      "Q09"
+      "Q09",
+      "LC5",
+      "LC5e",
+      "OT"
     ],
     "initStart": {
       "t1": -1,
@@ -52,36 +56,36 @@
       "t2": 2
     }
   },
-  "initialState": 57,
+  "initialState": 39,
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "counts": {
-    "states": 76217,
-    "edges": 314248,
-    "maxDepth": 25,
+    "states": 53509,
+    "edges": 214009,
+    "maxDepth": 23,
     "actions": {
-      "Ack": 11690,
-      "DeliverOps": 88961,
-      "DeliverTodos": 96277,
+      "Ack": 9152,
+      "DeliverOps": 59833,
+      "DeliverTodos": 67241,
       "DrainFail": 6637,
-      "DrainPick": 40074,
+      "DrainPick": 17366,
       "DrainStart": 1056,
       "RetryFires": 4151,
-      "Send": 9577,
-      "StoreResult": 30328,
-      "SyncOpWrite": 25026,
-      "UserShift": 353,
+      "Send": 8449,
+      "StoreResult": 21244,
+      "SyncOpWrite": 18517,
+      "UserShift": 245,
       "UserToggle": 118
     },
     "outcomes": {
-      "200 ok": 810,
-      "400 invalid-argument incomplete_chain_scope": 2708,
+      "200 ok": 594,
+      "400 invalid-argument incomplete_chain_scope": 1796,
       "txn ok": 1908,
       "txn stale": 4151
     }
   },
   "sha256": {
-    "states": "387a814ce677f093fa26d80c25f1beb48ecc976d9daaf2a3ccfbcc98df377406",
-    "edges": "fefc180637a15a002a54131109d4b79e57d42141a7bac679aac8cae1f753acbd",
-    "witness": "633bb1353c9f855b4f39600cb1b738bd212d8a41cabd833f4ec3bae03a7a5d45"
+    "states": "08f658c1c552774b15e428f1a8ef2f480608c403f9b6edc5a6f3020707c911d6",
+    "edges": "1ee6018f6fd897f3e226b82f3725f42ac4bc5bee9188e14ddd072e483a1eefea",
+    "witness": "bd7612e91c5a1a7366847eb828e009df1929570c05565acf9b8c540a77c6f6b6"
   }
 }

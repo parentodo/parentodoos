@@ -40,6 +40,8 @@ CLEAN=false
 CLEAN_ONLY=false
 SKIP_PREFLIGHT=false
 PHASE_LIST=""
+# Set by --formal-checked-by-gate only, never from the environment (lib/formal-step.sh, review r9b F1).
+FORMAL_CHECKED_BY_GATE=false
 RENDER_NO_SKIP=false
 [ "${PARENTODO_RENDER_NO_SKIP:-0}" = 1 ] && RENDER_NO_SKIP=true
 LOCAL_BUILD_ARGS=("$@")
@@ -73,6 +75,10 @@ while [[ $# -gt 0 ]]; do
       MERGE_GATE=true
       shift
       ;;
+    --formal-checked-by-gate)
+      FORMAL_CHECKED_BY_GATE=true
+      shift
+      ;;
     --phase)
       PHASE_LIST="${2:?--phase needs names, e.g. --phase ui or --phase unit,integration}"
       shift 2
@@ -99,6 +105,8 @@ while [[ $# -gt 0 ]]; do
       echo "  --gate             Full merge gate: also runs the merge-gate=only rows of build/replay-suites.txt"
       echo "                     (the anchor graph shards the unit pass leaves out; it runs every 16th) when"
       echo "                     GATE_ANCHOR_REPLAY_PASS in this script is on (off by owner order 2026-11-26)"
+      echo "  --formal-checked-by-gate  The full merge gate's line only: its --gate step ran formal-scheduler/check.sh"
+      echo "                     on this tree, so the unit phase does not run it again"
       echo "  --no-skip          Run the render suites although their inputs match the last pass"
       echo "                     (same as PARENTODO_RENDER_NO_SKIP=1). The felt scroll test is OFF by"
       echo "                     owner decision (2026-11-22); PARENTODO_FELT_SCROLL=1 turns it on"
@@ -118,12 +126,17 @@ if [ "$MERGE_GATE" = true ]; then
   export DEVELOPER_DIR
   echo "$LOG_PREFIX gate Xcode: $DEVELOPER_DIR"
 fi
+if [ "$FORMAL_CHECKED_BY_GATE" = true ] && [ "$MERGE_GATE" != true ]; then
+  echo "$LOG_PREFIX ERROR: --formal-checked-by-gate needs --gate: only the full merge gate's own step ran check.sh on this tree. Fix: drop the flag, so the unit phase judges the formal model itself" >&2
+  exit 1
+fi
 case "$GATE_ANCHOR_REPLAY_PASS" in
   on) ;;
   off) [ "$MERGE_GATE" != true ] || echo "$LOG_PREFIX ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh" ;;
   *) echo "$LOG_PREFIX ERROR: GATE_ANCHOR_REPLAY_PASS=$GATE_ANCHOR_REPLAY_PASS in scripts/build/local-build.sh is not on or off" >&2; exit 1 ;;
 esac
 [ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || bash "$SCRIPT_DIR/lib"/gate-hold-check.sh || exit $?
+source "$SCRIPT_DIR/build-paths.sh"
 source "$SCRIPT_DIR/lib/phases.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
 source "$SCRIPT_DIR/lib/background-jobs.sh"
@@ -131,7 +144,7 @@ source "$SCRIPT_DIR/lib/replay-pass.sh"
 select_phases "$PHASE_LIST" "$SKIP_TESTS" || exit 1
 # run-release-verification.rb takes coverage-summary.json as proof of a whole local build. A subset
 # run deletes an older one here, because --phase app, rules or functions never reach the test passes.
-phases_all_selected || rm -f "$IOS_DIR/build/test_output/coverage-summary.json"
+if ! phases_all_selected; then rm -f "$IOS_DIR/build/test_output/coverage-summary.json"; fi
 
 if [ "$CLEAN_ONLY" = false ] && phases_need_simulator; then
   # On the M4 only the iPhone Duo: an unset ID becomes the Duo, any other device is refused with a Fix.
@@ -179,7 +192,7 @@ cleanup_local_build() {
   bg_stop_all
   replay_release_simulators
   if [ "$EMULATOR_CLEANUP_ARMED" = true ]; then
-    cleanup_emulators || true
+    cleanup_emulators || true  # green-ok: exit-trap cleanup; the build's own exit status is returned below
   fi
   cleanup_preflight_handoff
   return "$exit_status"
@@ -299,8 +312,8 @@ if [ "$CLEAN" = true ]; then
 fi
 # A slot keeps its DerivedData, and gate-stamp.sh skips the [Lint] SwiftLint and [Arch] Detect Test-Only Symbols build
 # phases on a gate-<name>.stamp there. The merge gate removes the stamps, so the phases run and write them again.
-if [ "$MERGE_GATE" = true ] && [ -d "$DERIVED_DATA_PATH/Build/Intermediates.noindex" ]; then
-  find "$DERIVED_DATA_PATH/Build/Intermediates.noindex" -name 'gate-*.stamp' -type f -delete
+if [ "$MERGE_GATE" = true ]; then
+  remove_gate_stamps "$DERIVED_DATA_PATH"
   log "Merge gate: removed the gate-stamp.sh stamps, so the SwiftLint and test-only symbol phases run"
 fi
 BUILD_LOG="${BUILD_LOG:-$DERIVED_DATA_PATH/logs/local-build.log}"
@@ -343,7 +356,7 @@ finish_build() {
   exit 0
 }
 
-phases_need_emulators || phase_selected app || finish_build
+if ! phases_need_emulators && ! phase_selected app; then finish_build; fi
 regenerate_project_if_stale
 bg_check
 
@@ -352,7 +365,7 @@ if phases_need_simulator; then
   bash "$SCRIPT_DIR/sim-guard.sh" prepare "$SIMULATOR_ID"
 fi
 source "$SCRIPT_DIR/lib/test-passes.sh"
-phase_selected app || finish_build
+if ! phase_selected app; then finish_build; fi
 
 # ── Step 3: Build ───────────────────────────────────────────────────────────
 BUILD_START=$(date +%s)
@@ -453,7 +466,7 @@ else
 
   # Boot simulator, install, and launch
   log "Booting simulator $SIMULATOR_ID..."
-  bash "$SCRIPT_DIR/sim-guard.sh" boot "$SIMULATOR_ID" || true
+  bash "$SCRIPT_DIR/sim-guard.sh" boot "$SIMULATOR_ID" || { boot_status=$?; log "ERROR: sim-guard.sh boot $SIMULATOR_ID ended with exit $boot_status (its reason is above), so the app was not installed. Fix: run scripts/build/sim-guard.sh status, shut down the simulators no build uses (scripts/build/sim-guard.sh shutdown --stale), then run the same command again."; exit 1; }
   if ! bash "$SCRIPT_DIR/open-simulator-gui.sh" >/dev/null; then
     log "Simulator GUI is unavailable; continuing with the owned simulator via simctl"
   fi

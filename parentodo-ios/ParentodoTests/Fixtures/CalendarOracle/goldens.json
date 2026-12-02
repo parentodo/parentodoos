@@ -929,8 +929,8 @@
    "CR-RANGE"
   ],
   "generator": "calendar-oracle 1",
-  "python": "3.9.6",
-  "schedule_shift_rules_sha256": "94f3c398ebd85a6cb112efa5e08fad7092f81288c9ad516ceaca9f02bf27bcb7",
+  "generator_sources_sha256": "f2166635aee2a62d78d20ea89907c3649dc8f5092ca868263c8ecdc15879e45e",
+  "schedule_shift_rules_sha256": "e3d190bc2029fc09e353032d3f7bfebe8d7646fef8cd3c860961f499ff8dc9fa",
   "tz_offsets": {
    "range": "2026-01-01T00:00:00Z..2031-01-01T00:00:00Z",
    "zones": {
@@ -1002,8 +1002,7 @@
      "start +00:00"
     ]
    }
-  },
-  "tzdata": "2026f-rearguard"
+  }
  },
  "today": "2026-11-22"
 }

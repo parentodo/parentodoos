@@ -74,11 +74,101 @@ function namesDevLock(word) {
   });
 }
 
+// The folder that holds the lock (/tmp is a symlink to /private/tmp on this Mac), and its parents: removing or moving
+// either folder, or one above it, takes the lock file with it, or breaks the path that names it.
+const DEV_LOCK_DIRS = ["/tmp", "/private/tmp", "/private", "/"];
+const DEV_LOCK_DIR_REMOVERS = new Set(["rm", "grm", "rmdir", "unlink", "srm", "shred", "trash", "trash-put"]);
+const DEV_LOCK_DIR_MOVERS = new Set(["mv", "gmv"]);
+const FIND_EXEC = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
+const FIND_NAME = new Set(["-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex"]);
+const SHELLS = /^(ba|da|z|k)?sh$/;
+const LOCK_BASENAMES = ["parentodo-dev-build.lock", "parentodo-dev-build.lock.session"];
+
+// True for a word that names the folder that holds the lock (or a parent of it), or an absolute glob that the shell
+// can expand to one. The path is read the way the kernel resolves it (., .., //, a trailing /), and with ~ as home.
+function namesDevLockDir(word) {
+  let file = word.replace(/^(-[^=/]*|[A-Za-z_][A-Za-z0-9_]*)=/, "");
+  if (file.startsWith("~/")) file = os.homedir() + file.slice(1);
+  if (!file.startsWith("/")) return false;
+  const literal = file.replace(/\/{2,}/g, "/");
+  if (!/[*?[{]/.test(file)) return DEV_LOCK_DIRS.includes(path.posix.normalize(literal).replace(/(.)\/+$/, "$1"));
+  return [literal, path.posix.normalize(literal)].some((form) => {
+    const pattern = globPattern(form);
+    return DEV_LOCK_DIRS.some((dir) => pattern.test(dir));
+  });
+}
+
+// True when a delete over the lock's folder is narrowed by no -name or -path that could match a lock file. A -regex,
+// an -o (which ORs in everything a sibling predicate excludes), or a predicate that names the lock leaves it open.
+function findDeleteReachesLock(args) {
+  if (args.includes("-o") || args.includes("-or")) return true;
+  const patterns = args.flatMap((arg, i) => (FIND_NAME.has(arg) ? [[arg, args[i + 1] || ""]] : []));
+  if (!patterns.length) return true;
+  return patterns.some(([kind, pattern]) => /-i?regex$/.test(kind) || namesDevLock(pattern)
+    || [...LOCK_BASENAMES, ...DEV_LOCK_PATHS].some((lock) => globPattern(pattern).test(lock)));
+}
+
+// True when a command removes or moves the folder that holds the lock. The target words are read per program: every
+// positional word for a remover, every source (all but the last, unless -t names the target) for a mover, the roots of
+// a find that deletes, and the archived words of a tar told to remove its inputs.
+function removesDevLockDir(program, args) {
+  const name = program.split("/").pop();
+  const positionals = args.filter((arg) => arg !== "--" && !arg.startsWith("-"));
+  if (/^(busybox|toybox)$/.test(name)) return removesDevLockDir(positionals[0] || "", positionals.slice(1));
+  if (name === "gio") return (positionals[0] || "") === "trash" && positionals.slice(1).some(namesDevLockDir);
+  if (DEV_LOCK_DIR_REMOVERS.has(name)) return positionals.some(namesDevLockDir);
+  if (DEV_LOCK_DIR_MOVERS.has(name)) {
+    // -t / --target-directory names the target, so no positional is a destination and every other word is a source.
+    const at = args.findIndex((arg) => arg === "-t" || arg === "--target-directory");
+    const targetGiven = at !== -1 || args.some((arg) => arg.startsWith("--target-directory="));
+    const skip = at === -1 ? -1 : at + 1;
+    const words = args.filter((arg, i) => arg !== "--" && !arg.startsWith("-") && i !== skip);
+    const sources = targetGiven || words.length <= 1 ? words : words.slice(0, -1);
+    return sources.some(namesDevLockDir);
+  }
+  if (name === "zip") return args.some((arg) => arg === "--move" || /^-[A-Za-z]*m[A-Za-z]*$/.test(arg)) && positionals.some(namesDevLockDir);
+  if (name === "rsync") return args.includes("--remove-source-files") && positionals.slice(0, Math.max(positionals.length - 1, 0)).some(namesDevLockDir);
+  if (/^(g?tar|bsdtar)$/.test(name)) return args.includes("--remove-files") && positionals.some(namesDevLockDir);
+  if (name === "find") {
+    // find accepts -H -L -P -E -X -d -s before its start points; a flag there is no start point, so it is skipped.
+    const roots = [];
+    for (const arg of args) {
+      if (roots.length === 0 && arg.startsWith("-")) continue;
+      if (arg === "(" || arg === "!" || arg === ")" || arg.startsWith("-")) break;
+      roots.push(arg);
+    }
+    const rootReaches = roots.some(namesDevLockDir);
+    // An -exec runs a command of its own, so its own words can name the folder or the lock file. A {} target reaches
+    // what the predicates above it match, so it is narrowed like -delete.
+    for (let i = 0; i < args.length; i++) {
+      if (!FIND_EXEC.has(args[i])) continue;
+      const words = [];
+      for (let j = i + 1; j < args.length && args[j] !== ";" && args[j] !== "+"; j++) words.push(...args[j].split(/\s+/));
+      const exe = (words[0] || "").split("/").pop();
+      const removes = DEV_LOCK_DIR_REMOVERS.has(exe) || DEV_LOCK_DIR_MOVERS.has(exe) || SHELLS.test(exe) || /^(busybox|toybox)$/.test(exe);
+      if (removes && words.some(namesDevLockDir)) return true;
+      if (removes && rootReaches && words.some((word) => word.includes("{}")) && findDeleteReachesLock(args)) return true;
+      if (!DEV_LOCK_READERS.has(exe) && words.some(namesDevLock)) return true;
+    }
+    return args.includes("-delete") && rootReaches && findDeleteReachesLock(args);
+  }
+  return false;
+}
+
 // A command that can remove or rewrite the dev/build lock file, or null: a redirect into
-// the file, or any word that names it when the program is not one that only reads.
+// the file, any word that names it when the program is not one that only reads, or a program that removes or moves
+// the folder that holds it.
 // assigns: the VAR=value words in front of the program.
 function checkDevLock(program, args, assigns) {
   const name = program.split("/").pop();
+  const removes = removesDevLockDir(program, args);
+  if (removes) {
+    return refusal(
+      "DEV-LOCK-TAMPER",
+      "this command removes or moves the folder that holds the dev/build lock (/tmp or /private/tmp), so its holder keeps a lock on a file no path names, and the next push runs beside it",
+      "Fix: leave the lock's folder alone, and name the files to remove more narrowly than the folder or a glob over it. To look at the lock use cat, ls, stat, test, [, head, tail, lsof or fuser. The kernel frees the lock when its last holder exits. scripts/build/gate-running.sh shows a running gate, and scripts/build/push-std.sh prints who holds the lock while it waits.",
+    );
+  }
   const reads = DEV_LOCK_READERS.has(name) && !writesFile("", args, namesDevLock);
   if (reads || ![...assigns, ...args].some(namesDevLock)) return null;
   return refusal(

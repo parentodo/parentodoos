@@ -3,17 +3,19 @@
 
 # The receipts that can cover rev: the head contains rev's merged parent (or rev itself when it is no merge) and the
 # base is in rev's history. Both cover paths need both, and check them again. Receipts naming no commit are kept so
-# the checks below judge them as before. Fails, listing nothing, when any receipt is empty, unreadable, lacks a base or
-# head, or holds an unclosed string: the full scan calls such a receipt malformed, and skipping it here would accept
-# what that scan refuses. A fixed number of processes, however many receipts there are. awk needs FILENAME, so the
-# receipt paths are awk operands; each must be absolute, which no awk assignment (x=y) or option (-v) can be.
+# the checks below judge them as before. Fails, listing nothing, when any receipt is empty, unreadable, has a base or
+# head that is not a full SHA, or holds an unclosed string: the full scan calls such a receipt malformed, and skipping
+# it here would accept what that scan refuses. A fixed number of processes, however many receipts there are. awk
+# needs FILENAME, so the receipt paths are awk operands; each must be absolute, which no awk assignment (x=y) or
+# option (-v) can be.
 covering_candidates() {
   local rev="$1" anchor parsed commits file
   shift
   for file in "$@"; do case "$file" in /*) ;; *) return 1 ;; esac; done
   anchor="$(git rev-parse --verify --quiet "$rev^2" || printf '%s' "$rev")"
   parsed="$(LC_ALL=C awk '
-    function out() { if (f != "") { if (b == "" || h == "") bad = 1; print f "\t" b "\t" h } }
+    function sha(s) { return length(s) == 40 && s !~ /[^0-9a-f]/ }
+    function out() { if (f != "") { if (!sha(b) || !sha(h)) bad = 1; print f "\t" b "\t" h } }
     function value(key,   s) { s = $0; sub(".*\"" key "\": *\"", "", s); if (s !~ /"/) bad = 1; sub(/".*/, "", s); return s }
     FNR == 1 { out(); f = FILENAME; b = ""; h = "" }
     /": *"/ && !/": *"[^"]*"/ { bad = 1 }

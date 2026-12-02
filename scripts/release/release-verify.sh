@@ -49,12 +49,13 @@ run_gate() {
 }
 
 ( cd parentodo-ios && xcodegen generate >/dev/null 2>&1 ) || fail "xcodegen generate failed"
-run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet Parentodo/Sources'
+run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet --no-cache Parentodo/Sources'
 run_gate architecture /bin/sh -c 'MERGE_GATE=true scripts/verify/checks.d/11-architecture.sh --all'
 run_gate local_build /bin/sh -c './scripts/local-build.sh --gate && scripts/verify/run-functions-emulator-suite.sh --port-offset 450'
-APP_BUILD_DD="$(derived_data_root)/release-gate-dd-$EXPECTED_RELEASE_SHA"
-run_gate app_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$APP_BUILD_DD" CODE_SIGNING_ALLOWED=NO
-MERGE_GATE=true node scripts/verify/privacy-code-scan.js --built "$APP_BUILD_DD/Build/Products/Debug-iphoneos/Parentodo.app" \
+RELEASE_APP_DD="$(derived_data_root)/release-gate-dd-$EXPECTED_RELEASE_SHA"
+remove_gate_stamps "$RELEASE_APP_DD"
+run_gate app_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$RELEASE_APP_DD" CODE_SIGNING_ALLOWED=NO
+MERGE_GATE=true node scripts/verify/privacy-code-scan.js --built "$RELEASE_APP_DD/Build/Products/Debug-iphoneos/Parentodo.app" \
   || fail "the device build failed the privacy check, so the release gate is not sealed. Fix: remove each hit it printed."
 
 log "sealing the release gate"

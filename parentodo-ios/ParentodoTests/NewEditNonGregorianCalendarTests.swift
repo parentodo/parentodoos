@@ -121,8 +121,11 @@ struct NewEditNonGregorianCalendarTests {
 
     @Test func buddhistSpecificDateSaveSendsGregorianComponents() async throws {
         let mockRepo = MockTodoRepository()
-        let vm = NewEditViewModel(store: makeStore(mockRepo: mockRepo), calendar: buddhist)
         let current = try currentGregorianMonth()
+        let firstDay = try #require(
+            gregorian.date(from: DateComponents(year: current.year, month: current.month, day: 1, hour: 12))
+        )
+        let vm = NewEditViewModel(store: makeStore(mockRepo: mockRepo), today: firstDay, calendar: buddhist)
         let picked = try #require(
             gregorian.date(from: DateComponents(year: current.year, month: current.month, day: 15, hour: 12))
         )

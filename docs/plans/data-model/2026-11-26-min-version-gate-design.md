@@ -17,7 +17,7 @@ v1과 다른 점: 독립 설계 도전(``/work/min-version-design-challenge.md`,
   - Rules가 거부한 Todo 생성은 지금처럼 `queued`로 남아 재시도한다.
 - **게이트가 막는 것과 못 막는 것(v2에서 고침, B2).**
   - 막는 것: drain이 하는 Todo 쓰기(Guide Todo, 사용자 정의 Todo, 상태 변경 등 작업 처리), 그리고 새 작업 생성.
-  - 못 막는 것: Firestore SDK가 이미 들고 있는 대기 쓰기. 작업 문서(`setData(..., completion: nil)`, `TodoMutationQueueRepository.swift:121`, `FirestoreTodoSyncStorage.swift:13-18`)와 큐 밖 직접 쓰기(예: `TodoRepository.swift:197-203` `saveBriefingConfig`의 `completion: nil`, 가족·Member·사용자 문서)는 온라인이 되면 SDK가 게이트와 상관없이 보낸다. Firebase 문서: "When the device comes back online, Cloud Firestore synchronizes any local changes made by your app to the Cloud Firestore backend."(https://firebase.google.com/docs/firestore/manage-data/enable-offline)
+  - 못 막는 것: Firestore SDK가 이미 들고 있는 대기 쓰기. 작업 문서(`setData(..., completion: nil)`, `TodoMutationQueueRepository.swift:121`, `FirestoreTodoSyncStorage.swift:13-18`)와 큐 밖 직접 쓰기(예: `TodoRepository.swift:198-204` `saveBriefingConfig`의 `completion: nil`, 가족·Member·사용자 문서)는 온라인이 되면 SDK가 게이트와 상관없이 보낸다. Firebase 문서: "When the device comes back online, Cloud Firestore synchronizes any local changes made by your app to the Cloud Firestore backend."(https://firebase.google.com/docs/firestore/manage-data/enable-offline)
   - 결론: 이 게이트로 필수화할 수 있는 것은 **drain 트랜잭션만 쓰는 문서**(Todo 문서)뿐이다. 작업 문서와 큐 밖 컬렉션의 필수화는 이 게이트로 풀리지 않는다(4절에서 무조건 실패).
 - 범위 밖: Android, 서버 callable의 버전 거부, phase 2 자체, 작업 문서·큐 밖 컬렉션의 필수화.
 
@@ -62,7 +62,7 @@ match /appConfig/{platform} {
 }
 ```
 
-- 마지막 `match /{document=**}`(`firestore.rules:1538`) 앞에 둔다.
+- 마지막 `match /{document=**}`(`firestore.rules:1547`) 앞에 둔다.
 - 로그아웃 사용자도 읽는다(오너 결정 Q2). 로그인과 가족 생성도 쓰기이기 때문이다. 문서에는 비밀이 없다.
 
 ### 1.4 저장소 원본과 쓰는 스크립트
@@ -97,7 +97,7 @@ match /appConfig/{platform} {
 3. 그 뒤에만 게이트 빌드를 TestFlight에 올린다. 처리 완료 날짜를 `gate_build_shipped_on`에 적는다.
 4. 이후 1단계 Rules를 그 이전으로 되돌리지 않는다. 4절 고정값 검사가 되돌림을 실패로 잡는다(게이트 빌드의 고정값이 거부되므로).
 
-**순서를 강제하는 곳(v3, D2).** 순서를 어기면 피해가 크다. Guide Todo 생성과 사용자 정의 Todo 생성은 Todo 쓰기와 확인 갱신을 한 트랜잭션에서 한다(`TodoRepositoryGuidesOperation+Feature.swift:207-216`, `TodoRepositoryOperationTransactions.swift:262-268`). 주석도 "Bumping attempt_count violates validOperationAcknowledgement() and rolls the whole transaction back"이라고 적는다. 그래서 확장 Rules보다 빌드가 먼저 나가면 `drain_write_level`이 든 확인이 거부되고 Todo 쓰기도 함께 실패한다. 그 오류는 `.network`로 분류되어(`TodoMutationOperationFailure.swift:81-82`) 끝없이 재시도된다. `client_write_level`이 먼저 걸리면 작업 문서가 조용히 사라진다.
+**순서를 강제하는 곳(v3, D2).** 순서를 어기면 피해가 크다. Guide Todo 생성과 사용자 정의 Todo 생성은 Todo 쓰기와 확인 갱신을 한 트랜잭션에서 한다(`TodoRepositoryGuidesOperation+Feature.swift:207-216`, `TodoRepositoryOperationTransactions.swift:262-268`). 주석도 "Bumping attempt_count violates validOperationAcknowledgement() and rolls the whole transaction back"이라고 적는다. 그래서 확장 Rules보다 빌드가 먼저 나가면 `drain_write_level`이 든 확인이 거부되고 Todo 쓰기도 함께 실패한다. 그 오류는 `.network`로 분류되어(`TodoMutationOperationFailure.swift:104-105`) 끝없이 재시도된다. `client_write_level`이 먼저 걸리면 작업 문서가 조용히 사라진다.
 
 - 앱 업로드 직전, 업로드 대상 데이터베이스에 **배포된 Rules**를 내려받아 현재 수준의 고정값(4.1)으로 Rules 시험(4.2)을 돌린다. 실패하면 업로드를 멈춘다.
 - dev: `scripts/release/tf-deploy.sh`는 Rules를 94행에서 배포하고 99-106행에서 앱을 올린다. 그 사이에 둔다. 같은 스크립트가 방금 배포했더라도 내려받은 것으로 본다. 배포 실패를 놓치지 않기 위해서다.
@@ -233,12 +233,12 @@ v1의 Rules 텍스트 파서, 기준 파일, `requires-write-level` 표시, `--u
 - 위치: `scripts/verify/compat-fixtures/level-<N>/`(제안). `level-0`은 게이트 이전 모양으로, 기준 커밋의 인코더에서 한 번 만든다.
 - 비교: 인코더 출력이 현재 수준의 고정값과 다르면 Swift 시험이 실패한다. **수준을 올리지 않은 모양 변화가 여기서 잡힌다**(v1 5.2가 못 잡는다고 적은 것). 수준을 올리면 새 폴더가 생기고 이전 폴더는 그대로 남는다.
 - 같은 방식의 Swift↔서버 비교가 이미 있다(`scripts/verify/verify-lifecycle-client-payloads.js`).
-- **서버 시각 표지(v3, N-c).** `FieldValue.serverTimestamp()`는 JSON으로 옮겨지지 않는다. 내보내기는 `{"__serverTimestamp": true}` 같은 표지로 적고, Rules 시험이 쓰기 직전에 `serverTimestamp()`로 되돌린다. Rules가 `updated_at == request.time`을 요구하기 때문이다(`firestore.rules:1041, 1051`).
+- **서버 시각 표지(v3, N-c).** `FieldValue.serverTimestamp()`는 JSON으로 옮겨지지 않는다. 내보내기는 `{"__serverTimestamp": true}` 같은 표지로 적고, Rules 시험이 쓰기 직전에 `serverTimestamp()`로 되돌린다. Rules가 `updated_at == request.time`을 요구하기 때문이다(`firestore.rules:1049, 1059`).
 - **쓰기 경로 ratchet(v3, 도전 제안 채택).** Sources의 `setData|updateData|addDocument` 호출 위치 목록을 기준 파일로 커밋한다. 목록과 고정값 목록이 맞지 않으면 실패한다. `46-swiftlint-ratchet.sh`와 같은 방식이다(`scripts/verify/checks.d/46-swiftlint-ratchet.sh`). 그래서 고정값 없는 새 쓰기 경로가 리뷰에만 기대지 않는다.
 
 ### 4.2 Rules 시험
 
-- `scripts/verify/rules-test-compat.js`(제안). 기존 Rules 묶음 `scripts/verify/run-rules-suite.sh`에 넣는다. 이 묶음은 로컬 빌드의 `rules` 단계에서 돈다(`scripts/verify/gate-coverage.test.js:61`).
+- `scripts/verify/rules-test-compat.js`(제안). 기존 Rules 묶음 `scripts/verify/run-rules-suite.sh`에 넣는다. 이 묶음은 로컬 빌드의 `rules` 단계에서 돈다(`scripts/verify/gate-coverage.test.js:116`).
 - 판정은 고정값의 종류에 따라 다르다.
   - **작업 문서와 큐 밖 쓰기의 고정값:** `min_write_level`과 상관없이 **모든 수준**(`level-0` 포함)이 허용돼야 한다. SDK가 게이트와 무관하게 보내기 때문이다(0절, B2). 이 Rules를 필수화하는 변경은 언제나 실패한다. 필요하면 별도 설계(서버 트리거 보정)로 다룬다.
   - **Todo 쓰기(drain 트랜잭션)의 고정값:** `config/app-config.json`의 prod·dev `min_write_level` 이상 수준은 모두 허용돼야 한다. 그보다 낮은 수준은 거부돼도 된다. 단, 그 필수화가 `tightenings`에 등록되고 `not_before`가 지나야 한다(4.3).
@@ -252,7 +252,7 @@ v1의 Rules 텍스트 파서, 기준 파일, `requires-write-level` 표시, `--u
 ### 4.3 배포 검사 (S4)
 
 - **강제 지점(v3, D3).**
-  - 머지: 이미 강제된다. `scripts/verify/diff-risk.js`는 Rules·설정·스크립트를 바꾸는 diff를 `full` 등급으로 분류한다(`:6, :77`). `full` 등급의 행은 `local-build.sh --gate --phase rules,functions,unit,integration,app`이다(`:27`). 머지 게이트는 그 기록 없이 머지를 거부한다(`scripts/verify/checks.d/74-merge-gate.sh`). 그래서 `rules-test-compat.js`를 `run-rules-suite.sh`에 넣으면 Rules나 고정값이나 `config/app-config.json`을 바꾸는 모든 머지에서 돈다. 도전의 (b)는 새로 만들 것이 없다.
+  - 머지: 이미 강제된다. `scripts/verify/risk-tier.js`의 `RULES` 표는 Rules·설정·스크립트를 바꾸는 diff를 T3, `full` 게이트로 분류한다(`server`, `config`, `gate` 행). `full` 게이트의 행은 `local-build.sh --gate --phase rules,functions,unit,integration,app`이다(`scripts/verify/diff-risk.js`의 `GATES.full`). 머지 게이트는 그 기록 없이 머지를 거부한다(`scripts/verify/checks.d/74-merge-gate.sh`). 그래서 `rules-test-compat.js`를 `run-rules-suite.sh`에 넣으면 Rules나 고정값이나 `config/app-config.json`을 바꾸는 모든 머지에서 돈다. 도전의 (b)는 새로 만들 것이 없다.
   - 배포: 새로 건다. 아래 배포 검사가 **배포할 바로 그 Rules 파일**로 말뭉치 시험을 돌린다. 로컬 머지를 거치지 않은 Rules도 여기서 걸린다.
 - 위치: dev는 `scripts/release/tf-deploy.sh:94`(`firebase deploy --only firestore:parentodo-dev`) 앞이다. prod는 수동이다(`tf-deploy.sh:10`, [[policies/operations/firebase-deploy]]). 그래서 prod 수동 명령을 감쌀 `scripts/release/deploy-firestore.sh <database>`(제안)를 만들고, 정책 문서의 prod 명령을 그 스크립트로 바꾼다.
 - 검사:
@@ -332,8 +332,8 @@ v2는 오너 결정 안에서 움직인다. 새 질문은 하나다.
 | 항목 | 판정 | v3의 위치와 근거 |
 |------|------|------------------|
 | D1 replay의 게이트 실패가 "저장 실패"로 보여 중복 Todo | 채택 | 2.3 2번: `TodoMutationQueuedForRetry`로 던짐. 근거 `TodoRepositoryLifecycle.swift:78-104`. 시험 2.5 |
-| D2 prod Rules가 늦으면 게이트 빌드의 Todo 생성이 멈춤 | 채택 | 1.5 "순서를 강제하는 곳": 업로드 직전 배포된 Rules로 고정값 시험. 근거 `TodoRepositoryGuidesOperation+Feature.swift:207-216`(한 트랜잭션), `firestore.rules:1058-1066`. Rules API 경로는 미확인 |
-| D3 고정값 시험이 커밋·머지에서 안 돔 | 부분 채택 | 머지 쪽은 기각: 이미 강제된다(`diff-risk.js:6, 38, 108`, `checks.d/74-merge-gate.sh`). 배포 쪽은 채택: 4.3이 배포할 Rules로 시험 |
+| D2 prod Rules가 늦으면 게이트 빌드의 Todo 생성이 멈춤 | 채택 | 1.5 "순서를 강제하는 곳": 업로드 직전 배포된 Rules로 고정값 시험. 근거 `TodoRepositoryGuidesOperation+Feature.swift:207-216`(한 트랜잭션), `firestore.rules:1066-1074`. Rules API 경로는 미확인 |
+| D3 고정값 시험이 커밋·머지에서 안 돔 | 부분 채택 | 머지 쪽은 기각: 이미 강제된다(`risk-tier.js`의 `RULES`, `diff-risk.js`의 `GATES.full`, `checks.d/74-merge-gate.sh`). 배포 쪽은 채택: 4.3이 배포할 Rules로 시험 |
 | D4 기존 문서 위의 갱신 | 채택 | 4.2: (기존 문서 수준 × 쓰는 빌드 수준) 행렬, 시드 세계도 수준별 |
 | D5 "처음 나가는 필수화"를 알 수 없음 | 채택 | 4.3 2번: 배포할 Rules가 실제로 거부하는 고정값으로 판정, 집계 파일에 `level` |
 | N-a `released_build` 문자열 | 채택 | 1.4: 모양과 증가 검사 |

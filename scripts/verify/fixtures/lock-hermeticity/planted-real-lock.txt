@@ -1,0 +1,3 @@
+// The planted case: a test that reads this Mac's dev/build lock by name. Before this check, nothing stopped it.
+const fs = require("node:fs");
+const record = fs.readFileSync("/tmp/parentodo-dev-build.lock", "utf8");

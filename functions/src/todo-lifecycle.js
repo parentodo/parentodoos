@@ -12,19 +12,23 @@ const {
   normalizeDate,
 } = require("./adapter-core");
 
+// One read-only transaction: the last parent's departure clears the user's link and deletes the family in one commit,
+// so these reads see both changes or neither, and a departed parent gets not_family_member.
 async function resolveAuthContext(databaseId, uid) {
   const db = dbFor(databaseId);
-  const userSnap = await db.collection("users").doc(uid).get();
-  const user = userSnap.data() || {};
-  if (!userSnap.exists || !user.family_id) throw new Error("not_family_member");
-  const familyRef = db.collection("family").doc(user.family_id);
-  const familySnap = await familyRef.get();
-  const family = familySnap.data() || {};
-  if (!familySnap.exists || family.deleted_at != null) throw new Error("family_not_found");
-  if (!family.active_parent_user_ids?.includes(uid) || family.archived_parent_user_ids?.includes(uid)) throw new Error("not_active_parent");
-  const memberSnap = await familyRef.collection("members").doc(user.member_id).get();
-  if (!memberSnap.exists || memberSnap.data()?.role !== "parent" || memberSnap.data()?.user_id !== uid) throw new Error("actor_member_mismatch");
-  return { familyId: user.family_id, actorMemberId: user.member_id };
+  return db.runTransaction(async (transaction) => {
+    const userSnap = await transaction.get(db.collection("users").doc(uid));
+    const user = userSnap.data() || {};
+    if (!userSnap.exists || !user.family_id) throw new Error("not_family_member");
+    const familyRef = db.collection("family").doc(user.family_id);
+    const familySnap = await transaction.get(familyRef);
+    const family = familySnap.data() || {};
+    if (!familySnap.exists || family.deleted_at != null) throw new Error("family_not_found");
+    if (!family.active_parent_user_ids?.includes(uid) || family.archived_parent_user_ids?.includes(uid)) throw new Error("not_active_parent");
+    const memberSnap = await transaction.get(familyRef.collection("members").doc(user.member_id));
+    if (!memberSnap.exists || memberSnap.data()?.role !== "parent" || memberSnap.data()?.user_id !== uid) throw new Error("actor_member_mismatch");
+    return { familyId: user.family_id, actorMemberId: user.member_id };
+  }, { readOnly: true });
 }
 // LC-PROV (#103, owner 2026-11-24): a hand archive or restore of one Todo clears its member-cascade mark, so a member
 // restore brings back only the Todos its own cascade archived. The key is written only when the Todo has a mark, the

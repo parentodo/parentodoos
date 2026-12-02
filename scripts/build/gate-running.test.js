@@ -33,6 +33,8 @@ const GATES = [
   "9455 /bin/bash scripts/verify/run-merge-gate.sh --push",
   "9456 /Volumes/Build/Worktrees/sync-replay/scripts/verify/run-merge-gate.sh --base origin/dev/build",
   "9457 bash -o pipefail scripts/verify/run-merge-gate.sh",
+  "9458 /bin/bash -p scripts/verify/run-merge-gate.sh --push",
+  "9459 /bin/bash -p /Volumes/Build/Worktrees/sync-replay/scripts/verify/run-merge-gate.sh --base dev/build",
 ];
 const NOT_GATES = [
   "8000 /bin/zsh -c cd /Volumes/Build/Worktrees/sync-replay && set -o pipefail && scripts/verify/run-merge-gate.sh --push 2>&1 | tee /Volumes/Build/Work/lanes/gate-m4-sync-replay-024948.log",
@@ -45,6 +47,9 @@ const NOT_GATES = [
   "8007 node -e require('./scripts/verify/gate-runner.js') scripts/verify/gate-runner.js",
   "8008 node /var/folders/mq/T/gate-runner-abc/run.js",
   "8009 /bin/zsh -c ps ax | grep -q run-merge-gate",
+  "8010 node -p require('./scripts/verify/gate-runner.js') scripts/verify/gate-runner.js",
+  "8011 bash -p -c scripts/verify/run-merge-gate.sh",
+  "8012 node --test scripts/verify/gate-runner.js",
 ];
 
 // Review r2 finding 6: the documented wait loop must end only on exit 1, so a helper that is not found (127) or

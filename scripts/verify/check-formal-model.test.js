@@ -5,9 +5,10 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { main, checkTraces, checkModel, checkGate, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
+const { main, reconcilerInputs, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
 const { parseCoverage } = require("./check-formal-sync");
 const { GATES, RANK, tierOf } = require("./diff-risk");
+const { SHORT_ROWS } = require("./risk-tier");
 
 const REPO = path.resolve(__dirname, "../..");
 // The sha256 of the GitHub release v1.7.4 tla2tools.jar (TLC "2.19 of 08 August 2024"); the latest release (v1.8.0) has other bytes.
@@ -40,7 +41,7 @@ function fixture({ current = true } = {}) {
   put(root, SKILL + "/coverage.txt", "# covered\nsync abc1234\nsrc/planner.js\n");
   put(root, SKILL + "/FuzzyDateScheduler.tla", "model v1\n");
   put(root, TRACES + "tlc/tlc-0001.json", "{}\n");
-  put(root, SKILL + "/export-traces.sh", `PINNED_JAR_SHA256=${sha256(JAR_BYTES)} # the stub jar\n`);
+  put(root, "scripts/verify/lib/tla-toolchain.sh", `PINNED_JAR_SHA256=${sha256(JAR_BYTES)} # the stub jar\n`);
   put(root, "jar/tla2tools.jar", JAR_BYTES);
   const body = '#!/usr/bin/env bash\n' + PROBE + 'echo "$STUB_SAY"\nexit "${STUB_STATUS:-0}"\n';
   if (current) put(root, CURRENT, body.replace('"${STUB_STATUS:-0}"', '"${STUB_TRACES_STATUS:-${STUB_STATUS:-0}}"'), 0o755);
@@ -119,9 +120,49 @@ test("a found jar that is not the pinned one names the v1.7.4 download, its sha2
 
 test("the download in the Fix text is the release whose bytes export-traces.sh pins, and setup.sh names the same one", () => {
   assert.equal(JAR_URL, "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar");
-  const pin = /^PINNED_JAR_SHA256=([0-9a-f]{64})/m.exec(fs.readFileSync(path.join(REPO, SKILL, "export-traces.sh"), "utf8"))[1];
+  const pin = /^PINNED_JAR_SHA256=([0-9a-f]{64})/m.exec(fs.readFileSync(path.join(REPO, "scripts/verify/lib/tla-toolchain.sh"), "utf8"))[1];
   assert.equal(pin, V174_SHA, "a new pin needs a new JAR_URL here and in scripts/setup.sh");
   assert.ok(fs.readFileSync(path.join(REPO, "scripts/setup.sh"), "utf8").includes(JAR_URL), "scripts/setup.sh names JAR_URL");
+});
+
+test("no formal skill keeps its own jar pin: every one takes PINNED_JAR_SHA256 from scripts/verify/lib/tla-toolchain.sh", () => {
+  const skills = fs.readdirSync(path.join(REPO, ".agents/skills")).filter((n) => n.startsWith("formal-"));
+  assert.ok(skills.length >= 2, "both formal skills are found");
+  const offenders = [];
+  for (const skill of skills) {
+    // Every file under the skill, subfolders too (formal-sync-scheduler/landed/).
+    for (const name of fs.readdirSync(path.join(REPO, ".agents/skills", skill), { recursive: true })) {
+      if (!fs.statSync(path.join(REPO, ".agents/skills", skill, name)).isFile()) continue;
+      const text = fs.readFileSync(path.join(REPO, ".agents/skills", skill, name), "utf8");
+      assert.doesNotMatch(text, /PINNED_JAR_SHA256=[0-9a-f]{64}/, `.agents/skills/${skill}/${name} pins a jar of its own`);
+      if (!name.endsWith(".sh")) continue;
+      if (/tlc2\.TLC|tla2sany|PINNED_JAR_SHA256/.test(text) && !/scripts\/verify\/lib\/tla-toolchain\.sh/.test(text)) {
+        offenders.push(`.agents/skills/${skill}/${name} runs TLC or SANY without the shared toolchain`);
+      }
+      // A check.sh run from a copied folder finds the toolchain only through an exported TLA_TOOLCHAIN (sourcing exports it).
+      if (/\bcp\b[^\n]*check\.sh/.test(text) && !/^\s*(source "\$TLA_TOOLCHAIN"|export TLA_TOOLCHAIN=)/m.test(text)) {
+        offenders.push(`.agents/skills/${skill}/${name} copies check.sh but neither sources nor exports TLA_TOOLCHAIN`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+// Pre-review attack t5-m86 F1: the copied check.sh looked for <tmp>/../../../scripts/verify/lib/tla-toolchain.sh and every mutant exited 2.
+test("formal-account-deletion/mutations.sh runs its copied check.sh past the toolchain lookup", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ad-mutations-"));
+  const jar = path.join(dir, "tla2tools.jar");
+  fs.writeFileSync(jar, JAR_BYTES);
+  const e = { ...process.env, TMPDIR: dir, JAVA: stubJava(dir, false), TLA2TOOLS: jar };
+  delete e.TLA_TOOLCHAIN;
+  delete e.MUTATIONS_PARSE_ONLY;
+  const out = path.join(dir, "out");
+  const r = spawnSync("bash", [path.join(REPO, ".agents/skills/formal-account-deletion/mutations.sh"), out, "1"], { env: e, encoding: "utf8" });
+  const stdouts = fs.readdirSync(out).filter((n) => n.endsWith(".stdout"));
+  assert.equal(stdouts.length, 1, r.stdout + r.stderr);
+  const mutant = fs.readFileSync(path.join(out, stdouts[0]), "utf8");
+  assert.doesNotMatch(mutant, /toolchain file is missing/);
+  assert.match(mutant, /ERROR: no working Java \(set JAVA\)/, "the copy found the toolchain and stopped only at the stub Java");
 });
 
 test("a tree whose model changed but that has no check-traces-current.sh refuses", () => {
@@ -219,13 +260,25 @@ test("--gate refuses a jar that is not the pinned one before TLC runs, so the mo
 test("only the full merge gate runs the model check, so a design-gate Mac needs no Java", () => {
   assert.ok(GATES.full.includes("node scripts/verify/check-formal-model.js --gate"));
   assert.ok(!GATES.design.some((s) => s.includes("check-formal-model")), "the design gate does not run the model check");
-  assert.deepEqual(GATES.docs, []);
+  for (const [kind, rows] of Object.entries(SHORT_ROWS)) assert.ok(!rows.some((row) => row.cmd.includes("check-formal-model")), kind + " has no model row");
 });
 
 test("every model input is full tier, so a design-only diff cannot change what the model checks", () => {
   const covered = parseCoverage(fs.readFileSync(path.join(REPO, SKILL, "coverage.txt"), "utf8")).files;
   assert.ok(covered.length > 0, "coverage.txt lists files");
   for (const f of [...covered, CHECK, CURRENT, SKILL + "/coverage.txt", TRACES + "tlc/tlc-0001.json"]) assert.ok(RANK[tierOf(f).tier] >= RANK.full, f + ": " + tierOf(f).tier);
+});
+
+test("every reconciler model input is full tier, so the design gate's formal step skips only a diff with none", () => {
+  const model = MODELS.find((m) => m.id === "FORMAL_RECONCILER");
+  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
+  const added = [model.skill + "/NewModel.tla", ...model.fixtures.map((d) => d + "new-trace.json")];
+  const inputs = reconcilerInputs([...tracked, ...added], REPO);
+  const covered = parseCoverage(fs.readFileSync(path.join(REPO, model.skill, "coverage.txt"), "utf8")).files;
+  assert.ok(covered.length > 0, "coverage.txt lists files");
+  for (const f of [...covered, ...added, model.skill + "/check.sh", "scripts/verify/lib/tla-toolchain.sh"]) assert.ok(inputs.includes(f), f + " is a model input");
+  for (const d of model.fixtures) assert.ok(tracked.some((f) => f.startsWith(d) && inputs.includes(f)), "a tracked file under " + d + " is a model input");
+  for (const f of inputs) assert.equal(tierOf(f).tier, "full", f);
 });
 
 test("--gate also checks the traces on every tree: stale traces fail the gate even when the model passes", () => {
@@ -270,4 +323,278 @@ test("main exits 1 on a refusal and 0 on a skip, and the hook wrapper runs the s
   assert.match(stale.stderr, /FORMAL_TRACES: the committed TLC traces/);
   const current = runHook();
   assert.equal(current.status, 0, current.stderr);
+});
+
+// A tree with a stub reconciler skill: coverage.txt names src/coordinator.swift, and each script echoes and exits STUB_<NAME>.
+function reconcilerFixture() {
+  const root = fixture();
+  const model = MODELS.find((m) => m.id === "FORMAL_RECONCILER");
+  put(root, "src/coordinator.swift", "v1\n");
+  put(root, model.skill + "/coverage.txt", "sync abc1234\nsrc/coordinator.swift\n");
+  for (const name of new Set([...model.hook, ...model.gate])) {
+    const key = "STUB_" + name.replace(/\W/g, "_").toUpperCase();
+    put(root, model.skill + "/" + name, `#!/usr/bin/env bash\necho "${name} ran"\nif [ -n "\${STUB_POLICY:-}" ]; then echo "POLICY: \$STUB_POLICY"; fi\nexit "\${${key}:-0}"\n`, 0o755);
+  }
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "reconciler stub");
+  return { root, model };
+}
+
+test("a staged change to a file the reconciler model covers runs its hook check; another change skips it", () => {
+  const { root, model } = reconcilerFixture();
+  stage(root, "src/screen.js", "v2\n");
+  const [skip] = checkModelHooks("staged", root, env(root));
+  assert.deepEqual(skip.problems, []);
+  assert.match(skip.note, /^FORMAL_RECONCILER: skipped, the change touches no file in \.agents\/skills\/formal-scheduler\/coverage\.txt/);
+  stage(root, "src/coordinator.swift", "v2\n");
+  const [ran] = checkModelHooks("staged", root, env(root));
+  assert.deepEqual(ran.problems, []);
+  assert.equal(ran.note.split(" (")[0], "FORMAL_RECONCILER: PASS " + model.hook.join(", "));
+  assert.match(ran.note, /src\/coordinator\.swift changed/);
+  const [stale] = checkModelHooks("staged", root, env(root, { STUB_CHECK_TRACES_CURRENT_SH: "1" }));
+  assert.match(stale.problems.at(-1), /^FORMAL_RECONCILER: \.agents\/skills\/formal-scheduler\/check-traces-current\.sh refused with exit 1 \(src\/coordinator\.swift changed\)/);
+  const [noTools] = checkModelHooks("staged", root, env(root, { STUB_CHECK_TRACES_CURRENT_SH: "2" }));
+  assert.match(noTools.problems[0], /^FORMAL_RECONCILER: .*check-traces-current\.sh could not run/);
+});
+
+test("--gate prints one line per model, and a refused reconciler script fails the gate", () => {
+  const { root } = reconcilerFixture();
+  const quiet = { log: console.log, error: console.error };
+  const lines = [];
+  console.log = (s) => lines.push(String(s));
+  console.error = () => {};
+  try {
+    assert.equal(main(["--gate"], root, env(root, { STUB_REPORT: REPORT })), 0);
+    assert.equal(main(["--gate"], root, env(root, { STUB_REPORT: REPORT, STUB_CHECK_STATE_GRAPH_CURRENT_SH: "1" })), 1);
+  } finally {
+    Object.assign(console, quiet);
+  }
+  const out = lines.join("\n");
+  assert.match(out, /^FORMAL_MODEL: PASS/m);
+  assert.match(out, /^FORMAL_RECONCILER: PASS check\.sh, check-traces-current\.sh, check-state-graph-current\.sh \(the merge gate ran\)/m);
+  const [missing] = checkModelGates(fixture(), env(fixture()));
+  assert.match(missing.problems[0], /^FORMAL_RECONCILER: the merge gate ran, but this tree has no \.agents\/skills\/formal-scheduler\/check\.sh/);
+});
+
+test("Q-F3 wiring: the full gate replays every reconciler graph shard, and the unit pass forwards the shard choice", () => {
+  assert.ok(GATES.full.some((s) => /^FSCHED_GRAPH_SHARDS=all ~\/\.local\/bin\/buildslot scripts\/local-build\.sh --gate --phase [a-z,]*unit/.test(s)), "the full gate's local-build step sets FSCHED_GRAPH_SHARDS=all");
+  assert.ok(!GATES.design.some((s) => s.includes("FSCHED_GRAPH_SHARDS")), "the design gate keeps the rotating sixteenth");
+  const passes = fs.readFileSync(path.join(REPO, "scripts/build/lib/test-passes.sh"), "utf8");
+  assert.match(passes, /if ! TEST_RUNNER_FSCHED_GRAPH_ROTATION="\$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="\$\{FSCHED_GRAPH_SHARDS:-\}" \\\n\s*run_test_pass "unit" /, "the unit pass's call carries the shard choice into its xcodebuild");
+  assert.doesNotMatch(passes, /export[^\n]*TEST_RUNNER_FSCHED_GRAPH/, "no export: the replay runs and their cache keys never see the shard choice");
+  const catalog = fs.readFileSync(path.join(REPO, "parentodo-ios/ParentodoTests/FormalReconciler/FormalReconcilerGraphCatalog.swift"), "utf8");
+  assert.match(catalog, /env\["FSCHED_GRAPH_SHARDS"\] == "all"/);
+  assert.match(catalog, /env\["FSCHED_GRAPH_ROTATION"\]/);
+});
+
+test("every MODELS entry names a skill folder, its fixtures and scripts that exist in this repository", () => {
+  for (const model of MODELS) {
+    assert.ok(fs.existsSync(path.join(REPO, model.skill, "coverage.txt")), model.skill + "/coverage.txt");
+    for (const dir of model.fixtures) assert.ok(fs.existsSync(path.join(REPO, dir)), dir);
+    for (const name of new Set([...model.hook, ...model.gate])) {
+      assert.ok(fs.statSync(path.join(REPO, model.skill, name)).mode & 0o111, model.skill + "/" + name + " is executable");
+    }
+  }
+});
+
+// Review fsched-pins r6: a policy change (cfgs.txt, the gen-cfgs.js schema, expected.txt, mutations.txt) must show in
+// the hook output even when every check passes, so the hook runs check-manifest.sh and the note carries its POLICY lines.
+test("the reconciler hook runs the manifest check and its POLICY lines reach the note on a pass", () => {
+  const { root, model } = reconcilerFixture();
+  assert.ok(model.hook.includes("check-manifest.sh"), "the hook runs check-manifest.sh");
+  stage(root, "src/coordinator.swift", "v2\n");
+  const [ran] = checkModelHooks("staged", root, env(root, { STUB_POLICY: "K_Core MaxDays 1 -> 0 (weaker)" }));
+  assert.deepEqual(ran.problems, []);
+  assert.match(ran.note, /^FORMAL_RECONCILER POLICY: K_Core MaxDays 1 -> 0 \(weaker\)$/m);
+});
+
+// Review r9 of fsched-pins (gate speed): local-build's formal step runs formal-scheduler/check.sh (about 13 min with its
+// mutation set) only when the model's inputs changed since the landing base, and never after the full gate's own run.
+function formalStepFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "formal-step-"));
+  g(root, "init", "-q");
+  g(root, "config", "user.email", "t@example.com");
+  g(root, "config", "user.name", "t");
+  put(root, "src/planner.swift", "v1\n");
+  put(root, "src/screen.swift", "v1\n");
+  put(root, ".agents/skills/formal-scheduler/coverage.txt", "src/planner.swift\n");
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v1\n");
+  put(root, ".agents/skills/formal-scheduler/check.sh", '#!/usr/bin/env bash\necho ran >> "$(dirname "$0")/../../../ran.txt"\nexit "${STUB_CHECK_STATUS:-0}"\n', 0o755);
+  put(root, ".gitignore", "ran.txt\n");
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "base");
+  g(root, "branch", "dev/build");
+  return { root, base: g(root, "rev-parse", "HEAD") };
+}
+// arg: "gate" is what test-passes.sh passes when local-build had --formal-checked-by-gate.
+function runFormalStep(root, extra = {}, arg = "") {
+  const script = 'log() { echo "LOG $1"; }; source "$SCRIPT_DIR/lib/formal-step.sh"; run_formal_scheduler_step ' + arg;
+  const env = { ...process.env, REPO_DIR: root, SCRIPT_DIR: path.join(REPO, "scripts/build"), ...extra };
+  for (const k of ["FORMAL_POLICY_BASE", "FORMAL_RECONCILER_GATE_RAN", "FORMAL_CHECKED_BY_GATE"]) if (!(k in extra)) delete env[k];
+  const r = spawnSync("bash", ["-c", script], { encoding: "utf8", env });
+  const ran = fs.existsSync(path.join(root, "ran.txt"));
+  fs.rmSync(path.join(root, "ran.txt"), { force: true });
+  return { status: r.status, out: r.stdout + r.stderr, ran };
+}
+
+test("local-build's formal step skips check.sh after an unrelated change and runs it after a model change", () => {
+  const { root, base } = formalStepFixture();
+  const e = {};
+  put(root, "src/screen.swift", "v2\n");
+  g(root, "commit", "-qam", "unrelated");
+  let r = runFormalStep(root, e);
+  assert.equal(r.ran, false, r.out);
+  assert.match(r.out, new RegExp("skipped: inputs unchanged since " + base.slice(0, 12)));
+  assert.equal(r.status, 0);
+
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  r = runFormalStep(root, e);
+  assert.equal(r.ran, true, "an uncommitted model change runs check.sh: " + r.out);
+  assert.match(r.out, /RescheduleCoordinator\.tla changed since/);
+  g(root, "checkout", "-q", "--", ".");
+
+  put(root, "src/planner.swift", "v2\n");
+  g(root, "commit", "-qam", "covered code");
+  r = runFormalStep(root, e);
+  assert.equal(r.ran, true, "a file coverage.txt lists runs check.sh: " + r.out);
+
+  r = runFormalStep(root, { ...e, STUB_CHECK_STATUS: "1" });
+  assert.equal(r.status, 1, "a failing check.sh still fails the step");
+  assert.match(r.out, /Formal verification gate failed/);
+});
+
+test("local-build's formal step reads dev/build as a branch, so a tag named dev/build at the lane head cannot hide a model change", () => {
+  const { root, base } = formalStepFixture();
+  g(root, "update-ref", "refs/remotes/origin/dev/build", base);
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  g(root, "commit", "-qam", "model change");
+  g(root, "tag", "dev/build");
+  g(root, "tag", "origin/dev/build");
+  let r = runFormalStep(root);
+  assert.equal(r.ran, true, r.out);
+  assert.match(r.out, new RegExp("RescheduleCoordinator\\.tla changed since " + base.slice(0, 12)));
+  g(root, "branch", "-D", "dev/build");
+  r = runFormalStep(root);
+  assert.equal(r.ran, true, "with no local dev/build, origin's branch is the base, not the tag: " + r.out);
+  assert.match(r.out, new RegExp("RescheduleCoordinator\\.tla changed since " + base.slice(0, 12)));
+});
+
+test("local-build's formal step runs check.sh when it cannot find the landing base, and not again in the full gate", () => {
+  const { root } = formalStepFixture();
+  g(root, "branch", "-D", "dev/build");
+  let r = runFormalStep(root);
+  assert.equal(r.ran, true, r.out);
+  assert.match(r.out, /no merge base/);
+
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  r = runFormalStep(root, {}, "gate");
+  assert.equal(r.ran, false, r.out);
+  const full = GATES.full;
+  const gateStep = full.indexOf("node scripts/verify/check-formal-model.js --gate");
+  const build = full.findIndex((s) => /scripts\/local-build\.sh/.test(s));
+  assert.ok(gateStep >= 0 && gateStep < build, "the full gate runs check.sh in its own step before local-build");
+  assert.match(full[build], / scripts\/local-build\.sh .* --formal-checked-by-gate$/);
+  assert.ok(!GATES.design.some((s) => /formal-checked-by-gate/.test(s)), "the design gate has no formal step, so its local-build keeps the input check");
+});
+
+test("r9b F1: an exported FORMAL_RECONCILER_GATE_RAN or FORMAL_POLICY_BASE does not make local-build's formal step skip check.sh", () => {
+  const { root } = formalStepFixture();
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  g(root, "commit", "-qam", "model change");
+  const head = g(root, "rev-parse", "HEAD");
+  let r = runFormalStep(root, { FORMAL_RECONCILER_GATE_RAN: "1" });
+  assert.equal(r.ran, true, "a gate flag exported in the shell is ignored: " + r.out);
+  r = runFormalStep(root, { FORMAL_POLICY_BASE: head });
+  assert.equal(r.ran, true, "a base exported in the shell is ignored: " + r.out);
+  r = runFormalStep(root, { FORMAL_CHECKED_BY_GATE: "true" });
+  assert.equal(r.ran, true, "the gate's own variable exported in the shell is ignored: " + r.out);
+  const lb = fs.readFileSync(path.join(REPO, "scripts/build/local-build.sh"), "utf8");
+  const loop = lb.indexOf("while [[ $# -gt 0 ]]");
+  assert.ok(lb.lastIndexOf("FORMAL_CHECKED_BY_GATE=false", loop) > 0, "local-build sets FORMAL_CHECKED_BY_GATE=false before it reads its flags, so the environment cannot set it");
+  assert.match(lb, /--formal-checked-by-gate\)\n\s*FORMAL_CHECKED_BY_GATE=true/);
+});
+
+// test-passes.sh from its top to the first blank line after "if phases_need_emulators; then", closed with fi, as a lane
+// local-build sources it: FORMAL_CHECKED_BY_GATE=false, the emulator phases selected, the libs it sources stubbed but
+// the real formal-step.sh and check-formal-model.js.
+const LANE_STEP = 'if [ "$FORMAL_CHECKED_BY_GATE" = true ]; then run_formal_scheduler_step gate; else run_formal_scheduler_step || exit 1; fi';
+function runLaneFormalStep(root, passes, extra = {}) {
+  const start = passes.indexOf("if phases_need_emulators; then");
+  const blank = passes.slice(start).search(/\n[^\S\n]*\n/);
+  assert.ok(start !== -1 && blank !== -1, "test-passes.sh has its formal step block");
+  const block = passes.slice(0, start + blank);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lane-formal-step-"));
+  const scriptDir = path.join(dir, "build");
+  fs.mkdirSync(path.join(scriptDir, "lib"), { recursive: true });
+  fs.symlinkSync(path.join(REPO, "scripts/verify"), path.join(dir, "verify"));
+  for (const [, lib] of block.matchAll(/source "\$SCRIPT_DIR\/lib\/([A-Za-z0-9_.-]+)"/g)) {
+    if (lib === "formal-step.sh") fs.copyFileSync(path.join(REPO, "scripts/build/lib/formal-step.sh"), path.join(scriptDir, "lib", lib));
+    else fs.writeFileSync(path.join(scriptDir, "lib", lib), "");
+  }
+  fs.writeFileSync(path.join(dir, "block.sh"), block + "\nfi\n");
+  const script = 'log() { echo "LOG $1"; }; phases_need_emulators() { return 0; }; FORMAL_CHECKED_BY_GATE=false; source "$1"';
+  const env = { ...process.env, REPO_DIR: root, SCRIPT_DIR: scriptDir, ...extra };
+  for (const k of ["FORMAL_POLICY_BASE", "FORMAL_RECONCILER_GATE_RAN", "FORMAL_CHECKED_BY_GATE"]) delete env[k];
+  const r = spawnSync("bash", ["-c", script, "lane", path.join(dir, "block.sh")], { encoding: "utf8", env });
+  const ran = fs.existsSync(path.join(root, "ran.txt"));
+  fs.rmSync(path.join(root, "ran.txt"), { force: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { status: r.status, out: r.stdout + r.stderr, ran };
+}
+
+test("a lane local-build stops when check.sh fails after a model change, as test-passes.sh runs the step", () => {
+  const passes = fs.readFileSync(path.join(REPO, "scripts/build/lib/test-passes.sh"), "utf8");
+  const { root } = formalStepFixture();
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  let r = runLaneFormalStep(root, passes);
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.ran, "check.sh ran: " + r.out);
+  assert.match(r.out, /Formal verification passed/);
+  r = runLaneFormalStep(root, passes, { STUB_CHECK_STATUS: "1" });
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.ran, "check.sh ran: " + r.out);
+  assert.match(r.out, /Formal verification gate failed/);
+});
+
+test("only local-build.sh sets FORMAL_CHECKED_BY_GATE, and only formal-step.sh defines run_formal_scheduler_step", () => {
+  const shell = execFileSync("git", ["ls-files", "-z", "--", "*.sh"], { cwd: REPO, encoding: "utf8" }).split("\0").filter(Boolean);
+  const uses = (name) =>
+    shell.flatMap((f) => {
+      const text = fs.readFileSync(path.join(REPO, f), "utf8");
+      return [...text.matchAll(new RegExp("^.*" + name + ".*$", "gm"))].filter((m) => !/^\s*#/.test(m[0])).map((m) => f + ": " + m[0].trim());
+    });
+  assert.deepEqual(uses("FORMAL_CHECKED_BY_GATE"), [
+    "scripts/build/lib/test-passes.sh: " + LANE_STEP,
+    "scripts/build/local-build.sh: FORMAL_CHECKED_BY_GATE=false",
+    "scripts/build/local-build.sh: FORMAL_CHECKED_BY_GATE=true",
+    'scripts/build/local-build.sh: if [ "$FORMAL_CHECKED_BY_GATE" = true ] && [ "$MERGE_GATE" != true ]; then',
+  ]);
+  assert.deepEqual(uses("run_formal_scheduler_step"), ["scripts/build/lib/formal-step.sh: run_formal_scheduler_step() {", "scripts/build/lib/test-passes.sh: " + LANE_STEP]);
+});
+
+test("local-build's formal step runs a check.sh that lost its exec bit, so a model change cannot skip it silently", () => {
+  const { root } = formalStepFixture();
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  fs.chmodSync(path.join(root, ".agents/skills/formal-scheduler/check.sh"), 0o644);
+  let r = runFormalStep(root);
+  assert.equal(r.ran, true, r.out);
+  r = runFormalStep(root, { STUB_CHECK_STATUS: "1" });
+  assert.equal(r.status, 1, "a failing check.sh without its exec bit still fails the step: " + r.out);
+});
+
+test("local-build's formal step fails when check.sh is deleted but the skill folder stays, so a model change cannot skip it silently", () => {
+  const { root } = formalStepFixture();
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  fs.rmSync(path.join(root, ".agents/skills/formal-scheduler/check.sh"));
+  const r = runFormalStep(root);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /check\.sh is missing/);
+});
+
+test("local-build's formal step still skips a tree with no formal-scheduler skill folder", () => {
+  const { root } = formalStepFixture();
+  fs.rmSync(path.join(root, ".agents/skills/formal-scheduler"), { recursive: true });
+  const r = runFormalStep(root);
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.ran, false, r.out);
 });

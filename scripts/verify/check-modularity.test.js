@@ -224,6 +224,8 @@ function checkTree(t, files) {
   const root = fixture(t, {
     "scripts/verify/check-modularity.js": fs.readFileSync(path.join(__dirname, "check-modularity.js"), "utf8"),
     "scripts/verify/lib/changed-paths.js": fs.readFileSync(path.join(__dirname, "lib", "changed-paths.js"), "utf8"),
+    "scripts/verify/lib/select.js": fs.readFileSync(path.join(__dirname, "lib", "select.js"), "utf8"),
+    "scripts/verify/lib/select.sh": fs.readFileSync(path.join(__dirname, "lib", "select.sh"), "utf8"),
     "scripts/verify/modularity-budgets.json": `${JSON.stringify({ rules: [scriptsJsRule], baseline: {} }, null, 2)}\n`,
     ...files,
   });

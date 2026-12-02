@@ -1,5 +1,6 @@
-#!/bin/bash
+#!/bin/bash -p
 # PreToolUse (Bash): refuses raw xcodebuild and high-risk deploys before an agent runs them.
+# -p: bash reads no BASH_ENV, ENV, SHELLOPTS or exported function from the caller, each of which ran before line 1.
 # The rules live in scripts/verify/agent-command-policy.js. Exit 2 blocks the call and shows
 # the reason to the model. Any failure to run the check blocks too (fail closed).
 set -uo pipefail

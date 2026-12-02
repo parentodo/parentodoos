@@ -8,8 +8,9 @@ const helper = path.join(__dirname, "unit-timeout.sh");
 const checks = path.join(__dirname, "..", "..", "verify", "preflight", "checks.sh");
 
 function limit(environment) {
-  const env = { ...process.env, TEST_TIMEOUT: "", PARENTODO_CPU_ARCH: "", ...environment };
+  const env = { ...process.env, TEST_TIMEOUT: "", PARENTODO_CPU_ARCH: "", FSCHED_GRAPH_SHARDS: "", ...environment };
   if (env.TEST_TIMEOUT === "") delete env.TEST_TIMEOUT;
+  if (env.FSCHED_GRAPH_SHARDS === "") delete env.FSCHED_GRAPH_SHARDS;
   if (env.PARENTODO_CPU_ARCH === "") delete env.PARENTODO_CPU_ARCH;
   const result = spawnSync("bash", ["-c", 'source "$1"; unit_pass_timeout_seconds', "bash", helper], { env, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
@@ -22,6 +23,13 @@ test("an Intel Mac gets 18000 s for the unit pass", () => {
 
 test("an Apple-silicon Mac gets 9000 s for the unit pass", () => {
   assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64" }), "9000");
+});
+
+test("the full merge gate's all-shard reconciler replay adds 2400 s; TEST_TIMEOUT still wins", () => {
+  assert.equal(limit({ PARENTODO_CPU_ARCH: "x86_64", FSCHED_GRAPH_SHARDS: "all" }), "20400");
+  assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64", FSCHED_GRAPH_SHARDS: "all" }), "11400");
+  assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64", FSCHED_GRAPH_SHARDS: "16" }), "9000");
+  assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64", FSCHED_GRAPH_SHARDS: "all", TEST_TIMEOUT: "60" }), "60");
 });
 
 test("TEST_TIMEOUT overrides the architecture default", () => {

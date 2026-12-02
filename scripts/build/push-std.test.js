@@ -275,12 +275,36 @@ test("pre-push refuses a merge-gate stamp unless the push holds the lock with ki
     assert.match(forged.stderr, /^PUSH-STAMP: this push writes refs\/gates\/\S+ on fixture, and what it sends \([0-9a-f]{12}\) is no stamp that a merge gate recorded under that name, .* at refs\/gates\/\S+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im, spec);
   }
   assert.equal(stamps(), "");
+});
+
+// A lock taken by hand writes kind=gate too, so the stamp check must ask ps for a live run-merge-gate.sh, not trust kind.
+test("pre-push refuses a stamp under a lock taken by hand though its kind says gate", (t) => {
+  const { repo, ok } = armed(t);
+  const ref = "refs/gates/full/" + ok("rev-parse", "HEAD^{tree}");
+  const stamps = () => ok("ls-remote", "fixture", "refs/gates/*");
   const tag = gateStamp.write(repo, ref);
-  const gate = underGate(ref + ":" + ref);
+  const handTaken = bash(repo, '. "$0"; lock_take gate "a gate" && "$1" fixture "$2"', LOCK_LIB, PUSH_STD, ref + ":" + ref);
+  assert.equal(handTaken.status, 1, output(handTaken));
+  assert.match(handTaken.stderr, /^PUSH-STAMP: this push writes refs\/gates\/\S+ on fixture, and the dev\/build lock is held with kind gate by a process that is not a merge gate \(no live run-merge-gate\.sh holds it\), .* at refs\/gates\/\S+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im);
+  assert.equal(stamps(), "");
+  // A bash -c wearing the gate's argv0 is still no gate: the check reads the command line, not the name.
+  const spoof = bash(repo, '. "$0"; lock_take gate spoof && exec -a "bash scripts/verify/run-merge-gate.sh" bash -c ":; bash \\"$1\\" fixture \\"$2\\"" _ "$1" "$2"', LOCK_LIB, PUSH_STD, ref + ":" + ref);
+  assert.equal(spoof.status, 1, output(spoof));
+  assert.match(spoof.stderr, /^PUSH-STAMP: .*not a merge gate/m);
+  assert.equal(stamps(), "");
+  // A process running scripts/verify/run-merge-gate.sh holds the lock: that is a gate, and the stamp goes out. Run it
+  // through its shebang, as the real gate is (ps then shows /bin/bash), not as "bash <path>".
+  const stub = path.join(repo, "scripts/verify/run-merge-gate.sh");
+  fs.mkdirSync(path.dirname(stub), { recursive: true });
+  fs.writeFileSync(stub, ["#!/bin/bash", '. ' + JSON.stringify(LOCK_LIB), 'lock_take gate "run-merge-gate.sh --base dev/build" || exit 2', "bash " + JSON.stringify(PUSH_STD) + ' fixture "$1"', ""].join("\n"), { mode: 0o755 });
+  const gate = spawnSync(stub, [ref + ":" + ref], { cwd: repo, encoding: "utf8", env: lockEnv });
   assert.equal(gate.status, 0, output(gate));
   const sent = tag + "\t" + ref + "\n" + ok("rev-parse", "HEAD") + "\t" + ref + "^{}";
   assert.equal(stamps(), sent);
-  byHand(":" + ref);
+  // A push by hand still deletes no stamp.
+  const del = bash(repo, '"$0" fixture ":$1"', PUSH_STD, ref);
+  assert.equal(del.status, 1, output(del));
+  assert.match(del.stderr, /^PUSH-STAMP: .*held with kind push/m);
   assert.equal(stamps(), sent, "a push by hand deleted the stamp");
 });
 
@@ -352,7 +376,7 @@ function withRemotes(t) {
 const LEAD_ONLY = /^PUSH-LEAD: this push writes (dev\/build|main) on \S+, and only the lead pushes dev\/build and main; .* at refs\/heads\/\1\.\nFix: .*hand the lane to the lead\. .*scripts\/build\/push-std\.sh --lead-dev-build /m;
 
 test("pre-push refuses a push to dev/build or main on every remote, in every form of the refspec", (t) => {
-  const { repo, ok, commit, url, tip, ranModes } = withRemotes(t);
+  const { repo, ok, commitNoHooks, url, tip, ranModes } = withRemotes(t);
   const before = tip("dev/build");
   const refuse = (...args) => {
     const r = bash(repo, '"$0" "$@"', PUSH_STD, ...args);
@@ -363,7 +387,7 @@ test("pre-push refuses a push to dev/build or main on every remote, in every for
     ["origin", "lane:main"], ["origin", "lane", "HEAD:refs/heads/main"], ["upstream", "lane:dev/build"], [url, "lane:dev/build"]]) refuse(...args);
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");
   ok("checkout", "-q", "dev/build");
-  commit("docs/landed.md", "landed\n", "docs: landed");
+  commitNoHooks("docs/landed.md", "landed\n", "docs: landed");
   const committed = ranModes();
   for (const args of [["origin", "HEAD"], ["origin", "dev/build"], ["-u", "origin", "dev/build"], ["--all", "origin"]]) refuse(...args);
   assert.equal(tip("dev/build"), before);
@@ -371,11 +395,11 @@ test("pre-push refuses a push to dev/build or main on every remote, in every for
   assert.deepEqual(ranModes(), committed, "a refused push ran the checks");
 });
 
-// A lock library that says the push holds the lock whose record is $STUB_LOCK, so a hook run with no lock path of its own
-// never opens the lock file of this Mac.
+// A lock library that says the push holds the lock whose record this file names, so a hook run with no lock path of its own
+// never opens the lock file of this Mac. The record is written into the stub because clean_env drops a caller's names.
 function stubHeldLock(hooks, record) {
   fs.writeFileSync(record, "pid=1\nkind=push\n");
-  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), 'lock_path() { echo "$STUB_LOCK"; }\nlock_checked() { :; }\nlock_adopt_member() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\ngit_programs_moved() { return 1; }\n');
+  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), "lock_path() { echo '" + record + "'; }\nlock_checked() { :; }\nlock_adopt_member() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\ngit_programs_moved() { return 1; }\n");
 }
 
 test("a remote named fixture takes dev/build without the lead only under a lock path of the test's own", (t) => {
@@ -385,7 +409,7 @@ test("a remote named fixture takes dev/build without the lead only under a lock 
   const url = ok("remote", "get-url", "fixture");
   const input = "refs/heads/lane " + lane + " refs/heads/dev/build " + ok("ls-remote", "fixture", "refs/heads/dev/build").split(/\s/)[0] + "\n";
   const hook = (lockPath) => {
-    const hookEnv = { ...env, STUB_LOCK: record, PARENTODO_DEV_LOCK_PATH: lockPath };
+    const hookEnv = { ...env, PARENTODO_DEV_LOCK_PATH: lockPath };
     if (!lockPath) delete hookEnv.PARENTODO_DEV_LOCK_PATH;
     return spawnSync("bash", [path.join(hooks, "pre-push"), "fixture", url], { cwd: repo, encoding: "utf8", env: hookEnv, input });
   };
@@ -410,10 +434,10 @@ test("a mirror push is refused: it writes every branch of the remote", (t) => {
 });
 
 test("push-std.sh --lead-dev-build sends dev/build only when its commit id is the pushed commit and the local dev/build", (t) => {
-  const { repo, ok, commit, lane, tip, ranModes } = withRemotes(t);
+  const { repo, ok, commitNoHooks, lane, tip, ranModes } = withRemotes(t);
   ok("checkout", "-q", "dev/build");
   const before = ok("rev-parse", "HEAD");
-  const landed = commit("docs/landed.md", "landed\n", "docs: landed");
+  const landed = commitNoHooks("docs/landed.md", "landed\n", "docs: landed");
   const committed = ranModes();
   const lead = (id, ...args) => bash(repo, '"$0" --lead-dev-build "$@"', PUSH_STD, id, ...args);
   const mismatch = /^PUSH-LEAD: --lead-dev-build names \S+, but this push sends [0-9a-f]{12} to dev\/build on origin and the local dev\/build is at [0-9a-f]{12}; .* at refs\/heads\/dev\/build\.\nFix: /m;
@@ -438,8 +462,9 @@ test("push-std.sh --lead-dev-build sends dev/build only when its commit id is th
   assert.equal(tip("dev/build"), landed);
   assert.equal(ranModes().length, committed.length + 1, "pre-push did not run the checks once");
   const main = lead(landed, "origin", "dev/build:main");
-  assert.equal(main.status, 0, output(main));
-  assert.equal(tip("main"), landed);
+  assert.equal(main.status, 1, output(main));
+  assert.match(main.stderr, /^PUSH-RELEASE: this push writes main on origin, and main takes a release only: PARENTODO_RELEASE=1/m);
+  assert.equal(tip("main"), "");
 });
 
 function onThisMac(t) {
@@ -539,10 +564,13 @@ test("pre-push refuses a push whose git process or remote names the command that
 });
 
 test("pre-push refuses a push when ps shows no command line for the git push that runs it", (t) => {
-  const { repo, onRemote, ranModes } = armed(t);
+  const { repo, hooks, onRemote, ranModes } = armed(t);
   const bin = path.join(path.dirname(repo), "bin");
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, "ps"), '#!/bin/sh\ncase "$*" in *args=*) exit 0 ;; esac\nexec /bin/ps "$@"\n', { mode: 0o755 });
+  // clean_env gives a hook this Mac's PATH, built from the table's path lines: name the fake ps there.
+  const allow = path.join(hooks, "..", "lib", "clean-env.allow");
+  fs.writeFileSync(allow, fs.readFileSync(allow, "utf8").replace(/^(?=\/\S*\s+path\s)/m, bin + " path the fake ps of this test\n"));
   const r = spawnSync("bash", ["-c", '. "$0"; lock_take push "a lock taken by hand" && git push fixture lane', LOCK_LIB], { cwd: repo, encoding: "utf8", env: { ...lockEnv, PATH: bin + path.delimiter + process.env.PATH } });
   assert.equal(r.status, 1, output(r));
   assert.match(r.stderr, /^PUSH-RECEIVER: ps shows no command line for pid \d+, the git push that runs this hook, so the hook cannot see whether the push names the command that receives it, at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: check that ps works here, then push again\.$/m);
@@ -615,10 +643,10 @@ test("pre-push refuses, under a lock path of its own, a git push that takes its 
 });
 
 test("a worktree folder or a push option that holds a line break gives a push no lead= line", (t) => {
-  const { repo, ok, commit, tip } = withRemotes(t);
+  const { repo, ok, commitNoHooks, tip } = withRemotes(t);
   ok("checkout", "-q", "dev/build");
   const before = ok("rev-parse", "HEAD");
-  const landed = commit("docs/landed.md", "landed\n", "docs: landed");
+  const landed = commitNoHooks("docs/landed.md", "landed\n", "docs: landed");
   const lock = path.join(path.dirname(repo), "own.lock");
   const wt = path.join(path.dirname(repo), "w\nlead=" + landed);
   ok("worktree", "add", "-q", "--detach", wt, "HEAD");
@@ -639,7 +667,7 @@ test("a worktree folder or a push option that holds a line break gives a push no
 // waits for the gate that runs it.
 // A file that builds its environment with sealedEnv (lib/test-env.js) gets a free lock path of its own from it.
 test("every script test that names a taker of the dev/build lock sets a lock path of its own", () => {
-  const TEXT_ONLY = new Set(["scripts/verify/agent-command-policy.test.js", "scripts/verify/agent-command-lock.test.js", "scripts/verify/agent-command-pass-store.test.js", "scripts/verify/agent-command-parser.test.js", "scripts/verify/check-shell-pipefail.test.js"]);
+  const TEXT_ONLY = new Set(["scripts/verify/check-green-paths.test.js", "scripts/verify/agent-command-policy.test.js", "scripts/verify/agent-command-lock.test.js", "scripts/verify/agent-command-pass-store.test.js", "scripts/verify/agent-command-parser.test.js", "scripts/verify/check-shell-pipefail.test.js"]);
   const root = path.join(scriptsRoot, "..");
   const tracked = spawnSync("git", ["ls-files", "--", "*.test.js", "*.fixture.js"], { cwd: root, encoding: "utf8" });
   assert.equal(tracked.status, 0, tracked.stderr);

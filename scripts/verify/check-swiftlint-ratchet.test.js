@@ -46,7 +46,7 @@ test("fd09c196: a second raw font in a recorded file fails as growth", () => {
   const { ratchet, rules: rr } = ratchetFor({ "Views/Auth/LoginSheet.swift": { count: 1, reason: "provider label" } });
   const counts = r.lintCounts(rr, ["view_raw_font"], dir);
   const { problems } = r.compare(ratchet, counts, rr);
-  assert.ok(problems.some((p) => /view_raw_font grew in Views\/Auth\/LoginSheet\.swift from 1 to 2 at Parentodo\/Sources\/Views\/Auth\/LoginSheet\.swift:\d+, .*Fix: Text\(\.\.\.\)\.dsText/.test(p)), problems.join("\n"));
+  assert.ok(problems.some((p) => /view_raw_font grew in Views\/Auth\/LoginSheet\.swift from 1 to 2 at parentodo-ios\/Parentodo\/Sources\/Views\/Auth\/LoginSheet\.swift:\d+, parentodo-ios\/.*Fix: Text\(\.\.\.\)\.dsText/.test(p)), problems.join("\n"));
   const { refused } = r.update(ratchet, counts);
   assert.equal(refused.length, 1, "--update never raises a count");
 });
@@ -55,7 +55,7 @@ test("fd09c196: the same raw font in a file with no entry fails as a new site", 
   const dir = sources({ "Views/Fixture/New.swift": viewWith([RAW_FONT_LINE]) });
   const { ratchet, rules: rr } = ratchetFor({ "Views/Auth/LoginSheet.swift": { count: 1, reason: "provider label" } });
   const { problems } = r.compare(ratchet, r.lintCounts(rr, ["view_raw_font"], dir), rr);
-  assert.ok(problems.some((p) => /has a new site at Parentodo\/Sources\/Views\/Fixture\/New\.swift:\d+\. Fix: .*Do not add the file/.test(p)), problems.join("\n"));
+  assert.ok(problems.some((p) => /has a new site at parentodo-ios\/Parentodo\/Sources\/Views\/Fixture\/New\.swift:\d+\. Fix: .*Do not add the file/.test(p)), problems.join("\n"));
 });
 
 test("a fixed site fails until the count is lowered, and --update lowers it", () => {

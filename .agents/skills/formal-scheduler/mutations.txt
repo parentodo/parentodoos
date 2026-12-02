@@ -1,0 +1,195 @@
+# Model mutants for RescheduleCoordinator.tla. Run: .agents/skills/formal-scheduler/mutations.sh [ID ...]
+# Block: "## ID Name | kill cfg | invariant TLC must name | code site", then pairs of "--- old" / "+++ new" text.
+# Each old text must occur exactly once in the spec. TLC runs with -workers 1.
+
+## M1 NoRemovals | K_Core.cfg | NoDuplicateChannel | the plan's removals are skipped (RescheduleCoordinator+Reconciliation.swift:59)
+--- old
+IN  /\ live' = {r \in live : r.id \notin toRem}
++++ new
+IN  /\ live' = live
+
+## M2 NoTrailingCheck | K_Perm.cfg | QuiescentDeniedEmpty | no trailing permission check (RescheduleCoordinator+Scheduling.swift:54)
+--- old
+       THEN DeniedPath(p, "postDeniedWait", "postDropQueued")
++++ new
+       THEN pass' = [pass EXCEPT ![p].pc = "done"] /\ UNCHANGED <<live, claimed, tail>>
+
+## M3 DenyDropsNothing | K_Perm.cfg | QuiescentDeniedEmpty | the denied path drops nothing (RescheduleCoordinator.swift:205, :220-224)
+--- old
+DropNow == live' = {r \in live : r.id \notin claimed} /\ claimed' = {}
++++ new
+DropNow == live' = live /\ claimed' = claimed
+
+## M4 NoAddGenGuard | K_Core.cfg | NoBlindWipe | no generation guard after an add (RescheduleCoordinator+Reconciliation.swift:64-69)
+--- old
+       IN  IF pass[p].cgen # gen
++++ new
+       IN  IF FALSE
+
+## M5 NoTailGenGuard | GraphSession.cfg | NONE (must survive: with S6 the plan is read at the head of the chain and the add guard aborts a stale pass, so the tail guard changes nothing observable) | no generation guard before reconcileSerially (RescheduleCoordinator+Reconciliation.swift:54)
+--- old
+    /\ IF pass[p].cgen # gen
+       THEN pass' = [pass EXCEPT ![p].pc = "post"] /\ tail' = Tail(tail)
++++ new
+    /\ IF FALSE
+       THEN pass' = [pass EXCEPT ![p].pc = "post"] /\ tail' = Tail(tail)
+
+## M6 AbortKeepsAdd | K_Core.cfg | NoBlindWipe | the abort does not remove the in-flight identifier (RescheduleCoordinator+Reconciliation.swift:66)
+--- old
+           THEN /\ live' = {x \in after : x.id # r.id}
++++ new
+           THEN /\ live' = after
+
+## M7 FailedAddClaimed | K_Fail.cfg | QuiescentClaimsMatchOS | a failed add is claimed (RescheduleCoordinator+Reconciliation.swift:70-72)
+--- old
+ELSE LET com == IF ok THEN pass[p].committed \cup {r.id} ELSE pass[p].committed
++++ new
+ELSE LET com == pass[p].committed \cup {r.id}
+
+## M8 IdentityByIdOnly | K_Core.cfg | NoDuplicateChannel | identity by identifier only, content ignored (RescheduleCoordinator+Reconciliation.swift:97-101)
+--- old
+stable == {r \in req : r.id \in claimed /\ r \in ident0}
++++ new
+stable == {r \in req : r.id \in claimed}
+
+## M9 ResetKeepsOS | K_Core.cfg | QuiescentSessionIsolation | resetSession never clears the OS queue (RescheduleCoordinator.resetSession), every caller
+--- old
+    ELSE live' = {} /\ left' = (IF seen \/ signedOut THEN {} ELSE left)
++++ new
+    ELSE live' = live /\ left' = (IF seen \/ signedOut THEN {} ELSE left)
+
+## M10 WipeEveryPass | K_Core.cfg | LaunchCleanupOnce | the launch wipe runs on every pass (RescheduleCoordinator+Scheduling.swift:58)
+--- old
+    /\ IF ~cleanupDone THEN live' = {}
++++ new
+    /\ IF TRUE THEN live' = {}
+
+## M11 ResetKeepsClaims | K_Core.cfg | QuiescentClaimsMatchOS | resetSession keeps the claims (RescheduleCoordinator.resetSession), both callers
+--- old
+    /\ claimed' = {} /\ fresh' = FALSE /\ unseen' = FALSE /\ seen' = TRUE
++++ new
+    /\ claimed' = claimed /\ fresh' = FALSE /\ unseen' = FALSE /\ seen' = TRUE
+--- old
+    /\ claimed' = {} /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ ResetQueue(signedOut)
++++ new
+    /\ claimed' = claimed /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ ResetQueue(signedOut)
+
+## M12 DropNotLinked | K_M12.cfg | QuiescentClaimsMatchOS | S7 undone at both denied sites: the drop runs at once instead of as a tail link
+--- old
+    THEN pass' = [pass EXCEPT ![p].pc = linkPc] /\ tail' = Append(tail, p) /\ UNCHANGED <<live, claimed>>
++++ new
+    THEN pass' = [pass EXCEPT ![p].pc = "done"] /\ DropNow /\ UNCHANGED tail
+
+## M13 ChangeNoArm | K_Core.cfg | NoLostChange | a store change does not arm the debounce (RescheduleCoordinator.swift:135)
+--- old
+    /\ IF sess = "ready" THEN snap' = world' /\ debounce' = TRUE /\ unseen' = TRUE
++++ new
+    /\ IF sess = "ready" THEN snap' = world' /\ debounce' = debounce /\ unseen' = TRUE
+
+## M14 ReadyNoArm | K_Core.cfg | NoLostChange | readiness does not arm the debounce (ParentodoApp.swift:311 skipped)
+--- old
+    /\ sess' = "ready" /\ snap' = world /\ debounce' = TRUE
++++ new
+    /\ sess' = "ready" /\ snap' = world /\ debounce' = FALSE
+
+## M15 CtxAtStart | K_Core.cfg | QuiescentExactMatch | S6 undone: the plan uses the context captured at Start (RescheduleCoordinator+Scheduling.swift:43)
+--- old
+req    == IF "ctxInTail" \in FIX THEN
++++ new
+req    == IF FALSE THEN
+
+## M15x CtxAtStartWithoutI4 | K_Core_noI4.cfg | NONE (must survive: I4 alone kills M15) | S6 undone: the plan uses the context captured at Start (RescheduleCoordinator+Scheduling.swift:43)
+--- old
+req    == IF "ctxInTail" \in FIX THEN
++++ new
+req    == IF FALSE THEN
+
+## M16 CommitKeepsStale | K_Core.cfg | QuiescentClaimsMatchOS | the commit keeps claims of the previous plan (RescheduleCoordinator+Reconciliation.swift:75 unions instead of assigning)
+--- old
+    /\ claimed' = committed
+
++++ new
+    /\ claimed' = committed \cup claimed
+
+
+## R1 RefreshUngated | DayRefresh.cfg | NoBlindWipe | S8 without the readiness gate: the handler starts a pass in any state (BackgroundTaskRegistrar.swift:74-75 as written)
+--- old
+    /\ IF sess = "ready"
+       THEN StartPass("refresh")
++++ new
+    /\ IF TRUE
+       THEN StartPass("refresh")
+
+## R2 RefreshNoRearm | DayRefreshSuspended.cfg | NoLostDay | the handler does not submit the next request (BackgroundTaskRegistrar.swift:69)
+--- old
+    /\ refreshArmed' = TRUE
+
++++ new
+    /\ refreshArmed' = FALSE
+
+
+## R3 RefreshNoPass | DayRefreshSuspended.cfg | NoLostDay | the handler runs while ready but starts no pass
+--- old
+       THEN StartPass("refresh")
++++ new
+       THEN UNCHANGED <<pass, started, debounce, fresh, unseen, dayUnseen, live, cleanupDone, cleanups>>
+
+## L4 ChangedNotRemoved | K_L4.cfg | NoDuplicateChannel | challenge L4's proposal: drop "changed" from identifiersToRemove (RescheduleCoordinator+Reconciliation.swift:102-107) and rely on add replacing
+--- old
+toRem  == (claimed \ IdsOf(req)) \cup ((claimed \cap IdsOf(req)) \ IdsOf(stable))
++++ new
+toRem  == (claimed \ IdsOf(req))
+## M4f NoAddGenGuardForeground | K_CoreFg.cfg | QuiescentSessionIsolation | no generation guard after an add (RescheduleCoordinator+Reconciliation.swift:64-69)
+--- old
+       IN  IF pass[p].cgen # gen
++++ new
+       IN  IF FALSE
+## M6f AbortKeepsAddForeground | K_CoreFg.cfg | QuiescentSessionIsolation | the abort does not remove the in-flight identifier (RescheduleCoordinator+Reconciliation.swift:66)
+--- old
+           THEN /\ live' = {x \in after : x.id # r.id}
++++ new
+           THEN /\ live' = after
+## M5u NoTailGenGuardNoPrio | GraphSessionNoPrio.cfg | NONE (must survive: with S6 the plan is read at the head of the chain and the add guard aborts a stale pass, so the tail guard changes nothing observable) | no generation guard before reconcileSerially (RescheduleCoordinator+Reconciliation.swift:54)
+--- old
+    /\ IF pass[p].cgen # gen
+       THEN pass' = [pass EXCEPT ![p].pc = "post"] /\ tail' = Tail(tail)
++++ new
+    /\ IF FALSE
+       THEN pass' = [pass EXCEPT ![p].pc = "post"] /\ tail' = Tail(tail)
+## M12x DropNotLinkedNoChange | K_Perm.cfg | NONE (must survive: without a Todo change there is no stable claim) | S7 undone at both denied sites: the drop runs at once instead of as a tail link
+--- old
+    THEN pass' = [pass EXCEPT ![p].pc = linkPc] /\ tail' = Append(tail, p) /\ UNCHANGED <<live, claimed>>
++++ new
+    THEN pass' = [pass EXCEPT ![p].pc = "done"] /\ DropNow /\ UNCHANGED tail
+
+## M18 ActivationClears | DayRefresh.cfg | NoBlindWipe | S8b undone at activation: the first activation of a process clears the queue (RescheduleCoordinator.swift, activateSession)
+--- old
+    /\ ResetQueue(FALSE)
++++ new
+    /\ live' = {} /\ left' = (IF seen THEN {} ELSE left)
+
+## M19 NilResetClears | K_Core.cfg | NoBlindWipe | S8b undone at the nil-session reset: a reset before any session clears the queue (RescheduleCoordinator.swift, resetSession)
+--- old
+    /\ ResetQueue(signedOut)
++++ new
+    /\ IF signedOut THEN ResetQueue(TRUE) ELSE live' = {} /\ left' = (IF seen THEN {} ELSE left)
+
+## M21 SignOutKeeps | K_Core.cfg | QuiescentSessionIsolation | a sign-out reset before any session keeps the queue: owner Q2/Q10 undone, a launch whose session check finds no valid session keeps the last user's reminders (RescheduleCoordinator.swift, launchSessionChecked and resetSession). The queue stays; left keeps its meaning (a sign-out ends what the last process left), so the kept queue shows
+--- old
+    IF KeepsQueue(signedOut) THEN UNCHANGED <<live, left>>
++++ new
+    IF "keepAtLaunch" \in FIX /\ ~seen THEN UNCHANGED live /\ left' = (IF signedOut THEN {} ELSE left)
+
+## M20 DayNoArm | DayRefresh.cfg | NoStaleDayWhileReady | Q-F4 undone: the day change does not arm the debounce (RescheduleCoordinator day observer)
+--- old
+    /\ debounce' = (debounce \/ ("dayArm" \in FIX /\ sess = "ready"))
++++ new
+    /\ debounce' = debounce
+
+## M22 DropNotInTail | CodeTodayDrop.cfg | QuiescentExactMatch | S7 undone through its switch: the denied drop runs at once instead of as a tail link (the F2 seed CodeTodayDrop pins; review r8 behaviour check)
+--- old
+    IF "dropInTail" \in FIX
++++ new
+    IF FALSE

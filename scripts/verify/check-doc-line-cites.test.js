@@ -57,6 +57,7 @@ function repo(t) {
   const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
   const copy = (from, to) => put(to, fs.readFileSync(from));
   copy(path.join(__dirname, "run-checks.sh"), "scripts/verify/run-checks.sh");
+  copy(path.join(__dirname, "lib", "run-check.sh"), "scripts/verify/lib/run-check.sh");
   copy(SCRIPT, "scripts/verify/check-doc-line-cites.js");
   copy(path.join(__dirname, "lib", "landing-base.js"), "scripts/verify/lib/landing-base.js");
   copy(path.join(__dirname, "lib", "changed-paths.js"), "scripts/verify/lib/changed-paths.js");
@@ -65,6 +66,7 @@ function repo(t) {
   copy(path.join(__dirname, "lib", "doc-cites-drift.js"), "scripts/verify/lib/doc-cites-drift.js");
   copy(path.join(__dirname, "lib", "doc-cites-history.js"), "scripts/verify/lib/doc-cites-history.js");
   copy(path.join(__dirname, "lib", "doc-cites-stamps.js"), "scripts/verify/lib/doc-cites-stamps.js");
+  copy(path.join(__dirname, "lib", "tree-bytes.js"), "scripts/verify/lib/tree-bytes.js");
   copy(path.join(__dirname, "checks.d", "README"), "scripts/verify/checks.d/README");
   copy(path.join(__dirname, "checks.d", "14-doc-line-cites.sh"), "scripts/verify/checks.d/14-doc-line-cites.sh");
   fs.chmodSync(path.join(dir, "scripts/verify/checks.d/14-doc-line-cites.sh"), 0o755);

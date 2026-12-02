@@ -1,0 +1,11 @@
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+test("a temp list is read back by line", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "list-"));
+  const list = path.join(dir, "list.txt");
+  fs.writeFileSync(list, "a\nb\n");
+  const lines = fs.readFileSync(list, "utf8").split("\n").filter((l) => l.includes("a"));
+  assert.deepEqual(lines, ["a"]);
+});

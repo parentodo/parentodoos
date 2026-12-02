@@ -11,6 +11,11 @@ const SEALED = [
   "NODE_TEST_CONTEXT",
   // An inherited lease: build-slot.sh treats it as its own and stops acquiring.
   "BUILD_SLOT",
+  // check-formal-model.js and gen-cfgs.js compare against it instead of the merge base with dev/build (review r9b F1).
+  "FORMAL_POLICY_BASE",
+  // The full merge gate's local-build row sets it (diff-risk.js FULL_LOCAL_BUILD_ROW), and that row's preflight runs the
+  // script tests: a fixture's unit pass would get the longer limit and TEST_RUNNER_FSCHED_GRAPH_SHARDS=all.
+  "FSCHED_GRAPH_SHARDS",
   "PARENTODO_AUDIT_ATTEMPTS",
   "PARENTODO_AXIOM_GATE",
   "PARENTODO_BUILD_LOG",
@@ -19,12 +24,17 @@ const SEALED = [
   "PARENTODO_CHECKS_TIMING",
   // The hook check pool's size, like GATE_JOBS: a test child that inherits it runs a different number of check processes.
   "PARENTODO_CHECK_JOBS",
+  "PARENTODO_CHECK_NAME",
+  "PARENTODO_CHECK_SKIP_DIR",
+  // clean-env.sh's restart mark: a child that inherits it is refused as a second restart instead of being cleaned.
+  "PARENTODO_CLEAN_ENV_RESTARTED",
   "PARENTODO_CPU_ARCH",
   "PARENTODO_EMULATORS_ALLOW_STALE_LEASE",
   "PARENTODO_FELT_SCROLL",
   "PARENTODO_FIGMA_NODE",
-  "PARENTODO_GATE_JOBS",
   "PARENTODO_GATE_NO_CACHE",
+  // Set by row A of a short merge gate: with it, MERGE-GATE run by hand on dev/build judges nothing.
+  "PARENTODO_GATE_ROW",
   // The hook slot pool: a caller's hook name, held slot or timing log path would reach the hook scripts a test starts,
   // make a child believe it already holds a slot, or write into the caller's timing log.
   "PARENTODO_HOOK",
@@ -45,11 +55,21 @@ const SEALED = [
   "PARENTODO_NIGHTLY_WATCH_SECONDS",
   "PARENTODO_PUSH_BASE",
   "PARENTODO_PUSH_REF",
+  // The landing tool and the release script mark a commit or a push; a test child that inherits a mark would land
+  // on a protected branch or write main.
+  "PARENTODO_LANDING",
+  "PARENTODO_RELEASE",
+  "PARENTODO_RELEASE_TAG",
   "PARENTODO_RENDER_NO_SKIP",
   "PARENTODO_REPLAY_CACHE_DIR",
   "PARENTODO_REPLAY_NO_CACHE",
   "PARENTODO_REPLAY_ONLY",
   "PARENTODO_REPLAY_OWN_HEAD_SECONDS",
+  // sync-replay-full.sh runs a buildslot command and a driver a test fakes; a caller's command would run instead.
+  "PARENTODO_SYNC_FULL_BUILDSLOT",
+  "PARENTODO_SYNC_FULL_XCODEBUILD_TEST",
+  // A caller's stall time would change when a stub part is stopped, the same as PARENTODO_TEST_STALL_SECONDS.
+  "PARENTODO_SYNC_FULL_STALL_SECONDS",
   "PARENTODO_REPLAY_TIER",
   "PARENTODO_SCRIPT_TESTS_STAMP",
   "PARENTODO_SKIP_KEYCHAIN_RESET",

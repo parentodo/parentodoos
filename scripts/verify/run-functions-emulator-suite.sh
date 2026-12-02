@@ -27,7 +27,7 @@ done
 # in the same run they delayed the trigger waits of the first group (birth-date-correction, member cascade).
 LATER_TESTS=()
 if [[ ${#TESTS[@]} -eq 0 ]]; then
-  TESTS=(test/dmv2-emulator.integration.test.js test/birth-date-correction.integration.test.js)
+  TESTS=(test/dmv2-emulator.integration.test.js test/birth-date-correction.integration.test.js test/departed-operations.integration.test.js)
   LATER_TESTS=(test/family-purge.integration.test.js test/account-deletion.integration.test.js test/formal-account-deletion-replay.integration.test.js)
 fi
 

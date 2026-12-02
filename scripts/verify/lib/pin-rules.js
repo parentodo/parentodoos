@@ -22,6 +22,47 @@ function plutilWrites(args, ctx, site) {
   return out !== null ? out !== "-" : convert || format !== "raw";
 }
 const has = (re) => (args) => args.some((a) => re.test(a));
+// git runs a program it names: rebase --exec and bisect run take a command, --upload-pack names one, and a
+// core.fsmonitor in the config (set with -c, -cNAME, --config-env or git config) is run by git status. A value of
+// false (or git's other false spellings) only disables it, and `git config core.fsmonitor` with no value reads it.
+const FSMONITOR = /^core\.fsmonitor(?:=(.*))?$/i;
+const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source", "--exec-path"]);
+const fsmonitorRuns = (word) => {
+  const m = FSMONITOR.exec(word || "");
+  return Boolean(m) && !/^(?:false|no|off|0)$/i.test(m[1] || "");
+};
+function fsmonitorEnv(args, end) {
+  for (let i = 0; i < end; i++) {
+    const a = args[i];
+    if ((a === "-c" || a === "--config-env") && fsmonitorRuns(args[i + 1])) return true;
+    if (/^-c./.test(a) && fsmonitorRuns(a.slice(2))) return true;
+    if (/^--config-env=/.test(a) && fsmonitorRuns(a.slice("--config-env=".length))) return true;
+  }
+  return false;
+}
+function gitRunsAProgram(args) {
+  let at = 0;
+  while (at < args.length && args[at].startsWith("-")) at += GIT_VALUE_FLAGS.has(args[at]) ? 2 : 1;
+  const sub = args[at], rest = args.slice(at + 1);
+  if (fsmonitorEnv(args, at)) return true;
+  if (/^(?:fetch|pull|push|clone|ls-remote)$/.test(sub) && rest.some((a) => /^--upload-pack(?:=|$)/.test(a))) return true;
+  // -x may ride in a cluster of short options (-ix, -xi).
+  if (sub === "rebase" && rest.some((a) => /^-[A-Za-z]*x|^--exec(?:=|$)/.test(a))) return true;
+  if (sub === "bisect" && rest[0] === "run") return true;
+  if (sub === "config") {
+    if (rest.some((f) => /^--(?:get|get-all|get-regexp|list|unset|unset-all|remove-section|rename-section)(?:=|$)/.test(f))) return false;
+    const words = [];
+    for (let i = 0; i < rest.length; i++) {
+      if (!rest[i].startsWith("-")) words.push(rest[i]);
+      else if (/^(?:-[ft]|--(?:file|type|default|comment|blob))$/.test(rest[i])) i++;
+    }
+    const verb = /^(?:set|get|list|unset|rename-section|remove-section|edit)$/.test(words[0] || "") ? words.shift() : null;
+    if (verb === "get" || verb === "unset" || verb === "list") return false;
+    if (!FSMONITOR.test(words[0] || "")) return false;
+    return words[1] !== undefined && !/^(?:false|no|off|0)$/i.test(words[1]);
+  }
+  return false;
+}
 // lockf and flock lock a file descriptor, and run the words after it as a command. The descriptor is the last operand,
 // and every word before it is an option or the value of lockf's -t or flock's -w. Any other word is a command, and a
 // form other than these (lockf -k <file> <fd>) fails too, so an unlisted command never rides in as an operand.
@@ -48,7 +89,9 @@ const ALLOW = new Map(Object.entries({
   cut: W("cuts text"), tr: W("maps characters"), paste: W("joins lines"), wc: W("counts"), diff: W("compares files as data"),
   shasum: W("hashes files as data"), ps: W("lists processes"), uname: W("prints the system name"),
   "xcode-select": W("prints the Xcode path"),
-  git: W("reads and writes the repo; the hooks it can run are in isHarness; -c, --exec-path and grep -O can run a program (a known limit, checks.d/README)"),
+  // jsUnread: a JS call whose operand list is not one array literal (execFileSync("git", args)) is the named Class 4
+  // limit; refusing it would false-red changed-paths.js, repo-files.js and check-stamps.js.
+  git: { ...W("reads and writes the repo; the hooks it can run are in isHarness; rebase --exec, bisect run, --upload-pack and core.fsmonitor run a program, and -c alias, --exec-path and grep -O are a known limit (checks.d/README)", gitRunsAProgram), jsUnread: false },
   swiftlint: W("lints Swift sources; its rules come from .swiftlint.yml, a --staged trigger of checks 10 and 46"),
   find: W("lists files; the program after -exec, -execdir, -ok or -okdir is judged as a command of its own"),
   sed: W("edits text", (args) => args.some((a) => /^-[A-Za-z]*f|^--file/.test(a) || /\/[gIpw0-9]*e[gIp0-9]*$|(?:^|[;\n{])\s*e(?:\s|$)/.test(a))),

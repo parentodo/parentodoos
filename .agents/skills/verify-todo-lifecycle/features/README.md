@@ -32,4 +32,4 @@ Each feature file starts with an H1 title and one paragraph of user-visible beha
 ## Features
 
 - **Complete and undo a Todo** (`complete-and-undo.md`) is driven by `UserFlowUITests` for the completion half only. Undo has no XCUITest since 464e54c0 deleted the undo suite.
-- **Archive and delete a Todo** (`archive-and-delete.md`) is documented only. No XCUITest covers it yet.
+- **Archive and restore a Todo** (`archive-and-delete.md`) is documented only. No XCUITest covers it yet. The app has no Todo delete action.

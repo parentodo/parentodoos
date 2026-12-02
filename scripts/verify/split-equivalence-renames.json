@@ -42,6 +42,13 @@
     "commit": "0bc47124ec3fd782b5a83882bcf9ad5bf74b33af"
   },
   {
+    "file": "functions/test/sync-defect-pins.test.js",
+    "from": "js: D7 ${} leaves the callable as internal",
+    "to": "js: D7 ${} reaches the device as permission-denied",
+    "reason": "51f9b7116 maps commitChainShift member refusals to permission-denied (D7), so the device now sees permission-denied instead of internal; the pin still checks the D7 membership refusal.",
+    "commit": "51f9b7116a4abe8a26b3bad3348a9cf6058936a8"
+  },
+  {
     "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
     "from": "allNonEmpty",
     "removed": true,
@@ -266,11 +273,39 @@
     "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
   },
   {
+    "file": "parentodo-ios/ParentodoTests/SyncDefectPinTests.swift",
+    "from": "d7InternalCallableErrorStaysQueuedForRetry",
+    "to": "d7MembershipRefusalIsRejected",
+    "reason": "D7 (LC-S5) landed the server fix the old pin named: membership refusals are permission-denied now, so the pin flips as its comment said, from a retryable .server to a terminal .permissionDenied and a rejection.",
+    "commit": "51f9b7116a4abe8a26b3bad3348a9cf6058936a8"
+  },
+  {
     "file": "parentodo-ios/ParentodoTests/TodoLifecycleRequestContractTests.swift",
     "from": "queuedShiftSendsDrainDay",
     "to": "queuedShiftSendsSendTimeZone",
     "reason": "Q-03 zone rule (lead decision 2026-11-25): a shift sends the device time zone at each send instead of a civil today. The test still proves the queued payload keeps no send-time value and that a later send of the same queued shift carries the value read at that send, now the zone after a zone change.",
     "commit": "62c8374c567c5cf65f1f3982b32f096edb0f89c0"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
+    "from": "confirmSoftDeleteArchivesTodo",
+    "removed": true,
+    "reason": "fix/todo-delete-dead-path: requestSoftDeleteConfirmation and confirmSoftDelete had no Sources caller and were removed; this test drove only them. FamilyDataStore.softDeleteTodo keeps its store tests.",
+    "commit": "c6afe2baf059963184edbee38c0f9d79164b7db3"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
+    "from": "eligiblePermanentDeleteWritesRepository",
+    "removed": true,
+    "reason": "fix/todo-delete-dead-path: the permanent-delete ViewModel extension had no Sources caller and was removed; this test drove only it. TodoStatusTransitionServiceTests keeps purgeConfirmationState.",
+    "commit": "c6afe2baf059963184edbee38c0f9d79164b7db3"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
+    "from": "permanentDeleteBlocksEarlyAndProtected",
+    "removed": true,
+    "reason": "fix/todo-delete-dead-path: the permanent-delete ViewModel extension had no Sources caller and was removed; this test drove only it. TodoStatusTransitionServiceTests keeps purgeConfirmationState, and TodoLifecycleArchivedMemberProtectionTests keeps the store purge refusal.",
+    "commit": "c6afe2baf059963184edbee38c0f9d79164b7db3"
   },
   {
     "file": "parentodo-ios/ParentodoTests/UserRepositoryProtocolTests.swift",
@@ -469,6 +504,13 @@
     "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
+    "file": "scripts/build/local-build-fresh-worktree.test.js",
+    "from": "js: the fixture's git calls and the gate read no global git config",
+    "to": "js: the fixture's git calls read no git config, ignore or attributes file from HOME or XDG_CONFIG_HOME",
+    "reason": "Pre-review attack A4 of gate-setup-config: the local-build.sh child runs no git on this path, so the test guards the fixture's git calls only; it now also plants ignore and attributes files under HOME and XDG_CONFIG_HOME and still proves status 0 and no hook run.",
+    "commit": "6b4e19c6d93a32f2198f5569f7bbc7bcab107501"
+  },
+  {
     "file": "scripts/build/local-build-replay.test.js",
     "from": "js: a hand-rewritten stamp with a made-up commit is no merge-gate hit: the gate runs the suite",
     "removed": true,
@@ -504,6 +546,13 @@
     "commit": "802cbb98274ed853275f71b9eef54a13ac80c386"
   },
   {
+    "file": "scripts/build/local-build.test.js",
+    "from": "js: the real replay table lists the state graph replay suite",
+    "to": "js: the real replay table lists the state graph and sync graph replay suites",
+    "reason": "review sync-s2b r1: the same test now also pins the table's second row (FormalSyncGraphReplayTests); it still proves the state graph row.",
+    "commit": "7118c4104333128af803575148a6de1efb1b6bd6"
+  },
+  {
     "file": "scripts/build/push-std.test.js",
     "from": "js: git config in the environment of push-std.sh does not move the hooks folder: every push runs the hooks the clone names",
     "to": "js: push-std.sh refuses git config that comes in its environment, set or empty, before it takes the lock",
@@ -525,11 +574,74 @@
     "commit": "72840adb35f45343f5abe40fb3919be7b582f6a4"
   },
   {
+    "file": "scripts/dev/work.test.js",
+    "from": "js: a what with an underscore or a slash is refused",
+    "to": "js: a what with an underscore, a slash, or a bad hyphen is refused",
+    "reason": "Pre-review attack N5: check's branch rule no longer accepts a trailing or doubled hyphen, so the what test adds sync- and a--b to keep start and check on the same rule.",
+    "commit": "1c7e1f83200c6536ae2ad5a3a1b87c896b53fa57"
+  },
+  {
+    "file": "scripts/dev/work.test.js",
+    "from": "js: check on a branch outside the rule or the registry is refused",
+    "to": "js: check grades any well-formed lane branch and refuses one outside the rule",
+    "reason": "check answers what a diff needs, so it now applies the branch shape rule only; the area registry is start's vocabulary. The test keeps the outside-the-rule refusal and adds that an unregistered but well-formed area (feat/guide-x) is graded.",
+    "commit": "277a32b4763fc11d2039fcb3d17e209b158d5959"
+  },
+  {
+    "file": "scripts/dev/work.test.js",
+    "from": "js: check uses the base start recorded, and --base overrides it",
+    "removed": true,
+    "reason": "Pre-review attack F1: after the documented 'git merge dev/build' the recorded base reported other lanes' commits, because the merge gate classifies dev/build...HEAD (three-dot) and three-dot already finds the fork point. start no longer records a base; check uses dev/build, origin/dev/build, or --base. New tests pin the --base pass-through and the diff-risk exit code.",
+    "commit": "1c7e1f83200c6536ae2ad5a3a1b87c896b53fa57"
+  },
+  {
     "file": "scripts/review/review-receipt-merge.test.js",
     "from": "js: hook: a lane may not merge a dev/build whose head merged a lane with a lane report that has no DONE-VERIFIED",
     "to": "js: hook: a lane may not merge a dev/build whose head merged a lane whose lane report no longer ends with its status line",
     "reason": "receipt-status-line: the lane proof moved from a DONE-VERIFIED section to the last-line Lane-Status rule, so the hook test now asserts the merged lane report still ends with its status line.",
     "commit": "dbe980c2b2315b8dc4b95a46e76d6df5728cc255"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: LEGACY_BEFORE is c21b2131, the dev/build head that landed train C, and the policy doc names the same commit",
+    "to": "js: LEGACY_BEFORE is the dev/build head receipt-reports lands on, and the policy doc names the same commit",
+    "reason": "receipt-reports r5 merge (lead): the pin follows the dev/build head the lane lands on (train D b93f4fc6 now), so the title no longer names one sha and a pin move renames nothing",
+    "commit": "693b20628e3941902225ddc77983dabbde711234"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: LEGACY_BEFORE is in the history of local dev/build",
+    "removed": true,
+    "reason": "receipt-reports r6 unit 0 (lead order): LEGACY_BEFORE is no longer a pinned sha; lib/legacy-cutoff.sh computes it from the first-parent line of dev/build, so there is no pin to test. The fake-history tests in review-receipt-legacy-cutoff.test.js pin the computation.",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: LEGACY_BEFORE is the dev/build head receipt-reports lands on, and the policy doc names the same commit",
+    "removed": true,
+    "reason": "receipt-reports r6 unit 0 (lead order): LEGACY_BEFORE is no longer a pinned sha; lib/legacy-cutoff.sh computes it from the first-parent line of dev/build, so there is no pin to test. The fake-history tests in review-receipt-legacy-cutoff.test.js pin the computation.",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: a receipt with no report copies reads its paths only when its head is already in local dev/build",
+    "to": "js: a receipt with no report copies reads its paths when its head is in the history of LEGACY_BEFORE, and only whole",
+    "reason": "receipt-reports review r3 finding 1: the no-copy fallback is decided by the fixed LEGACY_BEFORE commit, not by live dev/build; the test now uses a real head under the pin, and the refusal of a landed head after the pin moved to its own test",
+    "commit": "f0aa5f49c9e7d31aedb41ec70997a6c8498c00a6"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: every receipt rule reads the one LEGACY_BEFORE of report-store.sh, with no second definition or copy of its sha",
+    "to": "js: no receipt rule names a commit sha outside the named pins, and LEGACY_BEFORE is not one of them",
+    "reason": "receipt-reports r6 unit 0 (lead order): with LEGACY_BEFORE computed there is no definition to count; the test keeps the guard against a bare commit sha in a rule, which now also refuses a LEGACY_BEFORE=<sha> line",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: the LEGACY_BEFORE pin of report-store.sh is a commit in this checkout's history",
+    "removed": true,
+    "reason": "receipt-reports r6 unit 0 (lead order): LEGACY_BEFORE is no longer a pinned sha; lib/legacy-cutoff.sh computes it from the first-parent line of dev/build, so there is no pin to test. The fake-history tests in review-receipt-legacy-cutoff.test.js pin the computation.",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
   },
   {
     "file": "scripts/review/review-receipt.test.js",
@@ -551,6 +663,13 @@
     "to": "js: verify-report warns but passes for a frozen legacy receipt with no laneReportPath",
     "reason": "receipt-status-line: only receipts frozen in legacy-receipts.txt keep the legacy path, so the test names the frozen case.",
     "commit": "e5ea694b434f349d42d1a6ce21fa20363fcfd880"
+  },
+  {
+    "file": "scripts/review/risk-tier.test.js",
+    "from": "js: landing_plan: a base from before the tier tool is judged by the checker's copy, a later base by its own",
+    "to": "js: a base from before the tier tool gives no self receipt: no other copy of the tool judges for it",
+    "reason": "U4 attack B1: the checker's own copy was the lane's copy, so landing_plan and its fallback are gone; the test now proves the opposite rule (a base without the tool is refused), and the later-base half stays in 'self_eligible and receipt_floor take the receipt floor from the base copy of the tier tool'.",
+    "commit": "605287a9d3e295fad59d46d216eed95c15ac68c2"
   },
   {
     "file": "scripts/tools/generate-shift-parity-vectors.test.js",
@@ -679,6 +798,48 @@
     "commit": "47c06aa95a640e5650f31e6e1a3be3af69b23ce1"
   },
   {
+    "file": "scripts/verify/checks-red-fixtures.test.js",
+    "from": "js: a delegated row with no verdict, or with one that any finding of its check matches, is named by the parity of the folder and the table",
+    "to": "js: a delegated row with no verdict, with one that is no RegExp, with one that a finding of the bare id matches, or with one that holds fewer than three literal words after the id, is named by the parity of the folder and the table",
+    "reason": "U14: the guard never tested \"any finding of its check\"; it tests one placeholder finding of the bare id, and now also that the verdict holds three literal words after the id. The body keeps every earlier case and adds the loose verdicts of the sixth attack.",
+    "commit": "74eaf0e9dad034b0d2b41829e3b86165160b7091"
+  },
+  {
+    "file": "scripts/verify/checks-red-fixtures.test.js",
+    "from": "js: only 41-tokens.sh, which prints the generator's line and no contract line, is matched by raw text",
+    "removed": true,
+    "reason": "Check 41 now prints the contract line (TOKENS: ... at <file>:1. Fix: ...), so no red row is matched by raw text and raw is deleted from lib/red-proof.js. A row without says is refused by proveLocal, so nothing is left for this test to pin.",
+    "commit": "8c3312a646215c7f2695136303212d7d789dc5f0"
+  },
+  {
+    "file": "scripts/verify/claude-hooks-env.test.js",
+    "from": "js: axiom-routing-gate.sh still refuses with a caller's BASH_ENV, ENV, SHELLOPTS or exported function",
+    "to": "js: axiom-routing-gate.sh still refuses with a caller's BASH_ENV, SHELLOPTS or exported function",
+    "reason": "Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case tested nothing (a bash that is not interactive reads no ENV), so it is gone; the case that each caller env opens bash-guard.sh without -p keeps the rest honest.",
+    "commit": "c240d80ff35b87e57f8397e23ef078f71c83d099"
+  },
+  {
+    "file": "scripts/verify/claude-hooks-env.test.js",
+    "from": "js: bash-guard.sh still refuses with a caller's BASH_ENV, ENV, SHELLOPTS or exported function",
+    "to": "js: bash-guard.sh still refuses with a caller's BASH_ENV, SHELLOPTS or exported function",
+    "reason": "Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case tested nothing (a bash that is not interactive reads no ENV), so it is gone; the case that each caller env opens bash-guard.sh without -p keeps the rest honest.",
+    "commit": "c240d80ff35b87e57f8397e23ef078f71c83d099"
+  },
+  {
+    "file": "scripts/verify/claude-hooks-env.test.js",
+    "from": "js: poteto-playbook-gate.sh still refuses with a caller's BASH_ENV, ENV, SHELLOPTS or exported function",
+    "to": "js: poteto-playbook-gate.sh still refuses with a caller's BASH_ENV, SHELLOPTS or exported function",
+    "reason": "Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case tested nothing (a bash that is not interactive reads no ENV), so it is gone; the case that each caller env opens bash-guard.sh without -p keeps the rest honest.",
+    "commit": "c240d80ff35b87e57f8397e23ef078f71c83d099"
+  },
+  {
+    "file": "scripts/verify/gate-coverage.test.js",
+    "from": "js: a local-build row with --clean-only, --skip-tests or --device runs none of the local-build checks",
+    "to": "js: a local-build row with any other word runs none of the local-build checks, in any place of the row",
+    "reason": "Pre-review attack t5-r2 F1-F4: the deny-list became an allow-list; the test still proves --clean-only, --skip-tests and --device leave every local-build check missing, and now proves it for --skip-preflight, --help, -h, --min-coverage, a second --phase or --gate and shell words, before --phase, after --gate and at the row end, on the full and the design row.",
+    "commit": "4e25fdd473cf3d921d8ef8528d9180bfa018f762"
+  },
+  {
     "file": "scripts/verify/gate-coverage.test.js",
     "from": "js: dropping --gate from the local-build row reports the anchor pass alone",
     "to": "js: dropping --gate from the local-build row reports the anchor rest row alone",
@@ -770,6 +931,20 @@
     "commit": "e79292a7217cc56b6621c25d3ba2789f960525ce"
   },
   {
+    "file": "scripts/verify/merge-gate.test.js",
+    "from": "js: a direct docs or tests commit on dev/build needs no gate; a direct logic commit does",
+    "to": "js: a direct docs commit on dev/build needs the t0 gate, a direct app test commit the full gate",
+    "reason": "Owner decision D2 (2026-11-27): a direct commit needs no receipt and always its tier gate; the test now proves the t0 refusal and pass for docs, the full gate for an app test, and still the refusal of direct logic.",
+    "commit": "9f0bb52381d1d4045fb070f0047634944ed667d7"
+  },
+  {
+    "file": "scripts/verify/merge-gate.test.js",
+    "from": "js: checks a merge being concluded on dev/build, and ignores lane branches and docs",
+    "to": "js: checks a merge being concluded on dev/build, and ignores lane branches",
+    "reason": "Lead call D3: a docs merge now needs the t0 gate, so docs are no longer ignored; the docs case moved to 'a docs merge needs the t0 gate for its tree and its first parent', and the test still proves the staged refusal and that lane branches are not judged.",
+    "commit": "9f0bb52381d1d4045fb070f0047634944ed667d7"
+  },
+  {
     "file": "scripts/verify/nightly-status.test.js",
     "from": "js: a latest.txt older than 48 hours prints NIGHTLY-STALE once, a fresh one does not",
     "to": "js: a verdict older than 48 hours prints NIGHTLY-STALE once, even after a fresh SKIPPED night; a fresh one does not",
@@ -802,7 +977,7 @@
     "from": "js: built product: a test bundle in PlugIns is read like any other file, never skipped by its name",
     "to": "js: built product: outside the merge gate a test bundle in PlugIns is read like any other file",
     "reason": "Round 9b skips PlugIns/<T>.xctest of a project.yml test target in the merge gate, so the old name is false there; the test runs outside the gate, where the bundle is still read, and still proves the otool -L hit and no skip.",
-    "commit": "0000000"
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   },
   {
     "file": "scripts/verify/privacy-product.test.js",
@@ -859,5 +1034,75 @@
     "to": "js: on a loaded machine a run waits while every offset is leased, reports its wait, and never starts firebase",
     "reason": "Review of fix/emulator-port-lease d438a840: the case asserted the progress line before a 3 s give-up, a wall-clock bound a loaded machine breaks. It now waits for the progress line under an 18000 s budget and kills the run; the give-up moved to the new wait-of-0 case.",
     "commit": "8c0229810ab737e376e78cd663f8daeb344573d4"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: the script-test row runs beside local-build",
+    "to": "js: the script-test row and the local-build row run one after the other",
+    "reason": "owner order 2026-12-01 removed the parallel gate, so the test now pins the two rows running one after the other",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: rows run at the same time: each row waits for a file the other writes",
+    "to": "js: rows run one at a time, in plan order: each row starts after the one before it ended",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: the first failing row stops the others, kills their process groups, and starts no queued row",
+    "to": "js: the first failing row stops the run, reaps its process group, and starts no queued row",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a row in the order waits for its awaited row to pass, while the other rows run beside that row",
+    "to": "js: a row in the order waits for its awaited row to pass",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a waiting row ahead of its awaited row in the table does not hold the only job slot",
+    "to": "js: a waiting row ahead of its awaited row in the table does not block it",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a SIGKILL of the runner stops every row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
+    "to": "js: a SIGKILL of the runner stops the running row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a SIGKILL of the runner's process group stops every row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
+    "to": "js: a SIGKILL of the runner's process group stops the running row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a job limit of 1 runs one row at a time",
+    "removed": true,
+    "reason": "the jobs knob and the parallel rows are removed by owner order 2026-12-01; the serial order is pinned by the tests beside it",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/run-merge-gate.test.js",
+    "from": "js: PARENTODO_GATE_JOBS=1 runs the rows one after another",
+    "to": "js: the rows run one after another, with no setting to turn parallelism back on",
+    "reason": "owner order 2026-12-01 removed PARENTODO_GATE_JOBS; the test now proves the env has no effect",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/run-merge-gate.test.js",
+    "from": "js: a row the plan orders after another starts only once that row has passed",
+    "to": "js: a row the plan orders after another starts only once that row has passed, and the rows keep plan order",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins serial plan order",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
   }
 ]
