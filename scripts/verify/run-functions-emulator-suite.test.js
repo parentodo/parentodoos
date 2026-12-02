@@ -56,6 +56,14 @@ test("every Firestore trigger is warmed before node --test, and a failed warm-up
   );
 });
 
+// Row 5 of the Guide gate failed twice on account-deletion.integration.test.js (different tests) with the callable
+// returning inProgress. The three later files run one at a time against one emulator.
+test("the account deletion files run one file at a time", () => {
+  const result = runWithFakeFirebase(["--port-offset", "70"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.invoked, /node --test --test-concurrency=1 test\/family-purge\.integration\.test\.js test\/account-deletion\.integration\.test\.js test\/formal-account-deletion-replay\.integration\.test\.js/);
+});
+
 test("a failing emulator run fails the script through the output copy the warm-up reads", () => {
   const result = runWithFakeFirebase(["--port-offset", "70"], 3);
   assert.equal(result.status, 3, result.stderr);

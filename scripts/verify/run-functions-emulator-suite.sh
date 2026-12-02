@@ -99,7 +99,11 @@ printf -v WARM_ARGS ' %q' "$SCRIPT_DIR/warm-emulator-triggers.js" "$EMULATOR_LOG
 EMULATOR_ENV="env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AUTH_PORT FUNCTIONS_EMULATOR_HOST=127.0.0.1:$FUNCTIONS_PORT"
 LATER_RUN=""
 if [[ ${#LATER_TESTS[@]} -gt 0 ]]; then
-  printf -v LATER_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${LATER_TESTS[@]}"
+  # The later files write, purge and anonymize the same kinds of documents, and the triggers they fire run after
+  # their writes: run in parallel they made the deleteAccount callable return inProgress under gate load (row 5
+  # failed on 2026-12-01 and 2026-12-02 on different tests of account-deletion.integration.test.js). One file at
+  # a time keeps the emulator's state attributable to one test file.
+  printf -v LATER_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} --test-concurrency=1 "${LATER_TESTS[@]}"
   # Both groups run even when the first fails; the exit status fails when either did.
   LATER_RUN="; first=\$?; $EMULATOR_ENV node --test$LATER_ARGS && exit \$first"
 fi
