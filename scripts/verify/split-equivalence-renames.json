@@ -1110,13 +1110,13 @@
     "from": "js: --staged lets a new rule id in when the same commit adds it to the checker sources",
     "to": "js: --staged lets a new rule id in only when the same commit adds it to ratchetedRuleIDs",
     "reason": "Review 2026-12-01: the exception read any quoted uppercase id in an added checker source. The same scenario now pins that only a rule id the landing adds to ratchetedRuleIDs lets a baseline entry in, plus a quoted-but-not-ratcheted refusal and a zero-entry refusal.",
-    "commit": "0000000"
+    "commit": "42921554e82cffb26fe86cef8f1cda6e992a46da"
   },
   {
     "file": "scripts/verify/check-arch-ratchet-raise.test.js",
     "from": "js: a rule the same commit adds may bring its baseline; an old rule may not be raised even when named",
     "to": "js: a rule newly added to ratchetedRuleIDs may bring its baseline; an old or zero-entry rule may not",
     "reason": "Review 2026-12-01: same exception tightening at the unit level; the zero-entry half is new.",
-    "commit": "0000000"
+    "commit": "42921554e82cffb26fe86cef8f1cda6e992a46da"
   }
 ]
