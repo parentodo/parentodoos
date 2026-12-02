@@ -238,13 +238,13 @@ extension ParentodoApp {
 
     /// Members name notifications and Guides title them, so a change to either reschedules.
     private var notificationNamesAndGuides: [[String]] {
-        [familyDataStore.members.flatMap { [$0.id, $0.name] }, familyDataStore.availableGuides.map(\.id)]
+        [familyDataStore.members.flatMap { [$0.id, $0.name] }, familyDataStore.notificationGuideIDs()]
     }
 
     private func updateNotificationSnapshot() {
         guard let session = notificationSession else { return }
         rescheduleCoordinator.updateSnapshot(
-            todos: TodoTitleResolver.displayTitled(familyDataStore.todos, guides: familyDataStore.availableGuides),
+            todos: familyDataStore.notificationTitledTodos(),
             members: familyDataStore.members,
             for: session
         )

@@ -140,6 +140,19 @@ extension FamilyDataStore {
         return true
     }
 
+    /// Corrects a Member's birth date through the repository with the Member's own anchors (U23).
+    func correctMemberBirthDate(memberId: String, birthDate: Date) async throws {
+        guard let familyId, let member = members.first(where: { $0.id == memberId }) else {
+            throw FamilyDataStoreLifecycleError.familyUnavailable
+        }
+        try await familyRepo.updateMemberBirthDate(
+            familyId: familyId,
+            memberId: memberId,
+            birthDate: birthDate,
+            anchors: member.anchors
+        )
+    }
+
     func departParent(memberId: String, userId: String) async throws {
         guard let familyId, !familyId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw FamilyDataStoreLifecycleError.familyUnavailable

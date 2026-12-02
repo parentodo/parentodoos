@@ -217,7 +217,7 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
       "ViewModels/SettingViewModel.swift": {
-        "count": 3,
+        "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
       "ViewModels/TodoLifecycleViewModel+Transitions.swift": {
@@ -468,10 +468,6 @@
         "count": 1,
         "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
       },
-      "ViewModels/ScheduleEditViewModel.swift": {
-        "count": 1,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
       "Views/Main/ArchivedTodosView.swift": {
         "count": 2,
         "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
@@ -490,15 +486,7 @@
         "count": 1,
         "reason": "S1 UI boundary rule: measured on the rebased dev/build 4d8488206"
       },
-      "App/ParentodoApp.swift": {
-        "count": 2,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
       "ViewModels/NewEditViewModel+Saving.swift": {
-        "count": 1,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "ViewModels/SettingViewModel.swift": {
         "count": 1,
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
       },
@@ -529,7 +517,7 @@
         "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
       },
       "ViewModels/SettingViewModel.swift": {
-        "count": 22,
+        "count": 20,
         "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
       },
       "Views/Auth/LoginView.swift": {

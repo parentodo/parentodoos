@@ -27,7 +27,7 @@ extension SettingView {
     }
 
     func updateBirthDate(_ member: FamilyMemberInfo, to date: Date) async {
-        if let message = await viewModel?.updateBirthDate(member: member, to: date) {
+        if let message = await viewModel?.updateBirthDate(member: member, to: date, store: store) {
             lifecycleError = message
         }
     }
