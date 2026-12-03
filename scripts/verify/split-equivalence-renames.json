@@ -1180,34 +1180,34 @@
     "from": "js: --stamp refuses a base that is not an ancestor, and a failing check writes nothing",
     "to": "js: --stamp refuses A/A and A/B, a dirty tree, and a base that is not an ancestor; a failing check writes nothing",
     "reason": "The fix round requires a harness landing to name B at both ends and to describe a clean checkout, so the refusal test now covers those cases too.",
-    "commit": "0000000"
+    "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
   },
   {
     "file": "scripts/verify/two-track-gate.test.js",
     "from": "js: --stamp writes the range-bound harness ref with track B and the impact, and an A tag reads foreign",
     "to": "js: --stamp writes the range-bound harness ref with track B, the impact and the skipped set",
     "reason": "The tag now also carries the run-time skipped quarantine set, and the manifest comes from the base plan.",
-    "commit": "0000000"
+    "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
   },
   {
     "file": "scripts/verify/lib/gate-stamp.test.js",
     "from": "js: a harness ref needs track=B; a legacy tag, track=A or another ref's track is foreign",
     "to": "js: a harness ref needs track=B and an impact; a legacy tag, track=A or no impact is foreign",
     "reason": "A harness record without the manifest sha is no longer a stamp.",
-    "commit": "0000000"
+    "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
   },
   {
     "file": "scripts/verify/lib/impact-manifest.test.js",
     "from": "js: an active quarantine entry is listed, and one expired entry is not",
     "to": "js: the manifest lists every registry entry, owner and expiry, and does not depend on the date",
     "reason": "The manifest pins the full registry content instead of the active set, so its bytes are reproducible from base, head and registry.",
-    "commit": "0000000"
+    "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
   },
   {
     "file": "scripts/verify/merge-gate-track.test.js",
     "from": "js: recordStamp writes a range-bound harness ref with track B and every product kind with track A",
     "to": "js: recordStamp writes a range-bound harness ref with track B and a manifest; a harness record without one is refused",
     "reason": "A harness record now needs an impact manifest, so the test passes one and asserts the refusal without it.",
-    "commit": "0000000"
+    "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
   }
 ]
