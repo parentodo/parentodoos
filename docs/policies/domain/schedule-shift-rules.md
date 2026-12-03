@@ -210,6 +210,8 @@
 
 ## C. anchor
 
+> **v1 보류 (2026-12-03):** 신규 Guide Todo는 v1에 도달 경로가 없다. 이 절의 규칙은 이미 있는 legacy Guide Todo에만 적용된다.
+
 ### SR-020 anchor 종류와 출처
 
 - **규칙**: anchor는 `birth_date`·`due_date`(Member의 `birth_civil_date`), `school_entry_date`·`wedding_date`(Guide 구독의 `anchor.date`, 종류가 같을 때만) 넷이다.
@@ -535,6 +537,8 @@
 ## G. 연쇄 이동(chain)
 
 ### SR-060 연쇄 후보는 같은 구독, 같은 Member의 pending Todo다
+
+> **v1 보류 (2026-12-03):** 신규 Guide Todo는 v1에 도달 경로가 없다. 이 규칙은 이미 있는 legacy Guide Todo의 연쇄 이동에만 적용된다.
 
 - **규칙**: 연쇄 후보는 시작 Todo와 `subscription_id`와 `subject_member_id`가 같은 pending Todo이며(iOS는 `guide_id`도 같아야 한다), done·skipped·archived는 옮기지도 않고 연쇄를 끊지도 않는다.
 - **예외**: 구독이 없는 Guide Todo는 서버가 `target_not_in_scope`, iOS가 `missingSubscriptionScope`로 거부한다. Custom Todo는 서버와 iOS `shiftWithChain` 모두에서 자기 하나가 범위가 된다(SR-067).
