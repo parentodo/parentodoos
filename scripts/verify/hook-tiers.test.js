@@ -188,8 +188,8 @@ function callsOf(rel, phases) {
   });
 }
 
-function gateSet(rows, all = everyCheck()) {
-  const reached = new Set();
+function gateReach(rows, all = everyCheck()) {
+  const reached = [];
   for (const row of rows) {
     const direct = /(^|\s)scripts\/verify\/run-checks\.sh\s+(--.*)$/.exec(row);
     const script = /(^|\s)(scripts\/[A-Za-z0-9_./-]+\.sh)(\s|$)/.exec(row);
@@ -199,14 +199,28 @@ function gateSet(rows, all = everyCheck()) {
       const list = /--phase\s+(\S+)/.exec(row);
       calls = /--skip-tests\b/.test(row) ? [] : callsOf("scripts/build/local-build.sh", list ? list[1].split(",") : LOCAL_BUILD_PHASES);
     } else if (script) calls = callsOf(script[2], []);
-    for (const args of calls) for (const id of called(args, all)) reached.add(id);
+    for (const args of calls) for (const id of called(args, all)) reached.push(id);
   }
-  return [...reached].sort();
+  return reached;
+}
+
+function gateSet(rows, all = everyCheck()) {
+  return [...new Set(gateReach(rows, all))].sort();
 }
 
 test("the design and the full merge gate each run every check in checks.d", () => {
   assert.ok(everyCheck().length >= 35, "checks.d lost checks");
   for (const tier of ["design", "full", "calendar"]) assert.deepEqual(gateSet(GATES[tier]), everyCheck(), "GATES." + tier);
+});
+
+// A check in two rows of one tier runs twice for the same tree: the same work, minutes of it, buys nothing. It is the
+// duplicate pair (row 2 and the run-checks --all row) that the full gate carried until gate-simplify.
+test("each tier's rows reach every check exactly once", () => {
+  for (const tier of ["design", "full", "calendar"]) {
+    const counts = new Map();
+    for (const id of gateReach(GATES[tier])) counts.set(id, (counts.get(id) || 0) + 1);
+    assert.deepEqual([...counts].filter(([, n]) => n > 1).map(([id, n]) => id + " x" + n), [], "GATES." + tier + " runs a check twice");
+  }
 });
 
 test("the gate set reads what each row runs: verify-arch.sh, local-build's functions phase, --only and --except", () => {
