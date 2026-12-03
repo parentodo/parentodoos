@@ -61,6 +61,8 @@ const RULES = [
   row("ios-design-test", (c) => IOS_TEST.test(c.path) && DESIGN.test(c.path), "T3", "ios", "design", "self", "A", "design tests of the app"),
   row("ios-test", (c) => !gone(c) && IOS_TEST.test(c.path), "T3", "ios", "full", "self", "A", "tests of the app"),
   row("ios-design", DESIGN, "T3", "ios", "design", "independent", "A", "screen, design system, strings or asset files"),
+  // Script tooling under parentodo-ios is the harness, not the app: same tier, gate and receipt as the ios row.
+  row("ios-scripts", /^parentodo-ios\/scripts\//, "T3", "gate", "full", "independent", "B", "script tooling for the app"),
   row("ios", IOS, "T3", "ios", "full", "independent", "A", "app code or its project (a deleted app test too)"),
   row("figma-notes", /^docs\/figma-(sync|screenshot)\//i, "T3", "docs", "design", "self", "A", "Figma notes or screenshots"),
   row("docs-policy", /^docs\/policies\//i, "T0", "docs", "t0", "self", "B", "policy documents"),

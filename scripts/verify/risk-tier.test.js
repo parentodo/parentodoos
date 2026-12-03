@@ -79,9 +79,10 @@ test("a range's track is A, B or MIXED from the rule each path matches", () => {
   for (const file of ["functions/src/x.js", "functions/test/x.test.js", "parentodo-ios/Parentodo/Sources/Views/A.swift", "parentodo-ios/ParentodoTests/FooTests.swift", "docs/plans/x.md", "tokens/tokens.json", "parentodo-web/public/index.html", "functions/package.json", "project.yml", ".firebaserc"]) {
     assert.equal(trackOf(file), "A", file);
   }
-  for (const file of ["scripts/verify/run-checks.sh", "functions/tools/x.js", "docs/policies/operations/x.md", "docs/agents/domain.md", "Makefile", "package.json", "AGENTS.md", ".github/workflows/x.yml", "scripts/verify/free.test.js"]) {
+  for (const file of ["scripts/verify/run-checks.sh", "functions/tools/x.js", "docs/policies/operations/x.md", "docs/agents/domain.md", "Makefile", "package.json", "AGENTS.md", ".github/workflows/x.yml", "scripts/verify/free.test.js", "parentodo-ios/scripts/x.test.js"]) {
     assert.equal(trackOf(file), "B", file);
   }
+  assert.ok(one("M", "parentodo-ios/scripts/x.test.js").tokens.includes("gate"), "app script tooling carries the gate token");
   assert.equal(trackOf("misc/x.py"), "MIXED", "a path no rule knows");
   assert.equal(tracks([change("M", "vendor/sub", "160000", "160000")]), "MIXED", "a gitlink");
   assert.equal(tracks([change("M", "docs/plans/x.md"), change("M", "parentodo-ios/Parentodo/Sources/Views/A.swift")]), "A");
