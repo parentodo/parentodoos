@@ -1,9 +1,9 @@
 import XCTest
 @testable import architecture_check
 
-// UI_NO_GUIDE_STATE, UI_NO_DOMAIN_CALC, UI_NO_REPOSITORY, UI_NO_STORE_EXTENSION and the
-// View guard for the files the first two rules allow by name. Each bad fixture is code
-// that the Guide park design moves out of the UI (section 3.5).
+// UI_NO_GUIDE_STATE, UI_NO_DOMAIN_CALC, UI_NO_REPOSITORY, UI_NO_STORE_EXTENSION,
+// GUIDE_ENTRY_ONLY and the View guard for the files the first two rules allow by name.
+// Each bad fixture is code that the Guide park design moves out of the UI (section 3.5).
 final class UIBoundaryRuleTests: XCTestCase {
     // GuideDetailView.swift:85-98 before S2: the UI resolved Guide windows itself.
     func testDomainCalculationInAViewIsRejectedAndAcceptedInStore() throws {
@@ -292,5 +292,89 @@ final class UIBoundaryRuleTests: XCTestCase {
         }
         """)
         XCTAssertEqual(count("UI_ALLOWED_FILE_NO_VIEW", in: found), 0)
+    }
+
+    // OnboardingFlowViewModel.swift:225 before S2 created Guide Todos through the store.
+    func testGuideWriteFromAViewModelIsRejectedAndAcceptedInStore() throws {
+        let block = """
+        @Observable
+        final class OnboardingFlowViewModel {
+            let familyDataStore: FamilyDataStore
+            func complete(_ guides: Set<String>) async throws {
+                try await familyDataStore.createFromGuide(guideIds: guides, childId: "c")
+            }
+        }
+        """
+        let viewModel = try violations(at: "ViewModels/OnboardingFlowViewModel.swift", block)
+        let store = try violations(at: "Store/OnboardingFlowViewModel.swift", block)
+        XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: viewModel), 1)
+        XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: store), 0)
+    }
+
+    // GuideDetailView.swift:217 before S2 saved Guide Todos through the store.
+    func testGuideWriteFromAViewIsRejectedAndAcceptedInStore() throws {
+        let block = """
+        struct GuideDetailView: View {
+            let store: FamilyDataStore
+            var body: some View { EmptyView() }
+            func save(_ guides: Set<String>) async throws {
+                try await store.createFromGuide(guideIds: guides, childId: "c")
+            }
+        }
+        """
+        let view = try violations(at: "Views/Contents/GuideDetailView.swift", block)
+        let store = try violations(at: "Store/Contents/GuideDetailView.swift", block)
+        XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: view), 1)
+        XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: store), 0)
+    }
+
+    // SettingView+Rows.swift:37,49 before S2 unsubscribed and approved through the store.
+    func testGuideLifecycleWritesFromAViewAreRejectedAndAcceptedInStore() throws {
+        let block = """
+        struct SettingGuideRow: View {
+            let store: FamilyDataStore
+            let record: GuideRecord
+            var body: some View { EmptyView() }
+            func unsubscribe() async throws { try await store.unsubscribeGuide(record) }
+            func approve() async throws { try await store.approveGuideUpgrade(record) }
+        }
+        """
+        let view = try violations(at: "Views/Setting/SettingView+Rows.swift", block)
+        let store = try violations(at: "Store/Setting/SettingView+Rows.swift", block)
+        XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: view), 2)
+        XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: store), 0)
+    }
+
+    // HomeView+Alerts.swift:111-112 before S2 dismissed Guide notices through the store.
+    func testGuideNoticeDismissalFromAViewIsRejectedAndAcceptedInStore() throws {
+        let block = """
+        struct AlertFixture: View {
+            let store: FamilyDataStore
+            var body: some View { EmptyView() }
+            func dismiss() {
+                store.dismissGuideUpgradeNotice()
+                store.dismissGuideEndedNotice()
+            }
+        }
+        """
+        let view = try violations(at: "Views/Main/HomeView+Alerts.swift", block)
+        let store = try violations(at: "Store/Main/HomeView+Alerts.swift", block)
+        XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: view), 2)
+        XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: store), 0)
+    }
+
+    // The one Guide entry a View may call: store.guides is GuideService, whose own methods are not the write methods.
+    func testGuideServiceDoorIsAcceptedInAView() throws {
+        let found = try violations(at: "Views/Contents/GuideDetailView.swift", """
+        struct GuideRemovalFixture: View {
+            let store: FamilyDataStore
+            let record: GuideSubscriptionSummary
+            var body: some View { EmptyView() }
+            func remove() async throws {
+                try await store.guides?.unsubscribe(recordID: record.id)
+            }
+        }
+        """)
+        XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: found), 0)
     }
 }
