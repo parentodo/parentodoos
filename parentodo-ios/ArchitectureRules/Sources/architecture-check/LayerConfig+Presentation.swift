@@ -88,7 +88,7 @@ extension LayerConfig {
                 message: "Views/ must not directly instantiate concrete Repository types. Views receive data through ViewModels only.",
                 fix: """
                 Remove 'XxxRepository()' from this View. \
-                Steps: (1) The ViewModel (in Sources/ViewModels/) should own the Repository. \
+                Steps: (1) Put the operation in a Store intent method or a Store service in Sources/Store/; Guide writes go through store.guides (GUIDE_ENTRY_ONLY). \
                 (2) Inject the ViewModel into this View via @Environment or let property. \
                 (3) The View reads data from the ViewModel's published properties — never from a Repository directly. \
                 Pattern: struct MyView: View { let viewModel: MyViewModel }

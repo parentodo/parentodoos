@@ -16,7 +16,7 @@ import·인스턴스화·다운캐스트·핸들 규칙, 시계·달력 직접 �
 
 ## 빌드와 리뷰가 막는 금지 패턴
 
-- `View.body` 안에서 `let`/`var`로 데이터 변환·필터링·정렬·계산·포매터 생성을 하지 않는다. ViewModel(또는 Model)의 프로퍼티로 올리고, `body`는 UI 선언만 둔다. 기계적으로 잡히는 것은 `[Arch]`가 막는다: Guide 타입·상태(`UI_NO_GUIDE_STATE`), 도메인·날짜 계산(`UI_NO_DOMAIN_CALC`), Repository 타입·이름(`UI_NO_REPOSITORY`), Store 밖의 `extension FamilyDataStore`(`UI_NO_STORE_EXTENSION`). 이름이나 타입으로 구별되지 않는 "상태를 읽고 무엇을 할지 정하는" 코드는 리뷰에서 막는다.
+- `View.body` 안에서 `let`/`var`로 데이터 변환·필터링·정렬·계산·포매터 생성을 하지 않는다. ViewModel(또는 Model)의 프로퍼티로 올리고, `body`는 UI 선언만 둔다. 기계적으로 잡히는 것은 `[Arch]`가 막는다: Guide 타입·상태(`UI_NO_GUIDE_STATE`), 도메인·날짜 계산(`UI_NO_DOMAIN_CALC`), Repository 타입·이름(`UI_NO_REPOSITORY`), Store 밖의 `extension FamilyDataStore`(`UI_NO_STORE_EXTENSION`), Guide 쓰기 메서드인 `createFromGuide`·`unsubscribeGuide`·`approveGuideUpgrade`·`dismissGuideEndedNotice`·`dismissGuideUpgradeNotice`를 Store/·Repositories/ 밖에서 직접 부르는 것(`GUIDE_ENTRY_ONLY`). Guide 진입은 `store.guides`(`GuideService`) 하나만 거친다. 이름이나 타입으로 구별되지 않는 "상태를 읽고 무엇을 할지 정하는" 코드는 리뷰에서 막는다.
 - ViewModel은 상위 View/App에서 조립해 주입한다(ViewModel 안에서 다른 ViewModel을 만들면 `[Arch]`가 막는다). 공유 상태는 별도 `@Observable` 모델이나 값 타입으로 뺀다. ViewModel `init` 파라미터는 Repository 프로토콜을 받지 않는다(`UI_NO_REPOSITORY`). Store의 서비스나 공유 상태 모델만 받는다.
 - Repository 프로토콜에 없는 기능이 필요하면 다운캐스트 대신 프로토콜에 추가한다.
 
