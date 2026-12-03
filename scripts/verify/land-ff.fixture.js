@@ -11,6 +11,8 @@ const TOOLS = {
   "scripts/verify/risk-tier.js": here("risk-tier.js"),
   "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js"),
   "scripts/verify/lib/gate-stamp.js": here("lib", "gate-stamp.js"),
+  "scripts/verify/lib/impact-manifest.js": here("lib", "impact-manifest.js"),
+  "scripts/verify/lib/flaky-quarantine.js": here("lib", "flaky-quarantine.js"),
 };
 
 module.exports = { TOOLS };

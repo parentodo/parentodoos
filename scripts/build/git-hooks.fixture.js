@@ -69,7 +69,7 @@ const reviewLibFiles = () => fs.readdirSync(path.join(scriptsRoot, "review/lib")
 // The scripts buildArmedRepo copies from the tree. fixture-copy-lists.test.js walks the relative requires of these,
 // so a module the gate or the receipt check loads at start must join this list.
 const ARMED_FILES = ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", ...reviewLibFiles().map((file) => `review/${file}`),
-  "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/merge-gate.js", "verify/diff-risk.js", "verify/lib/changed-paths.js", "verify/lib/run-check.sh", "verify/lib/gate-stamp.js", "verify/lib/tree-bytes.js", "verify/checks.d/README", "build/lib/hook-slots.sh"];
+  "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/merge-gate.js", "verify/diff-risk.js", "verify/lib/changed-paths.js", "verify/lib/run-check.sh", "verify/lib/gate-stamp.js", "verify/lib/impact-manifest.js", "verify/lib/flaky-quarantine.js", "verify/lib/landing-base.js", "verify/lib/tree-bytes.js", "verify/checks.d/README", "build/lib/hook-slots.sh"];
 
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
 // what each hook decides. armedRepo below runs the real runner.

@@ -21,7 +21,7 @@ function put(repo, rel, text) {
 }
 
 const here = (...parts) => path.join(__dirname, ...parts);
-const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/diff-risk.js": here("diff-risk.js"), "scripts/verify/risk-tier.js": here("risk-tier.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js"), "scripts/verify/lib/gate-stamp.js": here("lib", "gate-stamp.js") };
+const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/diff-risk.js": here("diff-risk.js"), "scripts/verify/risk-tier.js": here("risk-tier.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js"), "scripts/verify/lib/gate-stamp.js": here("lib", "gate-stamp.js"), "scripts/verify/lib/impact-manifest.js": here("lib", "impact-manifest.js"), "scripts/verify/lib/flaky-quarantine.js": here("lib", "flaky-quarantine.js") };
 
 // dev/build (carrying the gate) with an upstream, and a lane that changes the given files. base: extra files of the
 // first commit, as {path in the repo: absolute path of the source}, copied with their executable bit.
