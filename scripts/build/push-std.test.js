@@ -667,7 +667,7 @@ test("a worktree folder or a push option that holds a line break gives a push no
 // waits for the gate that runs it.
 // A file that builds its environment with sealedEnv (lib/test-env.js) gets a free lock path of its own from it.
 test("every script test that names a taker of the dev/build lock sets a lock path of its own", () => {
-  const TEXT_ONLY = new Set(["scripts/verify/check-green-paths.test.js", "scripts/verify/agent-command-policy.test.js", "scripts/verify/agent-command-lock.test.js", "scripts/verify/agent-command-pass-store.test.js", "scripts/verify/agent-command-parser.test.js", "scripts/verify/check-shell-pipefail.test.js"]);
+  const TEXT_ONLY = new Set(["scripts/verify/check-green-paths.test.js", "scripts/verify/agent-command-policy.test.js", "scripts/verify/agent-command-lock.test.js", "scripts/verify/agent-command-pass-store.test.js", "scripts/verify/agent-command-parser.test.js", "scripts/verify/check-shell-pipefail.test.js", "scripts/verify/lib/changed-paths.test.js"]);
   const root = path.join(scriptsRoot, "..");
   const tracked = spawnSync("git", ["ls-files", "--", "*.test.js", "*.fixture.js"], { cwd: root, encoding: "utf8" });
   assert.equal(tracked.status, 0, tracked.stderr);
