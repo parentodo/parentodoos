@@ -4,5 +4,5 @@
 # then mutations.sh), then move the sync line to the new commit.
 # 2026-12-03 (lane autopilot-formal, imac): the design doc is the source of truth. The model
 # describes the proposed state machine, not code; there is no train.sh or autopilot.js yet.
-sync a86f887f4d6d40927af8ccd156462cc8c8b6f62f
+sync ba4ab10f68d61623de06638f2e082fdec9416952
 docs/plans/process/autopilot-merge-train-2026-12-03.md
