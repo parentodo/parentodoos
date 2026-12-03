@@ -3,7 +3,7 @@ import Testing
 @testable import Parentodo
 
 @MainActor
-@Suite("Status Guide rows")
+@Suite("Status store Guide stats (reattach seam)")
 struct StatusGuidesTests {
     private func store(guides: [Guide], records: [GuideRecord]) -> FamilyDataStore {
         let store = FamilyDataStore()

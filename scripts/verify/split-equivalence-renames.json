@@ -1419,5 +1419,12 @@
     "to": "testSignupOnboardingThenTodoLifecycle",
     "reason": "S5 removes the Guide step and the Guide lifecycle stages from the journey, so the test now proves v1 onboarding followed by a seeded legacy Guide Todo.",
     "commit": "a62861501748add915a17b8693db3c1086bf11a4"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/OnboardingFlowViewModelTests.swift",
+    "from": "completeOnboardingPreparesActorContext",
+    "to": "completeOnboardingCreatesFamilyWithoutGuideTodos",
+    "reason": "S5: the test now pins that onboarding prepares the family context and creates no Guide Todos; the old name described the only surviving half.",
+    "commit": "0000000"
   }
 ]

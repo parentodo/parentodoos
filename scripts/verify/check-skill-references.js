@@ -71,7 +71,7 @@ function check(root) {
           const target = m[1] || (/UITests$/.test(m[2]) ? "ParentodoUITests" : "ParentodoTests");
           const { types, methods } = tests[target];
           seen.add(m[2]);
-          if (!types.has(m[2])) add(i, "the test selector " + m[0] + " names the type " + m[2] + ", which no " + target + " file defines", "point it at a test that exists, for example ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle, and check it with scripts/build/xcodebuild-test.sh check -only-testing:" + target + "/" + m[2]);
+          if (!types.has(m[2])) add(i, "the test selector " + m[0] + " names the type " + m[2] + ", which no " + target + " file defines", "point it at a test that exists, for example ParentodoUITests/UserFlowUITests/testSignupOnboardingThenTodoLifecycle, and check it with scripts/build/xcodebuild-test.sh check -only-testing:" + target + "/" + m[2]);
           else if (!methods.has(m[3])) add(i, "the test selector " + m[0] + " names the method " + m[3] + ", which " + m[2] + " does not define", "use a func that exists in " + m[2]);
         }
         for (const m of line.matchAll(/\b([A-Z][A-Za-z0-9_]*Tests)(\+[A-Za-z0-9_]+)?\.swift\b/g)) {

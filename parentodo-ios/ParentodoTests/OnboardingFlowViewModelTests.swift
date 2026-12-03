@@ -214,8 +214,8 @@ struct OnboardingFlowViewModelExtendedTests {
 
         #expect(vm.isCreatingFamily == true)
     }
-    @Test("completeOnboarding creates no Guide Todos")
-    @MainActor func completeOnboardingPreparesActorContext() async {
+    @Test("completeOnboarding creates the family and no Guide Todos")
+    @MainActor func completeOnboardingCreatesFamilyWithoutGuideTodos() async {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
         family.stubbedFamilyId = "family-1"
@@ -271,5 +271,8 @@ struct OnboardingFlowViewModelExtendedTests {
 
         #expect(todo.capturedActorMemberId == nil)
         #expect(todo.capturedFamilyId == nil)
+        #expect(store.familyId == "family-1")
+        #expect(store.isLoaded)
+        #expect(todo.fetchMembersCallCount == 1)
     }
 }

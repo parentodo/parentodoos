@@ -1939,19 +1939,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Creating your family and adding the selected Guides..."
+            "value": "Creating your family and saving your child information..."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "家族を作り、選択したガイドを追加しています..."
+            "value": "家族を作り、お子さまの情報を保存しています..."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "가족을 만들고 선택한 Guide를 추가하는 중이에요..."
+            "value": "가족을 만들고 자녀 정보를 저장하는 중이에요..."
           }
         }
       }

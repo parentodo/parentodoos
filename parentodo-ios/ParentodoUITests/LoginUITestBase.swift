@@ -28,6 +28,8 @@ class LoginUITestBase: XCTestCase {
         app.launchArguments.append("--emulatorPortOffset=\(UITestEmulator.portOffset)")
         app.launchArguments.append("--resetAuth")
         app.launchArguments.append("--childBirthDate=2021/06/15")
+        // The journey matches English week and month labels, and the app formats them from Locale.current.
+        app.launchArguments.append(contentsOf: ["-AppleLocale", "en_US"])
         app.launch()
     }
 

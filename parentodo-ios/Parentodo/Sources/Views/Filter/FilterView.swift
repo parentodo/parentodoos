@@ -4,7 +4,6 @@ struct FilterView: View {
     @Environment(FamilyDataStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var selectedMemberIds: Set<String> = []
-    @State private var includesUnguided = false
 
     private static let avatarPictureSize = DSAvatarSize.row.pictureDiameter
 
@@ -20,7 +19,7 @@ struct FilterView: View {
                     store.setHomeFilters(
                         memberIds: selectedMemberIds,
                         guideIds: [],
-                        includesUnguided: includesUnguided
+                        includesUnguided: false
                     )
                     dismiss()
                 } label: {
@@ -52,21 +51,6 @@ struct FilterView: View {
                         )
                     }
 
-                    // その他
-                    FilterRow(
-                        icon: {
-                            DSThumbnail(size: .guide) {
-                                Image(systemName: "ellipsis.circle.fill")
-                                    .symbolFont(DSGlyphSize.disclosure)
-                                    .foregroundStyle(DSColor.inkSecondary)
-                                    .accessibilityHidden(true)
-                            }
-                        },
-                        title: AppStrings.home("filter.others", defaultValue: "Others"),
-                        isSelected: includesUnguided,
-                        identifier: "filter-others",
-                        action: { includesUnguided.toggle() }
-                    )
                 }
             }
         }
@@ -76,7 +60,6 @@ struct FilterView: View {
         .presentationDragIndicator(.hidden)
         .onAppear {
             selectedMemberIds = store.selectedFilterMemberIds
-            includesUnguided = store.includesUnguidedFilter
         }
     }
 

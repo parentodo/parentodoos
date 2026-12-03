@@ -5,8 +5,8 @@ import UIKit
 @testable import Parentodo
 
 // Status tab capture for the design-system restyle. The TestFlight build 105 fixture reproduces the
-// iPhone 16 Plus report (This Month 13/15, 11 archived, Family 3/5, one child 10/10, two Guides
-// 6/6 and 3/3) and renders every period at 390x844 and 430x932 @3x. PNGs go to $DS_CAPTURE_OUT
+// iPhone 16 Plus report (This Month 13/15, 11 archived, Family 3/5, one child 10/10; the Guide
+// rows were removed in S5) and renders every period at 390x844 and 430x932 @3x. PNGs go to $DS_CAPTURE_OUT
 // (pass it as TEST_RUNNER_DS_CAPTURE_OUT); without it nothing is written.
 
 @Suite("Status design capture")

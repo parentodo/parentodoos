@@ -40,7 +40,7 @@ struct OnboardingSavingView: View {
                             )
                             : AppStrings.onboarding(
                                 "onboarding.state.creating_message",
-                                defaultValue: "Creating your family and adding the selected Guides..."
+                                defaultValue: "Creating your family and saving your child information..."
                             )
                     )
                     .font(.zenMaru(DSFont.body, relativeTo: .body))
