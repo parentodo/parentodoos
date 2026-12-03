@@ -363,7 +363,7 @@ final class UIBoundaryRuleTests: XCTestCase {
         XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: store), 0)
     }
 
-    // The one Guide entry a View may call: store.guides is GuideService, whose own methods are not the write methods.
+    // store.guides?.unsubscribe is not one of the five write names, so the GuideService door stays open in a View.
     func testGuideServiceDoorIsAcceptedInAView() throws {
         let found = try violations(at: "Views/Contents/GuideDetailView.swift", """
         struct GuideRemovalFixture: View {

@@ -292,7 +292,7 @@ extension LayerConfig {
 
     private static let guideEntryText = RuleText(
         ruleID: "GUIDE_ENTRY_ONLY",
-        message: "calls a Guide write method outside Store/ and Repositories/, so Guide entry logic sits in the UI layer.",
+        message: "calls a Guide write method outside Store/ and Repositories/, bypassing the store.guides door.",
         fix: "Call store.guides (GuideService in Sources/Store/Guide/), the only Guide door. The write methods createFromGuide, unsubscribeGuide, approveGuideUpgrade, dismissGuideEndedNotice and dismissGuideUpgradeNotice are called only inside Store/ and Repositories/."
     )
 
