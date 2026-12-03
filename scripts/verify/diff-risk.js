@@ -125,9 +125,8 @@ const NEEDS = {
   ],
 };
 
-// The rows of a gate that a range must run: every row, less a NEEDS row whose paths the range touches none of.
-function neededRows(rows, files, needs = NEEDS) {
-  return rows.filter((row) => !(row in needs) || needs[row].some((pattern) => files.some((file) => pattern.test(file))));
+function neededRows(rows, files) {
+  return rows.filter((row) => !(row in NEEDS) || NEEDS[row].some((pattern) => files.some((file) => pattern.test(file))));
 }
 
 // readBy: docs path -> why it needs the full gate (testReaders); the docs tier runs no test, so a doc a test reads

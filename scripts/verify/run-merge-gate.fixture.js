@@ -91,7 +91,7 @@ function lane(t, rows, after = {}, { functions, baseTool, extra = {} } = {}) {
       ? "#!/bin/sh\necho \"$*\" >> '" + path.join(dir, "npm-calls") + "'\nmkdir -p node_modules/firebase-admin && echo '{}' > node_modules/firebase-admin/package.json && cp package-lock.json node_modules/.package-lock.json\n"
       : "#!/bin/sh\necho 'npm error network'\nexit 1\n", { mode: 0o755 });
   }
-  fs.writeFileSync(path.join(repo, "scripts/verify/diff-risk.js"), "require('fs').writeFileSync(" + JSON.stringify(path.join(dir, "plan-env.json")) + ", JSON.stringify(process.env));\nconst RANK = { docs: 0, design: 1, full: 2 };\nconst GATES = { docs: [], design: [], full: " + JSON.stringify(rows) + " };\nconst AFTER = " + JSON.stringify(after) + ";\nmodule.exports = { RANK, GATES, afterFor: (kind) => (kind === 'full' ? AFTER : {}), classify: (paths) => ({ tier: 'docs', reasons: [], gate: [] }) };\n");
+  fs.writeFileSync(path.join(repo, "scripts/verify/diff-risk.js"), "require('fs').writeFileSync(" + JSON.stringify(path.join(dir, "plan-env.json")) + ", JSON.stringify(process.env));\nconst RANK = { docs: 0, design: 1, full: 2 };\nconst GATES = { docs: [], design: [], full: " + JSON.stringify(rows) + " };\nconst AFTER = " + JSON.stringify(after) + ";\nmodule.exports = { RANK, GATES, afterFor: (kind) => (kind === 'full' ? AFTER : {}), neededRows: (rows) => rows, classify: (paths) => ({ tier: 'docs', reasons: [], gate: [] }) };\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "base");
   git(repo, "checkout", "-qb", "lane");

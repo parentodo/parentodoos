@@ -213,8 +213,7 @@ test("the design and the full merge gate each run every check in checks.d", () =
   for (const tier of ["design", "full", "calendar"]) assert.deepEqual(gateSet(GATES[tier]), everyCheck(), "GATES." + tier);
 });
 
-// A check in two rows of one tier runs twice for the same tree: the same work, minutes of it, buys nothing. It is the
-// duplicate pair (row 2 and the run-checks --all row) that the full gate carried until gate-simplify.
+// A check in two rows of one tier runs twice for the same tree: the same work, minutes of it, buys nothing.
 test("each tier's rows reach every check exactly once", () => {
   for (const tier of ["design", "full", "calendar"]) {
     const counts = new Map();

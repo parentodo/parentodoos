@@ -317,10 +317,13 @@ if (require.main === module) {
     for (const line of plan.lines.length ? plan.lines : ["TIER=T3", "REASON=" + plan.reason, "GATE=full"]) console.log(line);
     if (!SHORT.includes(plan.gate)) {
       const after = afterFor(plan.gate);
+      const gateRows = GATES[plan.gate] || [];
       for (const step of plan.steps) {
         console.log("STEP=" + step);
-        // A waiter whose awaited row was dropped loses its order entry: that row is not in the plan.
-        if (step in after && plan.steps.includes(after[step])) console.log("AFTER=" + after[step]);
+        // A wait for a row NEEDS dropped is left out. One for a row the gate never had keeps its AFTER line, so
+        // gate-runner.js still refuses a hand-written plan whose order names a row that is not there.
+        const dropped = step in after && gateRows.includes(after[step]) && !plan.steps.includes(after[step]);
+        if (step in after && !dropped) console.log("AFTER=" + after[step]);
       }
     }
   } else {
