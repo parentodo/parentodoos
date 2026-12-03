@@ -65,9 +65,11 @@ GCLOUD_*                                 dropped the same as GOOGLE_*
 AWS_*                                    dropped AWS credentials; no row or hook calls AWS
 GH_TOKEN                                 dropped a GitHub token; no row or hook calls GitHub, and the git push of the runner asks gh, which reads ~/.config/gh
 GITHUB_TOKEN                             dropped the same as GH_TOKEN
+FIGMA_TOKEN                              dropped a Figma token; opti-job-run scrubs every token from a job, and no row or hook calls Figma
 *_API_KEY                                dropped a key of some service; no row, hook or runner needs one
 *_TOKEN                                  dropped the same as *_API_KEY; git sets no *_TOKEN name for a hook, so GIT_* loses none
 JAVA                                     dropped a caller-chosen java binary a row would run: the same threat as a caller PATH; the formal scripts find java on PATH themselves
+JAVA_HOME                                dropped a caller-chosen JVM; opti-job-run sets its own for a job, and the TLC rows look for java on PATH
 TLA2TOOLS                                dropped a caller-chosen jar the TLC rows would run; they look in ~/.local/share/tla and the TLA+ Toolbox themselves
 PARENTODO_CLEAN_ENV_RESTARTED            dropped clean-env.sh sets it on its one restart and unsets it; an env still not clean with it set is refused
 PARENTODO_LANDING                        hook   the landing tool marks a commit on main or dev/build; the branch policy refuses that commit without it
@@ -104,6 +106,7 @@ PARENTODO_CHECK_NAME                     dropped run-check.sh names the check it
 PARENTODO_CHECK_SKIP_DIR                 dropped run-check.sh sets the folder of a run's skip lines; a caller's value writes a check's skip line into their folder
 PARENTODO_FIGMA_NODE                     hook   the Figma node a changed pinned test value comes from; the check 62 refusal says to set it on git commit
 PARENTODO_GATE_NO_CACHE                  dropped a cache switch; a row has MERGE_GATE=true, which turns every cache off, and a hook checks as a lane does
+PARENTODO_HARNESS_GATE                   dropped the harness gate row owns it: with it, check_script_tests ignores its stamps and runs the full list, so a caller's value must not reach a product row
 PARENTODO_HOOK                           dropped a hook names its own run in it, for the timing line; a caller's label is not the hook
 PARENTODO_HOOK_SLOT_DIR                  hook   the folder of this Mac's check slots (hook-slots.sh); a test's push takes its own pool
 PARENTODO_HOOK_SLOT_HELD                 hook   hook-slot.sh run sets it for the push inside it, which must take no second slot
@@ -128,6 +131,7 @@ PARENTODO_REPLAY_NO_CACHE                dropped a cache switch; MERGE_GATE=true
 PARENTODO_REPLAY_ONLY                    dropped left the unit pass out of a --gate row
 PARENTODO_REPLAY_TIER                    dropped picks the replay tier the gate row sets itself
 PARENTODO_SCRIPT_TESTS_STAMP             dropped another script test stamp
+PARENTODO_QUARANTINE_TODAY               dropped the documented test override of the quarantine date; an earlier caller date skips more script tests
 PARENTODO_SIMULATOR_GUI                  dropped opens the Simulator window; no row needs it
 PARENTODO_SIMULATOR_MENU_CALL_SECONDS    dropped the same as PARENTODO_SIMULATOR_GUI
 PARENTODO_SIMULATOR_WINDOW_SECONDS       dropped the same as PARENTODO_SIMULATOR_GUI
