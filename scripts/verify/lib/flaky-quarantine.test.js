@@ -26,6 +26,7 @@ test("parse refuses each malformed line with a finding", () => {
     "a bad owner": [entry("scripts/a.test.js", "jpark"), /owner/],
     "a duplicate id": [entry("scripts/a.test.js") + "\n" + entry("scripts/a.test.js", "human:other"), /twice/],
     "a path that is not a test": [entry("scripts/a.js"), /test\.js/],
+    "a path out of the tree": [entry("scripts/../outside.test.js"), /normalized path inside the tree/],
     "a test not in the tree": [entry("scripts/b.test.js"), /tree under check/],
   };
   for (const [name, [text, pattern]] of Object.entries(cases)) {
@@ -69,5 +70,5 @@ test("the CLI prints active entries and the digest key, and refuses malformed in
   assert.match(bad.stderr, /^FLAKY-QUARANTINE: .+ at scripts\/verify\/flaky-quarantine\.txt:1\. Fix: /);
   assert.equal(fs.readFileSync(registry, "utf8"), "scripts/a.test.js\thuman:x\t2026-12-31\n");
   assert.notEqual(before, fs.readFileSync(registry, "utf8"));
-  assert.deepEqual(Object.keys(quarantine).sort(), ["REGISTRY", "active", "activeIds", "expired", "parse", "todayUtc"], "the module exposes no writer");
+  assert.deepEqual(Object.keys(quarantine).sort(), ["REGISTRY", "active", "activeIds", "existsIn", "expired", "parse", "todayUtc"], "the module exposes no writer");
 });

@@ -39,6 +39,7 @@ function parse(text, { exists } = {}) {
     if (fields.length !== 4 || fields.some((field) => field === "")) throw malformed(at, "does not hold four non-empty tab-separated fields");
     const [id, owner, expiry, reason] = fields;
     if (!TEST.test(id)) throw malformed(at, JSON.stringify(id) + " is not a scripts/**/*.test.js or parentodo-ios/scripts/**/*.test.js path");
+    if (id.split("/").includes("..") || path.posix.normalize(id) !== id) throw malformed(at, JSON.stringify(id) + " is not a normalized path inside the tree");
     if (!OWNER.test(owner)) throw malformed(at, JSON.stringify(owner) + " is not an owner (human:<name> or agent:<runtime>:<id>)");
     if (!isDate(expiry)) throw malformed(at, JSON.stringify(expiry) + " is not a YYYY-MM-DD date");
     if (seen.has(id)) throw malformed(at, id + " is listed twice");
@@ -92,6 +93,6 @@ function main(argv) {
   return 0;
 }
 
-module.exports = { REGISTRY, parse, active, activeIds, expired, todayUtc };
+module.exports = { REGISTRY, existsIn, parse, active, activeIds, expired, todayUtc };
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

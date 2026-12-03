@@ -36,6 +36,9 @@ function makeFixture(t) {
   for (const lib of ["input-digest.sh", "functions-deps.sh", "unit-timeout.sh"]) {
     fs.copyFileSync(path.join(__dirname, "..", "build", "lib", lib), path.join(buildDir, "lib", lib));
   }
+  // check_script_tests reads the flaky quarantine through this module; the fixture carries it like the real tree.
+  fs.mkdirSync(path.join(verifyDir, "lib"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "lib", "flaky-quarantine.js"), path.join(verifyDir, "lib", "flaky-quarantine.js"));
   fs.mkdirSync(path.join(root, "build-volume"), { recursive: true });
   if (fs.existsSync(checksPath)) {
     const preflightDir = path.dirname(checksPath);

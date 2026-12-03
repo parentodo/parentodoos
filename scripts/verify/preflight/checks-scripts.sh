@@ -302,6 +302,13 @@ script_tests_digest_inputs() {
 # closed. The registry is read from the tree under check; absent means empty.
 quarantine_command() {
   local root="$1" mode="$2"
+  if [ ! -f "$root/scripts/verify/lib/flaky-quarantine.js" ]; then
+    [ ! -f "$root/scripts/verify/flaky-quarantine.txt" ] || {
+      printf 'FLAKY-QUARANTINE: the tree has scripts/verify/flaky-quarantine.txt but no scripts/verify/lib/flaky-quarantine.js, so no entry can be read, at scripts/verify/flaky-quarantine.txt:1. Fix: restore the module with git checkout dev/build -- scripts/verify/lib/flaky-quarantine.js, or delete the registry.\n' >&2
+      return 1
+    }
+    return 0
+  fi
   (cd "$root" && node scripts/verify/lib/flaky-quarantine.js "$mode" "$root")
 }
 quarantine_key() {
