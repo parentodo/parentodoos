@@ -71,21 +71,25 @@ const reviewLibFiles = () => fs.readdirSync(path.join(scriptsRoot, "review/lib")
 const ARMED_FILES = ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", ...reviewLibFiles().map((file) => `review/${file}`),
   "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/merge-gate.js", "verify/diff-risk.js", "verify/lib/changed-paths.js", "verify/lib/run-check.sh", "verify/lib/gate-stamp.js", "verify/lib/impact-manifest.js", "verify/lib/flaky-quarantine.js", "verify/lib/landing-base.js", "verify/lib/tree-bytes.js", "verify/checks.d/README", "build/lib/hook-slots.sh"];
 
+// The files hookTree copies from the tree. fixture-copy-lists.test.js walks the relative requires of these Node
+// scripts, so a module check-split-equivalence.js loads must join this list too.
+const HOOK_TREE_FILES = [
+  ...["review-receipt.sh", "check-review-receipts.sh", "legacy-receipts.txt", ...reviewLibFiles()].map((file) => `review/${file}`),
+  "verify/check-split-equivalence.js", "verify/risk-tier.js",
+  ...["changed-paths.js", "gate-stamp.js", "tree-bytes.js", "landing-base.js"].map((file) => `verify/lib/${file}`),
+  "build/lib/hook-slots.sh",
+];
+
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
 // what each hook decides. armedRepo below runs the real runner.
 function hookTree(t) {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-"));
   t.after(() => fs.rmSync(tree, { recursive: true, force: true }));
   linkHooks(path.join(tree, "scripts/build/git-hooks"));
-  fs.mkdirSync(path.join(tree, "scripts/review/lib"), { recursive: true });
-  for (const file of ["review-receipt.sh", "check-review-receipts.sh", "legacy-receipts.txt", ...reviewLibFiles()]) {
-    fs.copyFileSync(path.join(scriptsRoot, "review", file), path.join(tree, "scripts/review", file));
+  for (const file of HOOK_TREE_FILES) {
+    fs.mkdirSync(path.dirname(path.join(tree, "scripts", file)), { recursive: true });
+    fs.copyFileSync(path.join(scriptsRoot, file), path.join(tree, "scripts", file));
   }
-  fs.mkdirSync(path.join(tree, "scripts/verify"), { recursive: true });
-  for (const file of ["check-split-equivalence.js", "risk-tier.js"]) fs.copyFileSync(path.join(scriptsRoot, "verify", file), path.join(tree, "scripts/verify", file));
-  fs.mkdirSync(path.join(tree, "scripts/verify/lib"));
-  for (const file of ["changed-paths.js", "gate-stamp.js", "tree-bytes.js"]) fs.copyFileSync(path.join(scriptsRoot, "verify/lib", file), path.join(tree, "scripts/verify/lib", file));
-  fs.copyFileSync(path.join(scriptsRoot, "build/lib/hook-slots.sh"), path.join(tree, "scripts/build/lib/hook-slots.sh"));
   fs.mkdirSync(path.join(tree, "functions/tools"), { recursive: true });
   fs.copyFileSync(path.join(scriptsRoot, "../functions/tools/js-tokens.js"), path.join(tree, "functions/tools/js-tokens.js"));
   // $0 is the link in this tree, so every tree's stub has the same body and writes its own ran.txt.
@@ -282,4 +286,4 @@ function push(t, setup) {
   return { result, ranModes: tree.ranModes, ...fixture };
 }
 
-module.exports = { scriptsRoot, ZERO, LOCK_LIB, PUSH_STD, ARMED_FILES, prePushArgv, prePush, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };
+module.exports = { scriptsRoot, ZERO, LOCK_LIB, PUSH_STD, ARMED_FILES, HOOK_TREE_FILES, prePushArgv, prePush, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };
