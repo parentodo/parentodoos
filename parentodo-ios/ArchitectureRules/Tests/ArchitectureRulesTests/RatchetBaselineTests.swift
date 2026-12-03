@@ -87,6 +87,24 @@ final class RatchetBaselineTests: XCTestCase {
         XCTAssertEqual(Set(result.map(\.ruleID)), ["UI_NO_REPOSITORY", "ARCH_RATCHET_RULE_NOT_RATCHETED"])
     }
 
+    // S5: UI_NO_GUIDE_STATE has no baseline left, so it is a hard ban and cannot be ratcheted again.
+    func testGuideStateRuleIsAHardBan() throws {
+        let json = #"{"rules": {"UI_NO_GUIDE_STATE": {"Views/A.swift": {"count": 1, "reason": "x"}}}}"#
+        let result = try apply(
+            json, [site("Views/A.swift", "UI_NO_GUIDE_STATE")], ratchetable: LayerConfig.ratchetedRuleIDs
+        )
+        XCTAssertEqual(Set(result.map(\.ruleID)), ["UI_NO_GUIDE_STATE", "ARCH_RATCHET_RULE_NOT_RATCHETED"])
+    }
+
+    // S5: UI_NO_DOMAIN_CALC has no baseline left, so it is a hard ban and cannot be ratcheted again.
+    func testDomainCalcRuleIsAHardBan() throws {
+        let json = #"{"rules": {"UI_NO_DOMAIN_CALC": {"Views/A.swift": {"count": 1, "reason": "x"}}}}"#
+        let result = try apply(
+            json, [site("Views/A.swift", "UI_NO_DOMAIN_CALC")], ratchetable: LayerConfig.ratchetedRuleIDs
+        )
+        XCTAssertEqual(Set(result.map(\.ruleID)), ["UI_NO_DOMAIN_CALC", "ARCH_RATCHET_RULE_NOT_RATCHETED"])
+    }
+
     func testCheckedInBaselineOnlyNamesRatchetedRules() throws {
         let url = URL(fileURLWithPath: #filePath)
             .appendingPathComponent("../../../../../scripts/verify/arch-ratchet-baseline.json")

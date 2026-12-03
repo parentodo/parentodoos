@@ -395,8 +395,6 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
       }
     },
-    "UI_NO_DOMAIN_CALC": {},
-    "UI_NO_GUIDE_STATE": {},
     "VIEW_NO_SWALLOWED_ASYNC_ERROR": {}
   }
 }
