@@ -74,7 +74,8 @@ cmd_start() {
   rm -f "$mov"
 
   xcrun simctl terminate "$udid" com.2pac.parentodo.dev >/dev/null 2>&1 || true
-  xcrun simctl io "$udid" recordVideo --codec h264 --force "$mov" > "$dir/recorder.log" 2>&1 &
+  # The Duo exposes two screens (folded and unfolded), so recordVideo needs the primary one.
+  xcrun simctl io "$udid" recordVideo --codec h264 --display=primary --force "$mov" > "$dir/recorder.log" 2>&1 &
   pid=$!
   printf '%s\n' "$pid" > "$lock"
   printf '%s\n' "$pid" > "$udid_lock"
