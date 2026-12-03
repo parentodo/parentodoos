@@ -20,12 +20,12 @@ for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", 
 // A real full gate prints no STEP from risk-tier; the rows live in merge-gate.js, so the default plan has none.
 const PLAN = (track, { tier = "T3", gate = "full", steps = [] } = {}) =>
   'console.log("TIER=' + tier + '\\nTOKENS=scripts\\n' + (track ? "TRACK=" + track + "\\n" : "") + 'REASON=a script\\nGATE=' + gate + '\\nACCEPTS=full,calendar\\nRECEIPT=independent' + steps.map((step) => "\\nSTEP=" + step).join("") + '");\n';
-const MG_PLAN = (gate, steps) => 'console.log(' + JSON.stringify(["GATE=" + gate, ...steps.map((step) => "STEP=" + step)].join("\n")) + ');\n';
+const MG_PLAN = (tier, gate, steps) => 'console.log(' + JSON.stringify(["TIER=" + tier, "GATE=" + gate, ...steps.map((step) => "STEP=" + step)].join("\n")) + ');\n';
 const PIN = (name) => 'const fs = require("node:fs"); const path = require("node:path"); const test = require("node:test");\ntest("pin", () => { const root = process.env.PARENTODO_PIN_ROOT ? path.resolve(process.env.PARENTODO_PIN_ROOT) : process.cwd(); if (!fs.existsSync(path.join(root, "' + name + '"))) throw new Error("missing ' + name + '"); });\n';
 const SELECTOR = 'console.log("some\\nfunctions/test/a.test.js");\n';
 
 function fixture(t, options = {}) {
-  const { basePlan = { track: "B" }, headPlan = { track: "B" }, baseMerge = { gate: "full", steps: ["scripts/verify/run-checks.sh --all"] }, headMerge = baseMerge, baseHasTool = true, pinned = true, headPinFails = false, missingPin = null, linkRiskTier = false, dirty = false, registry = null } = options;
+  const { basePlan = { track: "B" }, headPlan = { track: "B" }, baseMerge = { tier: "T3", gate: "full", steps: ["scripts/verify/run-checks.sh --all"] }, headMerge = baseMerge, baseHasTool = true, pinned = true, headPinFails = false, missingPin = null, linkRiskTier = false, dirty = false, registry = null } = options;
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "two-track-")));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => {
@@ -56,7 +56,7 @@ function fixture(t, options = {}) {
       fs.symlinkSync("risk-tier-target.js", path.join(dir, "scripts/verify/risk-tier.js"));
     } else write("scripts/verify/risk-tier.js", PLAN(basePlan.track, basePlan));
   }
-  write("scripts/verify/merge-gate.js", MG_PLAN(baseMerge.gate, baseMerge.steps));
+  write("scripts/verify/merge-gate.js", MG_PLAN(baseMerge.tier, baseMerge.gate, baseMerge.steps));
   write("scripts/verify/checks.d/10-swiftlint.sh", "");
   write("scripts/verify/checks.d/50-functions-tests.sh", "");
   write("scripts/verify/functions-test-deps.js", SELECTOR);
@@ -69,7 +69,7 @@ function fixture(t, options = {}) {
   git("commit", "-q", "-m", "base");
   const base = git("rev-parse", "HEAD");
   fs.writeFileSync(path.join(dir, "scripts/verify/risk-tier.js"), PLAN(headPlan.track, headPlan));
-  fs.writeFileSync(path.join(dir, "scripts/verify/merge-gate.js"), MG_PLAN(headMerge.gate, headMerge.steps));
+  fs.writeFileSync(path.join(dir, "scripts/verify/merge-gate.js"), MG_PLAN(headMerge.tier, headMerge.gate, headMerge.steps));
   if (pinned) fs.writeFileSync(path.join(dir, "pinned.txt"), "pinned again\n");
   else fs.rmSync(path.join(dir, "pinned.txt"));
   if (headPinFails) fs.writeFileSync(path.join(dir, "scripts/verify/track.test.js"), 'require("node:test")("fails", () => { throw new Error("head edit"); });\n');
@@ -120,13 +120,13 @@ test("--plan refuses a head that lowers the tier or gate, or drops a base row; a
   const lowerTier = fixture(t, { basePlan: { track: "B", tier: "T3" }, headPlan: { track: "B", tier: "T2" } });
   assert.equal(run(lowerTier.dir, "--plan", lowerTier.base, lowerTier.head).status, 1);
 
-  const dropped = fixture(t, { baseMerge: { gate: "full", steps: ["a", "b"] }, headMerge: { gate: "full", steps: ["a"] } });
+  const dropped = fixture(t, { baseMerge: { tier: "T3", gate: "full", steps: ["a", "b"] }, headMerge: { tier: "T3", gate: "full", steps: ["a"] } });
   const drop = run(dropped.dir, "--plan", dropped.base, dropped.head);
   assert.equal(drop.status, 1);
   assert.match(drop.stderr, /TRACK-SELF: .*drops base merge-gate row\(s\): b/);
 
   const row = "scripts/verify/run-checks.sh --all";
-  const added = fixture(t, { baseMerge: { gate: "full", steps: [row] }, headMerge: { gate: "full", steps: [row, "scripts/verify/verify-arch.sh"] } });
+  const added = fixture(t, { baseMerge: { tier: "T3", gate: "full", steps: [row] }, headMerge: { tier: "T3", gate: "full", steps: [row, "scripts/verify/verify-arch.sh"] } });
   const add = run(added.dir, "--plan", added.base, added.head);
   assert.equal(add.status, 0, add.stderr);
   const manifest = run(added.dir, "--manifest", added.base, added.head);
@@ -134,6 +134,26 @@ test("--plan refuses a head that lowers the tier or gate, or drops a base row; a
   const record = JSON.parse(manifest.stdout.split("\n")[0]);
   assert.deepEqual(record.rows, [row], "the manifest is built from the base merge-gate rows, not the head's");
   assert.deepEqual(record.checks, ["10-swiftlint", "50-functions-tests"], "the full-gate rows now reach their checks");
+
+  const lowerMergeGate = fixture(t, { baseMerge: { tier: "T3", gate: "full", steps: [row] }, headMerge: { tier: "T3", gate: "design", steps: [row] } });
+  const mergeGate = run(lowerMergeGate.dir, "--plan", lowerMergeGate.base, lowerMergeGate.head);
+  assert.equal(mergeGate.status, 1);
+  assert.match(mergeGate.stderr, /the head plans the design gate for a range the base merge-gate plans the full gate/);
+});
+
+test("a docs-raised base takes the manifest tier and gate from merge-gate", (t) => {
+  const row = "scripts/verify/run-checks.sh --all";
+  const raised = fixture(t, {
+    basePlan: { track: "B", tier: "T0", gate: "t0" },
+    headPlan: { track: "B", tier: "T0", gate: "t0" },
+    baseMerge: { tier: "T3", gate: "full", steps: [row] },
+    headMerge: { tier: "T3", gate: "full", steps: [row] },
+  });
+  const manifest = run(raised.dir, "--manifest", raised.base, raised.head);
+  assert.equal(manifest.status, 0, manifest.stderr);
+  const record = JSON.parse(manifest.stdout.split("\n")[0]);
+  assert.equal(record.tier, "T3", "the base risk-tier T0 was used instead of merge-gate's raised T3");
+  assert.equal(record.gate, "full", "the base risk-tier t0 gate was used instead of merge-gate's raised full gate");
 });
 
 test("--plan refuses a base tool without TRACK, and a base without the tool, closed", (t) => {

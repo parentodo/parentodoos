@@ -280,7 +280,8 @@ async function main(argv) {
   } catch (error) {
     console.error("run-merge-gate: warning: the impact manifest could not be built (" + String(error.message).split("\n")[0] + "); the tier record has no impact line.");
   }
-  // A harness record is defined by its manifest; a product record still stands without one.
+  // A harness record is defined by its manifest; a product record still stands without one. Traced by review: a cheap
+  // unit cannot reach main here without a full gate run, so this branch has no driven test.
   if (plan.gate === "harness" && !manifest) {
     console.error("run-merge-gate: the harness gate's record needs the impact manifest, and it could not be built; no tier record was written. Fix: repair scripts/verify/lib/impact-manifest.js, then rerun.");
     return 1;

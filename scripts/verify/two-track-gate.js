@@ -126,6 +126,7 @@ function trackSelf(base, head, baseMerge, headMerge) {
   if (base.track === "B" && head.track === "A") return "the head plans track A for a range the base plans track B";
   if (TIER_RANK[head.tier] < TIER_RANK[base.tier]) return "the head plans " + head.tier + " for a range the base plans " + base.tier;
   if (GATE_RANK[head.gate] < GATE_RANK[base.gate]) return "the head plans the " + head.gate + " gate for a range the base plans the " + base.gate + " gate";
+  if (GATE_RANK[headMerge.gate] < GATE_RANK[baseMerge.gate]) return "the head plans the " + headMerge.gate + " gate for a range the base merge-gate plans the " + baseMerge.gate + " gate";
   const missing = base.steps.filter((row) => !head.steps.includes(row));
   if (missing.length) return "the head drops base row(s): " + missing.join("; ");
   const missingMerge = baseMerge.steps.filter((row) => !headMerge.steps.includes(row));
@@ -134,14 +135,18 @@ function trackSelf(base, head, baseMerge, headMerge) {
 }
 
 // The merge-gate rows: the risk-tier tool prints STEP only for the short gates, while the real full, design and calendar
-// rows live in merge-gate.js. Each copy's own merge-gate brings its risk-tier, GATES and neededRows.
+// rows live in merge-gate.js. Each copy's own merge-gate brings its risk-tier, GATES and neededRows, and its GATE and
+// TIER are the post-raiseForDocs answers. The four spawns build advisory manifests they discard; the supervisor is a
+// gate, not a hook, so that cost is accepted.
 function mergeGatePlan(root, toolPath, base, head, label) {
   if (!fs.existsSync(toolPath)) return { error: "the " + label + " has no scripts/verify/merge-gate.js" };
   const run = spawnSync(process.execPath, [toolPath, "--plan", base, head], { cwd: root, env: GIT_ENV, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (run.status !== 0) return { error: "the " + label + " merge-gate plan failed (" + firstLine(run.stderr) + ")" };
   const gate = field(run.stdout, "GATE");
+  const tier = field(run.stdout, "TIER");
   if (!gate) return { error: "the " + label + " merge-gate plan names no gate" };
-  return { gate, steps: STEPS(run.stdout) };
+  if (!(tier in TIER_RANK)) return { error: "the " + label + " merge-gate plan names no known tier" };
+  return { tier, gate, steps: STEPS(run.stdout) };
 }
 
 function runPlan(root, base, head, copy) {
@@ -187,7 +192,7 @@ function buildManifest(root, copy, base, head, plan) {
   const quarantine = baseQuarantine(copy, root, "entries").map(([id, owner, expiry]) => [id, owner, expiry]);
   return impact.build({
     root, base, head, tree,
-    tier: plan.base.tier, gate: plan.baseMerge.gate, track: plan.head.track, rows: plan.baseMerge.steps,
+    tier: plan.baseMerge.tier || plan.base.tier, gate: plan.baseMerge.gate, track: plan.head.track, rows: plan.baseMerge.steps,
     pins: BASE_PINS, quarantine,
   });
 }
