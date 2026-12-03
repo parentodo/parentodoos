@@ -1167,5 +1167,166 @@
     "removed": true,
     "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
     "commit": "bdffa60a66f9af178dc33eb4588ec39b84769b77"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "actionBarOverHomeIndicator",
+    "removed": true,
+    "reason": "S5: the Guide assignment and preview screens are deleted, so this capture of them goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "assignmentSteps",
+    "removed": true,
+    "reason": "S5: the Guide assignment screen is deleted, so its step capture goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "cardWithoutPhoto",
+    "removed": true,
+    "reason": "S5: the Guide selection card is deleted, so this capture of it goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "contents",
+    "removed": true,
+    "reason": "S5: the Contents tab and its Guide screens are deleted, so this capture goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTestProbe.swift",
+    "from": "contentsViewRenders",
+    "removed": true,
+    "reason": "S5: ContentsView is deleted and this probe rendered only it.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "defaultRender",
+    "removed": true,
+    "reason": "S5: the Guide todo title preview is deleted, so its render test goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift",
+    "from": "defaultRender",
+    "removed": true,
+    "reason": "S5: the ContentsView render suite is deleted with the screen.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "emptySelectionRender",
+    "removed": true,
+    "reason": "S5: the Guide selection screen is deleted, so its render test goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "guideChildSelectionStateTransitions",
+    "removed": true,
+    "reason": "S5: the Guide child selection screen is deleted, so its state test goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "guideDetailPreviewRender",
+    "removed": true,
+    "reason": "S5: the Guide detail screen is deleted, so its render test goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "guideDetailSaveStateTransitions",
+    "removed": true,
+    "reason": "S5: the Guide detail save path is deleted with the screen, so its state test goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/BottomBarCaptureTests.swift",
+    "from": "guideSelection",
+    "removed": true,
+    "reason": "S5: the Guide selection screen is deleted, so its bottom bar capture goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "onboardingSelection",
+    "removed": true,
+    "reason": "S5: the onboarding Guide selection step is deleted, so its capture goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "preview",
+    "removed": true,
+    "reason": "S5: the Guide preview screen is deleted, so its capture goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/ContentsViewRenderTests.swift",
+    "from": "renderDefault",
+    "removed": true,
+    "reason": "S5: ContentsView and the whole file are deleted with the Guide screens.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/OnboardingRenderTests.swift",
+    "from": "renderGuideSelection",
+    "removed": true,
+    "reason": "S5: the onboarding Guide selection step is deleted, so its render test goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "selectedChildSelectionRender",
+    "removed": true,
+    "reason": "S5: the Guide child selection screen is deleted, so its render test goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "withSelectionRender",
+    "removed": true,
+    "reason": "S5: the Guide selection screen is deleted, so its render test goes.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/NewEditSelectionTests.swift",
+    "from": "selectGuideAutoSelectsChildren",
+    "removed": true,
+    "reason": "S5: the NewEdit Guide picker is deleted, so selecting a Guide cannot auto-select its members.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/NewEditSelectionTests.swift",
+    "from": "selectNoneGuideKeepsManualSelection",
+    "removed": true,
+    "reason": "S5: the NewEdit Guide picker is deleted, so there is no Guide to clear.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/NewEditSubjectTests.swift",
+    "from": "guideWithoutSubjectMembersLeavesSubjectUnchanged",
+    "removed": true,
+    "reason": "S5: the NewEdit Guide picker is deleted, so a Guide cannot pick the subject.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/NewEditPersistenceTests.swift",
+    "from": "saveWithGuidePassesNilGuideId",
+    "removed": true,
+    "reason": "S5: the NewEdit Guide picker is deleted; the remaining save tests cover a custom Todo with no Guide.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/NewEditFormReworkTests.swift",
+    "from": "guideSelectionLocksSubjectCardsAndNoneUnlocks",
+    "removed": true,
+    "reason": "S5: the NewEdit Guide lock is deleted with the Guide picker.",
+    "commit": "0000000"
   }
 ]

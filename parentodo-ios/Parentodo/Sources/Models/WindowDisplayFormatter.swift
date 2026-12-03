@@ -59,7 +59,7 @@ struct WindowDisplayFormatter {
 
     // MARK: - Public Convenience
 
-    /// Format from ResolvedWindow (used by ContentsView).
+    /// Format from ResolvedWindow.
     static func format(
         _ window: ResolvedWindow,
         currentYear: Int = currentYearCached,

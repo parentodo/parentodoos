@@ -1,44 +1,5 @@
 import SwiftUI
 
-struct NewEditGuideSection: View {
-    @Bindable var viewModel: NewEditViewModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.space8) {
-            NewEditSectionLabel(
-                title: AppStrings.todos("new_edit.section.guide", defaultValue: "Guide")
-            )
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: DSSpacing.space8) {
-                    SelectableChip(
-                        label: AppStrings.todos("new_edit.guide.none", defaultValue: "None"),
-                        isSelected: viewModel.selectedGuide == nil
-                    ) {
-                        selectGuide(nil)
-                    }
-
-                    ForEach(viewModel.guideDisplayItems) { item in
-                        SelectableChip(
-                            label: item.title,
-                            isSelected: viewModel.selectedGuide?.id == item.id
-                        ) {
-                            selectGuide(item.id)
-                        }
-                    }
-                }
-                .padding(.horizontal, DSSpacing.space24)
-            }
-        }
-    }
-
-    private func selectGuide(_ guideRecordID: String?) {
-        withAnimation(.spring(duration: 0.3)) {
-            viewModel.selectGuide(guideRecordID)
-        }
-    }
-}
-
 struct NewEditDateTimeSection: View {
     @Bindable var viewModel: NewEditViewModel
 

@@ -115,18 +115,6 @@ struct HomeSubComponentsRenderTests {
 
 }
 
-@Suite("ContentsView Render")
-struct ContentsViewRenderTests {
-    @Test("renders default state")
-    @MainActor func defaultRender() {
-        let store = FamilyDataStore()
-        let view = ContentsView().environment(store)
-        let image = RenderTestHelpers.renderHierarchy(view)
-        #expect(image != nil)
-    }
-
-}
-
 @Suite("FilterView Render")
 struct FilterViewRenderTests {
     @Test("renders default state")

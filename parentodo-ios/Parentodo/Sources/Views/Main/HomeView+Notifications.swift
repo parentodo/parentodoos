@@ -6,7 +6,7 @@ extension HomeView {
             || scheduleEditTodo != nil || pendingCompletionTodo != nil || showArchivedTodos
             || notificationViewModel.sheetIsPresented
             || lifecycleViewModel.isArchiveConfirmationPresented
-            || lifecycleViewModel.errorMessage != nil || store.guideUpgradeNotice != nil
+            || lifecycleViewModel.errorMessage != nil
     }
 
     var notificationDeliveryKey: HomeNotificationDeliveryKey {

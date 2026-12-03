@@ -32,7 +32,6 @@ struct NewEditSubjectSection: View {
             FamilyCard(isSelected: viewModel.isSubjectOptionSelected(option)) {
                 viewModel.selectSubjectOption(option)
             }
-            .disabled(!viewModel.isSubjectOptionEnabled(option))
         case .undetermined:
             EmptyView()
         case .member, .extended:
@@ -44,7 +43,6 @@ struct NewEditSubjectSection: View {
                     viewModel.selectSubjectOption(option)
                 }
                 .accessibilityIdentifier("subject-card-\(member.id)")
-                .disabled(!viewModel.isSubjectOptionEnabled(option))
             }
         }
     }

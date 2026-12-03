@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Spec §7 page frame, §6.11 title top (32 above a 36pt row, as DSNavigationHeader on Guides),
+// Spec §7 page frame, §6.11 title top (32 above a 36pt row),
 // §6.9 period segments, §6.6 status rows. Figma 23_status: the percentage and
 // the encouragement line (1:4811) sit 17 below the segments and above the rows, and every row is
 // the same §6.6 row.
@@ -69,7 +69,6 @@ struct StatusView: View {
 
     private var rows: some View {
         let summary = store.statusSummary(for: selectedPeriod)
-        let guideStats = store.guideStats(for: selectedPeriod)
         return VStack(spacing: 0) {
             StatRow(
                 label: AppStrings.home("status.all_completed", defaultValue: "All Completed"),
@@ -90,9 +89,6 @@ struct StatusView: View {
                     total: stat.total,
                     identifier: memberStatIdentifier(stat.id)
                 )
-            }
-            ForEach(store.statusGuides) { guide in
-                GuideStatRow(guide: guide, stat: guideStats[guide.id] ?? (0, 0))
             }
         }
     }
@@ -125,28 +121,6 @@ private func completionLabel(completed: Int, total: Int) -> String {
         completed,
         total
     )
-}
-
-// MARK: - Guide Stat Row
-
-private struct GuideStatRow: View {
-    let guide: Guide
-    let stat: (completed: Int, total: Int)
-
-    var body: some View {
-        DSListRow(guide.displayTitle, style: .status) {
-            DSThumbnail(size: .guide) {
-                GuideGlyphIcon(guideId: guide.id, size: DSGlyphSize.regular)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(DSColor.fillMuted)
-            }
-        } trailing: {
-            Text("\(stat.completed)/\(stat.total)")
-                .dsText(.bodySmall, ink: .heading)
-                .accessibilityLabel(completionLabel(completed: stat.completed, total: stat.total))
-                .accessibilityIdentifier("status-guide-value-\(guide.id)")
-        }
-    }
 }
 
 // MARK: - Stat Row

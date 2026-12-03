@@ -14,7 +14,6 @@ final class NewEditViewModel {
 
     var title = ""
     var memo = ""
-    var selectedGuide: GuideSubscriptionSummary?
     var selectedChip: DateChipCategory = .today
     var selectedPortion: MonthPortionSelection?
     var selectedDate: Date?

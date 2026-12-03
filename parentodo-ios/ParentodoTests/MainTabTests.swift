@@ -12,15 +12,14 @@ struct MainTabTests {
         }
     }
 
-    @Test("tab count is 4")
+    @Test("tab count is 3")
     func tabCount() {
-        #expect(MainTab.allCases.count == 4)
+        #expect(MainTab.allCases.count == 3)
     }
 
     @Test("rawValues keep their historical numbering after Activity removal")
     func rawValues() {
         #expect(MainTab.home.rawValue == 0)
-        #expect(MainTab.contents.rawValue == 1)
         #expect(MainTab.status.rawValue == 3)
         #expect(MainTab.setting.rawValue == 4)
     }

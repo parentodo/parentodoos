@@ -36,7 +36,7 @@ extension FamilyDataStore {
         Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0) })
     }
 
-    /// Locale-filtered guides for discovery/browsing (ContentsView only).
+    /// Locale-filtered guides for discovery and browsing.
     /// Cross-region guides already activated by the family are excluded here
     /// to prevent duplicate activation. Use `availableGuides` for lookups.
     var browsableGuides: [Guide] {

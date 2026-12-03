@@ -327,14 +327,12 @@ enum MainTab: Int, CaseIterable {
     // Raw values stay explicit so removing the Activity tab (raw 2) cannot
     // renumber Status or Settings.
     case home = 0
-    case contents = 1
     case status = 3
     case setting = 4
 
     var title: String {
         switch self {
         case .home: return "Home"
-        case .contents: return "Contents"
         case .status: return "Status"
         case .setting: return "Settings"
         }
@@ -343,7 +341,6 @@ enum MainTab: Int, CaseIterable {
     var icon: String {
         switch self {
         case .home: return "house.fill"
-        case .contents: return "doc.text.fill"
         case .status: return "chart.bar.fill"
         case .setting: return "gearshape.fill"
         }

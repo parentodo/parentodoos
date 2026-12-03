@@ -46,56 +46,6 @@ struct NewEditSelectionTests {
         return store
     }
 
-    private func makeGuideRecord(
-        id: String = "guide-1",
-        sourceGuideId: String = "kr_birth_preparation",
-        memberIds: [String] = ["child-1"]
-    ) -> GuideRecord {
-        GuideRecord(
-            id: id, sourceGuideId: sourceGuideId,
-            anchorType: .birthDate,
-            subscriptions: memberIds.map { memberId in
-                GuideSubscription(
-                    id: "\(id):\(memberId)",
-                    guideId: sourceGuideId,
-                    subjectMemberId: memberId,
-                    anchorRef: AnchorRef(ownerMemberId: memberId, kind: .birthDate),
-                    guideVersion: 1,
-                    startedAt: Date(timeIntervalSince1970: 0)
-                )
-            }
-        )
-    }
-
-    // MARK: - Guide Selection
-
-    @Test func selectGuideAutoSelectsChildren() {
-        let store = makeStore()
-        let guide = makeGuideRecord(
-            memberIds: ["child-1", "child-2"]
-        )
-        store.activeGuides = [guide]
-
-        let vm = NewEditViewModel(store: store)
-        vm.selectGuide(guide.id)
-
-        #expect(vm.selectedGuide?.id == "guide-1")
-        #expect(
-            vm.selectedChildIds == Set(["child-1", "child-2"])
-        )
-    }
-    @Test func selectNoneGuideKeepsManualSelection() {
-        let store = makeStore()
-        let vm = NewEditViewModel(store: store)
-        vm.selectedSubjectKind = .member
-        vm.selectedChildIds = Set(["child-1"])
-        vm.selectGuide(nil)
-
-        #expect(vm.selectedGuide == nil)
-        #expect(vm.selectedChildIds == Set(["child-1"]))
-        #expect(vm.isSubjectOptionEnabled(.family) == true)
-    }
-
     // MARK: - Date Chip Selection
     @Test func selectMonthChipShowsPortionRow() {
         let store = makeStore()

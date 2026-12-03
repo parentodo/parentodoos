@@ -29,16 +29,6 @@ extension SettingView {
                     }
                 )
                 .opacity(otherSectionOpacity)
-                SettingActiveGuidesSection(
-                    rows: activeGuideRows,
-                    onUpgrade: { recordID in
-                        Task { await approveGuideUpgrade(recordID) }
-                    },
-                    onRemove: { recordID in
-                        Task { await unsubscribeGuide(recordID) }
-                    }
-                )
-                .opacity(otherSectionOpacity)
                 periodDisplaySection
                 VStack(spacing: DSSpacing.space12) {
                     premiumPlanSection
@@ -58,10 +48,6 @@ extension SettingView {
     /// Spec §6.4: while the period order is edited, the other sections drop to 30% (Figma 1:4632).
     private var otherSectionOpacity: Double {
         isEditingPeriodOrder ? DSOpacity.disabled : 1
-    }
-
-    private var activeGuideRows: [GuidePresentationRow] {
-        store.guides?.presentationRows() ?? []
     }
 
     private var premiumPlanSection: some View {

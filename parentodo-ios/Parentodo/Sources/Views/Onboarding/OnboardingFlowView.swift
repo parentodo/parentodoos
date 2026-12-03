@@ -9,18 +9,15 @@ struct OnboardingFlowView: View {
     private let inviteToken: String?
     private let inviteFamilyId: String?
     private let onboardingService: FamilyOnboardingService
-    private let familyDataStore: FamilyDataStore
 
     init(
         onboardingService: FamilyOnboardingService,
-        familyDataStore: FamilyDataStore,
         inviteToken: String? = nil,
         inviteFamilyId: String? = nil
     ) {
         self.inviteToken = inviteToken
         self.inviteFamilyId = inviteFamilyId
         self.onboardingService = onboardingService
-        self.familyDataStore = familyDataStore
 
         let vm = OnboardingFlowViewModel(
             onboardingService: onboardingService,
@@ -108,14 +105,6 @@ struct OnboardingFlowView: View {
                 state: onboardingState,
                 onBack: { onboardingState.step = .childCount }
             )
-        case .guideSelection:
-            GuideSelectionView(
-                state: onboardingState,
-                isCompleting: viewModel.isCreatingFamily,
-                guides: familyDataStore.guides,
-                onBack: moveBackFromGuides,
-                onComplete: triggerCompleteOnboarding
-            )
         }
     }
 
@@ -137,14 +126,6 @@ struct OnboardingFlowView: View {
         } else {
             onboardingState.step = .invitePrompt
         }
-    }
-
-    private func moveBackFromGuides() {
-        onboardingState.currentChildIndex = max(
-            onboardingState.totalChildrenToRegister - 1,
-            0
-        )
-        onboardingState.step = .childProfile
     }
 
     private func triggerCompleteOnboarding() {

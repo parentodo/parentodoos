@@ -227,8 +227,7 @@ final class FormalAnchorGraphDriver {
         return Result(outcome: "ok", todos: state.todos, member: "\(name),\(ts),\(row)")
     }
 
-    /// A device whose cached civil birth date is the step's adds the Guide that holds the target, as GuideDetailView
-    /// does. The store keeps the items whose window has not ended and hands that Guide to the repository; the mock
+    /// A device whose cached civil birth date is the step's adds the Guide that holds the target. The store keeps the items whose window has not ended and hands that Guide to the repository; the mock
     /// captures it, and guideCreatePayload builds the Todo creates the real repository queues from it. prev, byCascade
     /// and due of the created Todo are the driver's literals, so comparing them checks the driver, not app code. The
     /// model's SubscribeStale always creates the target, so the SR-029 drop of an item whose window has ended has no

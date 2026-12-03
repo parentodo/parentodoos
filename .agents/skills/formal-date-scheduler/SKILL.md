@@ -165,7 +165,7 @@ Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.
 | SelectionWeekStartNormalised | a late drain recomputes the week from the drain day (Q-08, rejected option 3) |
 | GuideAddSkipsEnded | Guide add makes every item, ended ones too (`TodoRepositoryGuides.swift:211` today; Q-11) |
 | GuideAddSkipsEnded | Guide add skips by window_start < today (Q-11, rejected option 3) |
-| GuideAddCountMatches | the saved count uses window_start < today (`GuideDetailView.swift:90` today; Q-11) |
+| GuideAddCountMatches | the saved count uses window_start < today (the Guide preview's save path, now `GuideService`; Q-11) |
 
 ## Trace Export
 

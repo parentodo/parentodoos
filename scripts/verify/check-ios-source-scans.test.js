@@ -167,7 +167,6 @@ test("the exceptions are exactly those of the Swift suites at 8756773e", () => {
   assert.deepEqual([...RAW_SIGN_OUT_FILES].sort(), ["AuthRepository.swift", "DeviceDataEraser.swift", "ParentodoApp.swift"]);
   assert.deepEqual(Object.keys(UNTRACKED_PRESENTATIONS).sort(), [
     "Views/Onboarding/ChildProfileView.swift",
-    "Views/Onboarding/TodoSetSelectionView.swift",
     "Views/Setting/SettingPresentationModifiers.swift",
   ]);
 });

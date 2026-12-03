@@ -25,7 +25,7 @@
 ## 2. 변경 파일
 
 - `parentodo-ios/Parentodo/Sources/Views/Status/StatusView.swift`: `status-percentage`, `status-completed-value`, `status-archived-value`, `status-member-value-<subject>`, `status-guide-value-<guideId>` 식별자. `StatRow`/`MemberStatRow`는 기본값으로 기존 렌더 테스트 호출부를 유지한다.
-- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift`: 저장 확인 얼럿 버튼에 `contents-guide-save-confirm`.
+- `Views/Contents/GuideDetailView.swift`(S5에서 삭제): 저장 확인 얼럿 버튼에 `contents-guide-save-confirm`.
 - `parentodo-ios/ParentodoUITests/UserFlowUITests.swift`: 한 흐름 확장, Undo 단계 제거.
 - `parentodo-ios/ParentodoUITests/UserFlowUITests+Stages.swift`: 기존 Stage A/B helper 분리.
 - `parentodo-ios/ParentodoUITests/UserFlowUITests+GuideStatusSettings.swift`: G1/P1/U1 helper.
@@ -83,7 +83,7 @@ DONE-VERIFIED
 | # | 증상 | 원인(증거) | 수정 |
 |---|---|---|---|
 | 1 | `contents-guide-save-confirm` tap이 "Multiple matching elements"로 실패(run1, run2) | 저장 성공 alert의 action 하나가 XCUITest 트리에 `Button(id) > Button(id)`로 미러링된다. 두 노드의 frame이 `{{57,461},{288,48}}`로 동일하다. `.accessibilityElement(children: .ignore)`를 넣은 run2도 트리가 동일해 SwiftUI modifier로는 제거되지 않았다. | identifier로 매칭한 버튼 쿼리의 `children(matching: .button)` 중 같은 identifier를 선택하고 `count == 1`을 단언한 뒤 tap한다(코디네이터 ruling A). |
-| 2 | Settings 해제 단계에서 `setting-guide-remove-us_ca_back_to_school__<memberId>`가 없다(run3) | 앱은 `SettingSections.swift:207`에서 `setting-guide-remove-<guideRecordId>`를 노출한다(저장된 트리: `setting-guide-remove-us_ca_back_to_school`, `setting-guide-remove-us_ca_kindergarten_launch`). 테스트가 구독 id를 기대했다. | 테스트 상수를 guide record id로 고쳤다. 앱 수정 없음. |
+| 2 | Settings 해제 단계에서 `setting-guide-remove-us_ca_back_to_school__<memberId>`가 없다(run3) | 앱은 `SettingSections.swift`(S5에서 삭제)에서 `setting-guide-remove-<guideRecordId>`를 노출한다(저장된 트리: `setting-guide-remove-us_ca_back_to_school`, `setting-guide-remove-us_ca_kindergarten_launch`). 테스트가 구독 id를 기대했다. | 테스트 상수를 guide record id로 고쳤다. 앱 수정 없음. |
 | 3 | R1 경계 `XCTAssertFalse`가 오늘 종료 Todo에서 실패(run4) | 단언이 앱 전체에서 행 존재를 검사했다. 오늘 종료 pending Todo는 Home `Today` 섹션에 정상 표시되며, 이는 Reschedule 소속 증거가 아니다. 앱 predicate는 올바르다(count 1). | Reschedule 헤더 count(앱의 필터 결과) + overdue 행 존재 + 오늘 종료 행의 Home 존재로 경계를 표현하고, 전역 부재 단언을 제거했다. |
 
 red 산출물: `/tmp/cov-ui-verified/run1.log`·`final.xcresult`·`attachments-run1`, `run2.log`·`final2.xcresult`·`attachments-run2`, `run3.log`·`final3.xcresult`·`attachments-run3`, `run4.log`·`final4.xcresult`·`attachments-run4`, 각 emulator 로그 `emulators-run1..5.log`.

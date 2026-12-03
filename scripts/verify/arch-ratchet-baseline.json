@@ -215,10 +215,6 @@
       "Views/Auth/LoginView.swift": {
         "count": 2,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
-      },
-      "Views/Contents/GuideDetailView.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       }
     },
     "NO_RAW_NOW": {
@@ -409,16 +405,7 @@
         "reason": "Todo row date rendering remains in the View; it moves with the UI rebuild."
       }
     },
-    "UI_NO_GUIDE_STATE": {
-      "Views/Filter/FilterView.swift": {
-        "count": 1,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
-      "Views/Main/HomeView+Notifications.swift": {
-        "count": 1,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      }
-    },
+    "UI_NO_GUIDE_STATE": {},
     "VIEW_NO_SWALLOWED_ASYNC_ERROR": {}
   }
 }

@@ -26,16 +26,6 @@ extension NewEditViewModel {
         )
     }
 
-    struct GuideDisplayItem: Identifiable {
-        let summary: GuideSubscriptionSummary
-        let title: String
-        let icon: String
-
-        var id: String {
-            summary.id
-        }
-    }
-
     var canSave: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && extendedMemberLabelSaveError == nil
@@ -44,8 +34,7 @@ extension NewEditViewModel {
     }
 
     var canCreateExtendedMember: Bool {
-        lockedSubjectMemberIds == nil
-            && !extendedMemberLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !extendedMemberLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !isCreatingExtendedMember
     }
 
@@ -68,17 +57,8 @@ extension NewEditViewModel {
         }
     }
 
-    var guideDisplayItems: [GuideDisplayItem] {
-        (store.guides?.subscribed ?? []).compactMap { summary in
-            guard let title = summary.title, let icon = summary.icon else { return nil }
-            return GuideDisplayItem(summary: summary, title: title, icon: icon)
-        }
-    }
-
     var monthChips: [DateChipCategory] {
-        let guideID: String? = selectedGuide?.id
-        let maxEnd = guideID.flatMap { store.guides?.maxActiveWindowEnd(for: $0) }
-        return DateSelection.monthChips(guideMaxWindowEnd: maxEnd, calendar: calendar)
+        DateSelection.monthChips(guideMaxWindowEnd: nil, calendar: calendar)
     }
 
     var resolvedWindow: ResolvedWindow {

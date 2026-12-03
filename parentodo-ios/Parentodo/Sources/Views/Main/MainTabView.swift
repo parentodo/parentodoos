@@ -36,12 +36,6 @@ struct MainTabView: View {
                 .toolbar(tabBarVisibility, for: .tabBar)
                 .tag(MainTab.home)
 
-            ContentsView()
-                .verticalBarSafeArea()
-                .tabItem { MainTabItem(tab: .contents).label }
-                .toolbar(tabBarVisibility, for: .tabBar)
-                .tag(MainTab.contents)
-
             StatusView()
                 .verticalBarSafeArea()
                 .tabItem { MainTabItem(tab: .status).label }
@@ -105,7 +99,6 @@ private struct MainTabItem {
     private var symbol: String {
         switch tab {
         case .home: "list.bullet.rectangle.portrait"
-        case .contents: "list.bullet"
         case .status: "checkmark.circle"
         case .setting: "slider.horizontal.3"
         }
@@ -114,7 +107,6 @@ private struct MainTabItem {
     private var title: String {
         switch tab {
         case .home: AppStrings.common("tab.home", defaultValue: "Home")
-        case .contents: AppStrings.common("tab.guides", defaultValue: "Guides")
         case .status: AppStrings.common("tab.status", defaultValue: "Status")
         case .setting: AppStrings.common("tab.settings", defaultValue: "Settings")
         }
@@ -123,7 +115,6 @@ private struct MainTabItem {
     private var accessibilityIdentifier: String {
         switch tab {
         case .home: "tab-home"
-        case .contents: "tab-guides"
         case .status: "tab-status"
         case .setting: "tab-settings"
         }

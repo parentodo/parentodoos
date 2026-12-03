@@ -87,24 +87,6 @@ extension HomeView {
         if store.mutationError != nil { store.dismissMutationError() } else { store.dismissLocallyEndedAlert() }
     }
 
-    func guideUpdateAlert<Content: View>(_ content: Content) -> some View {
-        content.rootDialog(
-            guideNoticeDialog, owner: "home.guide-update", isActive: isActive
-        ) { dialog in
-            dialog.modal(dismiss: { dismiss(dialog) }, confirm: {})
-        }
-    }
-
-    private var guideNoticeDialog: HomeDialog? {
-        guard let notice = store.guides?.notice else { return nil }
-        switch notice {
-        case .upgrade(let message):
-            return .guideUpdate(message)
-        case .addedNothing(let endedNotice):
-            return .guideAddNotice(endedNotice)
-        }
-    }
-
     private var lifecycleDialog: HomeDialog? {
         if let message = lifecycleViewModel.errorMessage { return .lifecycleError(message) }
         if lifecycleViewModel.isArchiveConfirmationPresented { return .archive }
@@ -116,8 +98,6 @@ extension HomeView {
         switch dialog {
         case .lifecycleError: lifecycleViewModel.errorMessage = nil
         case .archive: lifecycleViewModel.cancelArchiveConfirmation()
-        case .guideUpdate(let message): store.guides?.dismiss(.upgrade(message))
-        case .guideAddNotice(let notice): store.guides?.dismiss(.addedNothing(notice))
         case .revertIntervalViolation: revertIntervalPrompt = nil
         }
     }
@@ -131,7 +111,7 @@ extension HomeView {
             case let .revertIntervalViolation(prompt):
                 store.confirmRevertAfterIntervalWarning(todoId: prompt.todoId)
                 revertIntervalPrompt = nil
-            case .lifecycleError, .guideUpdate, .guideAddNotice:
+            case .lifecycleError:
                 break
             }
         }
@@ -142,9 +122,6 @@ extension HomeView {
 enum HomeDialog: Equatable {
     case lifecycleError(String)
     case archive
-    case guideUpdate(String)
-    /// A Guide add created no Todo: every item had already ended (S-6), or the add was refused.
-    case guideAddNotice(GuideEndedNotice)
     /// SR-097: undoing a completion would leave the Todo inside its minimum interval.
     case revertIntervalViolation(RevertIntervalPrompt)
 
@@ -160,8 +137,6 @@ enum HomeDialog: Equatable {
         switch self {
         case .lifecycleError: AppStrings.home("home.alert.error.title", defaultValue: "Lifecycle Error")
         case .archive: AppStrings.home("home.alert.archive.title", defaultValue: "Archive Todo")
-        case .guideUpdate: AppStrings.home("home.alert.guide_update.title", defaultValue: "Guide Update")
-        case let .guideAddNotice(notice): notice.title
         case .revertIntervalViolation:
             AppStrings.home("home.alert.revert_interval.title", defaultValue: "Undo Completion")
         }
@@ -169,10 +144,8 @@ enum HomeDialog: Equatable {
 
     private var message: String? {
         switch self {
-        case let .lifecycleError(message), let .guideUpdate(message):
+        case let .lifecycleError(message):
             message.isEmpty ? nil : message
-        case let .guideAddNotice(notice):
-            notice.message
         case .archive:
             AppStrings.home(
                 "home.alert.archive.message",
@@ -193,10 +166,6 @@ enum HomeDialog: Equatable {
         switch self {
         case .lifecycleError:
             return [Self.action(.primary, confirmTitle, id: "home-dialog-lifecycle-error-confirm", dismiss)]
-        case .guideUpdate:
-            return [Self.action(.primary, confirmTitle, id: "home-dialog-guide-update-confirm", dismiss)]
-        case .guideAddNotice:
-            return [Self.action(.primary, confirmTitle, id: "home-dialog-guide-items-ended-confirm", dismiss)]
         case .archive:
             return [
                 Self.action(.cancel, cancelTitle, id: "home-dialog-archive-cancel", dismiss),

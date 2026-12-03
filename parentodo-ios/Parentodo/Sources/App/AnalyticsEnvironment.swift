@@ -16,7 +16,6 @@ extension AnalyticsScreen {
     init(tab: MainTab) {
         switch tab {
         case .home: self = .tabHome
-        case .contents: self = .tabContents
         case .status: self = .tabStatus
         case .setting: self = .tabSettings
         }
@@ -28,7 +27,6 @@ extension AnalyticsScreen {
         case .inviteCodeEntry: self = .onboardingInviteCodeEntry
         case .childCount: self = .onboardingChildCount
         case .childProfile: self = .onboardingChildProfile
-        case .guideSelection: self = .onboardingGuideSelection
         }
     }
 }

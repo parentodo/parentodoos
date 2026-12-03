@@ -625,7 +625,7 @@ Phase 5: 결정 관문 — T3 와 유료화
 - 앱에 Todo 삭제 UI 가 없다. 이 글을 쓸 때 ViewModel 에 호출처 없는 삭제 확인 함수(requestSoftDeleteConfirmation, requestPermanentDeleteConfirmation)가 남아 있었고, verify-todo-lifecycle 기능 문서는 Sources 에 없는 todo-delete-button 을 적었다. fix/todo-delete-dead-path 가 죽은 코드를 지우고 문서를 고쳤다. scripts/verify/verify-skill-ids.test.js 가 같은 어긋남을 막는다.
 - Todo 편집 경로에 과거 하한이 없다. TodoUpdateMutationValidator 는 창 순서만 보고, firestore.rules 의 validTodoDetailsUpdate·validCustomTodoScheduleFields(630-651행)에 request.time 비교가 없다. 버그 장부의 Q-01 잔여 항목과 같다.
 - 서버의 일정 이동 하한은 UTC-12 날짜다(lifecycle-shift.js:155-159). 이 문장은 2026-11-24 기준이다. Q-03 이후 서버는 요청의 time_zone 날짜를 쓰고(chain-shift.js:148), zone이 없는 요청만 이 하한을 쓴다. 버그 장부의 Q-03 항목과 같다.
-- 확인 없이 지나는 보관 세 길: 선택 모드 일괄 보관(HomeView+Selection.swift:58-62), 구성원 보관(SettingSections.swift:113-118), Guide 제거(SettingSections.swift:203-210). 보관은 되돌릴 수 있지만, 흐름 모드에서 "파괴적 명령 앞 확인"을 강제하려면 무엇이 확인 대상인지 먼저 정해야 한다.
+- 확인 없이 지나는 보관 세 길: 선택 모드 일괄 보관(HomeView+Selection.swift:58-62), 구성원 보관(SettingSections.swift:113-118), Guide 제거(SettingSections.swift, S5에서 삭제). 보관은 되돌릴 수 있지만, 흐름 모드에서 "파괴적 명령 앞 확인"을 강제하려면 무엇이 확인 대상인지 먼저 정해야 한다.
 
 ### 12.9 L4 에 남은 오너 결정
 - 흐름 범위: (가) 탭 순서·숨김만 (나) + Home 진입 화면·선택 화면 생략 (다) + 온보딩 선택 단계 위치 (라) 자유 흐름 그래프.

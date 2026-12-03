@@ -11,7 +11,6 @@ struct AnalyticsScreenMappingTests {
             #expect(screen.rawValue.hasPrefix("tab_"), "\(screen.rawValue) for \(tab)")
         }
         #expect(AnalyticsScreen(tab: .home) == .tabHome)
-        #expect(AnalyticsScreen(tab: .contents) == .tabContents)
         #expect(AnalyticsScreen(tab: .status) == .tabStatus)
         #expect(AnalyticsScreen(tab: .setting) == .tabSettings)
     }

@@ -46,7 +46,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
   실제 Repository 생성, 인증된 가족, 서버 문서와 Store의 authoritative Todo 반영,
   같은 구독 재시도 시 구독 1개·항목 수 유지와 필드 보존을 단언한다.
   동일 파일 앞쪽 `TodoRepositoryGuideCreationIntegrationTests`는 이름과 달리 구독 해제 Mock 테스트다.
-- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:137`:
+- `Views/Contents/GuideDetailView.swift` (S5에서 삭제):
   `saveGuide()`가 `store.createFromGuide`를 호출하고 성공 수·오류 상태를 표시한다.
 
 **더할 것:**
@@ -142,7 +142,7 @@ Custom Todo는 같은 파일에서 +1일·+1주·+1개월의 합산 기간도 �
 
 기존 근거:
 
-- `parentodo-ios/ParentodoTests/NewEditPersistenceTests.swift:64`
+- `parentodo-ios/ParentodoTests/NewEditPersistenceTests.swift:41`
   `saveBatchesMultipleChildren`: 자녀 2명의 ID를 직접 선택 상태에 넣고 Mock 호출 인자를 단언한다.
   실제 선택 컨트롤, 두 문서 저장, listener, Home은 거치지 않는다.
 - `parentodo-ios/ParentodoTests/CustomTodoCreationSubjectPersistenceTests.swift:7`:
@@ -210,10 +210,10 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 - `parentodo-ios/ParentodoTests/StatusPeriodPastWindowCompletionTests.swift:53`:
   과거 창 Todo를 오늘 완료하면 Reschedule에서 빠지고, 이번 주 전체·Member·Guide 통계가
   1/1·100%가 되는 것을 Mock 저장 경로로 검증한다. 수행일 생략 시 원래 창 기준도 다룬다.
-- `parentodo-ios/Parentodo/Sources/Views/Status/StatusView.swift:5,57,93,110`:
+- `parentodo-ios/Parentodo/Sources/Views/Status/StatusView.swift` (S5에서 Guide 통계 제거):
   기본 이번 달, Store의 퍼센트·Member 통계·전체 availableGuides의 Guide 통계를 직접 사용한다.
   별도 StatusViewModel 테스트를 이 화면 연결의 증거로 세지 않는다.
-- `parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift:154`:
+- `parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift:142`:
   Status 화면의 이미지 생성 테스트이며 실제 수치·칩 조작 검증과 구분한다.
 
 **더할 것:**
@@ -251,7 +251,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
   실제 생성 후 `ProjectionFixtureSupport.patch`로 해제 상태를 직접 만들고 재생성한다.
   구독 1개, 누락 Todo 보충, v2 버전 유지의 단언이 있다.
   앱 해제 operation의 실제 실행은 이 테스트가 증명하지 않는다.
-- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:23`:
+- `Views/Contents/GuideDetailView.swift` (S5에서 삭제):
   활성 구독이 없는 자녀를 다시 선택하는 화면 경계다.
 
 **더할 것:**

@@ -32,7 +32,6 @@ struct RootView: View {
             case .onboarding:
                 OnboardingFlowView(
                     onboardingService: familyOnboardingService,
-                    familyDataStore: familyDataStore,
                     inviteToken: resolvedInvite?.token,
                     inviteFamilyId: resolvedInvite?.familyId
                 )

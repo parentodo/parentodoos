@@ -39,7 +39,6 @@ const SESSION_SIGN_OUT_CALLERS = {
 const PRESENTATION_MARKERS = [".sheet(", ".fullScreenCover(", ".popover(", "navigationDestination(", "NavigationLink {", "NavigationLink(destination:"];
 const UNTRACKED_PRESENTATIONS = {
   "Views/Onboarding/ChildProfileView.swift": "the date picker is a control inside the form, not a screen",
-  "Views/Onboarding/TodoSetSelectionView.swift": "the preview uses an inline conditional, so no presentation is tracked",
   "Views/Setting/SettingPresentationModifiers.swift": "the share sheet is a system activity sheet, not a screen",
 };
 

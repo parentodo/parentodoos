@@ -15,8 +15,7 @@ struct OnboardingFlowViewExtendedRenderTests {
                 familyRepository: MockFamilyRepository(),
                 userRepository: MockUserRepository(),
                 store: store
-            ),
-            familyDataStore: store
+            )
         )
     }
 
@@ -35,7 +34,6 @@ struct OnboardingFlowViewExtendedRenderTests {
                 userRepository: MockUserRepository(),
                 store: store
             ),
-            familyDataStore: store,
             inviteToken: "test-token",
             inviteFamilyId: "test-fam"
         )
@@ -71,28 +69,6 @@ struct OnboardingScreenRenderTests {
         #expect(image != nil)
     }
 
-    @Test("renders guide selection screen")
-    @MainActor func renderGuideSelection() {
-        let state = OnboardingState()
-        state.selectChildCount(1, isTwins: false)
-        state.children = [
-            Child(
-                name: "Avery",
-                birthday: "2024/01/15",
-                gender: .unknown,
-                avatarStyle: .baby
-            )
-        ]
-
-        let view = GuideSelectionView(
-            state: state,
-            guides: FamilyDataStore().guides,
-            onBack: {},
-            onComplete: {}
-        )
-        let image = RenderTestHelpers.renderHierarchy(view)
-        #expect(image != nil)
-    }
 }
 
 // MARK: - NewEditView Extended Render Tests

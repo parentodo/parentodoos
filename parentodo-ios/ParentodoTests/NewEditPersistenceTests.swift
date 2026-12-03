@@ -38,29 +38,6 @@ struct NewEditPersistenceTests {
         return store
     }
 
-    private func makeGuideRecord(
-        id: String = "guide-1",
-        sourceGuideId: String = "kr_birth_preparation",
-        memberIds: [String] = ["child-1"]
-    ) -> GuideRecord {
-        GuideRecord(
-            id: id, sourceGuideId: sourceGuideId,
-            anchorType: .birthDate,
-            subscriptions: memberIds.map { memberId in
-                GuideSubscription(
-                    id: "\(id):\(memberId)",
-                    guideId: sourceGuideId,
-                    subjectMemberId: memberId,
-                    anchorRef: AnchorRef(ownerMemberId: memberId, kind: .birthDate),
-                    guideVersion: 1,
-                    startedAt: Date(timeIntervalSince1970: 0)
-                )
-            }
-        )
-    }
-
-    // MARK: - Guide Selection
-
     @Test func saveBatchesMultipleChildren() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -228,29 +205,6 @@ struct NewEditPersistenceTests {
         #expect(mockRepo.createCustomTodosCalled == false)
         #expect(vm.extendedMemberError == "Add the extended member label or clear it before saving.")
         #expect(vm.saveError == "Add the extended member label or clear it before saving.")
-    }
-    @Test func saveWithGuidePassesNilGuideId() async {
-        let mockRepo = MockTodoRepository()
-        let store = makeStore(mockRepo: mockRepo)
-        let guide = makeGuideRecord()
-        store.activeGuides = [guide]
-        store.familyId = "test-family"
-
-        // The May 2026 window must still lie ahead of the form's today (SR-074).
-        let vm = NewEditViewModel(store: store, today: Date(timeIntervalSince1970: 1_777_636_800))
-        vm.title = "Guide Todo"
-        vm.selectGuide(guide.id)
-        vm.selectChip(.month(year: 2026, month: 5))
-        vm.selectPortion(.mid)
-
-        let result = await vm.validateAndSave()
-
-        // A Guide only picks the subject here. The row is a custom Todo, and a custom Todo
-        // owns no schedule rule or anchor, so it must not claim guide ownership.
-        #expect(result == .success)
-        #expect(vm.saveError == nil)
-        #expect(mockRepo.createCustomTodosCalled == true)
-        #expect(mockRepo.capturedCustomTodoGuideId == nil)
     }
     @Test func saveWithoutGuidePassesNilGuideId() async {
         let mockRepo = MockTodoRepository()

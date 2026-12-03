@@ -292,7 +292,7 @@ to: /\ guideCreated' = {i \in 1..Len(items) : today <= items[i].start}
 
 invariant: GuideAddCountMatches
 pass: selection
-why: the saved count uses window_start < today (GuideDetailView.swift:90 today; Q-11)
+why: the saved count uses window_start < today (the Guide preview's save path, now GuideService; Q-11)
 file: FuzzyDateScheduler.tla
 from: /\ guideSaved' = Cardinality({i \in 1..Len(items) : ~(items[i].end < today)})
 to: /\ guideSaved' = Cardinality({i \in 1..Len(items) : ~(items[i].start < today)})

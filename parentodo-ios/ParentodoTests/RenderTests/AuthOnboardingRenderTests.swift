@@ -93,8 +93,7 @@ struct OnboardingFlowViewRenderTests {
                 familyRepository: family,
                 userRepository: user,
                 store: store
-            ),
-            familyDataStore: store
+            )
         )
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
@@ -114,8 +113,7 @@ struct OnboardingFlowViewStepsRenderTests {
                 familyRepository: family,
                 userRepository: user,
                 store: store
-            ),
-            familyDataStore: store
+            )
         )
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
@@ -132,7 +130,6 @@ struct OnboardingFlowViewStepsRenderTests {
                 userRepository: user,
                 store: store
             ),
-            familyDataStore: store,
             inviteToken: "test-token",
             inviteFamilyId: "test-family"
         )

@@ -41,8 +41,6 @@ struct LayoutMarginInvariantTests {
     enum Screen: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case childCount = "child count"
         case childProfile = "child profile"
-        case guideSelection = "guide selection"
-        case guideSelectionNothingChosen = "guide selection, nothing chosen"
 
         var testDescription: String { rawValue }
 
@@ -55,21 +53,6 @@ struct LayoutMarginInvariantTests {
                 return AnyView(ChildCountView(state: state, parentName: .constant(""), onBack: {}))
             case .childProfile:
                 return AnyView(ChildProfileView(state: state, onBack: {}))
-            case .guideSelection, .guideSelectionNothingChosen:
-                state.children = [
-                    Child(name: "Avery", birthday: "2024/01/15", gender: .unknown, avatarStyle: .baby)
-                ]
-                if self == .guideSelection {
-                    state.selectedGuides = Set(GuideLoader.loadAll().prefix(1).map(\.id))
-                }
-                return AnyView(
-                    GuideSelectionView(
-                        state: state,
-                        guides: FamilyDataStore().guides,
-                        onBack: {},
-                        onComplete: {}
-                    )
-                )
             }
         }
     }

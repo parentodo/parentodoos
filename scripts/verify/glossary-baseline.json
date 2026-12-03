@@ -81,17 +81,9 @@
       "count": 1,
       "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
     },
-    "parentodo-ios/Parentodo/Sources/Views/Onboarding/TodoSetSelectionView.swift": {
-      "count": 1,
-      "reason": "File name TodoSetSelectionView.swift predates the Guide term; rename to GuideSelectionView with its references."
-    },
     "parentodo-ios/Parentodo/Sources/Views/Setting/SortSettingsView.swift": {
       "count": 6,
       "reason": "byAssignee sort case and its \"By Assignee\" fallback text; rename to byMember together with the catalog key and accessibility id."
-    },
-    "parentodo-ios/Parentodo/Sources/Views/Shared/GuideTodoTitlePreview.swift": {
-      "count": 13,
-      "reason": "Preview helper still carries template/todoSet words in identifiers; rename with the HardcodedData family."
     },
     "parentodo-ios/Parentodo/Sources/Views/Shared/ImageAsset.swift": {
       "count": 12,
@@ -164,14 +156,6 @@
     "scripts/verify/arch-ratchet-baseline.json": {
       "count": 1,
       "reason": "Fixture and baseline text that names an existing file, KoreanTemplates.swift; the file is baselined in glossary-baseline.json and goes with it"
-    },
-    "scripts/verify/check-ios-source-scans.js": {
-      "count": 1,
-      "reason": "Existing app file name Views/Onboarding/TodoSetSelectionView.swift, listed in the analytics allowlist moved here from AnalyticsCoverageTests.swift; fix when the view is renamed and lower the count."
-    },
-    "scripts/verify/check-ios-source-scans.test.js": {
-      "count": 1,
-      "reason": "Existing app file name Views/Onboarding/TodoSetSelectionView.swift in the pin of the analytics allowlist of check-ios-source-scans.js; fix with that entry when the view is renamed."
     },
     "scripts/verify/check-siri-dialogs.test.js": {
       "count": 9,
