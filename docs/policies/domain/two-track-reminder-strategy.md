@@ -7,7 +7,7 @@
 
 기간·이동 규칙은 [[policies/domain/schedule-shift-rules]], 구현 참조는 [[policies/domain/fuzzy-date-algorithm]]을 따른다. 이 문서는 이미 계산된 Todo의 `windowStart`, `windowEnd`, `taskType`, `status`를 알림 요청으로 바꾸는 경로를 설명한다. 개별 알림과 브리핑은 원격 서버 push가 아니라 iOS 로컬 알림이다.
 
-> **v1 보류 (2026-12-03):** Track 1은 Guide 항목의 `taskType`이 `hard_legal_deadline` 또는 `daily_recurring_habit`일 때만 나온다. v1에는 신규 Guide Todo의 도달 경로가 없으므로 v1 신규 가족은 브리핑(Track 2) 알림만 받는다. Track 1 경로는 이미 있는 legacy Guide Todo에만 남는다. 결정 기록은 [[figma-sync/decisions/D-37-guide-parked-v1]]에 있다.
+> **v1 보류 (2026-12-03):** Track 1 알림은 Guide 항목에만 나온다(직접 분류 또는 Track 2에서의 승격). v1에는 신규 Guide Todo의 도달 경로가 없으므로 v1 신규 가족은 브리핑(Track 2) 알림만 받는다. Track 1 경로는 이미 있는 legacy Guide Todo에만 남는다. 결정 기록은 [[figma-sync/decisions/D-37-guide-parked-v1]]에 있다.
 
 `RescheduleCoordinator.performReschedule`은 활성 Todo를 선택하고 유형 분류와 승격 판정을 수행한다. 각 스케줄러가 만든 `NotificationDescriptor`를 `SlotAllocator`에 전달한 뒤, `NotificationScheduling` 경계에서 추가·제거한다. 실제 OS 연결은 `LiveNotificationCenter`가 담당한다. descriptor 생성은 화면 표시나 잠금 화면 전달 성공과 같지 않다.
 

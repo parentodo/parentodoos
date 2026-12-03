@@ -210,7 +210,7 @@
 
 ## C. anchor
 
-> **v1 보류 (2026-12-03):** 신규 Guide Todo는 v1에 도달 경로가 없다. 이 절의 규칙은 이미 있는 legacy Guide Todo에만 적용된다.
+> **v1 보류 (2026-12-03):** 신규 Guide Todo는 v1에 도달 경로가 없다. 이 절의 규칙은 이미 있는 legacy Guide Todo의 anchor 재계산과 이동에 적용된다. SR-029처럼 Guide 추가 시점을 다루는 규칙은 v1에 호출 경로가 없다.
 
 ### SR-020 anchor 종류와 출처
 
