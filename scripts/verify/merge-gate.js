@@ -23,7 +23,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { afterFor, neededRows, GATES, classify } = require("./diff-risk.js");
+const { afterFor, neededRows, GATES, classify, HARNESS_BUILD_ROW, HARNESS_BUILD_NEEDS } = require("./diff-risk.js");
 const { changedPaths, symlinks } = require("./lib/changed-paths.js");
 const gateRecord = require("./lib/gate-stamp.js");
 const impact = require("./lib/impact-manifest.js");
@@ -91,27 +91,32 @@ function raiseForDocs(cwd, base, head, plan) {
   plan.lines = plan.lines.filter((line) => !line.startsWith("STEP=")).map((line) => (line.startsWith("TIER=") ? "TIER=T3" : line.startsWith("GATE=") ? "GATE=" + plan.gate : line.startsWith("ACCEPTS=") ? "ACCEPTS=" + plan.accepts.join(",") : line.startsWith("REASON=") ? "REASON=" + plan.reason : line));
 }
 
-const harnessRows = (baseSha) => GATES.harness.map((row) => row.replace("{base}", baseSha));
+const harnessRows = (baseSha, changed = []) => {
+  const rows = GATES.harness.map((row) => row.replace("{base}", baseSha));
+  if (changed.some((file) => HARNESS_BUILD_NEEDS.test(file))) rows.push(HARNESS_BUILD_ROW);
+  return rows;
+};
 
-// The gate each track runs. A is the identity: the tier tool's product gate stands. B runs the harness rows. MIXED keeps
-// the product rows it computed and runs the harness rows before them.
+// The gate each track runs. A is the identity: the tier tool's product gate stands. B runs the harness rows and, when it
+// touches the build orchestration, the unit build. MIXED keeps the product rows it computed and runs the harness rows
+// before them.
 const TRACK_PLANS = {
   A: () => {},
-  B: (plan, baseSha) => {
+  B: (plan, baseSha, changed) => {
     plan.gate = "harness";
     plan.accepts = ACCEPTS.harness;
-    plan.steps = harnessRows(baseSha);
+    plan.steps = harnessRows(baseSha, changed);
   },
-  MIXED: (plan, baseSha) => {
+  MIXED: (plan, baseSha, changed) => {
     plan.gate = "harness";
     plan.accepts = ACCEPTS.harness;
-    plan.steps = [...new Set([...harnessRows(baseSha), ...plan.steps])];
+    plan.steps = [...new Set([...harnessRows(baseSha, changed), ...plan.steps])];
   },
 };
 
 // The plan's printed lines must name the gate the plan runs, not the tier tool's answer it replaced.
-function applyTrack(plan, baseSha) {
-  TRACK_PLANS[plan.track](plan, baseSha);
+function applyTrack(plan, baseSha, changed) {
+  TRACK_PLANS[plan.track](plan, baseSha, changed);
   if (plan.track === "A") return;
   plan.lines = plan.lines.filter((line) => !line.startsWith("STEP=")).map((line) =>
     line.startsWith("GATE=") ? "GATE=" + plan.gate
@@ -160,7 +165,7 @@ function planOf(cwd, base, head, { manifest = false } = {}) {
   // earlier landing already gated. A short gate's rows come from the tier tool and are already its own.
   const changed = changedPaths({ root: cwd, from: baseSha + ".." + headSha });
   if (!SHORT.includes(plan.gate)) plan.steps = neededRows(plan.steps, changed);
-  applyTrack(plan, baseSha);
+  applyTrack(plan, baseSha, changed);
   // The impact target manifest is evidence, never admission: the CLI asks for it explicitly, and a tool that cannot
   // build it leaves the admission plan as it was.
   if (manifest) {

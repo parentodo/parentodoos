@@ -64,12 +64,18 @@ const FULL = [
 
 // The harness rows. A change to the gate or its scripts must not be able to weaken the check that judges it: the base
 // commit's own supervisor and pin tests run on the head tree, every check runs, and every script test runs with no stamp
-// skip. {base} is the range's base sha.
+// skip. {base} is the range's base sha. The first row is a separate entry point so a lane that edits the supervisor
+// cannot neuter it: it extracts and runs the base copy (docs/plans/process/build-process-two-track-2026-12-02.md).
 const HARNESS = [
-  "node scripts/verify/two-track-gate.js --base-check {base} HEAD",
+  "node scripts/verify/two-track-base-check.js {base} HEAD",
   "PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all",
   "PARENTODO_HARNESS_GATE=1 scripts/verify/preflight-doctor.sh --script-tests",
 ];
+
+// A build-orchestration change is the one product row the design keeps for a harness range: a B change to scripts/build
+// still runs the unit build. merge-gate.js appends it when the range touches that folder.
+const HARNESS_BUILD_ROW = "~/.local/bin/buildslot scripts/local-build.sh --gate --phase unit";
+const HARNESS_BUILD_NEEDS = /^scripts\/build\//;
 
 // The run-checks.sh rows: every git-hook check on the tree that lands, less the ones another row of the tier runs
 // (verify-arch.sh: 10, 11, 14, 15; the functions phase of the full local-build row: 50). hook-tiers.test.js computes
@@ -310,7 +316,7 @@ function changedPaths(range, cwd) {
   return lister.changedPaths({ root: cwd, from: range });
 }
 
-module.exports = { classify, tierOf, changedPaths, afterFor, neededRows, GATES, RANK };
+module.exports = { classify, tierOf, changedPaths, afterFor, neededRows, GATES, RANK, HARNESS_BUILD_ROW, HARNESS_BUILD_NEEDS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

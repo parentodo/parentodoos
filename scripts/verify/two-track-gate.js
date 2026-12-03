@@ -1,19 +1,17 @@
 #!/usr/bin/env node
-// The base supervisor of the two-track gate, live: it is the first harness row, so every harness landing runs the base
-// commit's own classifier and pin tests on the head tree, refuses a head plan cheaper than its base (TRACK-SELF), and
-// can write a range-bound harness record with the impact manifest. The base tools are extracted with git archive; they
-// judge the head worktree because they run with its cwd and GIT_NO_REPLACE_OBJECTS=1.
+// The base supervisor of the two-track gate. A harness landing runs the base commit's own classifier and pin tests on
+// the head tree, refuses a head plan cheaper than its base (TRACK-SELF), and can write a range-bound harness record with
+// the impact manifest. The base tools are extracted with git archive; they judge the head worktree because they run with
+// its cwd and GIT_NO_REPLACE_OBJECTS=1.
 // The base plan is the floor: the head may add rows, never drop one, and may not lower its tier or gate. A head at the
 // harness gate may replace the base's product rows with the harness rows, but a base that already names harness keeps
-// the exact row check. Until the supervisor itself and these pins land on the base, --base-check judges a harness
-// landing with the head's rules once, and says BOOTSTRAP= so the exception is visible.
+// the exact row check. The harness row invokes this tool through two-track-base-check.js, which runs the BASE copy of
+// this file; only a base that predates the harness gate falls back to the head's rules, behind a BOOTSTRAP line.
 //   node scripts/verify/two-track-gate.js --plan <base> <head>      base and head plans, TRACK-SELF pass or fail
 //   node scripts/verify/two-track-gate.js --pins <base> <head>      the base's pin tests, run one at a time on the head
-//   node scripts/verify/two-track-gate.js --check <base> <head>     plan and pins; exit 1 on either
+//   node scripts/verify/two-track-gate.js --check <base> <head>     the base pins, then the plan; exit 1 on either
 //   node scripts/verify/two-track-gate.js --manifest <base> <head>  print the canonical manifest JSON and IMPACT=<sha>
 //   node scripts/verify/two-track-gate.js --stamp <base>            --check on HEAD, then the harness record
-//   node scripts/verify/two-track-gate.js --base-check <base> <head>  the pins, then the base supervisor's own plan;
-//                                                                   the head's plan once if the base predates harness
 "use strict";
 const fs = require("node:fs");
 const os = require("node:os");
@@ -175,15 +173,7 @@ function runPlan(root, base, head, copy) {
   return { ok: true, lines, base: basePlan, head: headPlan, baseMerge, headMerge };
 }
 
-// The base commit's own supervisor, from the copy: its plan is the authority once the base knows the harness gate.
-function runBaseSupervisor(root, copy, baseSha, headSha) {
-  const tool = path.join(copy, "scripts/verify/two-track-gate.js");
-  if (!fs.existsSync(tool)) return { ok: false, lines: [], error: "the base " + baseSha.slice(0, 12) + " has no scripts/verify/two-track-gate.js" };
-  const run = spawnSync(process.execPath, [tool, "--plan", baseSha, headSha], { cwd: root, env: GIT_ENV, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const lines = run.stdout.split("\n").filter(Boolean);
-  return { ok: run.status === 0, lines, error: run.status === 0 ? null : firstLine(run.stderr) || "the base supervisor refused the plan" };
-}
-
+// The base commit's own pin tests, run one at a time on the head tree. The base copy is the evidence, not the head's.
 function runPins(root, copy) {
   const lines = [];
   const env = { ...GIT_ENV, PARENTODO_PIN_ROOT: root };
@@ -239,9 +229,9 @@ function prepare(root, base, head) {
 function main(argv) {
   const [mode, ...rest] = argv;
   const root = process.cwd();
-  const need = { "--plan": 2, "--pins": 2, "--check": 2, "--manifest": 2, "--stamp": 1, "--base-check": 2 }[mode];
+  const need = { "--plan": 2, "--pins": 2, "--check": 2, "--manifest": 2, "--stamp": 1 }[mode];
   if (!need || rest.length !== need) {
-    console.error("usage: two-track-gate.js --plan <base> <head> | --pins <base> <head> | --check <base> <head> | --manifest <base> <head> | --stamp <base> | --base-check <base> <head>");
+    console.error("usage: two-track-gate.js --plan <base> <head> | --pins <base> <head> | --check <base> <head> | --manifest <base> <head> | --stamp <base>");
     return 2;
   }
   const prepared = prepare(root, rest[0], mode === "--stamp" ? "HEAD" : rest[1]);
@@ -262,27 +252,14 @@ function main(argv) {
       }
       return 0;
     }
-    // The harness gate's first row: the base's pins, then the base's own supervisor. A base that predates the harness
-    // gate cannot judge a harness plan, so the head's rules may judge it once, behind a loud BOOTSTRAP line.
-    if (mode === "--base-check") {
+    // --check runs the base expectations first; the plan decides after them, so a base pin always runs.
+    if (mode === "--check") {
       const pins = runPins(root, copy.dir);
       for (const line of pins.lines) console.log(line);
       if (!pins.ok) {
         console.error(pins.error);
         return 1;
       }
-      const baseRun = runBaseSupervisor(root, copy.dir, baseSha, headSha);
-      for (const line of baseRun.lines) console.log(line);
-      if (baseRun.ok) return 0;
-      const headPlan = runPlan(root, baseSha, headSha, copy.dir);
-      if (headPlan.ok) {
-        for (const line of headPlan.lines) console.log(line);
-        console.log("BOOTSTRAP=the base " + baseSha.slice(0, 12) + " predates the harness gate; this landing is judged by the head supervisor once");
-        return 0;
-      }
-      console.error(baseRun.error);
-      console.error(headPlan.error);
-      return 1;
     }
     if (mode === "--stamp" && git(root, ["merge-base", "--is-ancestor", baseSha, headSha], true) === null) {
       return refuse("the base " + baseSha.slice(0, 12) + " is not an ancestor of HEAD, so this is not a fast-forward range");
@@ -298,6 +275,7 @@ function main(argv) {
       return refuse("a harness record needs the head plan to be track B, and this head plans " + plan.head.track, "land the range as product through the product gate, or plan it as B at the head, then rerun");
     }
     if (mode === "--plan") return 0;
+    if (mode === "--check") return 0;
     if (mode === "--manifest") {
       let built;
       try {
@@ -339,6 +317,6 @@ function main(argv) {
   }
 }
 
-module.exports = { FROZEN_RUNNERS, BASE_PINS, ARCHIVE_PATHS };
+module.exports = { FROZEN_RUNNERS, BASE_PINS, ARCHIVE_PATHS, prepare, runPlan };
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

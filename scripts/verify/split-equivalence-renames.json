@@ -1426,5 +1426,12 @@
     "to": "completeOnboardingCreatesFamilyWithoutGuideTodos",
     "reason": "S5: the test now pins that onboarding prepares the family context and creates no Guide Todos; the old name described the only surviving half.",
     "commit": "d30d2a43e"
+  },
+  {
+    "file": "scripts/verify/two-track-gate.test.js",
+    "from": "js: --base-check runs the base pins and the base supervisor, and bootstraps a base that predates harness",
+    "to": "js: the harness row runs the base supervisor, and a base that knows harness is final",
+    "reason": "The pre-review attack moved the harness row to two-track-base-check.js, which runs the base copy of the supervisor; the test now pins that entry point and its final refusal for a base that knows harness.",
+    "commit": "0000000"
   }
 ]

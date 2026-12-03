@@ -9,7 +9,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { sealedEnv } = require("../build/lib/test-env");
-const { GATES, neededRows } = require("./diff-risk");
+const { GATES, neededRows, HARNESS_BUILD_ROW } = require("./diff-risk");
 const { planOf, recordStamp } = require("./merge-gate");
 const { planTrackProblem } = require("./gate-runner");
 const gateStamp = require("./lib/gate-stamp");
@@ -46,11 +46,21 @@ test("a B range plans the harness gate, every harness row with the base sha, and
   assert.equal(plan.gate, "harness");
   assert.deepEqual(plan.accepts, ["harness"]);
   assert.deepEqual(plan.steps, harnessRows(base));
-  assert.ok(plan.steps.includes("node scripts/verify/two-track-gate.js --base-check " + base + " HEAD"), plan.steps.join("\n"));
+  assert.ok(plan.steps.includes("node scripts/verify/two-track-base-check.js " + base + " HEAD"), plan.steps.join("\n"));
   assert.deepEqual(plan.steps.filter((row) => GATES.full.includes(row)), []);
   assert.ok(plan.lines.includes("GATE=harness"), plan.lines.join("\n"));
   assert.ok(plan.lines.includes("TRACK=B"), plan.lines.join("\n"));
   assert.deepEqual(plan.lines.filter((line) => line.startsWith("STEP=")), [], "a stale short-gate STEP line survived");
+});
+
+test("a B range that changes the build orchestration also runs the unit build", () => {
+  const repo = repoWithLane(["scripts/build/local-build.sh"]);
+  git(repo, "checkout", "-q", "lane");
+  const plan = planOf(repo, baseSha(repo), "HEAD");
+  assert.equal(plan.track, "B");
+  assert.equal(plan.gate, "harness");
+  assert.ok(plan.steps.includes(HARNESS_BUILD_ROW), plan.steps.join("\n"));
+  assert.match(HARNESS_BUILD_ROW, /\s--gate(\s|$)/);
 });
 
 test("a MIXED range runs the harness rows first, then the product rows, deduplicated", () => {
@@ -132,10 +142,41 @@ test("a harness run cannot use a lane stamp to skip the script tests", (t) => {
 
   run();
   assert.equal(count(), 1);
+  assert.ok(fs.existsSync(path.join(root, ".git", "parentodo-script-tests.closure")), "the first pass wrote no closure record");
   const lane = run({ MERGE_GATE: "true" });
   assert.equal(count(), 1, "the lane stamp did not stop a second run: " + lane);
   assert.match(lane, /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
+  // Remove the bare stamp, so only the closure record could excuse a run. The harness row must ignore it too.
+  fs.rmSync(path.join(root, ".git", "parentodo-script-tests.stamp"));
+  const closureOnly = run({ PARENTODO_HARNESS_GATE: "1" });
+  assert.equal(count(), 2, "the harness gate trusted the closure record: " + closureOnly);
   const harness = run({ MERGE_GATE: "true", PARENTODO_HARNESS_GATE: "1" });
-  assert.equal(count(), 2, "the harness gate skipped the suite on the lane stamp: " + harness);
+  assert.equal(count(), 3, "the harness gate skipped the suite on the lane stamp: " + harness);
   assert.match(harness, /record: script_tests warn true false 1 script test files pass none/);
+});
+
+test("preflight-doctor --script-tests runs the suite and refuses a failing one", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-doctor-suite-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  fs.mkdirSync(path.join(root, "scripts"));
+  const runs = path.join(root, ".git", "runs");
+  fs.writeFileSync(path.join(root, "scripts", "pass.test.js"), 'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("ok", () => {});\n');
+  const doctor = () => spawnSync("bash", [path.join(__dirname, "preflight-doctor.sh"), "--script-tests"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 300000,
+    env: sealedEnv({ RUNS_FILE: runs, PREFLIGHT_JSON_PATH: path.join(root, "preflight.json"), PARENTODO_SCRIPT_TESTS_STAMP: path.join(root, ".git", "stamp") }),
+  });
+
+  const good = doctor();
+  assert.equal(good.status, 0, good.stdout + good.stderr);
+  assert.match(good.stdout, /script tests pass \(1 files\)/);
+  assert.equal(fs.readFileSync(runs, "utf8").trim().split("\n").length, 1);
+
+  fs.writeFileSync(path.join(root, "scripts", "fail.test.js"), 'require("node:test")("bad", () => { throw new Error("x"); });\n');
+  const bad = doctor();
+  assert.equal(bad.status, 2, bad.stdout + bad.stderr);
+  assert.match(bad.stdout, /status=refused/);
+  assert.match(bad.stdout, /script tests/);
 });
