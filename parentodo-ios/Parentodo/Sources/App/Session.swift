@@ -34,11 +34,11 @@ final class SessionGraph {
             userRepository: userRepository,
             store: store
         )
-        loginViewModel = LoginViewModel(
+        loginViewModel = LoginViewModel(signIn: SignInService(
             authRepository: authRepository,
             userRepository: userRepository,
             session: session
-        )
+        ))
     }
 
     static func live(

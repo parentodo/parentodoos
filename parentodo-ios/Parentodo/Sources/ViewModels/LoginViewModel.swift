@@ -25,19 +25,6 @@ final class LoginViewModel {
         self.signIn = signIn
     }
 
-    /// App/Session.swift builds the login screen from repositories until train 5 lands (guide park S3c).
-    convenience init(
-        authRepository: AuthRepositoryProtocol,
-        userRepository: UserRepositoryProtocol,
-        session: SessionSigningOut
-    ) {
-        self.init(signIn: SignInService(
-            authRepository: authRepository,
-            userRepository: userRepository,
-            session: session
-        ))
-    }
-
     var isAuthenticated: Bool { authResult != nil }
 
     // MARK: - Sign In Methods

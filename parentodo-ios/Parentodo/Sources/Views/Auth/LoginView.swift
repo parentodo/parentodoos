@@ -21,11 +21,6 @@ struct LoginView: View {
         self.viewModel = viewModel
     }
 
-    /// App/RootView.swift passes the repository until train 5 lands (guide park S3c).
-    init(viewModel: LoginViewModel, authRepository _: AuthRepositoryProtocol) {
-        self.init(viewModel: viewModel)
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             header
