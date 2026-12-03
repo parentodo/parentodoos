@@ -227,6 +227,16 @@ function main(argv) {
       const problem = checkoutProblem(root, mode, headSha);
       if (problem) return refuse(problem);
     }
+    // --pins is the base expectations alone; a range whose plan is MIXED still has pins worth running.
+    if (mode === "--pins") {
+      const pins = runPins(root, copy.dir);
+      for (const line of pins.lines) console.log(line);
+      if (!pins.ok) {
+        console.error(pins.error);
+        return 1;
+      }
+      return 0;
+    }
     if (mode === "--stamp" && git(root, ["merge-base", "--is-ancestor", baseSha, headSha], true) === null) {
       return refuse("the base " + baseSha.slice(0, 12) + " is not an ancestor of HEAD, so this is not a fast-forward range");
     }

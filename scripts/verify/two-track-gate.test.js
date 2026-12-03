@@ -172,6 +172,13 @@ test("--pins runs the base pin files against the head tree, and the head's edit 
   assert.match(still.stdout, /^PINS=pass$/m);
 });
 
+test("--pins does not need a passing plan: a MIXED range still runs the base pins", (t) => {
+  const mixed = fixture(t, { basePlan: { track: "MIXED" }, headPlan: { track: "MIXED" } });
+  const result = run(mixed.dir, "--pins", mixed.base, mixed.head);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^PINS=pass$/m);
+});
+
 test("--pins refuses a missing base pin, --check runs both, and --manifest writes nothing", (t) => {
   const missing = fixture(t, { missingPin: "scripts/verify/track.test.js" });
   const absent = run(missing.dir, "--pins", missing.base, missing.head);
