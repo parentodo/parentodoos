@@ -297,13 +297,29 @@ script_tests_digest_inputs() {
 
 # Prints nothing unless root is a git checkout's top level, so fixtures and
 # subdirectories always run.
+# The flaky quarantine (scripts/verify/lib/flaky-quarantine.js): an active entry is skipped, and its id and expiry join
+# the digest key so an entry that expires invalidates the stamp and the suite runs again. A malformed registry fails
+# closed. The registry is read from the tree under check; absent means empty.
+quarantine_command() {
+  local root="$1" mode="$2"
+  (cd "$root" && node scripts/verify/lib/flaky-quarantine.js "$mode" "$root")
+}
+quarantine_key() {
+  local root="$1" out
+  [ -f "$root/scripts/verify/flaky-quarantine.txt" ] || return 0
+  out="$(quarantine_command "$root" key 2>/dev/null)" || return 1
+  [ -z "$out" ] || printf '%s\n' "$out"
+}
+
 script_tests_digest() {
-  local root="$1" toplevel inputs key
+  local root="$1" toplevel inputs key qkey
   toplevel="$(cd "$root" && git rev-parse --show-toplevel 2>/dev/null)" || return 0
   [ -n "$toplevel" ] && [ "$(cd "$toplevel" && pwd -P)" = "$(cd "$root" && pwd -P)" ] || return 0
   inputs="$(script_tests_digest_inputs "$root")" || return 0
   [ -n "$inputs" ] || return 0
   key="$(node --version)" || return 0
+  qkey="$(quarantine_key "$root")" || return 0
+  [ -z "$qkey" ] || key+=$'\n'"$qkey"
   printf '%s\n' "$inputs" | input_digest "$root" "$key" || return 0
 }
 
@@ -368,6 +384,40 @@ check_script_tests() {
     return
   fi
 
+  # Active quarantine entries are skipped, every skip is printed, and an expired one runs normally. A malformed
+  # registry refuses the run before a test starts. A quarantined id never reaches the run list, so nothing retries it.
+  local quarantine_out quarantine_rc=0 quarantined=() qid qexpiry qowner qreason kept note
+  quarantine_out="$(quarantine_command "$root" active 2>&1)" || quarantine_rc=$?
+  if [ "$quarantine_rc" -ne 0 ]; then
+    err "$quarantine_out"
+    record script_tests refuse false false "FLAKY-QUARANTINE: malformed registry" manual
+    return
+  fi
+  if [ -n "$quarantine_out" ]; then
+    while IFS=$'\t' read -r qid qexpiry qowner qreason; do
+      [ -n "$qid" ] || continue
+      printf 'FLAKY-QUARANTINE: %s skipped until %s, owner %s: %s\n' "$qid" "$qexpiry" "$qowner" "$qreason" >&2
+      quarantined+=("$qid")
+      kept=()
+      for f in ${list[@]+"${list[@]}"}; do
+        [ "$f" = "$qid" ] || kept+=("$f")
+      done
+      list=(${kept[@]+"${kept[@]}"})
+    done <<<"$quarantine_out"
+  fi
+  quarantine_out="$(quarantine_command "$root" expired 2>/dev/null)" || quarantine_out=""
+  if [ -n "$quarantine_out" ]; then
+    while IFS=$'\t' read -r qid qexpiry; do
+      [ -n "$qid" ] || continue
+      printf 'FLAKY-QUARANTINE: %s expired on %s, so it runs normally.\n' "$qid" "$qexpiry" >&2
+    done <<<"$quarantine_out"
+  fi
+  if [ ${#list[@]} -eq 0 ]; then
+    info "script tests: every discovered test is quarantined"
+    record script_tests info true false "skipped: every discovered test is quarantined" none
+    return
+  fi
+
   digest="$(script_tests_digest "$root")" || digest=""
   if [ -n "$digest" ]; then
     stamp="$(script_tests_stamp_path "$root")" || stamp=""
@@ -405,8 +455,10 @@ check_script_tests() {
       fi
     fi
     [ "$combined_log" = /dev/null ] || rm -f "$combined_log"
-    ok "script tests pass (${#list[@]} files)"
-    record script_tests warn true false "${#list[@]} script test files pass" none
+    note=""
+    [ ${#quarantined[@]} -eq 0 ] || note=", quarantined $(IFS=,; printf '%s' "${quarantined[*]}")"
+    ok "script tests pass (${#list[@]} files)$note"
+    record script_tests warn true false "${#list[@]} script test files pass$note" none
     return
   fi
 
