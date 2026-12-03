@@ -514,7 +514,6 @@ test("judges a pull merge that reverts remote code to an older dev/build copy (r
   assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js and 1 more\)/);
 });
 
-// Owner decision D2 at the place that binds: the real pre-push hook, the real runner and check 74.
 const EMULATOR_STEP = /scripts\/verify\/run-functions-emulator-suite\.sh /;
 const FORMAL_STEP = /node scripts\/verify\/check-formal-model\.js --gate/;
 
@@ -527,6 +526,7 @@ function planSteps(files) {
   return run.stdout.split("\n").filter((line) => line.startsWith("STEP=")).map((line) => line.slice("STEP=".length));
 }
 
+// A Views-only range is design, which never lists the row. The Models file is full, so its drop is the real pin.
 test("the plan drops the functions emulator row for a range that touches no server path, and keeps it for a server change", () => {
   for (const file of ["parentodo-ios/Parentodo/Sources/Views/HomeView.swift", "parentodo-ios/Parentodo/Sources/Models/ScheduleShift.swift"]) {
     const steps = planSteps([file]);
@@ -541,6 +541,7 @@ test("the plan drops the formal row for a range that touches no formal path, and
   assert.equal(planSteps(["scripts/verify/check-formal-model.js"]).filter((step) => FORMAL_STEP.test(step)).length, 1);
 });
 
+// Owner decision D2 at the place that binds: the real pre-push hook, the real runner and check 74.
 test("pre-push refuses a direct docs commit on dev/build until its t0 gate passed; a gate row is not asked for that stamp", () => {
   const stub = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "receipt-stub-")), "check-review-receipts.sh");
   fs.writeFileSync(stub, "exit 0\n");
