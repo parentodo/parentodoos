@@ -1173,6 +1173,6 @@
     "from": "js: --range: a change to a push-range check or to a file on its runner list runs that check --all on the pushed commit, and the other push-range checks --staged",
     "to": "js: --range: a runner-list file runs its check --all, and a change to the check itself runs every check --all",
     "reason": "A change to checks.d is harness now, so the old test's first case (a changed check) runs the whole tree instead of the check's runner list; the new test keeps the runner-list case and asserts the harness case.",
-    "commit": "1b3c638ce93b4636d3803051c80eda67864742b6"
+    "commit": "868c37f1e578ae5c1af0edbd3331cfccc1beecdc"
   }
 ]
