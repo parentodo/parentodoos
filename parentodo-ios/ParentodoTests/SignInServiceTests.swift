@@ -186,5 +186,6 @@ struct SignInServiceTests {
 
         sut.user.stubbedOnboarded = true
         #expect(await sut.service.isOnboarded(uid: "uid") == true)
+        #expect(sut.user.checkOnboardedUIDs == ["uid", "uid"])
     }
 }
