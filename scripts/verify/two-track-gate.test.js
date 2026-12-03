@@ -25,7 +25,7 @@ const PIN = (name) => 'const fs = require("node:fs"); const path = require("node
 const SELECTOR = 'console.log("some\\nfunctions/test/a.test.js");\n';
 
 function fixture(t, options = {}) {
-  const { basePlan = { track: "B" }, headPlan = { track: "B" }, baseMerge = { tier: "T3", gate: "full", steps: ["scripts/verify/run-checks.sh --all"] }, headMerge = baseMerge, baseHasTool = true, pinned = true, headPinFails = false, missingPin = null, linkRiskTier = false, dirty = false, registry = null } = options;
+  const { basePlan = { track: "B" }, headPlan = { track: "B" }, baseMerge = { tier: "T3", gate: "full", steps: ["scripts/verify/run-checks.sh --all"] }, headMerge = baseMerge, baseHasTool = true, pinned = true, headPinFails = false, missingPin = null, linkRiskTier = false, dirty = false, registry = null, baseSupervisor = null } = options;
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "two-track-")));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => {
@@ -57,6 +57,8 @@ function fixture(t, options = {}) {
     } else write("scripts/verify/risk-tier.js", PLAN(basePlan.track, basePlan));
   }
   write("scripts/verify/merge-gate.js", MG_PLAN(baseMerge.tier, baseMerge.gate, baseMerge.steps));
+  // The base copy of the supervisor: the real one, or a stand-in for a base that predates the harness gate.
+  write("scripts/verify/two-track-gate.js", baseSupervisor === null ? fs.readFileSync(TOOL, "utf8") : baseSupervisor);
   write("scripts/verify/checks.d/10-swiftlint.sh", "");
   write("scripts/verify/checks.d/50-functions-tests.sh", "");
   write("scripts/verify/functions-test-deps.js", SELECTOR);
@@ -68,6 +70,7 @@ function fixture(t, options = {}) {
   git("add", "-A");
   git("commit", "-q", "-m", "base");
   const base = git("rev-parse", "HEAD");
+  if (baseSupervisor !== null) fs.writeFileSync(path.join(dir, "scripts/verify/two-track-gate.js"), fs.readFileSync(TOOL, "utf8"));
   fs.writeFileSync(path.join(dir, "scripts/verify/risk-tier.js"), PLAN(headPlan.track, headPlan));
   fs.writeFileSync(path.join(dir, "scripts/verify/merge-gate.js"), MG_PLAN(headMerge.tier, headMerge.gate, headMerge.steps));
   if (pinned) fs.writeFileSync(path.join(dir, "pinned.txt"), "pinned again\n");
@@ -302,4 +305,28 @@ test("--stamp refuses A/A but stamps A/B, and refuses a dirty tree, a non-ancest
   const failed = run(red.dir, "--stamp", red.base);
   assert.equal(failed.status, 1);
   assert.deepEqual(red.git("for-each-ref", "refs/gates"), "");
+});
+
+test("--base-check runs the base pins and the base supervisor, and bootstraps a base that predates harness", (t) => {
+  const harnessRow = "node scripts/verify/two-track-gate.js --base-check BASE HEAD";
+  const stale = fixture(t, {
+    basePlan: { track: "B" },
+    headPlan: { track: "B" },
+    baseMerge: { tier: "T3", gate: "full", steps: ["scripts/verify/run-checks.sh --all"] },
+    headMerge: { tier: "T3", gate: "harness", steps: [harnessRow] },
+    baseSupervisor: 'console.error("the old supervisor refuses a harness plan"); process.exit(1);\n',
+  });
+  const bootstrap = run(stale.dir, "--base-check", stale.base, stale.head);
+  assert.equal(bootstrap.status, 0, bootstrap.stdout + bootstrap.stderr);
+  assert.match(bootstrap.stdout, /^PINS=pass$/m);
+  assert.match(bootstrap.stdout, /^TRACK_SELF=pass$/m);
+  assert.match(bootstrap.stdout, /^BOOTSTRAP=the base [0-9a-f]{12} predates the harness gate; this landing is judged by the head supervisor once$/m);
+
+  const known = fixture(t, {
+    baseMerge: { tier: "T3", gate: "harness", steps: [harnessRow] },
+    headMerge: { tier: "T3", gate: "harness", steps: [harnessRow] },
+  });
+  const authoritative = run(known.dir, "--base-check", known.base, known.head);
+  assert.equal(authoritative.status, 0, authoritative.stdout + authoritative.stderr);
+  assert.doesNotMatch(authoritative.stdout, /^BOOTSTRAP=/m);
 });

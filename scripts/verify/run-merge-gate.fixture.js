@@ -12,7 +12,8 @@ const { setLockOfThisMac, anchorEntryPoint, scratchLockScripts, lockScriptNames,
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
-const SCRIPTS = ["run-merge-gate.sh", "fetch-gate-stamps.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "nightly-status.sh", "check-doc-line-cites.js", "lib/doc-cites-parse.js", "lib/doc-cites-drift.js", "lib/doc-cites-history.js", "lib/doc-cites-stamps.js", "lib/landing-base.js", "lib/changed-paths.js", "lib/gate-stamp.js", "lib/tree-bytes.js", "risk-tier.js"];
+// merge-gate.js requires the impact manifest and the quarantine reader at load, so the fixture carries them too.
+const SCRIPTS = ["run-merge-gate.sh", "fetch-gate-stamps.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "nightly-status.sh", "check-doc-line-cites.js", "lib/doc-cites-parse.js", "lib/doc-cites-drift.js", "lib/doc-cites-history.js", "lib/doc-cites-stamps.js", "lib/landing-base.js", "lib/changed-paths.js", "lib/gate-stamp.js", "lib/tree-bytes.js", "lib/impact-manifest.js", "lib/flaky-quarantine.js", "risk-tier.js"];
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -44,7 +45,7 @@ function copyWithRequires(from, into, base = __dirname) {
 
 const withFakeToolsFirstOnPath = (table, bin) => table.replace(/^(?=\/\S*\s+path\s)/m, bin + " path the fake tools of this test\n");
 
-// A lane one commit ahead of dev/build. Its change is a file no tier rule knows, so it needs the full gate, and its
+// A lane one commit ahead of dev/build. Its change is a server file, track A, so it needs the full product gate, and its
 // diff-risk.js gives that gate the given rows and orders them by after (a waiting row to the row it waits for).
 // baseTool: the text of the tier tool that dev/build holds, which then judges the lane in place of the real one.
 // extra: more files of dev/build, as {path: text}, executable.
@@ -95,7 +96,8 @@ function lane(t, rows, after = {}, { functions, baseTool, extra = {} } = {}) {
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "base");
   git(repo, "checkout", "-qb", "lane");
-  fs.writeFileSync(path.join(repo, "change.js"), "1\n");
+  fs.mkdirSync(path.join(repo, "functions/src"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "functions/src/change.js"), "1\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "change");
   // A dev/build lock per lane: a real merge gate holds the real one while it runs this file.

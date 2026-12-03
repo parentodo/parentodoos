@@ -77,8 +77,8 @@ test("the merge gate runs a row again on a tree it passed before, and records no
 // Review r2 of doc-line-cite-checks: a lane that adds a cites-at marker takes its doc out of the drift check, so the
 // gate log names it.
 test("the gate log prints a DOC_LINE_POLICY line for a cites-at marker the lane adds", (t) => {
-  const l = lane(t, ["echo one"]);
-  copyWithRequires(path.join(__dirname, "check-doc-line-cites.js"), path.join(l.repo, "scripts/verify"));
+  // The real check lives in the base, so the lane's docs change stays track A and the fake diff-risk needs no harness rows.
+  const l = lane(t, ["echo one"], {}, { extra: { "scripts/verify/check-doc-line-cites.js": fs.readFileSync(path.join(__dirname, "check-doc-line-cites.js"), "utf8") } });
   const base = git(l.repo, "rev-parse", "dev/build");
   fs.mkdirSync(path.join(l.repo, "docs/research"), { recursive: true });
   fs.writeFileSync(path.join(l.repo, "docs/research/2026-01-01-snap.md"), "<!-- cites-at: " + base + " -->\nsee change.js\n");
@@ -307,14 +307,14 @@ test("--fetch-stamps fetches the stamps on origin and runs no row", (t) => {
 });
 test("a dirty tree is refused before any row runs", (t) => {
   const l = lane(t, ["touch ran"]);
-  fs.writeFileSync(path.join(l.repo, "change.js"), "2\n");
+  fs.writeFileSync(path.join(l.repo, "functions/src/change.js"), "2\n");
   const r = gate(l);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /uncommitted changes/);
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
 });
 test("a row that commits leaves no tier stamp, with the row cache off too", (t) => {
-  const l = lane(t, ["echo more >> change.js && git commit -qam more"]);
+  const l = lane(t, ["echo more >> functions/src/change.js && git commit -qam more"]);
   const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /HEAD or a tracked file changed while the gate ran/);
@@ -323,7 +323,7 @@ test("a row that commits leaves no tier stamp, with the row cache off too", (t) 
 
 test("gate-runner.js run directly on a dirty tree refuses and runs nothing", (t) => {
   const l = lane(t, ["touch ran"]);
-  fs.writeFileSync(path.join(l.repo, "change.js"), "2\n");
+  fs.writeFileSync(path.join(l.repo, "functions/src/change.js"), "2\n");
   const r = spawnSync("node", ["scripts/verify/gate-runner.js", "--base", "dev/build"], { cwd: l.repo, env: l.env, encoding: "utf8" });
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);

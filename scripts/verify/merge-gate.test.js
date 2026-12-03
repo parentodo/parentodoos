@@ -57,7 +57,7 @@ test("policy, server and config never count as design or docs", () => {
 test("checks a merge being concluded on dev/build, and ignores lane branches", () => {
   const repo = repoWithLane(["scripts/x.sh"]);
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
-  assert.match(checkStaged(repo)[0], /this merge into dev\/build is T3 and needs the full gate: .* \(scripts\/x\.sh\)/);
+  assert.match(checkStaged(repo)[0], /this merge into dev\/build is T3 and needs the harness gate: .* \(scripts\/x\.sh\)/);
   git(repo, "merge", "--abort");
   git(repo, "checkout", "-q", "lane");
   assert.deepEqual(checkStaged(repo), []);
@@ -86,10 +86,10 @@ test("a docs merge needs the t0 gate for its tree and its first parent; a pull o
 });
 
 test("a full stamp covers a t1 merge; a design stamp and a t1 stamp with another base do not", () => {
-  const repo = repoWithLane(["scripts/verify/free.test.js"], TIERED);
+  const repo = repoWithLane(["functions/test/free.test.js"], TIERED);
   const first = git(repo, "rev-parse", "HEAD");
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
-  assert.match(checkPush(repo)[0] || "", /is T1 and needs the t1 gate: Only script tests that no other file names changed .* No t1 or t2 or full gate passed .* \(2 steps: PARENTODO_GATE_ROW=1 scripts\/verify\/run-checks\.sh --all; node scripts\/verify\/script-test-deps\.js --run --gate --base [0-9a-f]{40}\)/);
+  assert.match(checkPush(repo)[0] || "", /is T1 and needs the t1 gate: Only functions unit tests changed .* No t1 or t2 or full gate passed .* \(2 steps: PARENTODO_GATE_ROW=1 scripts\/verify\/run-checks\.sh --all; node scripts\/verify\/script-test-deps\.js --run --gate --base [0-9a-f]{40}\)/);
   stamp(repo, "design", "HEAD");
   stamp(repo, "t0", "HEAD", first);
   stamp(repo, "t1", "HEAD", "lane");
@@ -101,7 +101,7 @@ test("a full stamp covers a t1 merge; a design stamp and a t1 stamp with another
 // The lane changed one test, and its t1 gate passed for that. The merge then keeps the lane's old copy of a server
 // file that dev/build changed after the lane branched: first parent..merge shows the revert, the lane's own range not.
 test("a t1 stamp does not cover a merge that takes the lane's copy of a server file dev/build changed", () => {
-  const repo = repoWithLane(["scripts/verify/free.test.js"], TIERED);
+  const repo = repoWithLane(["functions/test/free.test.js"], TIERED);
   put(repo, "functions/src/index.js", "changed on dev/build\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "server change, already gated");
@@ -134,10 +134,11 @@ test("a lane that edits risk-tier.js to call scripts T0 still gets its base-copy
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
   stampTree(repo, "t0", git(repo, "write-tree"), first);
-  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: Gate, hook, check or tool code changed/);
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T3 and needs the harness gate: Gate, hook, check or tool code changed/);
   git(repo, "commit", "-q", "--no-verify", "-m", "Merge lane");
-  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: /);
-  stamp(repo, "full", "HEAD");
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the harness gate: /);
+  const tree = git(repo, "rev-parse", "HEAD^{tree}");
+  assert.ok(gateStamp.write(repo, "refs/gates/harness/" + tree + "/" + first, "HEAD", { track: "B", impact: "0".repeat(64) }));
   assert.deepEqual(checkPush(repo), []);
 });
 
@@ -250,9 +251,9 @@ test("a lane that rewrites lib/risk-tier.sh to print a T0 plan is still judged b
   const wrapper = "printf 'TIER=T0\\nTOKENS=docs\\nREASON=Only docs changed.\\nGATE=t0\\nACCEPTS=t0,t1,t2,full\\nRECEIPT=self\\n'\n";
   const { atMerge, atPush } = landWithT0Stamp(GATE_TOOLING, { "scripts/review/lib/risk-tier.sh": wrapper });
   assert.equal(atMerge.status, 1, atMerge.stdout + atMerge.stderr);
-  assert.match(atMerge.stderr, /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: Gate, hook, check or tool code changed \(scripts\/evil\.sh and 1 more\)/);
+  assert.match(atMerge.stderr, /^MERGE-GATE: this merge into dev\/build is T3 and needs the harness gate: Gate, hook, check or tool code changed \(scripts\/evil\.sh and 1 more\)/);
   assert.equal(atPush.status, 1, atPush.stdout + atPush.stderr);
-  assert.match(atPush.stderr, /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: /m);
+  assert.match(atPush.stderr, /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the harness gate: /m);
 });
 
 test("a replace ref on the base's tier tool does not lower the gate", () => {
@@ -262,7 +263,7 @@ test("a replace ref on the base's tier tool does not lower the gate", () => {
   git(repo, "replace", "-f", git(repo, "rev-parse", first + ":scripts/verify/risk-tier.js"), fake);
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
   stampTree(repo, "t0", git(repo, "write-tree"), first);
-  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: Gate, hook, check or tool code changed/);
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T3 and needs the harness gate: Gate, hook, check or tool code changed/);
 });
 
 test("a fast-forward landing of an unstamped lane is refused, also when its last commit is docs", () => {
@@ -538,7 +539,7 @@ test("the plan drops the functions emulator row for a range that touches no serv
 
 test("the plan drops the formal row for a range that touches no formal path, and keeps it for a formal change", () => {
   assert.deepEqual(planSteps(["parentodo-ios/Parentodo/Sources/Models/ScheduleShift.swift"]).filter((step) => FORMAL_STEP.test(step)), []);
-  assert.equal(planSteps(["scripts/verify/check-formal-model.js"]).filter((step) => FORMAL_STEP.test(step)).length, 1);
+  assert.equal(planSteps(["functions/src/lifecycle-shift.js"]).filter((step) => FORMAL_STEP.test(step)).length, 1);
 });
 
 // Owner decision D2 at the place that binds: the real pre-push hook, the real runner and check 74.
