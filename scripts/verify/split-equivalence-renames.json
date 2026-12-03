@@ -1173,48 +1173,48 @@
     "from": "js: --range: a change to a push-range check or to a file on its runner list runs that check --all on the pushed commit, and the other push-range checks --staged",
     "to": "js: --range: a runner-list file runs its check --all, and a change to the check itself runs every check --all",
     "reason": "A change to checks.d is harness now, so the old test's first case (a changed check) runs the whole tree instead of the check's runner list; the new test keeps the runner-list case and asserts the harness case.",
-    "commit": "868c37f1e578ae5c1af0edbd3331cfccc1beecdc"
+    "commit": "d9c8aaef85a38d3b94751c6d0ad8977bfa8c655f"
   },
   {
     "file": "scripts/verify/two-track-gate.test.js",
     "from": "js: --stamp refuses a base that is not an ancestor, and a failing check writes nothing",
     "to": "js: --stamp refuses A/A and A/B, a dirty tree, and a base that is not an ancestor; a failing check writes nothing",
     "reason": "The fix round requires a harness landing to name B at both ends and to describe a clean checkout, so the refusal test now covers those cases too.",
-    "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
+    "commit": "ec04d57a6d6aa0da60831606f1ce39c54965643a"
   },
   {
     "file": "scripts/verify/two-track-gate.test.js",
     "from": "js: --stamp writes the range-bound harness ref with track B and the impact, and an A tag reads foreign",
     "to": "js: --stamp writes the range-bound harness ref with track B, the impact and the skipped set",
     "reason": "The tag now also carries the run-time skipped quarantine set, and the manifest comes from the base plan.",
-    "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
+    "commit": "ec04d57a6d6aa0da60831606f1ce39c54965643a"
   },
   {
     "file": "scripts/verify/lib/gate-stamp.test.js",
     "from": "js: a harness ref needs track=B; a legacy tag, track=A or another ref's track is foreign",
     "to": "js: a harness ref needs track=B and an impact; a legacy tag, track=A or no impact is foreign",
     "reason": "A harness record without the manifest sha is no longer a stamp.",
-    "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
+    "commit": "ec04d57a6d6aa0da60831606f1ce39c54965643a"
   },
   {
     "file": "scripts/verify/lib/impact-manifest.test.js",
     "from": "js: an active quarantine entry is listed, and one expired entry is not",
     "to": "js: the manifest lists every registry entry, owner and expiry, and does not depend on the date",
     "reason": "The manifest pins the full registry content instead of the active set, so its bytes are reproducible from base, head and registry.",
-    "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
+    "commit": "ec04d57a6d6aa0da60831606f1ce39c54965643a"
   },
   {
     "file": "scripts/verify/merge-gate-track.test.js",
     "from": "js: recordStamp writes a range-bound harness ref with track B and every product kind with track A",
     "to": "js: recordStamp writes a range-bound harness ref with track B and a manifest; a harness record without one is refused",
     "reason": "A harness record now needs an impact manifest, so the test passes one and asserts the refusal without it.",
-    "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
+    "commit": "ec04d57a6d6aa0da60831606f1ce39c54965643a"
   },
   {
     "file": "scripts/verify/two-track-gate.test.js",
     "from": "js: --stamp refuses A/A and A/B, a dirty tree, and a base that is not an ancestor; a failing check writes nothing",
     "to": "js: --stamp refuses A/A but stamps A/B, and refuses a dirty tree, a non-ancestor and a failing check",
     "reason": "The review accepted A -> B as the stricter tightening, so --stamp requires only the head plan to be B.",
-    "commit": "0e49a65f512e8ea31152fce0802f2f0a8fd612bd"
+    "commit": "59be988e1c9f035d725da4fa2bfd297161a30e17"
   }
 ]
