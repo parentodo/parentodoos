@@ -110,6 +110,8 @@ stateDiagram-v2
     ATT --> Main
 ```
 
+> **v1 변경 (2026-12-03):** v1 온보딩은 아이 프로필에서 끝나므로 위 `Onboarding` 상태의 `GuideSelection` 단계가 없다. 아이 프로필 완료 뒤 초대가 있으면 `acceptJoinFamily`로, 없으면 가족 생성으로 바로 이어진다. 결정 기록은 [[figma-sync/decisions/D-37-guide-parked-v1]]에 있다.
+
 ## Firestore 스키마
 
 ```mermaid

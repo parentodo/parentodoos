@@ -37,7 +37,7 @@
 
 ## 변경 파일
 
-risk-tier.js(track, --plan TRACK=, parentodo-web·ArchitectureRules 행, harness kind), merge-gate.js·diff-risk.js·gate-stamp.js(harness kind, GATES.harness, NEEDS, TRACK-SELF, tag track=), 새 two-track-gate.js(기반 scripts/ 재실행·차분·스탬프), 새 lib/harness-suite.sh(suite·digest·closure), run-checks.sh·checks.d/*(`# run-checks: track`, --track), preflight-doctor(--track), 훅(트랙 판정·MIXED 거부), self-eligible.sh(B self·direct-exempt 금지), review-receipt.sh·check-review-receipts.sh(track), land-ff.sh(harness 스탬프), changed-paths.js(HARNESS에 게이트 스크립트·checks.d), track-split.test.js(top-level)·track.test.js, 문서 scripts/AGENTS.md·review-receipts.md·local-build-deploy.md·루트 AGENTS·CLAUDE·README·GLOSSARY.
+risk-tier.js(track, --plan TRACK=, parentodo-web·ArchitectureRules 행, harness kind), merge-gate.js·diff-risk.js·gate-stamp.js(harness kind, GATES.harness, NEEDS, TRACK-SELF, tag track=), 새 two-track-gate.js(기반 scripts/ 재실행·차분·스탬프), 새 lib/harness-suite.sh(suite·digest·closure), run-checks.sh·checks.d/*(`# run-checks: track`, --track), preflight-doctor(--track), 훅(트랙 판정·MIXED 거부), self-eligible.sh(B self·direct-exempt 금지), review-receipt.sh·check-review-receipts.sh(track), land-ff.sh(harness 스탬프), changed-paths.js(HARNESS에 게이트 스크립트·checks.d), 새 lib/impact-manifest.js(영향 타깃 목록: 행·검사 id·선택된 functions 테스트·핀·격리 항목(id·소유자·만료일)의 정규 JSON, 같은 base·head는 같은 바이트와 sha256, merge-gate --plan의 IMPACT=, gate-runner의 manifest 파일과 태그 impact=), 새 lib/flaky-quarantine.js·flaky-quarantine.txt(플레이크 격리: 테스트 경로·오너·만료일·이유, 만료 전 건너뜀과 skip 기록, 만료 시 정상 실행, 잘못된 줄은 거부, 자동 재시도 없음, digest 키에 활성 집합 포함), track-split.test.js(top-level)·track.test.js, 문서 scripts/AGENTS.md·review-receipts.md·local-build-deploy.md·루트 AGENTS·CLAUDE·README·GLOSSARY.
 
 ## 이관 순서
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # run-checks: tree
+# run-checks: track B
 # VERIFY_ARCH_PARITY: verify-arch.sh runs checks 10, 11, 14 and 15, check 10 runs SwiftLint with the Xcode build's flags, and
 # check 11 builds the architecture checker before it runs it.
 set -euo pipefail

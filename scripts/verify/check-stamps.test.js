@@ -289,8 +289,9 @@ test("a --staged pass of a change to a file on a check's runner list does not st
   assert.ok(!hitLines(ranged.stdout).some((l) => listed.some((id) => l.endsWith(": " + id))), ranged.stdout);
 });
 
-// Check 32 --all does no work: under --all, check 11 --all reads the baseline. A range that changes 32 runs 32 --all, so
-// it must run 11 --all too, or a lowered scripts/verify/arch-ratchet-baseline.json passes the push.
+// Check 32 --all does no work: under --all, check 11 --all reads the baseline. A range that changes 32 is a checks.d
+// change, so it is harness and every check runs --all on the pushed commit; 11 --all is among them, so a lowered
+// scripts/verify/arch-ratchet-baseline.json still cannot pass the push.
 test("a range that changes check 32 runs check 11 --all on the pushed commit, since 32 --all leaves the baseline to 11", (t) => {
   const { run, repo, git } = sandbox(t);
   const base = git("rev-parse", "HEAD");
@@ -298,8 +299,10 @@ test("a range that changes check 32 runs check 11 --all on the pushed commit, si
   git("commit", "-q", "-am", "fix(verify): change check 32");
   const ranged = run(["--range", base, "HEAD"]);
   assert.equal(ranged.status, 0, ranged.stderr);
-  assert.match(ranged.stderr, /changes how 11-architecture runs/);
-  assert.match(ranged.stderr, /changes how 32-arch-baseline-sites runs/);
+  assert.match(ranged.stderr, /scripts\/verify\/checks\.d\/32-arch-baseline-sites\.sh is part of the check harness/);
+  assert.doesNotMatch(ranged.stderr, /changes how 11-architecture runs/);
+  assert.ok(ranged.ran.includes("11-architecture"), "check 11 did not run --all on the pushed commit");
+  assert.ok(ranged.ran.includes("32-arch-baseline-sites"));
 });
 
 test("a prune deletes passes older than the limit and past the newest kept, and never a ref that moved since it looked", (t) => {

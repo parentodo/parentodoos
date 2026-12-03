@@ -17,6 +17,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { recordStamp } = require("./merge-gate.js");
+const impact = require("./lib/impact-manifest.js");
+const quarantine = require("./lib/flaky-quarantine.js");
 const { cleanEnv } = require("../build/lib/clean-env.js");
 const { treeChanges } = require("./lib/tree-bytes.js");
 
@@ -36,10 +38,18 @@ function sh(cwd, cmd, args, env = process.env) {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
+// The quarantine entries active on this run, from the tree under check. Throws on a malformed registry.
+function activeSkips(root) {
+  const file = path.join(root, quarantine.REGISTRY);
+  if (!fs.existsSync(file)) return [];
+  return quarantine.activeIds(quarantine.parse(fs.readFileSync(file, "utf8"), { exists: quarantine.existsIn(root) }));
+}
+
 function parsePlan(text) {
-  const plan = { tier: null, gate: null, base: null, reasons: [], steps: [], after: {} };
+  const plan = { tier: null, gate: null, track: null, base: null, reasons: [], steps: [], after: {} };
   for (const line of text.split("\n")) {
     if (line.startsWith("TIER=")) plan.tier = line.slice(5);
+    else if (line.startsWith("TRACK=")) plan.track = line.slice(6);
     else if (line.startsWith("GATE=")) plan.gate = line.slice(5);
     else if (line.startsWith("BASE=")) plan.base = line.slice(5);
     else if (line.startsWith("REASON=")) plan.reasons.push(line.slice(7));
@@ -255,8 +265,30 @@ async function main(argv) {
     console.error("run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.");
     return 1;
   }
-  const ref = recordStamp(cwd, plan.gate, plan.base);
-  console.log("run-merge-gate: recorded " + ref);
+  // The evidence is built from the plan the rows ran, on the tree that passed, and its sha goes into the tag. Evidence
+  // never blocks a tier record: a manifest or registry that cannot be read is a warning, and the tag carries no line.
+  let manifest = null;
+  let skipped;
+  try {
+    skipped = activeSkips(cwd);
+  } catch (error) {
+    console.error("run-merge-gate: warning: the quarantine registry could not be read (" + String(error.message).split("\n")[0] + "); the tier record has no skipped line.");
+  }
+  try {
+    const headSha = sh(cwd, "git", ["rev-parse", "HEAD"]);
+    manifest = impact.build({ root: cwd, base: plan.base, head: headSha, tree: sh(cwd, "git", ["rev-parse", "HEAD^{tree}"]), tier: plan.tier, gate: plan.gate, track: plan.track || "A", rows: plan.steps }).manifest;
+  } catch (error) {
+    console.error("run-merge-gate: warning: the impact manifest could not be built (" + String(error.message).split("\n")[0] + "); the tier record has no impact line.");
+  }
+  // A harness record is defined by its manifest; a product record still stands without one. Traced by review: a cheap
+  // unit cannot reach main here without a full gate run, so this branch has no driven test.
+  if (plan.gate === "harness" && !manifest) {
+    console.error("run-merge-gate: the harness gate's record needs the impact manifest, and it could not be built; no tier record was written. Fix: repair scripts/verify/lib/impact-manifest.js, then rerun.");
+    return 1;
+  }
+  if (skipped !== undefined) console.log("run-merge-gate: skipped " + (skipped.length ? skipped.join(",") : "none"));
+  const ref = recordStamp(cwd, plan.gate, plan.base, manifest, skipped);
+  console.log("run-merge-gate: recorded " + ref + (manifest ? " (impact " + impact.digest(manifest) + ")" : ""));
   if (argv.includes("--record-out")) fs.writeFileSync(argv[argv.indexOf("--record-out") + 1], ref + "\n");
   return 0;
 }

@@ -1,5 +1,6 @@
 #!/bin/bash
 # run-checks: tree
+# run-checks: track B
 # RAW-XCODEBUILD: scripts and project skills outside scripts/build/ call the xcodebuild wrappers, never raw xcodebuild.
 # --staged: run when a staged path can change the result. --all: whole tree. Contract: scripts/verify/checks.d/README
 set -euo pipefail

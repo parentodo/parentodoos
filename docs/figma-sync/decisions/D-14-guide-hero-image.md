@@ -5,3 +5,4 @@
 - 결정: 이번 범위에서는 히어로를 넣지 않는다. 제목/본문/버튼만 Figma 값을 따른다.
 - 근거: 가이드 id → 자산 매핑은 콘텐츠 결정이고, 잘못 매핑하면 엉뚱한 사진이 노출된다.
 - 상태 (2026-11-15): 코드와 불일치. Guide 상세에는 이미 255pt 히어로 `GuideHeroImage`(`Views/Shared/GuideTodoTitlePreview.swift`, S5에서 삭제)가 있고, guideId 키워드로 `todoset_*` 자산을 고른다. 지금 있는 히어로는 남기고 restyle 한다([[design-system-spec]] 6.11.1). 위 결정 본문은 기록으로 남긴다.
+- v1 보류 (2026-12-03): v1에서는 Guide 화면을 만들지 않는다. 이 결정은 삭제하지 않고 Guide 재부착 때 다시 연다.

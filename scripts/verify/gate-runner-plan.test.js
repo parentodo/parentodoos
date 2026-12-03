@@ -10,3 +10,9 @@ test("parsePlan reads an AFTER line as the order of the STEP line above it", () 
   assert.deepEqual(plan.after, { b: "a" });
   assert.throws(() => parsePlan("AFTER=a\nSTEP=a\n"), /AFTER line before any STEP/);
 });
+
+test("parsePlan reads the base plan's TRACK line", () => {
+  assert.equal(parsePlan("TIER=full\nTRACK=B\nSTEP=a\n").track, "B");
+  assert.equal(parsePlan("TIER=full\nTRACK=A\n").track, "A");
+  assert.equal(parsePlan("TIER=full\n").track, null, "a base before TRACK");
+});

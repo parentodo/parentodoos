@@ -11,6 +11,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/harness-suite.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/unit-timeout.sh"
 # shellcheck source=scripts/verify/preflight/script-test-files.sh
 source "$(dirname "${BASH_SOURCE[0]}")/script-test-files.sh"
+# shellcheck source=scripts/verify/preflight/quarantine-tests.sh
+source "$(dirname "${BASH_SOURCE[0]}")/quarantine-tests.sh"
 
 # 22b. Simulator operating rules — a booted simulator with no app costs 219% CPU.
 check_simulator_guard() {
@@ -296,14 +298,17 @@ script_tests_digest_inputs() {
 }
 
 # Prints nothing unless root is a git checkout's top level, so fixtures and
-# subdirectories always run.
+# subdirectories always run. The flaky quarantine selection and its digest key
+# live in scripts/verify/preflight/quarantine-tests.sh.
 script_tests_digest() {
-  local root="$1" toplevel inputs key
+  local root="$1" toplevel inputs key qkey
   toplevel="$(cd "$root" && git rev-parse --show-toplevel 2>/dev/null)" || return 0
   [ -n "$toplevel" ] && [ "$(cd "$toplevel" && pwd -P)" = "$(cd "$root" && pwd -P)" ] || return 0
   inputs="$(script_tests_digest_inputs "$root")" || return 0
   [ -n "$inputs" ] || return 0
   key="$(node --version)" || return 0
+  qkey="$(quarantine_key "$root")" || return 0
+  [ -z "$qkey" ] || key+=$'\n'"$qkey"
   printf '%s\n' "$inputs" | input_digest "$root" "$key" || return 0
 }
 
@@ -332,7 +337,7 @@ script_tests_stamp_path() {
 # 부팅, 에뮬레이터 기동)가 필요한 suite만 `scripts/verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다.
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
-  local f files rc digest="" stamp="" closure="" per_file combined_log
+  local f files rc digest="" stamp="" closure="" per_file combined_log note=""
   local base="" base_tree="" head_tree="" tests=""
   local list=() failed=() named=() together=() rerun=() unplaced=0
   if ! files="$(script_test_files "$root")"; then
@@ -365,6 +370,20 @@ check_script_tests() {
     fi
     warn "script test discovery found 0 files in a real checkout"
     record script_tests refuse false false "script test discovery found 0 files" manual
+    return
+  fi
+
+  # Active quarantine entries are skipped, every skip is printed, and an expired one runs normally. A malformed
+  # registry or one that hides every test refuses the run before a test starts. A quarantined id never reaches the run
+  # list, so nothing retries it.
+  local quarantined=() qt_rc=0
+  filter_quarantined "$root" || qt_rc=$?
+  if [ "$qt_rc" -eq 1 ]; then
+    record script_tests refuse false false "FLAKY-QUARANTINE: malformed registry" manual
+    return
+  fi
+  if [ "$qt_rc" -eq 2 ]; then
+    record script_tests refuse false false "FLAKY-QUARANTINE: every discovered test is quarantined (${#quarantined[@]})" manual
     return
   fi
 
@@ -405,8 +424,10 @@ check_script_tests() {
       fi
     fi
     [ "$combined_log" = /dev/null ] || rm -f "$combined_log"
-    ok "script tests pass (${#list[@]} files)"
-    record script_tests warn true false "${#list[@]} script test files pass" none
+    note=""
+    [ ${#quarantined[@]} -eq 0 ] || note=", quarantined $(IFS=,; printf '%s' "${quarantined[*]}")"
+    ok "script tests pass (${#list[@]} files)$note"
+    record script_tests warn true false "${#list[@]} script test files pass$note" none
     return
   fi
 
@@ -431,6 +452,8 @@ check_script_tests() {
   fi
   [ ${#rerun[@]} -gt 0 ] || rerun=(${list[@]+"${list[@]}"})
 
+  # The per-file pass only names which file failed the combined run; the run still refuses, so it never turns a
+  # combined failure green and is not a retry of a quarantined test.
   per_file="$(script_test_file_timeout_seconds)"
   for f in ${rerun[@]+"${rerun[@]}"}; do
     rc=0

@@ -11,20 +11,21 @@
 // scripts/review/lib/risk-tier.sh does the same for a person. For that the file loads node builtins only and finds
 // the repo from the working directory, never from its own path.
 //   node risk-tier.js --tier <base> <head>    three lines: tier, sorted tokens, one reason sentence
-//   node risk-tier.js --plan <base> <head>    KEY=VALUE lines: TIER TOKENS REASON GATE ACCEPTS RECEIPT STEP* HIT* FLOOR*
+//   node risk-tier.js --plan <base> <head>    KEY=VALUE lines: TIER TOKENS TRACK REASON GATE ACCEPTS RECEIPT STEP* HIT* FLOOR*
 //   node risk-tier.js --paths <file>...       the plan lines for a path list, each path taken as modified at HEAD
 //   node risk-tier.js --prove-t2 [rev]        exit 1 when another file can load a T2_PATHS member
 // --tier and --plan always exit 0; a range they cannot judge is T3 with the token unknown.
 const { execFileSync } = require("node:child_process");
 
 /** @typedef {"T0"|"T1"|"T2"|"T3"} Tier */
-/** @typedef {"docs"|"tests"|"scripts"|"ios"|"server"|"policy"|"gate"|"config"|"unknown"} Token */
+/** @typedef {"docs"|"tests"|"scripts"|"ios"|"server"|"web"|"policy"|"gate"|"config"|"unknown"} Token */
 /** @typedef {"t0"|"t1"|"t2"|"design"|"full"} GateKind  design and full are both T3 */
 /** @typedef {"self"|"attack"|"independent"} ReceiptFloor */
+/** @typedef {"A"|"B"|"MIXED"} Track  A is product and server work, B is the harness; MIXED is an unknown path or both */
 /** @typedef {{path:string, status:string, oldMode:string, newMode:string}} Change  one entry of git diff --raw --no-renames */
 /** @typedef {{free:Set<string>, t2:Set<string>, clash:Set<string>}} Facts  script tests no other file names, T2 members that are proven, paths that meet another path when letter case is ignored */
-/** @typedef {{id:string, test:(c:Change, f:Facts)=>boolean, tier:Tier, token:Token, gate:GateKind, receipt:ReceiptFloor, why:string}} Rule */
-/** @typedef {{tier:Tier, tokens:Token[], reason:string, gate:GateKind, receipt:ReceiptFloor, hits:{path:string, rule:string}[]}} Verdict */
+/** @typedef {{id:string, test:(c:Change, f:Facts)=>boolean, tier:Tier, token:Token, gate:GateKind, receipt:ReceiptFloor, track:Track|((c:Change)=>Track), why:string}} Rule */
+/** @typedef {{tier:Tier, tokens:Token[], track:Track, reason:string, gate:GateKind, receipt:ReceiptFloor, hits:{path:string, rule:string}[]}} Verdict */
 
 // The Macs check out on a file system that ignores letter case, so docs/agents.md is docs/AGENTS.md there.
 const POLICY = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)[^/]*(AGENTS|CLAUDE)[^/]*\.md$|^(README|GLOSSARY)\.md$/i;
@@ -39,37 +40,48 @@ const SERVER = /^functions\/(src\/|index\.js$)|^firestore\.|^storage\.rules$|^fi
 // The merge gate runs calendar oracle tier B on top of the full gate for these paths (diff-risk.js CALENDAR_PATHS and
 // GATES.calendar); the two lists name the same paths on purpose, and risk-tier.test.js pins that they agree.
 const CALENDAR = /^functions\/src\/lifecycle-(dates|shift|selection|operations|retention)\.js$|^functions\/test\/calendar-oracle\/|^functions\/test\/calendar-oracle-known\.json$|^parentodo-ios\/ParentodoTests\/Fixtures\/CalendarOracle\/|^scripts\/tools\/calendar-oracle\//;
-const CONFIG = /(^|\/)package(-lock)?\.json$|(^|\/)project\.yml$|^\.github\//;
+const CONFIG = /(^|\/)package(-lock)?\.json$|(^|\/)project\.yml$|^\.github\/|^Makefile$/;
+// Repository files no product path owns: a dot entry at the top that no earlier row takes. They keep the unknown row's
+// tier, token, gate and receipt exactly; the row exists only to give each one a track, so the top-level pin in
+// track.test.js can require A or B of every tracked path.
+const REPO_FILES = /^\.[a-z]/;
 const isTest = (file) => IOS_TEST.test(file) || FN_TEST.test(file) || SCRIPT_TEST.test(file);
 const gone = (c) => c.status === "D";
-const row = (id, test, tier, token, gate, receipt, why) => ({ id, test: test instanceof RegExp ? (c) => test.test(c.path) : test, tier, token, gate, receipt, why });
+const row = (id, test, tier, token, gate, receipt, track, why) => ({ id, test: test instanceof RegExp ? (c) => test.test(c.path) : test, tier, token, gate, receipt, track, why });
 
 // The first row that takes a change judges it; the last row takes everything. A T0 to T2 row is a promise that the
 // short gate of that tier is enough for the path, so a new row belongs there only with a pin that shows it.
 /** @type {Rule[]} */
 const RULES = [
-  row("gitlink", (c) => c.oldMode === "160000" || c.newMode === "160000", "T3", "unknown", "full", "independent", "a submodule link"),
-  row("case-clash", (c, f) => f.clash.has(c.path), "T3", "unknown", "full", "independent", "a path that differs from another path only in letter case"),
-  row("policy", POLICY, "T3", "policy", "full", "independent", "policy or agent configuration"),
-  row("calendar", CALENDAR, "T3", "server", "calendar", "independent", "calendar code, its oracle or its fixtures"),
-  row("ios-design-test-lost", (c) => gone(c) && IOS_TEST.test(c.path) && DESIGN.test(c.path), "T3", "ios", "design", "independent", "a deleted design test"),
-  row("ios-design-test", (c) => IOS_TEST.test(c.path) && DESIGN.test(c.path), "T3", "ios", "design", "self", "design tests of the app"),
-  row("ios-test", (c) => !gone(c) && IOS_TEST.test(c.path), "T3", "ios", "full", "self", "tests of the app"),
-  row("ios-design", DESIGN, "T3", "ios", "design", "independent", "screen, design system, strings or asset files"),
-  row("ios", IOS, "T3", "ios", "full", "independent", "app code or its project (a deleted app test too)"),
-  row("figma-notes", /^docs\/figma-(sync|screenshot)\//i, "T3", "docs", "design", "self", "Figma notes or screenshots"),
-  row("docs", /^docs\//, "T0", "docs", "t0", "self", "docs"),
-  row("test-lost", (c) => gone(c) && isTest(c.path), "T3", "tests", "full", "independent", "a deleted test file"),
-  row("fn-unit-test", FN_UNIT_TEST, "T1", "tests", "t1", "self", "functions unit tests"),
-  row("fn-test-harness", FN_TEST, "T3", "tests", "full", "self", "a functions test helper, fixture or emulator suite"),
-  row("script-test", (c, f) => SCRIPT_TEST.test(c.path) && f.free.has(c.path), "T1", "tests", "t1", "self", "script tests that no other file names"),
-  row("script-test-named", SCRIPT_TEST, "T3", "tests", "full", "self", "a script test that another file names"),
-  row("t2-script", (c, f) => f.t2.has(c.path), "T2", "scripts", "t2", "attack", "scripts that no gate file loads"),
-  row("tokens", /^tokens\/tokens\.json$/, "T3", "config", "design", "independent", "the design tokens"),
-  row("gate", /^scripts\/|^\.githooks\/|^functions\/tools\//, "T3", "gate", "full", "independent", "gate, hook, check or tool code"),
-  row("server", SERVER, "T3", "server", "full", "independent", "server code, rules or indexes"),
-  row("config", CONFIG, "T3", "config", "full", "independent", "package, project or CI configuration"),
-  row("unknown", () => true, "T3", "unknown", "full", "independent", "a path no rule knows"),
+  row("gitlink", (c) => c.oldMode === "160000" || c.newMode === "160000", "T3", "unknown", "full", "independent", "MIXED", "a submodule link"),
+  row("case-clash", (c, f) => f.clash.has(c.path), "T3", "unknown", "full", "independent", "MIXED", "a path that differs from another path only in letter case"),
+  row("policy", POLICY, "T3", "policy", "full", "independent", "B", "policy or agent configuration"),
+  row("calendar", CALENDAR, "T3", "server", "calendar", "independent", "A", "calendar code, its oracle or its fixtures"),
+  row("ios-design-test-lost", (c) => gone(c) && IOS_TEST.test(c.path) && DESIGN.test(c.path), "T3", "ios", "design", "independent", "A", "a deleted design test"),
+  row("ios-design-test", (c) => IOS_TEST.test(c.path) && DESIGN.test(c.path), "T3", "ios", "design", "self", "A", "design tests of the app"),
+  row("ios-test", (c) => !gone(c) && IOS_TEST.test(c.path), "T3", "ios", "full", "self", "A", "tests of the app"),
+  row("ios-design", DESIGN, "T3", "ios", "design", "independent", "A", "screen, design system, strings or asset files"),
+  // Script tooling under parentodo-ios is the harness, not the app: same tier, gate and receipt as the ios row.
+  row("ios-scripts", /^parentodo-ios\/scripts\//, "T3", "gate", "full", "independent", "B", "script tooling for the app"),
+  row("ios", IOS, "T3", "ios", "full", "independent", "A", "app code or its project (a deleted app test too)"),
+  row("figma-notes", /^docs\/figma-(sync|screenshot)\//i, "T3", "docs", "design", "self", "A", "Figma notes or screenshots"),
+  row("docs-policy", /^docs\/policies\//i, "T0", "docs", "t0", "self", "B", "policy documents"),
+  row("docs", /^docs\//, "T0", "docs", "t0", "self", "A", "docs"),
+  row("test-lost", (c) => gone(c) && isTest(c.path), "T3", "tests", "full", "independent", (c) => (SCRIPT_TEST.test(c.path) ? "B" : "A"), "a deleted test file"),
+  row("fn-unit-test", FN_UNIT_TEST, "T1", "tests", "t1", "self", "A", "functions unit tests"),
+  row("fn-test-harness", FN_TEST, "T3", "tests", "full", "self", "A", "a functions test helper, fixture or emulator suite"),
+  row("script-test", (c, f) => SCRIPT_TEST.test(c.path) && f.free.has(c.path), "T1", "tests", "t1", "self", "B", "script tests that no other file names"),
+  row("script-test-named", SCRIPT_TEST, "T3", "tests", "full", "self", "B", "a script test that another file names"),
+  row("t2-script", (c, f) => f.t2.has(c.path), "T2", "scripts", "t2", "attack", "B", "scripts that no gate file loads"),
+  row("tokens", /^tokens\/tokens\.json$/, "T3", "config", "design", "independent", "A", "the design tokens"),
+  row("gate", /^scripts\/|^\.githooks\/|^functions\/tools\//, "T3", "gate", "full", "independent", "B", "gate, hook, check or tool code"),
+  row("server", SERVER, "T3", "server", "full", "independent", "A", "server code, rules or indexes"),
+  row("web", /^parentodo-web\//, "T3", "web", "full", "independent", "A", "web app code"),
+  row("config", CONFIG, "T3", "config", "full", "independent", (c) => (/^project\.yml$/.test(c.path) || /^functions\//.test(c.path) ? "A" : "B"), "package, project or CI configuration"),
+  row("repo-files", REPO_FILES, "T3", "unknown", "full", "independent", "B", "repository, agent or editor configuration"),
+  row("design-source", /^designs\//, "T3", "unknown", "full", "independent", "A", "design source files"),
+  row("repo-tools", /^tools\//, "T3", "unknown", "full", "independent", "B", "repository tooling"),
+  row("unknown", () => true, "T3", "unknown", "full", "independent", "MIXED", "a path no rule knows"),
 ];
 
 // Globs of scripts that may land on the t2 gate. Empty on purpose: a path joins by a reviewed edit of this line, and
@@ -133,11 +145,15 @@ function joinGate(a, b) {
  */
 function judge(changes, facts = {}) {
   const known = { free: facts.free || new Set(), t2: facts.t2 || new Set(), clash: facts.clash || new Set() };
-  const hits = changes.map((c) => ({ path: c.path, rule: RULES.find((rule) => rule.test(c, known)) }));
+  const judged = changes.map((c) => ({ change: c, rule: RULES.find((rule) => rule.test(c, known)) }));
+  const hits = judged.map(({ change, rule }) => ({ path: change.path, rule }));
   const tier = hits.reduce((top, hit) => higher(TIERS, top, hit.rule.tier), "T0");
   const gate = hits.reduce((top, hit) => joinGate(top, hit.rule.gate), "t0");
   const tokens = new Set(hits.map((hit) => hit.rule.token));
   if (hits.some((hit) => IOS.test(hit.path))) tokens.add("ios");
+  // A range's track is the one track every path names; A and B together, or any MIXED or unknown path, is MIXED.
+  const tracks = judged.map(({ change, rule }) => (typeof rule.track === "function" ? rule.track(change) : rule.track));
+  const track = tracks.length === 0 ? "A" : tracks.includes("MIXED") || new Set(tracks).size > 1 ? "MIXED" : tracks[0];
   let reason = "No file changed.";
   if (hits.length) {
     const top = hits.filter((hit) => hit.rule.tier === tier);
@@ -146,11 +162,14 @@ function judge(changes, facts = {}) {
     reason = what + " changed (" + first.path + (hits.length > 1 ? " and " + (hits.length - 1) + " more" : "") + ").";
   }
   return {
-    tier, tokens: [...tokens].sort(), reason, gate,
+    tier, tokens: [...tokens].sort(), track, reason, gate,
     receipt: hits.reduce((top, hit) => higher(RECEIPTS, top, hit.rule.receipt), "self"),
     hits: hits.map((hit) => ({ path: hit.path, rule: hit.rule.id })),
   };
 }
+
+/** Pure. The track of one path, taken as a modified file at HEAD. */
+const trackOf = (file) => judge([{ path: file, status: "M", oldMode: "100644", newMode: "100644" }]).track;
 
 // A replace ref is local state that swaps one object for another with no change in the range, so git reads without them.
 const GIT_ENV = { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" };
@@ -262,7 +281,7 @@ function factsFor(head, changes, cwd = process.cwd()) {
   return { free: new Set(tests.filter((file) => !named.has(file))), t2: new Set(proven ? touched : []), clash: caseClashes(head, changes, cwd) };
 }
 
-const UNKNOWN = { tier: "T3", tokens: ["unknown"], gate: "full", accepts: ["full"], receipt: "independent", rows: [], hits: [] };
+const UNKNOWN = { tier: "T3", tokens: ["unknown"], track: "MIXED", gate: "full", accepts: ["full"], receipt: "independent", rows: [], hits: [] };
 
 /** The verdict of base..head with the gate that can run today, the gate kinds that cover it and the short rows. */
 function planFor(base, head, cwd = process.cwd()) {
@@ -283,12 +302,12 @@ function planFor(base, head, cwd = process.cwd()) {
 const oneLine = (text) => String(text).replace(/[\x00-\x1f\x7f]/g, "?");
 const tierLines = (plan) => [plan.tier, plan.tokens.join(","), oneLine(plan.reason)];
 const planLines = (plan) => [
-  "TIER=" + plan.tier, "TOKENS=" + plan.tokens.join(","), "REASON=" + oneLine(plan.reason), "GATE=" + plan.gate, "ACCEPTS=" + plan.accepts.join(","), "RECEIPT=" + plan.receipt,
+  "TIER=" + plan.tier, "TOKENS=" + plan.tokens.join(","), "TRACK=" + plan.track, "REASON=" + oneLine(plan.reason), "GATE=" + plan.gate, "ACCEPTS=" + plan.accepts.join(","), "RECEIPT=" + plan.receipt,
   ...plan.rows.map((step) => "STEP=" + step), ...plan.hits.map((hit) => "HIT=" + oneLine(hit.path) + " " + hit.rule),
   ...plan.hits.map((hit) => [hit, RULES.find((rule) => rule.id === hit.rule)]).filter(([, rule]) => rule.receipt !== "self").map(([hit, rule]) => "FLOOR=" + rule.receipt + " " + oneLine(hit.path) + " (" + rule.why + ")"),
 ];
 
-module.exports = { RULES, T2_PATHS, COVERS, SHORT_ROWS, SCANNERS, accepts, judge, changesOf, factsFor, proveT2, planFor };
+module.exports = { RULES, T2_PATHS, COVERS, SHORT_ROWS, SCANNERS, accepts, judge, trackOf, changesOf, factsFor, proveT2, planFor };
 
 if (require.main === module) {
   const [mode, ...rest] = process.argv.slice(2);
