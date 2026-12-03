@@ -27,6 +27,7 @@ test("parse refuses each malformed line with a finding", () => {
     "a duplicate id": [entry("scripts/a.test.js") + "\n" + entry("scripts/a.test.js", "human:other"), /twice/],
     "a path that is not a test": [entry("scripts/a.js"), /test\.js/],
     "a path out of the tree": [entry("scripts/../outside.test.js"), /normalized path inside the tree/],
+    "a comma in the path": [entry("scripts/a,b.test.js"), /comma/],
     "a test not in the tree": [entry("scripts/b.test.js"), /tree under check/],
   };
   for (const [name, [text, pattern]] of Object.entries(cases)) {

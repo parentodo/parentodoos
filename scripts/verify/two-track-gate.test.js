@@ -17,13 +17,15 @@ const TOOL = path.join(__dirname, "two-track-gate.js");
 const ENV = sealedEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.test" });
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "MERGE_GATE"]) delete ENV[name];
 
-const PLAN = (track, { tier = "T3", gate = "full", steps = ["scripts/verify/run-checks.sh --all"] } = {}) =>
+// A real full gate prints no STEP from risk-tier; the rows live in merge-gate.js, so the default plan has none.
+const PLAN = (track, { tier = "T3", gate = "full", steps = [] } = {}) =>
   'console.log("TIER=' + tier + '\\nTOKENS=scripts\\n' + (track ? "TRACK=" + track + "\\n" : "") + 'REASON=a script\\nGATE=' + gate + '\\nACCEPTS=full,calendar\\nRECEIPT=independent' + steps.map((step) => "\\nSTEP=" + step).join("") + '");\n';
+const MG_PLAN = (gate, steps) => 'console.log(' + JSON.stringify(["GATE=" + gate, ...steps.map((step) => "STEP=" + step)].join("\n")) + ');\n';
 const PIN = (name) => 'const fs = require("node:fs"); const path = require("node:path"); const test = require("node:test");\ntest("pin", () => { const root = process.env.PARENTODO_PIN_ROOT ? path.resolve(process.env.PARENTODO_PIN_ROOT) : process.cwd(); if (!fs.existsSync(path.join(root, "' + name + '"))) throw new Error("missing ' + name + '"); });\n';
 const SELECTOR = 'console.log("some\\nfunctions/test/a.test.js");\n';
 
 function fixture(t, options = {}) {
-  const { basePlan = { track: "B" }, headPlan = { track: "B" }, baseHasTool = true, pinned = true, headPinFails = false, missingPin = null, linkRiskTier = false, dirty = false, registry = null } = options;
+  const { basePlan = { track: "B" }, headPlan = { track: "B" }, baseMerge = { gate: "full", steps: ["scripts/verify/run-checks.sh --all"] }, headMerge = baseMerge, baseHasTool = true, pinned = true, headPinFails = false, missingPin = null, linkRiskTier = false, dirty = false, registry = null } = options;
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "two-track-")));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => {
@@ -43,8 +45,10 @@ function fixture(t, options = {}) {
   }
   for (const rel of tool.BASE_PINS) {
     if (rel === missingPin) continue;
-    write(rel, PIN("pinned.txt"));
+    // One pin reads build-paths.sh from the head root, so a pin can reach the file the archive must carry.
+    write(rel, PIN(rel === "scripts/verify/track-split.test.js" ? "scripts/build/build-paths.sh" : "pinned.txt"));
   }
+  write("scripts/build/build-paths.sh", "#!/usr/bin/env bash\n");
   if (baseHasTool) {
     if (linkRiskTier) {
       write("scripts/verify/risk-tier-target.js", PLAN(basePlan.track, basePlan));
@@ -52,6 +56,7 @@ function fixture(t, options = {}) {
       fs.symlinkSync("risk-tier-target.js", path.join(dir, "scripts/verify/risk-tier.js"));
     } else write("scripts/verify/risk-tier.js", PLAN(basePlan.track, basePlan));
   }
+  write("scripts/verify/merge-gate.js", MG_PLAN(baseMerge.gate, baseMerge.steps));
   write("scripts/verify/checks.d/10-swiftlint.sh", "");
   write("scripts/verify/checks.d/50-functions-tests.sh", "");
   write("scripts/verify/functions-test-deps.js", SELECTOR);
@@ -64,6 +69,7 @@ function fixture(t, options = {}) {
   git("commit", "-q", "-m", "base");
   const base = git("rev-parse", "HEAD");
   fs.writeFileSync(path.join(dir, "scripts/verify/risk-tier.js"), PLAN(headPlan.track, headPlan));
+  fs.writeFileSync(path.join(dir, "scripts/verify/merge-gate.js"), MG_PLAN(headMerge.gate, headMerge.steps));
   if (pinned) fs.writeFileSync(path.join(dir, "pinned.txt"), "pinned again\n");
   else fs.rmSync(path.join(dir, "pinned.txt"));
   if (headPinFails) fs.writeFileSync(path.join(dir, "scripts/verify/track.test.js"), 'require("node:test")("fails", () => { throw new Error("head edit"); });\n');
@@ -88,6 +94,7 @@ test("FROZEN_RUNNERS and BASE_PINS are the exact frozen sets", () => {
     "scripts/verify/risk-tier.test.js", "scripts/verify/risk-tier-differential.test.js", "scripts/verify/track.test.js",
     "scripts/verify/track-split.test.js", "scripts/verify/lib/changed-paths.test.js",
   ]);
+  assert.ok(tool.ARCHIVE_PATHS.includes("scripts/build/build-paths.sh"), "the base copy must carry build-paths.sh for the changed-paths pin");
   for (const rel of tool.FROZEN_RUNNERS) assert.ok(fs.existsSync(path.join(REPO, rel)), rel + " exists in this tree");
 });
 
@@ -113,17 +120,20 @@ test("--plan refuses a head that lowers the tier or gate, or drops a base row; a
   const lowerTier = fixture(t, { basePlan: { track: "B", tier: "T3" }, headPlan: { track: "B", tier: "T2" } });
   assert.equal(run(lowerTier.dir, "--plan", lowerTier.base, lowerTier.head).status, 1);
 
-  const dropped = fixture(t, { basePlan: { track: "B", steps: ["a", "b"] }, headPlan: { track: "B", steps: ["a"] } });
+  const dropped = fixture(t, { baseMerge: { gate: "full", steps: ["a", "b"] }, headMerge: { gate: "full", steps: ["a"] } });
   const drop = run(dropped.dir, "--plan", dropped.base, dropped.head);
   assert.equal(drop.status, 1);
-  assert.match(drop.stderr, /TRACK-SELF: .*drops base row\(s\): b/);
+  assert.match(drop.stderr, /TRACK-SELF: .*drops base merge-gate row\(s\): b/);
 
-  const added = fixture(t, { basePlan: { track: "B", steps: ["a"] }, headPlan: { track: "B", steps: ["a", "b"] } });
+  const row = "scripts/verify/run-checks.sh --all";
+  const added = fixture(t, { baseMerge: { gate: "full", steps: [row] }, headMerge: { gate: "full", steps: [row, "scripts/verify/verify-arch.sh"] } });
   const add = run(added.dir, "--plan", added.base, added.head);
   assert.equal(add.status, 0, add.stderr);
   const manifest = run(added.dir, "--manifest", added.base, added.head);
   assert.equal(manifest.status, 0, manifest.stderr);
-  assert.deepEqual(JSON.parse(manifest.stdout.split("\n")[0]).rows, ["a"], "the manifest is built from the base plan, not the head");
+  const record = JSON.parse(manifest.stdout.split("\n")[0]);
+  assert.deepEqual(record.rows, [row], "the manifest is built from the base merge-gate rows, not the head's");
+  assert.deepEqual(record.checks, ["10-swiftlint", "50-functions-tests"], "the full-gate rows now reach their checks");
 });
 
 test("--plan refuses a base tool without TRACK, and a base without the tool, closed", (t) => {
@@ -142,7 +152,7 @@ test("--plan refuses a symlink in the base copy before any tool runs", (t) => {
   const linked = fixture(t, { linkRiskTier: true });
   const refused = run(linked.dir, "--plan", linked.base, linked.head);
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /not a regular file/);
+  assert.match(refused.stderr, /scripts\/verify\/risk-tier\.js, which is not a regular file/);
 });
 
 test("--pins runs the base pin files against the head tree, and the head's edit of a pin does not change the verdict", (t) => {
@@ -228,14 +238,22 @@ test("--stamp writes the range-bound harness ref with track B, the impact and th
   assert.equal(gateStamp.state(good.dir, "refs/gates/harness/" + tree + "/" + "a".repeat(40)), "foreign");
 });
 
-test("--stamp refuses A/A and A/B, a dirty tree, and a base that is not an ancestor; a failing check writes nothing", (t) => {
-  for (const plans of [{ basePlan: { track: "A" }, headPlan: { track: "A" } }, { basePlan: { track: "A" }, headPlan: { track: "B" } }]) {
-    const notHarness = fixture(t, plans);
-    const refused = run(notHarness.dir, "--stamp", notHarness.base);
-    assert.equal(refused.status, 1, JSON.stringify(plans));
-    assert.match(refused.stderr, /a harness record is for a harness landing/);
-    assert.deepEqual(notHarness.git("for-each-ref", "refs/gates"), "");
-  }
+test("--stamp refuses A/A but stamps A/B, and refuses a dirty tree, a non-ancestor and a failing check", (t) => {
+  const aa = fixture(t, { basePlan: { track: "A" }, headPlan: { track: "A" } });
+  const refused = run(aa.dir, "--stamp", aa.base);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /a harness record needs the head plan to be track B/);
+  assert.deepEqual(aa.git("for-each-ref", "refs/gates"), "");
+
+  // A -> B is the stricter tightening, so the harness record may be written.
+  const ab = fixture(t, { basePlan: { track: "A" }, headPlan: { track: "B" } });
+  const stamped = run(ab.dir, "--stamp", ab.base);
+  assert.equal(stamped.status, 0, stamped.stderr);
+  const abTree = ab.git("rev-parse", "HEAD^{tree}");
+  const abRef = "refs/gates/harness/" + abTree + "/" + ab.base;
+  assert.equal(gateStamp.state(ab.dir, abRef), "stamp");
+  assert.match(ab.git("cat-file", "tag", ab.git("rev-parse", abRef)), /^track=B$/m);
+  assert.equal(JSON.parse(fs.readFileSync(impact.manifestPath(ab.dir, "harness", abTree, ab.base), "utf8")).track, "B", "the manifest track is the landing track");
 
   const dirty = fixture(t, { dirty: true });
   const untracked = run(dirty.dir, "--stamp", dirty.base);

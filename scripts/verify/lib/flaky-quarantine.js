@@ -42,6 +42,8 @@ function parse(text, { exists } = {}) {
     const [id, owner, expiry, reason] = fields;
     if (!TEST.test(id)) throw malformed(at, JSON.stringify(id) + " is not a scripts/**/*.test.js or parentodo-ios/scripts/**/*.test.js path");
     if (id.split("/").includes("..") || path.posix.normalize(id) !== id) throw malformed(at, JSON.stringify(id) + " is not a normalized path inside the tree");
+    // A comma separates the ids of the tag's skipped= line, so an id holding one could never be recorded there.
+    if (id.includes(",")) throw malformed(at, JSON.stringify(id) + " holds a comma, which the gate record's skipped list cannot hold");
     if (!OWNER.test(owner)) throw malformed(at, JSON.stringify(owner) + " is not an owner (human:<name> or agent:<runtime>:<id>)");
     if (!isDate(expiry)) throw malformed(at, JSON.stringify(expiry) + " is not a YYYY-MM-DD date");
     if (seen.has(id)) throw malformed(at, id + " is listed twice");

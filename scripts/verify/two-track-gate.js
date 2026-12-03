@@ -32,7 +32,8 @@ const BASE_PINS = [
   "scripts/verify/risk-tier.test.js", "scripts/verify/risk-tier-differential.test.js", "scripts/verify/track.test.js",
   "scripts/verify/track-split.test.js", "scripts/verify/lib/changed-paths.test.js",
 ];
-const ARCHIVE_PATHS = ["scripts/verify", "scripts/build/git-hooks", "scripts/build/push-std.sh"];
+// build-paths.sh is self-contained and the changed-paths pin resolves it from the copy, so the copy carries it.
+const ARCHIVE_PATHS = ["scripts/verify", "scripts/build/git-hooks", "scripts/build/push-std.sh", "scripts/build/build-paths.sh"];
 const TIER_RANK = { T0: 0, T1: 1, T2: 2, T3: 3 };
 const GATE_RANK = { t0: 0, t1: 1, t2: 2, design: 3, full: 4, calendar: 5 };
 const GIT_ENV = { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" };
@@ -65,14 +66,15 @@ function unsafeEntry(tar) {
 }
 
 // The extracted copy holds directories and regular files only: a symlink or a device file is refused before any tool runs.
-function unsafeTree(dir) {
+// root is the extraction root, so the message names the repo-relative path.
+function unsafeTree(dir, root) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const next = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      const bad = unsafeTree(next);
+      const bad = unsafeTree(next, root);
       if (bad) return bad;
     } else if (!entry.isFile()) {
-      return "the base copy holds " + path.relative(dir, next) + ", which is not a regular file";
+      return "the base copy holds " + path.relative(root, next) + ", which is not a regular file";
     }
   }
   return null;
@@ -92,7 +94,7 @@ function baseCopy(root, base) {
   if (unsafe) return { error: unsafe, temp };
   const extract = spawnSync("tar", ["-xf", tar, "-C", dir], { encoding: "utf8" });
   if (extract.status !== 0) return { error: "the base copy could not be unpacked (" + firstLine(extract.stderr) + ")", temp };
-  const link = unsafeTree(dir);
+  const link = unsafeTree(dir, dir);
   if (link) return { error: link, temp };
   if (!fs.existsSync(path.join(dir, "scripts/verify/risk-tier.js"))) return { error: "the base copy has no scripts/verify/risk-tier.js", temp };
   return { dir, temp };
@@ -119,14 +121,27 @@ function planOf(root, toolPath, base, head, label) {
 
 // The base plan is the floor. A head may add rows, never drop one, and may not lower the tier or the gate. A base B with
 // a head A is the track weakening this exists for; A then B is stricter. MIXED or an unknown track cannot be compared.
-function trackSelf(base, head) {
+function trackSelf(base, head, baseMerge, headMerge) {
   if (!["A", "B"].includes(base.track) || !["A", "B"].includes(head.track)) return "a plan names no single track (MIXED or unknown)";
   if (base.track === "B" && head.track === "A") return "the head plans track A for a range the base plans track B";
   if (TIER_RANK[head.tier] < TIER_RANK[base.tier]) return "the head plans " + head.tier + " for a range the base plans " + base.tier;
   if (GATE_RANK[head.gate] < GATE_RANK[base.gate]) return "the head plans the " + head.gate + " gate for a range the base plans the " + base.gate + " gate";
   const missing = base.steps.filter((row) => !head.steps.includes(row));
   if (missing.length) return "the head drops base row(s): " + missing.join("; ");
+  const missingMerge = baseMerge.steps.filter((row) => !headMerge.steps.includes(row));
+  if (missingMerge.length) return "the head drops base merge-gate row(s): " + missingMerge.join("; ");
   return null;
+}
+
+// The merge-gate rows: the risk-tier tool prints STEP only for the short gates, while the real full, design and calendar
+// rows live in merge-gate.js. Each copy's own merge-gate brings its risk-tier, GATES and neededRows.
+function mergeGatePlan(root, toolPath, base, head, label) {
+  if (!fs.existsSync(toolPath)) return { error: "the " + label + " has no scripts/verify/merge-gate.js" };
+  const run = spawnSync(process.execPath, [toolPath, "--plan", base, head], { cwd: root, env: GIT_ENV, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (run.status !== 0) return { error: "the " + label + " merge-gate plan failed (" + firstLine(run.stderr) + ")" };
+  const gate = field(run.stdout, "GATE");
+  if (!gate) return { error: "the " + label + " merge-gate plan names no gate" };
+  return { gate, steps: STEPS(run.stdout) };
 }
 
 function runPlan(root, base, head, copy) {
@@ -134,10 +149,14 @@ function runPlan(root, base, head, copy) {
   if (basePlan.error) return { ok: false, lines: [], error: basePlan.error };
   const headPlan = planOf(root, path.join(root, "scripts/verify/risk-tier.js"), base, head, "head");
   if (headPlan.error) return { ok: false, lines: [], error: headPlan.error };
-  const why = trackSelf(basePlan, headPlan);
+  const baseMerge = mergeGatePlan(root, path.join(copy, "scripts/verify/merge-gate.js"), base, head, "base");
+  if (baseMerge.error) return { ok: false, lines: [], error: baseMerge.error };
+  const headMerge = mergeGatePlan(root, path.join(root, "scripts/verify/merge-gate.js"), base, head, "head");
+  if (headMerge.error) return { ok: false, lines: [], error: headMerge.error };
+  const why = trackSelf(basePlan, headPlan, baseMerge, headMerge);
   const lines = ["BASE_TRACK=" + basePlan.track, "HEAD_TRACK=" + headPlan.track, "TRACK_SELF=" + (why ? "fail" : "pass")];
-  if (why) return { ok: false, lines, error: "TRACK-SELF: " + why + " at two-track-gate.js:1. Fix: the base plan is the floor; the head may add a row but not lower the tier, gate or rows, and a harness landing names B at both ends." };
-  return { ok: true, lines, base: basePlan, head: headPlan };
+  if (why) return { ok: false, lines, error: "TRACK-SELF: " + why + " at two-track-gate.js:1. Fix: the base plan is the floor; the head may add a row but not lower the tier, gate or rows." };
+  return { ok: true, lines, base: basePlan, head: headPlan, baseMerge, headMerge };
 }
 
 function runPins(root, copy) {
@@ -168,7 +187,7 @@ function buildManifest(root, copy, base, head, plan) {
   const quarantine = baseQuarantine(copy, root, "entries").map(([id, owner, expiry]) => [id, owner, expiry]);
   return impact.build({
     root, base, head, tree,
-    tier: plan.base.tier, gate: plan.base.gate, track: plan.base.track, rows: plan.base.steps,
+    tier: plan.base.tier, gate: plan.baseMerge.gate, track: plan.head.track, rows: plan.baseMerge.steps,
     pins: BASE_PINS, quarantine,
   });
 }
@@ -218,8 +237,8 @@ function main(argv) {
       console.error(plan.error);
       return 1;
     }
-    if (mode === "--stamp" && (plan.base.track !== "B" || plan.head.track !== "B")) {
-      return refuse("a harness record is for a harness landing, and this range plans " + plan.base.track + " at the base and " + plan.head.track + " at the head", "land the range as product, or make both ends the harness track, then rerun");
+    if (mode === "--stamp" && plan.head.track !== "B") {
+      return refuse("a harness record needs the head plan to be track B, and this head plans " + plan.head.track, "land the range as product through the product gate, or plan it as B at the head, then rerun");
     }
     if (mode === "--plan") return 0;
     if (mode === "--manifest") {
@@ -263,6 +282,6 @@ function main(argv) {
   }
 }
 
-module.exports = { FROZEN_RUNNERS, BASE_PINS };
+module.exports = { FROZEN_RUNNERS, BASE_PINS, ARCHIVE_PATHS };
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

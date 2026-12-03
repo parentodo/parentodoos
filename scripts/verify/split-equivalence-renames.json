@@ -1209,5 +1209,12 @@
     "to": "js: recordStamp writes a range-bound harness ref with track B and a manifest; a harness record without one is refused",
     "reason": "A harness record now needs an impact manifest, so the test passes one and asserts the refusal without it.",
     "commit": "92a937022af6f6d76a13099bdfc7a4f25ddb14c7"
+  },
+  {
+    "file": "scripts/verify/two-track-gate.test.js",
+    "from": "js: --stamp refuses A/A and A/B, a dirty tree, and a base that is not an ancestor; a failing check writes nothing",
+    "to": "js: --stamp refuses A/A but stamps A/B, and refuses a dirty tree, a non-ancestor and a failing check",
+    "reason": "The review accepted A -> B as the stricter tightening, so --stamp requires only the head plan to be B.",
+    "commit": "0000000"
   }
 ]
