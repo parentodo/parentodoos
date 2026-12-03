@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { recordStamp } = require("./merge-gate.js");
+const impact = require("./lib/impact-manifest.js");
 const { cleanEnv } = require("../build/lib/clean-env.js");
 const { treeChanges } = require("./lib/tree-bytes.js");
 
@@ -256,8 +257,17 @@ async function main(argv) {
     console.error("run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.");
     return 1;
   }
-  const ref = recordStamp(cwd, plan.gate, plan.base);
-  console.log("run-merge-gate: recorded " + ref);
+  // The evidence is built from the plan the rows ran, on the tree that passed, and its sha goes into the tag.
+  let manifest = null;
+  try {
+    const headSha = sh(cwd, "git", ["rev-parse", "HEAD"]);
+    manifest = impact.build({ root: cwd, base: plan.base, head: headSha, tree: sh(cwd, "git", ["rev-parse", "HEAD^{tree}"]), tier: plan.tier, gate: plan.gate, track: plan.track || "A", rows: plan.steps }).manifest;
+  } catch (error) {
+    console.error("run-merge-gate: the impact manifest could not be built (" + String(error.message).split("\n")[0] + "), so no tier record was written. Fix: repair scripts/verify/lib/impact-manifest.js, then rerun.");
+    return 1;
+  }
+  const ref = recordStamp(cwd, plan.gate, plan.base, manifest);
+  console.log("run-merge-gate: recorded " + ref + " (impact " + impact.digest(manifest) + ")");
   if (argv.includes("--record-out")) fs.writeFileSync(argv[argv.indexOf("--record-out") + 1], ref + "\n");
   return 0;
 }

@@ -23,6 +23,7 @@ const path = require("node:path");
 const { afterFor, neededRows, GATES, classify } = require("./diff-risk.js");
 const { changedPaths, symlinks } = require("./lib/changed-paths.js");
 const gateRecord = require("./lib/gate-stamp.js");
+const impact = require("./lib/impact-manifest.js");
 
 const INTEGRATION = "dev/build";
 const TIER_TOOL = "scripts/verify/risk-tier.js";
@@ -89,7 +90,10 @@ function raiseForDocs(cwd, base, head, plan) {
 
 // What base..head needs. Anything the base's tool does not say stays at the full gate.
 function planOf(cwd, base, head) {
-  const { lines, why } = basePlan(cwd, base, head);
+  // The manifest names commits, not a ref: resolve HEAD and a branch name once, and judge the same pair.
+  const baseSha = git(cwd, ["rev-parse", "--verify", "--quiet", base + "^{commit}"], true) || base;
+  const headSha = git(cwd, ["rev-parse", "--verify", "--quiet", head + "^{commit}"], true) || head;
+  const { lines, why } = basePlan(cwd, baseSha, headSha);
   const plan = { tier: "T3", gate: "full", track: "A", accepts: ["full"], reason: why, steps: [], where: "", empty: false, lines: [] };
   for (const line of lines) {
     plan.lines.push(line);
@@ -109,7 +113,16 @@ function planOf(cwd, base, head) {
   if (!plan.empty) raiseForDocs(cwd, base, head, plan);
   // A row whose paths the range leaves untouched falls out of the plan: its inputs, and so its verdict, are what an
   // earlier landing already gated. A short gate's rows come from the tier tool and are already its own.
-  if (!SHORT.includes(plan.gate)) plan.steps = neededRows(plan.steps, changedPaths({ root: cwd, from: base + ".." + head }));
+  const changed = changedPaths({ root: cwd, from: baseSha + ".." + headSha });
+  if (!SHORT.includes(plan.gate)) plan.steps = neededRows(plan.steps, changed);
+  // The impact target manifest is evidence, never admission: a tool that cannot build it leaves the plan as it was.
+  try {
+    const built = impact.build({ root: cwd, base: baseSha, head: headSha, tree: treeOf(cwd, headSha), tier: plan.tier, gate: plan.gate, track: plan.track, rows: plan.steps, changed });
+    plan.impact = built.sha;
+    plan.manifest = built.manifest;
+  } catch {
+    plan.impact = null;
+  }
   return plan;
 }
 
@@ -120,10 +133,17 @@ const stampRef = (kind, tree, base) => "refs/gates/" + kind + "/" + tree + (RANG
 const covered = (cwd, kinds, tree, base) => kinds.some((kind) => gateRecord.state(cwd, stampRef(kind, tree, base)) === "stamp");
 
 /** Records that the gate of this kind passed on HEAD's tree, for the range that starts at base. Returns the ref. */
-function recordStamp(cwd, kind, base) {
+function recordStamp(cwd, kind, base, manifest = null) {
   if (!KINDS.includes(kind)) throw new Error("merge-gate.js: '" + kind + "' is not a gate kind (" + KINDS.join(", ") + ")");
-  const ref = stampRef(kind, treeOf(cwd, "HEAD"), base);
-  if (!gateRecord.write(cwd, ref, "HEAD", kind === "harness" ? "B" : "A")) throw new Error("the gate record " + ref + " could not be written");
+  const tree = treeOf(cwd, "HEAD");
+  const ref = stampRef(kind, tree, base);
+  const meta = { track: kind === "harness" ? "B" : "A" };
+  if (manifest) {
+    const written = impact.write(cwd, kind, tree, base, manifest);
+    if (!written) throw new Error("the impact manifest of " + ref + " could not be written");
+    meta.impact = written.sha;
+  }
+  if (!gateRecord.write(cwd, ref, "HEAD", meta)) throw new Error("the gate record " + ref + " could not be written");
   return ref;
 }
 
@@ -320,7 +340,23 @@ if (require.main === module) {
     }
     const plan = planOf(cwd, base, headRev);
     console.log("BASE=" + base);
-    for (const line of plan.lines.length ? plan.lines : ["TIER=T3", "REASON=" + plan.reason, "GATE=full"]) console.log(line);
+    const lines = plan.lines.length ? plan.lines : ["TIER=T3", "REASON=" + plan.reason, "GATE=full"];
+    const hasTrack = lines.some((line) => line.startsWith("TRACK="));
+    const out = [];
+    for (const line of lines) {
+      out.push(line);
+      if (line.startsWith("TRACK=")) {
+        if (plan.impact) out.push("IMPACT=" + plan.impact);
+      } else if (!hasTrack && line.startsWith("TOKENS=")) {
+        out.push("TRACK=" + plan.track);
+        if (plan.impact) out.push("IMPACT=" + plan.impact);
+      }
+    }
+    if (!out.some((line) => line.startsWith("TRACK="))) {
+      out.push("TRACK=" + plan.track);
+      if (plan.impact) out.push("IMPACT=" + plan.impact);
+    }
+    for (const line of out) console.log(line);
     if (!SHORT.includes(plan.gate)) {
       const after = afterFor(plan.gate);
       const gateRows = GATES[plan.gate] || [];

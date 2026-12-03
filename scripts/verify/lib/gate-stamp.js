@@ -22,12 +22,15 @@ function git(cwd, args, input) {
 // The track a ref's family must name: B for the harness gate, A for every product gate.
 const expectedTrack = (ref) => (HARNESS.test(ref) ? "B" : "A");
 
-// Records that a merge gate passed for ref: writes the tag and points ref at it. Returns the tag, or null.
-function write(cwd, ref, commit = "HEAD", track = "A") {
+// Records that a merge gate passed for ref: writes the tag and points ref at it. meta.track is A|B (A when omitted);
+// meta.impact is the sha256 of the impact manifest, written only when the caller has one. Returns the tag, or null.
+function write(cwd, ref, commit = "HEAD", meta = {}) {
+  const track = meta.track === undefined ? "A" : meta.track;
   if (track !== "A" && track !== "B") return null;
+  if (meta.impact !== undefined && !/^[0-9a-f]{64}$/.test(meta.impact)) return null;
   const sha = git(cwd, ["rev-parse", "--verify", "--quiet", commit + "^{commit}"]);
   if (!sha) return null;
-  const text = [MARK, "ref=" + ref, "pid=" + process.pid, "track=" + track].join("\n");
+  const text = [MARK, "ref=" + ref, "pid=" + process.pid, "track=" + track, ...(meta.impact === undefined ? [] : ["impact=" + meta.impact])].join("\n");
   const tag = git(cwd, ["mktag"], "object " + sha + "\ntype commit\ntag gate-record\ntagger merge-gate <merge-gate@parentodo.invalid> " + Math.floor(Date.now() / 1000) + " +0000\n\n" + text + "\n");
   return tag && git(cwd, ["update-ref", ref, tag]) !== null ? tag : null;
 }

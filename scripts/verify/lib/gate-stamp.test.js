@@ -44,8 +44,11 @@ test("a stamp names its track, and a legacy tag with no track still passes for a
   assert.match(r.git("cat-file", "tag", tag), new RegExp("^" + stamp.MARK + "\\nref=" + full + "\\npid=\\d+\\ntrack=A$", "m"));
   assert.equal(stamp.state(r.dir, full), "stamp");
   const short = "refs/gates/t1/" + r.tree() + "/" + r.head();
-  assert.ok(stamp.write(r.dir, short, "HEAD", "A"));
+  assert.ok(stamp.write(r.dir, short, "HEAD", { track: "A" }));
   assert.equal(stamp.state(r.dir, short), "stamp");
+  const impact = "f".repeat(64);
+  assert.match(r.git("cat-file", "tag", stamp.write(r.dir, short, "HEAD", { track: "A", impact })), new RegExp("^impact=" + impact + "$", "m"));
+  assert.equal(stamp.write(r.dir, short, "HEAD", { impact: "not-a-sha" }), null);
   const legacy = "refs/gates/design/" + r.tree();
   legacyTag(r, legacy);
   assert.equal(stamp.state(r.dir, legacy), "stamp");
@@ -54,16 +57,16 @@ test("a stamp names its track, and a legacy tag with no track still passes for a
 test("a harness ref needs track=B; a legacy tag, track=A or another ref's track is foreign", (t) => {
   const r = repo(t);
   const harness = "refs/gates/harness/" + r.tree() + "/" + r.head();
-  assert.ok(stamp.write(r.dir, harness, "HEAD", "B"));
+  assert.ok(stamp.write(r.dir, harness, "HEAD", { track: "B" }));
   assert.equal(stamp.state(r.dir, harness), "stamp");
   const other = "refs/gates/harness/" + r.tree() + "/" + "f".repeat(40);
   legacyTag(r, other);
   assert.equal(stamp.state(r.dir, other), "foreign");
   const wrong = "refs/gates/harness/" + r.tree() + "/" + "e".repeat(40);
-  assert.ok(stamp.write(r.dir, wrong, "HEAD", "A"));
+  assert.ok(stamp.write(r.dir, wrong, "HEAD", { track: "A" }));
   assert.equal(stamp.state(r.dir, wrong), "foreign");
   const product = "refs/gates/full/" + r.tree();
-  assert.ok(stamp.write(r.dir, product, "HEAD", "B"));
+  assert.ok(stamp.write(r.dir, product, "HEAD", { track: "B" }));
   assert.equal(stamp.state(r.dir, product), "foreign", "a product ref with track B");
 });
 
@@ -82,5 +85,5 @@ test("expectedTrack names the family of a ref, and a gate row trusts no stamp", 
 
 test("write refuses a track other than A or B", (t) => {
   const r = repo(t);
-  assert.equal(stamp.write(r.dir, "refs/gates/full/" + r.tree(), "HEAD", "C"), null);
+  assert.equal(stamp.write(r.dir, "refs/gates/full/" + r.tree(), "HEAD", { track: "C" }), null);
 });

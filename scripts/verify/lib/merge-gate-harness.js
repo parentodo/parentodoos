@@ -18,6 +18,9 @@ const GATE = {
   "scripts/verify/risk-tier.js": here("risk-tier.js"),
   "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js"),
   "scripts/verify/lib/gate-stamp.js": here("lib", "gate-stamp.js"),
+  // merge-gate.js requires these at load since the impact manifest and the quarantine joined the gate.
+  "scripts/verify/lib/impact-manifest.js": here("lib", "impact-manifest.js"),
+  "scripts/verify/lib/flaky-quarantine.js": here("lib", "flaky-quarantine.js"),
 };
 
 function git(cwd, ...args) {
