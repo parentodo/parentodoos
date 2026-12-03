@@ -337,6 +337,14 @@ test("the harness row runs the base supervisor, and a base that knows harness is
   assert.doesNotMatch(authoritative.stdout, /^BOOTSTRAP=/m);
 });
 
+// The entry point must not load another head gate module for its extraction, or a one-file edit there could reopen the
+// row. Its only head require is the lazy head-rules path.
+test("the base check loads no head gate module except the lazy head-rules path", () => {
+  const source = fs.readFileSync(BASE_CHECK, "utf8");
+  assert.doesNotMatch(source, /require\("\.\/lib\/base-copy\.js"\)/, "the entry point loads the head base-copy module");
+  assert.equal([...source.matchAll(/require\("\.\/two-track-gate\.js"\)/g)].length, 1, "the head supervisor is loaded other than once");
+});
+
 // Pre-review finding 1: the row must not load the head's supervisor at all. The base supervisor's own plan lines prove
 // the base copy ran even when the head's supervisor exits on load.
 test("the base check never loads the head supervisor", (t) => {
