@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # run-checks: tree
+# run-checks: track A
 # TOKENS: generated DSColor/DSFont/DSDimension must match tokens/tokens.json, and token pairs must keep WCAG contrast.
 # Contract: scripts/verify/checks.d runner passes --staged or --all.
 #   --all     checks the working tree

@@ -1,5 +1,6 @@
 #!/bin/bash
 # run-checks: tree
+# run-checks: track B
 # CLAUDE-SETTINGS: the committed Claude Code settings allow nothing dangerous and keep fail-closed hooks wired.
 # --staged: run when a staged path can change the result. --all: whole tree. Contract: scripts/verify/checks.d/README
 set -euo pipefail

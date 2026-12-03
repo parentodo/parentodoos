@@ -4,6 +4,7 @@
 # run-checks: toolchain swift --version
 # run-checks: runner scripts/build/build-paths.sh
 # run-checks: runner scripts/verify/checks.d/32-arch-baseline-sites.sh
+# run-checks: track A
 # ArchitectureRules source check ([ARCH:*] rules) on parentodo-ios/Parentodo/Sources.
 # The checker binary is cached under <derived-data-root>/architecture-check/<key>, where the key hashes what the binary
 # is built from (Package.swift, Package.resolved and Sources/, an untracked file there included, never the rule tests,
@@ -88,5 +89,5 @@ if [ "$status" -ne 0 ]; then
   echo "ARCH: the Swift sources break an architecture rule at the file:line of each [ARCH:...] error above. Fix: apply the Fix text of each error. Do not edit the rules to make it pass."
   exit 1
 fi
-# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:32 swift -> none
-# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:85 "$binary" -> none
+# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:33 swift -> none
+# run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:86 "$binary" -> none

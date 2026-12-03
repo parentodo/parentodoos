@@ -7,6 +7,8 @@
 #   scripts/verify/run-checks.sh --all                # by hand and CI: the files on disk in this checkout
 #   ... --only <id>[,<id>...]                          # after any mode but --commit-msg: only these checks (local-build, verify-arch)
 #   ... --except <id>[,<id>...]                        # the same place: every check but these (the merge gate row, whose other rows run them)
+#   ... --track <A|B>                                  # the same place: only the checks whose first 10 lines declare that track, or both
+#                                                      #   (a check with no single valid "# run-checks: track <A|B|both>" line fails the run)
 # All but --all write that content to a git worktree of its own (<git-dir>/parentodo-check-snapshot, kept between runs)
 # and run the checks it holds there, so an unstaged edit or another checked-out branch cannot change the result.
 # --range: every check still runs. A check gets --all on the pushed commit, exactly as with --commit, unless it
@@ -73,7 +75,7 @@ log_run() {
 trap 'log_run 2>/dev/null || true' EXIT
 
 usage() {
-  echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>   [--only <id>[,<id>...]] [--except <id>[,<id>...]] after any but --commit-msg" >&2
+  echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>   [--only <id>[,<id>...]] [--except <id>[,<id>...]] [--track <A|B>] after any but --commit-msg" >&2
   exit 2
 }
 refuse() {
@@ -83,14 +85,17 @@ refuse() {
 
 only=""
 except=""
+track=""
 while [ $# -ge 3 ] && [ "$1" != --commit-msg ]; do
   case "${*: -2:1}" in
     --only) only=",${*: -1}," ;;
     --except) except=",${*: -1}," ;;
+    --track) track="${*: -1}" ;;
     *) break ;;
   esac
   set -- "${@:1:$(($# - 2))}"
 done
+case "$track" in ""|A|B) ;; *) usage ;; esac
 mode="${1:-}"
 case "$mode" in
   --staged|--all) [ $# -eq 1 ] || usage ;;
@@ -312,6 +317,9 @@ for id in ${except//,/ }; do
 done
 wanted() { { [ -z "$only" ] || [[ "$only" == *",$1,"* ]]; } && [[ "$except" != *",$1,"* ]]; }
 declares() { grep -qx "# run-checks: $2" <<<"$(sed -n '1,10p' "$1")"; }
+# --track reads every check's declared track before --only and --except narrow the list further; a check that lost its
+# line cannot hide from the selection (scripts/verify/lib/track-select.sh).
+[ -z "$track" ] || . "$home/scripts/verify/lib/track-select.sh"
 # grep exits 1 for no match and above 1 on an error. An error counts as a hit, so an unreadable runner list never leaves
 # a check on --staged.
 all_on_pushed=","
@@ -414,6 +422,9 @@ for check in "$dir"/*; do
   name="${check##*/}"
   [ "$name" != README ] || continue
   wanted "${name%.sh}" || continue  # green-ok: wanted is the --only/--except predicate itself; a check it leaves out was asked not to run, and it cannot fail on an error
+  if [ -n "$track" ] && [[ "$tracked" != *",${name%.sh},"* ]]; then
+    continue
+  fi
   [[ "$delegated" != *",${name%.sh},"* ]] || continue
   if [[ ! "$name" =~ ^[0-9][0-9]-[a-z0-9-]+\.sh$ ]] || [ ! -f "$check" ]; then
     printf 'RUN-CHECKS: %s is not a check named <NN>-<name>.sh (two digits, a dash, lowercase letters, digits and dashes, then .sh), so it would never run, at scripts/verify/checks.d/%s:1. Fix: rename it to that form, or move it out of checks.d when it is a helper, a fixture or a test.\n' "$name" "$name" >&2
@@ -475,5 +486,5 @@ else
   echo "run-checks: $ran checks passed ($mode on $what)$nothing"
 fi
 
-# run-checks: dynamic scripts/verify/run-checks.sh:114 /bin/bash -> scripts/build/lib/gate-hold-check.sh
-# run-checks: dynamic scripts/verify/run-checks.sh:116 /bin/bash -> scripts/verify/nightly-status.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:119 /bin/bash -> scripts/build/lib/gate-hold-check.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:121 /bin/bash -> scripts/verify/nightly-status.sh

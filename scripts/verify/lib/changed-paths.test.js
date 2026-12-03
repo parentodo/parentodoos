@@ -106,11 +106,22 @@ test("isHarness takes only the runner, the lister, the pass store, the hooks, th
     ".githooks/pre-commit", "scripts/install-git-hooks.sh", "scripts/build/install-git-hooks.sh", "package.json", "package-lock.json", "scripts/package.json", "scripts/tools/package.json"]) {
     assert.ok(isHarness(rel), rel);
   }
-  for (const rel of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/checks.d/50-functions-tests.sh", "scripts/verify/nightly-status.sh",
+  for (const rel of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/nightly-status.sh",
     "scripts/tools/generate-tokens.js", "scripts/tools/unsubscribe-legacy-guides-order.js", "scripts/verify/run-checks.test.js", "functions/tools/unit-tests.js",
     ".claude/settings.json", "functions/src/index.js", "functions/package.json", "docs/a.md", "README.md"]) {
     assert.ok(!isHarness(rel), rel);
   }
+});
+
+// The gate's own scripts and the checks themselves decide every verdict, so a change to one is harness: the checks
+// that are changed cannot be the ones that judge the change, and the whole tree runs instead.
+test("isHarness takes the gate tools and checks.d", () => {
+  for (const rel of ["scripts/verify/risk-tier.js", "scripts/verify/merge-gate.js", "scripts/verify/diff-risk.js", "scripts/verify/gate-runner.js",
+    "scripts/verify/run-merge-gate.sh", "scripts/verify/land-ff.sh", "scripts/verify/lib/gate-stamp.js", "scripts/verify/check-stamps.js",
+    "scripts/verify/two-track-gate.js", "scripts/verify/lib/track-select.sh", "scripts/verify/checks.d/50-functions-tests.sh", "scripts/verify/checks.d/README"]) {
+    assert.ok(isHarness(rel), rel);
+  }
+  for (const rel of ["scripts/verify/nightly-status.sh", "scripts/verify/risk-tier.test.js", "scripts/verify/lib/changed-paths.test.js"]) assert.ok(!isHarness(rel), rel);
 });
 
 // The staged-selection helper decides which files every selecting check judges, so a change to it is harness too.
@@ -121,8 +132,8 @@ test("isHarness takes the staged-selection helper the selecting checks load", ()
 const JUDGED = {
   "scripts/verify/run-checks.sh": [
     { re: /^scripts\/verify\/checks\.d\/\d\d-[a-z0-9-]+\.sh$/, why: "the checks: a push-range one is on its own runner list, any other runs --all on every lane push", via: ["scripts/verify/lib/run-check.sh:23"], opaque: "each check is a seed of its own, walked by this test with its own lists" },
-    { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit", via: ["scripts/verify/run-checks.sh:116"], opaque: "it reads the nightly records and sets no verdict" },
-    { re: /^scripts\/build\/lib\/gate-hold-check\.sh$/, why: "the gate-hold probe before a --all run; it only reads this Mac's dev/build lock and starts no work", via: ["scripts/verify/run-checks.sh:114"], opaque: "it reads the lock state and runs nothing else" },
+    { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit", via: ["scripts/verify/run-checks.sh:121"], opaque: "it reads the nightly records and sets no verdict" },
+    { re: /^scripts\/build\/lib\/gate-hold-check\.sh$/, why: "the gate-hold probe before a --all run; it only reads this Mac's dev/build lock and starts no work", via: ["scripts/verify/run-checks.sh:119"], opaque: "it reads the lock state and runs nothing else" },
   ],
   "scripts/verify/checks.d/43-formal-model.sh": [
     { re: /^\.agents\/skills\/formal-date-scheduler\//, why: "the model folder, whose scripts the checker runs; any change there triggers its --staged (check-formal-model.js triggers)", via: ["scripts/verify/check-formal-model.js:96"] },

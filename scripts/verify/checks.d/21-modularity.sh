@@ -1,5 +1,6 @@
 #!/bin/bash
 # run-checks: tree
+# run-checks: track both
 # MODULARITY: every measured file stays inside its line budget in scripts/verify/modularity-budgets.json.
 # Preflight ran this check alone, so a file over budget reached dev/build (agent-command-policy.js, 736 lines).
 # --staged: findings that a staged path can cause. --all: the whole tree. Contract: scripts/verify/checks.d/README

@@ -1,5 +1,6 @@
 #!/bin/bash
 # run-checks: tree
+# run-checks: track B
 # SKILLS-LINKED: every .agents/skills/<name> has a tracked .claude/skills/<name> link.
 # --staged: run when a staged path can change the result. --all: whole tree. Contract: scripts/verify/checks.d/README
 set -euo pipefail

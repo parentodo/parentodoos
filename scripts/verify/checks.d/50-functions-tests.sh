@@ -7,6 +7,7 @@
 # run-checks: runner scripts/build/build-paths.sh
 # run-checks: runner functions/tools/unit-tests.js
 # run-checks: runner scripts/build/lib/proc-start.sh
+# run-checks: track A
 # FUNCTIONS:TESTS: the Cloud Functions unit tests (functions/test/*.test.js except the emulator suites).
 # --staged runs only the test files that the staged change can affect: a staged test file, and every test that loads
 # or reads a staged path according to scripts/verify/functions-test-deps.txt (scripts/verify/functions-test-deps.js
@@ -23,10 +24,10 @@
 # --warm (make setup) only fills that cache; it links nothing, selects nothing and runs no test.
 # --link (run-merge-gate.sh, before any gate row) fills the cache when needed and links it, and runs no test.
 # Usage: $(basename "$0") --staged | --all | --warm | --link   (exit 0 pass, 1 violation)
-# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:68 "$deps" -> scripts/verify/functions-test-deps.js
-# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:159 "$deps" -> scripts/verify/functions-test-deps.js
-# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:160 tools/unit-tests.js -> functions/tools/unit-tests.js
-# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:161 "$deps" -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:69 "$deps" -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:160 "$deps" -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:161 tools/unit-tests.js -> functions/tools/unit-tests.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:162 "$deps" -> scripts/verify/functions-test-deps.js
 # run-checks: dynamic scripts/verify/functions-test-deps.js:156 --require -> scripts/verify/functions-test-trace.js
 # run-checks: dynamic scripts/verify/functions-test-deps.js:157 '...tests.map((test) => path.relative("functions", test))' -> functions/test/*.test.js
 # run-checks: dynamic scripts/verify/functions-test-trace.js:24 "node:module" -> none

@@ -1167,5 +1167,12 @@
     "removed": true,
     "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
     "commit": "bdffa60a66f9af178dc33eb4588ec39b84769b77"
+  },
+  {
+    "file": "scripts/verify/run-checks.test.js",
+    "from": "js: --range: a change to a push-range check or to a file on its runner list runs that check --all on the pushed commit, and the other push-range checks --staged",
+    "to": "js: --range: a runner-list file runs its check --all, and a change to the check itself runs every check --all",
+    "reason": "A change to checks.d is harness now, so the old test's first case (a changed check) runs the whole tree instead of the check's runner list; the new test keeps the runner-list case and asserts the harness case.",
+    "commit": "0000000"
   }
 ]

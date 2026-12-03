@@ -1,5 +1,6 @@
 #!/bin/bash
 # run-checks: tree
+# run-checks: track A
 # FUNCTIONS:*: static rules for Cloud Functions JS (syntax, undefined names, civil dates, clock reads, local-time getters, camelCase write keys, test wiring).
 # Usage: $(basename "$0") --staged | --all   (exit 0 pass, 1 violation)
 set -euo pipefail

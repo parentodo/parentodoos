@@ -1,6 +1,7 @@
 #!/bin/bash
 # run-checks: tree
 # run-checks: toolchain ruby --version
+# run-checks: track B
 # GATE-NO-SKIP: no script the merge gate runs reads a stamp, pass or cache outside a MERGE_GATE branch.
 # --staged: run when a staged path is under a folder it follows (scripts, parentodo-ios/scripts, parentodo-ios/project.yml,
 # .agents/skills, functions/tools). --all: whole tree. Contract: scripts/verify/checks.d/README

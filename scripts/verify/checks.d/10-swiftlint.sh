@@ -2,6 +2,7 @@
 # run-checks: push-range
 # run-checks: tree
 # run-checks: toolchain swiftlint version
+# run-checks: track A
 # SwiftLint --strict on the app sources (the paths .swiftlint.yml includes). --staged lints the staged files, --all every tracked one.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"

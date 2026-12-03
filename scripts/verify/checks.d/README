@@ -130,6 +130,10 @@ The tree under check
 - Write nothing outside the tree except caches under "$(scripts/build/build-paths.sh derived-data-root)".
 
 A check runs once per tree
+- Each check also declares its track in the same first 10 lines: exactly one "# run-checks: track <A|B|both>" line,
+  where A is a product check, B a harness check and both is on either gate. "run-checks.sh --track <A|B>" runs that
+  track and both. A check with no such line, another value, or two lines fails a --track run closed and is named in the
+  RUN-CHECKS Fix line. track-split.test.js pins the exact split and the line.
 - Each check declares its input scope in its first 10 lines. "# run-checks: tree": the result depends only on the
   tree under check (for --staged: the staged tree and HEAD's tree), on node, and on the output of each command named
   on a "# run-checks: toolchain <command>" line. "# run-checks: outside": the check also reads refs, commit history,
