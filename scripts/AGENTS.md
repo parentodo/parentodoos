@@ -93,7 +93,7 @@
 ## 스크립트 테스트
 
 - 테스트는 대상 스크립트 옆에 둔다(`scripts/**/<name>.test.js`). 전체는 `node --test scripts/*.test.js scripts/**/*.test.js`. preflight `check_script_tests`가 새 테스트를 등록 없이 자동으로 돌린다.
-- 통과하면 closure 기록(`verify/lib/harness-suite.sh`)을 남긴다: landing base, 실행한 테스트 목록, 체크아웃 digest. 다음 실행은 셋이 모두 같을 때만 건너뛴다. landing base가 다르거나 테스트 목록·digest가 다르면 전부 돌린다. 머지 게이트의 `check_script_tests`도 같은 기록을 믿는다(오너 2026-12-02: 오버킬을 줄인다). 기록이 없거나 읽을 수 없으면 전부 돌린다. 스크립트 테스트의 green 신뢰는 레인 preflight·훅 실행과 이 기록에 있다.
+- 통과하면 체크아웃 digest stamp(`parentodo-script-tests.stamp`)와 closure 기록(`verify/lib/harness-suite.sh`: landing base와 그 tree, head tree, 실행한 테스트 목록, 같은 digest)을 남긴다. 다음 실행은 digest가 같은 bare stamp나 base·목록·digest가 모두 같은 closure 기록이면 건너뛴다. landing base가 다르거나 테스트 목록·digest가 다르거나 기록이 없거나 읽을 수 없으면 전부 돌린다. 머지 게이트의 `check_script_tests`는 bare stamp만 믿고 closure 기록은 읽지 않는다(사용자가 쓸 수 있는 기록이 게이트 작업을 대신하지 못한다). 스크립트 테스트의 green 신뢰는 레인 preflight·훅 실행과 이 기록에 있다.
 - 남길 가치가 있는 테스트는 "깨지면 조용히 잘못된 초록이 나오는 규칙"을 고정하는 것뿐이다. 죽은 도구의 테스트는 도구와 함께 지운다.
 - 실제 인프라(빌드 슬롯 임대, 시뮬레이터 부팅, 에뮬레이터 기동)가 필요한 suite만 `verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다. 테스트가 iOS 소스·테스트 트리의 파일을 이름으로 읽으면 같은 파일의 `SCRIPT_TESTS_DIGEST_REINCLUDE`에 적는다.
 

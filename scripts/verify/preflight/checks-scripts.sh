@@ -322,7 +322,7 @@ script_tests_stamp_path() {
 # refuse한다. 통과하면 체크아웃 digest(`build/lib/input-digest.sh` 의 `input_digest`, 렌더 suite 건너뛰기와 공용)를
 # worktree의 git 디렉터리(`parentodo-script-tests.stamp`, `PARENTODO_SCRIPT_TESTS_STAMP`로 바꿀 수 있음)에 남기고,
 # closure 스탬프(`verify/lib/harness-suite.sh`: landing base와 그 tree, head tree, 실행한 테스트 목록, 같은 digest)도
-# 남긴다(`parentodo-script-tests.closure`, `PARENTODO_SCRIPT_TESTS_CLOSURE`로 바꿀 수 있음). 다음 실행은 digest가 같은
+# 남긴다(`parentodo-script-tests.closure`). 다음 실행은 digest가 같은
 # bare stamp나 base·목록·digest가 모두 같은 closure 기록이면 건너뛴다. 머지 게이트(`MERGE_GATE=true`)도 같은 stamp를 믿는다(오너 2026-12-02:
 # 오버킬을 줄인다). closure의 tree는 증거이고 판정에는 쓰지 않는다(레인이 통과시킨 편집을 커밋하면 tree가 움직인다). digest는 node 버전과, iOS 앱 테스트
 # 트리(`parentodo-ios/ParentodoTests/`,

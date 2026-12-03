@@ -48,10 +48,6 @@ harness_suite_closure_path() {
   # The merge gate never reads or writes the closure record: it is a lane-run
   # skip, and a record its own user can write must not stand in for gate work.
   [ "${MERGE_GATE:-}" != true ] || return 1
-  if [ -n "${PARENTODO_SCRIPT_TESTS_CLOSURE:-}" ]; then
-    printf '%s\n' "$PARENTODO_SCRIPT_TESTS_CLOSURE"
-    return
-  fi
   input_stamp_path "$root" parentodo-script-tests.closure
 }
 
