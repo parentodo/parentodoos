@@ -79,12 +79,8 @@ struct ArchivedTodosView: View {
                 VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                     Text(store.displayTitle(for: todo))
                         .dsText(.body, ink: .body)
-                    Text(WindowDisplayFormatter.format(
-                        windowStart: todo.windowStart,
-                        windowEnd: todo.windowEnd,
-                        precision: todo.precision
-                    ))
-                    .dsText(.bodySmall, ink: .secondary)
+                    Text(todo.windowDisplayText)
+                        .dsText(.bodySmall, ink: .secondary)
                 }
                 Spacer()
                 DSButton(

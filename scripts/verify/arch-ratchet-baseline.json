@@ -395,16 +395,7 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
       }
     },
-    "UI_NO_DOMAIN_CALC": {
-      "Views/Main/ArchivedTodosView.swift": {
-        "count": 2,
-        "reason": "Archive list date grouping remains a View calculation; the UI rebuild replaces it with a display value."
-      },
-      "Views/Main/TodoItemRowFigma.swift": {
-        "count": 2,
-        "reason": "Todo row date rendering remains in the View; it moves with the UI rebuild."
-      }
-    },
+    "UI_NO_DOMAIN_CALC": {},
     "UI_NO_GUIDE_STATE": {},
     "VIEW_NO_SWALLOWED_ASYNC_ERROR": {}
   }

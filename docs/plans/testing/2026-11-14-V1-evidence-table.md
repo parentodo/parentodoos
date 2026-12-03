@@ -98,11 +98,8 @@ parentodo-ios/ParentodoTests/Integration/SiriCaptureServerWriteTests.swift:111  
 ```swift
 parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:110   Text(displayTitle ?? todo.title)
 parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:149   .accessibilityIdentifier("todo-row-\(todo.id)")
-parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:226   WindowDisplayFormatter.format(
-parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:206       windowStart: todo.windowStart,
-parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:207       windowEnd: todo.windowEnd,
-parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:208       precision: todo.precision
-parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:238   .accessibilityIdentifier("todo-date-\(todo.id)")
+parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:205-206   .time(time: todo.windowDisplayText),
+                                                                        accessibilityIdentifier: "todo-date-\(todo.id)"
 ```
 
 ### 3.5 제품 공백

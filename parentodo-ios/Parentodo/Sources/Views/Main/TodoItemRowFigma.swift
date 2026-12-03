@@ -202,11 +202,7 @@ private extension TodoItemRowFigma {
 
     var scheduleDate: some View {
         DSChip(
-            .time(time: WindowDisplayFormatter.format(
-                windowStart: todo.windowStart,
-                windowEnd: todo.windowEnd,
-                precision: todo.precision
-            )),
+            .time(time: todo.windowDisplayText),
             accessibilityIdentifier: "todo-date-\(todo.id)"
         ) {
             if isSelectionMode { onToggleSelect?() } else { onScheduleEdit?() }
