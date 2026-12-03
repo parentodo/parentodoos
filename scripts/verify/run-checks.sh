@@ -475,5 +475,5 @@ else
   echo "run-checks: $ran checks passed ($mode on $what)$nothing"
 fi
 
-# run-checks: dynamic scripts/verify/run-checks.sh:115 /bin/bash -> scripts/build/lib/gate-hold-check.sh
-# run-checks: dynamic scripts/verify/run-checks.sh:117 /bin/bash -> scripts/verify/nightly-status.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:114 /bin/bash -> scripts/build/lib/gate-hold-check.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:116 /bin/bash -> scripts/verify/nightly-status.sh
