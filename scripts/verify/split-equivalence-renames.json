@@ -1215,6 +1215,6 @@
     "from": "js: --stamp refuses A/A and A/B, a dirty tree, and a base that is not an ancestor; a failing check writes nothing",
     "to": "js: --stamp refuses A/A but stamps A/B, and refuses a dirty tree, a non-ancestor and a failing check",
     "reason": "The review accepted A -> B as the stricter tightening, so --stamp requires only the head plan to be B.",
-    "commit": "0000000"
+    "commit": "0e49a65f512e8ea31152fce0802f2f0a8fd612bd"
   }
 ]
