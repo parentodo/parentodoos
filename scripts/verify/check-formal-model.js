@@ -4,11 +4,12 @@
 // the TLC traces that the Swift and Node replay tests run against the real code must agree with each other.
 //   node scripts/verify/check-formal-model.js --staged   pre-commit (checks.d/43-formal-model.sh)
 //   node scripts/verify/check-formal-model.js --all      by hand, CI, and pre-push to dev/build, main or prod/build (a lane push passes --staged over its range)
-//   node scripts/verify/check-formal-model.js --gate     full merge gate step (diff-risk.js GATES.full), no path filter
+//   node scripts/verify/check-formal-model.js --gate     full merge gate step (diff-risk.js GATES.full); merge-gate.js
+//                                                        drops the row when the range touches no path in diff-risk.js NEEDS
 // --staged and --all run check-traces-current.sh only when the change touches a file in coverage.txt, the skill folder,
 // the trace fixtures, or this checker, its parser or its hook wrapper: the staged files, or for --all the files that differ from HEAD's first parent. The full
 // model check (check.sh, about 22 s on the M4) is over the hook budget, so only --gate runs it, and --gate also runs
-// check-traces-current.sh on every tree, so a --no-verify commit with stale traces cannot pass the gate.
+// check-traces-current.sh on every tree it runs on, so a --no-verify commit with stale traces cannot pass the gate.
 // A missing toolchain (exit 2 of the skill scripts) refuses: a check that did not run proves nothing.
 // MODELS lists the other formal models; each gets its hook check and its gate line the same way.
 const fs = require("node:fs");

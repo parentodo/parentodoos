@@ -20,7 +20,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { afterFor, GATES, classify } = require("./diff-risk.js");
+const { afterFor, neededRows, GATES, classify } = require("./diff-risk.js");
 const { changedPaths, symlinks } = require("./lib/changed-paths.js");
 const gateRecord = require("./lib/gate-stamp.js");
 
@@ -101,6 +101,9 @@ function planOf(cwd, base, head) {
   if (!SHORT.includes(plan.gate)) plan.steps = GATES[plan.gate];
   plan.empty = plan.empty && plan.tier === "T0";
   if (!plan.empty) raiseForDocs(cwd, base, head, plan);
+  // A row whose paths the range leaves untouched falls out of the plan: its inputs, and so its verdict, are what an
+  // earlier landing already gated. A short gate's rows come from the tier tool and are already its own.
+  if (!SHORT.includes(plan.gate)) plan.steps = neededRows(plan.steps, changedPaths({ root: cwd, from: base + ".." + head }));
   return plan;
 }
 
@@ -316,7 +319,8 @@ if (require.main === module) {
       const after = afterFor(plan.gate);
       for (const step of plan.steps) {
         console.log("STEP=" + step);
-        if (step in after) console.log("AFTER=" + after[step]);
+        // A waiter whose awaited row was dropped loses its order entry: that row is not in the plan.
+        if (step in after && plan.steps.includes(after[step])) console.log("AFTER=" + after[step]);
       }
     }
   } else {

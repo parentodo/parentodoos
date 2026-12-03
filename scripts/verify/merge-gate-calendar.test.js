@@ -72,6 +72,19 @@ test("--plan for a calendar change prints the tier B step, after the emulator su
   assert.equal(lines.filter((line) => /^STEP=/.test(line)).length, 6, plan.stdout);
 });
 
+// A calendar range that touches no server path drops the emulator row, so tier B must not wait for a row that is gone.
+test("--plan for a calendar fixture change drops the emulator row and tier B's wait for it", () => {
+  const repo = repoWithLane(["parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/x.json"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") });
+  git(repo, "checkout", "-q", "lane");
+  const plan = spawnSync("node", ["scripts/verify/merge-gate.js", "--plan"], { cwd: repo, encoding: "utf8" });
+  assert.equal(plan.status, 0, plan.stderr);
+  const lines = plan.stdout.trim().split("\n").filter(Boolean);
+  assert.ok(lines.includes("GATE=calendar"), plan.stdout);
+  assert.equal(lines.filter((line) => /^STEP=.*run-functions-emulator-suite\.sh/.test(line)).length, 0, plan.stdout);
+  assert.equal(lines.filter((line) => /^AFTER=scripts\/verify\/run-functions-emulator-suite\.sh/.test(line)).length, 0, plan.stdout);
+  assert.ok(lines.includes("STEP=node functions/test/calendar-oracle/tier-b.js"), plan.stdout);
+});
+
 test("the refusal of an unstamped calendar merge counts and lists tier B in its Fix", () => {
   const repo = repoWithLane(["functions/src/lifecycle-dates.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");

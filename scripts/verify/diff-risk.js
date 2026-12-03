@@ -103,6 +103,33 @@ function afterFor(kind, gates = GATES, after = AFTER) {
   return Object.fromEntries(Object.entries(after).filter(([row]) => (gates[kind] || []).includes(row)));
 }
 
+// Rows a full-tier gate needs only when the landing range touches one of their paths. merge-gate.js drops the other
+// rows from the plan, because a row whose inputs the range leaves untouched has the verdict an earlier landing gated.
+// The formal row stays reachable for a change to any file a model covers: check 40 (FORMAL_SYNC) refuses that change
+// unless the same commit moves that model's coverage.txt in its skill folder, which ".agents/skills/formal-" matches.
+const NEEDS = {
+  [FUNCTIONS_EMULATOR_ROW]: [
+    /^functions\//,
+    /(^|\/)firestore\.rules$/,
+    /(^|\/)storage\.rules$/,
+    /(^|\/)firebase[^/]*\.json$/,
+    /(^|\/)\.firebaserc$/,
+  ],
+  [FORMAL_ROW]: [
+    /^\.agents\/skills\/formal-/,
+    /^functions\/src\/lifecycle-/,
+    /^scripts\/verify\/check-formal-(model|sync)\.js$/,
+    /^scripts\/verify\/lib\/tla-toolchain\.sh$/,
+    /(^|\/)FormalTraces\//,
+    /(^|\/)FormalReconciler/,
+  ],
+};
+
+// The rows of a gate that a range must run: every row, less a NEEDS row whose paths the range touches none of.
+function neededRows(rows, files, needs = NEEDS) {
+  return rows.filter((row) => !(row in needs) || needs[row].some((pattern) => files.some((file) => pattern.test(file))));
+}
+
 // readBy: docs path -> why it needs the full gate (testReaders); the docs tier runs no test, so a doc a test reads
 // cannot have it.
 function tierOf(file, readBy = new Map()) {
@@ -268,7 +295,7 @@ function changedPaths(range, cwd) {
   return lister.changedPaths({ root: cwd, from: range });
 }
 
-module.exports = { classify, tierOf, changedPaths, afterFor, GATES, RANK };
+module.exports = { classify, tierOf, changedPaths, afterFor, neededRows, GATES, RANK };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
