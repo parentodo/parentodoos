@@ -2,6 +2,9 @@
 // MERGE-GATE: what lands on dev/build needs a passing gate for its exact tree. The tier tool sizes the gate from the
 // landing range: t0, t1 or t2 for docs, free tests and listed scripts, design or full for everything else, and
 // calendar (the full gate plus calendar oracle tier B) for calendar code, its oracle or its fixtures.
+// The base plan's TRACK then picks the gate live: a product range (A) keeps that gate, a harness range (B) runs the
+// harness rows, and a mixed range runs the harness rows plus its product rows. A base before TRACK is A; a TRACK value
+// that is empty or not A, B or MIXED refuses.
 // What the base of the range decides: the tier, the gate kind, which stamps cover it and the rows of a short gate.
 // This file reads scripts/verify/risk-tier.js from the base commit with git and runs that copy; a base without the
 // tool is T3 with the full gate. No other file takes part in that answer, scripts/review/lib/risk-tier.sh included.
@@ -28,13 +31,13 @@ const impact = require("./lib/impact-manifest.js");
 const INTEGRATION = "dev/build";
 const TIER_TOOL = "scripts/verify/risk-tier.js";
 const SHORT = ["t0", "t1", "t2"];
-// A harness landing is the shadow gate of the harness track. It has no GATES rows yet (the later migration adds them),
-// so a plan for it runs none; its stamp is range-bound like a short one, refs/gates/harness/<tree>/<base>.
+// A harness landing runs the harness rows and its stamp is range-bound like a short one, refs/gates/harness/<tree>/<base>.
 const KINDS = [...SHORT, "design", "full", "calendar", "harness"];
 const RANGE_BOUND = SHORT.concat("harness");
+const TRACKS = ["A", "B", "MIXED"];
 // The kinds a stamp of each gate must name: risk-tier.js COVERS, spelled here so this file needs no copy of the tier
 // tool to answer it (the base plan carries the same answer in ACCEPTS=; this table is for a raise and for land-ff).
-// harness has no risk-tier.js COVERS row until the migration; a harness stamp covers only a harness gate.
+// A harness stamp covers only a harness gate.
 const ACCEPTS = { t0: SHORT.concat("full", "calendar"), t1: ["t1", "t2", "full", "calendar"], t2: ["t2", "full", "calendar"], design: ["design", "full", "calendar"], full: ["full", "calendar"], calendar: ["calendar"], harness: ["harness"] };
 
 function git(cwd, args, allowFail = false, env = process.env) {
@@ -88,6 +91,39 @@ function raiseForDocs(cwd, base, head, plan) {
   plan.lines = plan.lines.filter((line) => !line.startsWith("STEP=")).map((line) => (line.startsWith("TIER=") ? "TIER=T3" : line.startsWith("GATE=") ? "GATE=" + plan.gate : line.startsWith("ACCEPTS=") ? "ACCEPTS=" + plan.accepts.join(",") : line.startsWith("REASON=") ? "REASON=" + plan.reason : line));
 }
 
+const harnessRows = (baseSha) => GATES.harness.map((row) => row.replace("{base}", baseSha));
+
+// The gate each track runs. A is the identity: the tier tool's product gate stands. B runs the harness rows. MIXED keeps
+// the product rows it computed and runs the harness rows before them.
+const TRACK_PLANS = {
+  A: () => {},
+  B: (plan, baseSha) => {
+    plan.gate = "harness";
+    plan.accepts = ACCEPTS.harness;
+    plan.steps = harnessRows(baseSha);
+  },
+  MIXED: (plan, baseSha) => {
+    plan.gate = "harness";
+    plan.accepts = ACCEPTS.harness;
+    plan.steps = [...new Set([...harnessRows(baseSha), ...plan.steps])];
+  },
+};
+
+// The plan's printed lines must name the gate the plan runs, not the tier tool's answer it replaced.
+function applyTrack(plan, baseSha) {
+  TRACK_PLANS[plan.track](plan, baseSha);
+  if (plan.track === "A") return;
+  plan.lines = plan.lines.filter((line) => !line.startsWith("STEP=")).map((line) =>
+    line.startsWith("GATE=") ? "GATE=" + plan.gate
+      : line.startsWith("ACCEPTS=") ? "ACCEPTS=" + plan.accepts.join(",")
+        : line.startsWith("REASON=") ? "REASON=" + plan.reason
+          : line.startsWith("TRACK=") ? "TRACK=" + plan.track : line);
+}
+
+const invalidTrack = (base, track) =>
+  "MERGE-GATE: the base plan of " + base.slice(0, 12) + " names the track '" + track + "', which is not A, B or MIXED, at scripts/verify/merge-gate.js:1. " +
+  "Fix: make scripts/verify/risk-tier.js print TRACK=A, B or MIXED for this range, or restore that tool at the base.";
+
 // What base..head needs. Anything the base's tool does not say stays at the full gate. manifest: build the impact
 // evidence too. Admission paths (checkStaged, checkPush) leave it off, so no selector or manifest runs before a landing.
 function planOf(cwd, base, head, { manifest = false } = {}) {
@@ -95,27 +131,36 @@ function planOf(cwd, base, head, { manifest = false } = {}) {
   const baseSha = git(cwd, ["rev-parse", "--verify", "--quiet", base + "^{commit}"], true) || base;
   const headSha = git(cwd, ["rev-parse", "--verify", "--quiet", head + "^{commit}"], true) || head;
   const { lines, why } = basePlan(cwd, baseSha, headSha);
-  const plan = { tier: "T3", gate: "full", track: "A", accepts: ["full"], reason: why, steps: [], where: "", empty: false, lines: [] };
+  const plan = { tier: "T3", gate: "full", track: "A", trackLine: false, accepts: ["full"], reason: why, steps: [], where: "", empty: false, lines: [] };
   for (const line of lines) {
     plan.lines.push(line);
     const value = line.slice(line.indexOf("=") + 1);
     if (line.startsWith("TIER=")) plan.tier = value;
-    else if (line.startsWith("TRACK=")) plan.track = value;
-    else if (line.startsWith("GATE=") && KINDS.includes(value)) plan.gate = value;
+    else if (line.startsWith("TRACK=")) {
+      plan.track = value;
+      plan.trackLine = true;
+    } else if (line.startsWith("GATE=") && KINDS.includes(value)) plan.gate = value;
     else if (line.startsWith("ACCEPTS=")) plan.accepts = value.split(",").filter((kind) => KINDS.includes(kind));
     else if (line.startsWith("REASON=")) plan.reason = value;
     else if (line === "TOKENS=") plan.empty = true;
     else if (line.startsWith("STEP=")) plan.steps.push(value);
     else if (line.startsWith("HIT=") && !plan.where) plan.where = value.slice(0, value.lastIndexOf(" "));
   }
-  // A base tool before TRACK prints none; A keeps the old admission behavior for every product landing.
+  // A base tool before TRACK prints none; A keeps the old admission behavior for every product landing. A TRACK line it
+  // does print must name A, B or MIXED, or nothing runs: no row filtering or manifest on a plan no gate can run.
+  if (plan.trackLine && !TRACKS.includes(plan.track)) {
+    plan.invalid = invalidTrack(baseSha, plan.track);
+    return plan;
+  }
   if (!SHORT.includes(plan.gate)) plan.steps = GATES[plan.gate] || [];
   plan.empty = plan.empty && plan.tier === "T0";
-  if (!plan.empty) raiseForDocs(cwd, base, head, plan);
+  // A harness range holds no doc an earlier tier underrated: its rows ignore the product gate entirely.
+  if (!plan.empty && plan.track !== "B") raiseForDocs(cwd, base, head, plan);
   // A row whose paths the range leaves untouched falls out of the plan: its inputs, and so its verdict, are what an
   // earlier landing already gated. A short gate's rows come from the tier tool and are already its own.
   const changed = changedPaths({ root: cwd, from: baseSha + ".." + headSha });
   if (!SHORT.includes(plan.gate)) plan.steps = neededRows(plan.steps, changed);
+  applyTrack(plan, baseSha);
   // The impact target manifest is evidence, never admission: the CLI asks for it explicitly, and a tool that cannot
   // build it leaves the admission plan as it was.
   if (manifest) {
@@ -136,14 +181,20 @@ const stampRef = (kind, tree, base) => "refs/gates/" + kind + "/" + tree + (RANG
 // find a branch named refs/gates/<tier>/<tree> (refs/heads/refs/gates/...), which anyone can make.
 const covered = (cwd, kinds, tree, base) => kinds.some((kind) => gateRecord.state(cwd, stampRef(kind, tree, base)) === "stamp");
 
-/** Records that the gate of this kind passed on HEAD's tree, for the range that starts at base. Returns the ref. */
-function recordStamp(cwd, kind, base, manifest = null, skipped) {
+/** Records that the gate of this kind passed on HEAD's tree for the range that starts at base. track: A, B or MIXED. */
+function recordStamp(cwd, kind, base, manifest = null, skipped, track) {
   if (!KINDS.includes(kind)) throw new Error("merge-gate.js: '" + kind + "' is not a gate kind (" + KINDS.join(", ") + ")");
+  const chosen = track === undefined ? (kind === "harness" ? "B" : "A") : track;
+  if (!TRACKS.includes(chosen)) throw new Error("merge-gate.js: '" + chosen + "' is not a track (A, B or MIXED)");
+  // A product gate serves track A only; the harness gate serves B and MIXED.
+  if (kind === "harness" ? !["B", "MIXED"].includes(chosen) : chosen !== "A") {
+    throw new Error("merge-gate.js: the " + kind + " gate takes " + (kind === "harness" ? "track B or MIXED" : "track A") + ", not " + chosen);
+  }
   // A harness record describes what ran: without the manifest its impact sha is missing, so it would not be a stamp.
   if (kind === "harness" && !manifest) throw new Error("merge-gate.js: a harness record needs an impact manifest");
   const tree = treeOf(cwd, "HEAD");
   const ref = stampRef(kind, tree, base);
-  const meta = { track: kind === "harness" ? "B" : "A" };
+  const meta = { track: chosen };
   if (manifest) {
     const written = impact.write(cwd, kind, tree, base, manifest);
     if (!written) throw new Error("the impact manifest of " + ref + " could not be written");
@@ -178,12 +229,13 @@ const onIntegrationEdit = (base) =>
 // base..head is what lands, and tree is what it leaves on dev/build. A range that changes no file needs no gate.
 function verdict(cwd, label, base, head, tree, also = "") {
   const plan = planOf(cwd, base, head);
+  if (plan.invalid) return plan.invalid;
   if (plan.empty || covered(cwd, plan.accepts, tree, base)) return null;
-  const short = SHORT.includes(plan.gate);
+  const rangeBound = RANGE_BOUND.includes(plan.gate);
   // Name the gate's own kinds in the Fix hint; calendar covers the lower gates but is never the direct fix for one.
   const named = plan.gate === "calendar" ? plan.accepts : plan.accepts.filter((kind) => kind !== "calendar");
   return "MERGE-GATE: " + label + " is " + plan.tier + " and needs the " + plan.gate + " gate: " + plan.reason + " No " + named.join(" or ") + " gate passed on this exact tree " + tree.slice(0, 12) +
-    (short ? " for the range from " + base.slice(0, 12) : "") + " at " + (plan.where || "scripts/verify/merge-gate.js") + ":1. " +
+    (rangeBound ? " for the range from " + base.slice(0, 12) : "") + " at " + (plan.where || "scripts/verify/merge-gate.js") + ":1. " +
     "Fix: in the lane worktree, after 'git merge dev/build', run scripts/verify/run-merge-gate.sh --base " + base + " (" + plan.steps.length + " steps: " + plan.steps.join("; ") + "), then merge or push again. " +
     "If the gate ran on another Mac, run it there with --push and here run: scripts/verify/fetch-gate-stamps.sh." + also;
 }
@@ -347,6 +399,10 @@ if (require.main === module) {
     }
     // --plan is advisory evidence for the checkout's HEAD; admission (checkStaged, checkPush) never builds it.
     const plan = planOf(cwd, base, headRev, { manifest: true });
+    if (plan.invalid) {
+      console.error(plan.invalid);
+      process.exit(2);
+    }
     console.log("BASE=" + base);
     const lines = plan.lines.length ? plan.lines : ["TIER=T3", "REASON=" + plan.reason, "GATE=full"];
     const hasTrack = lines.some((line) => line.startsWith("TRACK="));

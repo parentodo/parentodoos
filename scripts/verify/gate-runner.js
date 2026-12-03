@@ -45,6 +45,23 @@ function activeSkips(root) {
   return quarantine.activeIds(quarantine.parse(fs.readFileSync(file, "utf8"), { exists: quarantine.existsIn(root) }));
 }
 
+// The track a plan names must fit its gate: A is the product gate, B and MIXED run the harness gate, and a plan from a
+// base before TRACK (null) is A. Anything else refuses before a row runs, so a hand-written plan cannot pair the harness
+// rows with a product track or skip the harness gate for a harness range.
+function planTrackProblem(plan) {
+  const track = plan.track === null ? "A" : plan.track;
+  if (!["A", "B", "MIXED"].includes(track)) {
+    return "run-merge-gate: the plan names the track '" + plan.track + "', which is not A, B or MIXED, at scripts/verify/merge-gate.js:1. Fix: make risk-tier.js print TRACK=A, B or MIXED for this range.";
+  }
+  if (plan.gate === "harness" && track === "A") {
+    return "run-merge-gate: the plan names the harness gate for track A, and the harness gate runs only for track B or MIXED, at scripts/verify/merge-gate.js:1. Fix: plan the range as B or MIXED, or take a product gate.";
+  }
+  if (plan.gate !== "harness" && track !== "A") {
+    return "run-merge-gate: the plan names track " + track + " with the " + plan.gate + " gate, and track B or MIXED runs only the harness gate, at scripts/verify/merge-gate.js:1. Fix: plan the harness gate for this range.";
+  }
+  return null;
+}
+
 function parsePlan(text) {
   const plan = { tier: null, gate: null, track: null, base: null, reasons: [], steps: [], after: {} };
   for (const line of text.split("\n")) {
@@ -226,6 +243,12 @@ async function main(argv) {
   let plan;
   try {
     plan = parsePlan(planText);
+    const trackProblem = planTrackProblem(plan);
+    if (trackProblem) {
+      console.error(trackProblem);
+      return 2;
+    }
+    if (plan.track === null) plan.track = "A";
     if (!plan.gate || !plan.base) throw new Error("merge-gate.js --plan printed no GATE or no BASE line, so the gate cannot be sized or recorded");
     checkOrder(plan.steps, plan.after);
   } catch (e) {
@@ -287,12 +310,12 @@ async function main(argv) {
     return 1;
   }
   if (skipped !== undefined) console.log("run-merge-gate: skipped " + (skipped.length ? skipped.join(",") : "none"));
-  const ref = recordStamp(cwd, plan.gate, plan.base, manifest, skipped);
+  const ref = recordStamp(cwd, plan.gate, plan.base, manifest, skipped, plan.track);
   console.log("run-merge-gate: recorded " + ref + (manifest ? " (impact " + impact.digest(manifest) + ")" : ""));
   if (argv.includes("--record-out")) fs.writeFileSync(argv[argv.indexOf("--record-out") + 1], ref + "\n");
   return 0;
 }
 
-module.exports = { parsePlan, headTree, runRows };
+module.exports = { planTrackProblem, parsePlan, headTree, runRows };
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code));

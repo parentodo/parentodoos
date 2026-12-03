@@ -329,7 +329,8 @@ script_tests_stamp_path() {
 # closure 스탬프(`verify/lib/harness-suite.sh`: landing base와 그 tree, head tree, 실행한 테스트 목록, 같은 digest)도
 # 남긴다(`parentodo-script-tests.closure`). 다음 실행은 digest가 같은
 # bare stamp나 base·목록·digest가 모두 같은 closure 기록이면 건너뛴다. 머지 게이트(`MERGE_GATE=true`)도 같은 stamp를 믿는다(오너 2026-12-02:
-# 오버킬을 줄인다). closure의 tree는 증거이고 판정에는 쓰지 않는다(레인이 통과시킨 편집을 커밋하면 tree가 움직인다). digest는 node 버전과, iOS 앱 테스트
+# 오버킬을 줄인다). 하네스 게이트 행(`PARENTODO_HARNESS_GATE=1`)만 예외다: 그 행은 stamp를 확인하려고 있는 것이 아니라 테스트를 돌리려고
+# 있으므로 두 skip을 모두 건너뛰고 매번 전체 목록을 돌린다. closure의 tree는 증거이고 판정에는 쓰지 않는다(레인이 통과시킨 편집을 커밋하면 tree가 움직인다). digest는 node 버전과, iOS 앱 테스트
 # 트리(`parentodo-ios/ParentodoTests/`,
 # `parentodo-ios/ParentodoUITests/`)를 뺀 모든 추적·미추적 파일의 이름과 내용을 덮는다. 스크립트 테스트나 그 테스트가 부르는 스크립트가 실제
 # 체크아웃에서 읽는 이 트리의 파일은 `checks-scripts.sh`의 `SCRIPT_TESTS_DIGEST_REINCLUDE`에 적는다. 테스트가 그런 파일을 이름으로
@@ -397,7 +398,9 @@ check_script_tests() {
     tests="$(printf '%s\n' "${list[@]}" | harness_suite_tests_digest "$root")" || tests=""
   fi
 
-  if [ -n "$digest" ] && [ -n "$stamp" ] && [ -f "$stamp" ] && [ "$(sed -n 1p "$stamp")" = "$digest" ]; then
+  # The harness gate runs the whole set every time: neither the bare digest stamp nor the closure record may skip it,
+  # because the row exists to run the tests, not to confirm a stamp a lane can write.
+  if [ "${PARENTODO_HARNESS_GATE:-}" != 1 ] && [ -n "$digest" ] && [ -n "$stamp" ] && [ -f "$stamp" ] && [ "$(sed -n 1p "$stamp")" = "$digest" ]; then
     ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"
     record script_tests info true false "skipped: inputs unchanged since the last pass" none
     return
@@ -405,7 +408,7 @@ check_script_tests() {
   # The closure record is range-bound evidence: the landing base, the executed
   # test list and the input digest of the pass it came from. A missing or
   # unreadable record never matches.
-  if [ -n "$digest" ] && [ -n "$tests" ] && harness_suite_closure_matches "$root" "$base" "$tests" "$digest"; then
+  if [ "${PARENTODO_HARNESS_GATE:-}" != 1 ] && [ -n "$digest" ] && [ -n "$tests" ] && harness_suite_closure_matches "$root" "$base" "$tests" "$digest"; then
     ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"
     record script_tests info true false "skipped: inputs unchanged since the last pass" none
     return

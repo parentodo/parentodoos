@@ -19,15 +19,17 @@ function git(cwd, args, input) {
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-// The track a ref's family must name: B for the harness gate, A for every product gate.
+// The track a ref's family must name: A for every product gate, B for the harness gate. expectedTrack names the
+// default a caller without a track gets.
 const expectedTrack = (ref) => (HARNESS.test(ref) ? "B" : "A");
+const TRACKS = ["A", "B", "MIXED"];
 
-// Records that a merge gate passed for ref: writes the tag and points ref at it. meta.track is A|B (A when omitted);
-// meta.impact is the sha256 of the impact manifest, written when the caller has one; meta.skipped is the sorted active
-// quarantine ids at run time, one comma-separated line. Returns the tag, or null.
+// Records that a merge gate passed for ref: writes the tag and points ref at it. meta.track is A|B|MIXED (A when
+// omitted); meta.impact is the sha256 of the impact manifest, written when the caller has one; meta.skipped is the
+// sorted active quarantine ids at run time, one comma-separated line. Returns the tag, or null.
 function write(cwd, ref, commit = "HEAD", meta = {}) {
   const track = meta.track === undefined ? "A" : meta.track;
-  if (track !== "A" && track !== "B") return null;
+  if (!TRACKS.includes(track)) return null;
   if (meta.impact !== undefined && !/^[0-9a-f]{64}$/.test(meta.impact)) return null;
   if (meta.skipped !== undefined && (!Array.isArray(meta.skipped) || meta.skipped.some((id) => typeof id !== "string" || /[,\n\r]/.test(id)))) return null;
   const sha = git(cwd, ["rev-parse", "--verify", "--quiet", commit + "^{commit}"]);
@@ -42,8 +44,9 @@ function write(cwd, ref, commit = "HEAD", meta = {}) {
 }
 
 // "stamp": object (default: what the full ref name ref points at here) is a tag this file wrote for ref, and its track
-// names the ref's family (a legacy tag with no track line stands for a product ref only). "foreign": it is something
-// else, including a track that belongs to another family. "none": the ref does not exist.
+// names the ref's family (a product ref accepts A; a harness ref accepts B or MIXED; a legacy tag with no track line
+// stands for a product ref only). "foreign": it is something else, including a track that belongs to another family.
+// "none": the ref does not exist.
 // show-ref --verify takes the full ref name only. rev-parse would also find a branch named refs/gates/<tier>/<tree>
 // (refs/heads/refs/gates/...), which anyone can make. A merge gate row (MERGE_GATE=true) trusts no stamp: there every
 // ref reads as "none". write() still records.
@@ -61,7 +64,9 @@ function state(cwd, ref, object = git(cwd, ["show-ref", "--verify", "--hash", re
   // A harness record carries the manifest's sha: without it the record does not describe what ran.
   if (HARNESS.test(ref) && !impacts.length) return "foreign";
   if (!tracks.length) return expectedTrack(ref) === "A" ? "stamp" : "foreign";
-  return tracks[0] === "track=" + expectedTrack(ref) ? "stamp" : "foreign";
+  const track = tracks[0].slice("track=".length);
+  const fits = HARNESS.test(ref) ? track === "B" || track === "MIXED" : track === "A";
+  return fits ? "stamp" : "foreign";
 }
 
 module.exports = { MARK, expectedTrack, write, state };

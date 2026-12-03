@@ -62,6 +62,15 @@ const FULL = [
   FUNCTIONS_EMULATOR_ROW,
 ];
 
+// The harness rows. A change to the gate or its scripts must not be able to weaken the check that judges it: the base
+// commit's own supervisor and pin tests run on the head tree, every check runs, and every script test runs with no stamp
+// skip. {base} is the range's base sha.
+const HARNESS = [
+  "node scripts/verify/two-track-gate.js --base-check {base} HEAD",
+  "PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all",
+  "PARENTODO_HARNESS_GATE=1 scripts/verify/preflight-doctor.sh --script-tests",
+];
+
 // The run-checks.sh rows: every git-hook check on the tree that lands, less the ones another row of the tier runs
 // (verify-arch.sh: 10, 11, 14, 15; the functions phase of the full local-build row: 50). hook-tiers.test.js computes
 // what the rows of a tier reach and fails unless that is every check in scripts/verify/checks.d, exactly once.
@@ -77,6 +86,7 @@ const GATES = {
   ],
   full: FULL,
   calendar: [...FULL, CALENDAR_TIER_B_ROW],
+  harness: HARNESS,
 };
 
 // A row that starts only once another row of its gate has passed (gate-runner.js); every other row starts at once.

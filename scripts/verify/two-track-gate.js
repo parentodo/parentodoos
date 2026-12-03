@@ -1,15 +1,19 @@
 #!/usr/bin/env node
-// The base supervisor of the two-track gate, shadow only: no hook or stamp reader calls it yet. A harness landing runs
-// the base commit's own classifier and pin tests on the head tree, refuses a head plan cheaper than its base
-// (TRACK-SELF), and can write a range-bound harness record with the impact manifest. The base tools are extracted with
-// git archive; they judge the head worktree because they run with its cwd and GIT_NO_REPLACE_OBJECTS=1.
-// The base plan is the floor: the head may add rows, never drop one, and may not lower its tier or gate. Until the
-// supervisor itself and these pins land on the base, a base that lacks either refuses closed (bootstrap).
+// The base supervisor of the two-track gate, live: it is the first harness row, so every harness landing runs the base
+// commit's own classifier and pin tests on the head tree, refuses a head plan cheaper than its base (TRACK-SELF), and
+// can write a range-bound harness record with the impact manifest. The base tools are extracted with git archive; they
+// judge the head worktree because they run with its cwd and GIT_NO_REPLACE_OBJECTS=1.
+// The base plan is the floor: the head may add rows, never drop one, and may not lower its tier or gate. A head at the
+// harness gate may replace the base's product rows with the harness rows, but a base that already names harness keeps
+// the exact row check. Until the supervisor itself and these pins land on the base, --base-check judges a harness
+// landing with the head's rules once, and says BOOTSTRAP= so the exception is visible.
 //   node scripts/verify/two-track-gate.js --plan <base> <head>      base and head plans, TRACK-SELF pass or fail
 //   node scripts/verify/two-track-gate.js --pins <base> <head>      the base's pin tests, run one at a time on the head
 //   node scripts/verify/two-track-gate.js --check <base> <head>     plan and pins; exit 1 on either
 //   node scripts/verify/two-track-gate.js --manifest <base> <head>  print the canonical manifest JSON and IMPACT=<sha>
 //   node scripts/verify/two-track-gate.js --stamp <base>            --check on HEAD, then the harness record
+//   node scripts/verify/two-track-gate.js --base-check <base> <head>  the pins, then the base supervisor's own plan;
+//                                                                   the head's plan once if the base predates harness
 "use strict";
 const fs = require("node:fs");
 const os = require("node:os");
@@ -35,7 +39,7 @@ const BASE_PINS = [
 // build-paths.sh is self-contained and the changed-paths pin resolves it from the copy, so the copy carries it.
 const ARCHIVE_PATHS = ["scripts/verify", "scripts/build/git-hooks", "scripts/build/push-std.sh", "scripts/build/build-paths.sh"];
 const TIER_RANK = { T0: 0, T1: 1, T2: 2, T3: 3 };
-const GATE_RANK = { t0: 0, t1: 1, t2: 2, design: 3, full: 4, calendar: 5 };
+const GATE_RANK = { t0: 0, t1: 1, t2: 2, design: 3, full: 4, calendar: 5, harness: 6 };
 const GIT_ENV = { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" };
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"]) delete GIT_ENV[name];
 
@@ -120,16 +124,22 @@ function planOf(root, toolPath, base, head, label) {
 }
 
 // The base plan is the floor. A head may add rows, never drop one, and may not lower the tier or the gate. A base B with
-// a head A is the track weakening this exists for; A then B is stricter. MIXED or an unknown track cannot be compared.
+// a head A is the track weakening this exists for; A then B is stricter. The harness gate serves B and MIXED, and its
+// rows replace the base's product rows, so those are not a floor for it; once both plans name harness, they are.
 function trackSelf(base, head, baseMerge, headMerge) {
-  if (!["A", "B"].includes(base.track) || !["A", "B"].includes(head.track)) return "a plan names no single track (MIXED or unknown)";
+  const harnessHead = headMerge.gate === "harness";
+  if (harnessHead) {
+    if (!["B", "MIXED"].includes(head.track)) return "the harness gate needs a head plan of track B or MIXED, and this head plans " + head.track;
+  } else if (!["A", "B"].includes(base.track) || !["A", "B"].includes(head.track)) {
+    return "a plan names no single track (MIXED or unknown)";
+  }
   if (base.track === "B" && head.track === "A") return "the head plans track A for a range the base plans track B";
   if (TIER_RANK[head.tier] < TIER_RANK[base.tier]) return "the head plans " + head.tier + " for a range the base plans " + base.tier;
   if (GATE_RANK[head.gate] < GATE_RANK[base.gate]) return "the head plans the " + head.gate + " gate for a range the base plans the " + base.gate + " gate";
   if (GATE_RANK[headMerge.gate] < GATE_RANK[baseMerge.gate]) return "the head plans the " + headMerge.gate + " gate for a range the base merge-gate plans the " + baseMerge.gate + " gate";
   const missing = base.steps.filter((row) => !head.steps.includes(row));
   if (missing.length) return "the head drops base row(s): " + missing.join("; ");
-  const missingMerge = baseMerge.steps.filter((row) => !headMerge.steps.includes(row));
+  const missingMerge = harnessHead && baseMerge.gate !== "harness" ? [] : baseMerge.steps.filter((row) => !headMerge.steps.includes(row));
   if (missingMerge.length) return "the head drops base merge-gate row(s): " + missingMerge.join("; ");
   return null;
 }
@@ -145,6 +155,7 @@ function mergeGatePlan(root, toolPath, base, head, label) {
   const gate = field(run.stdout, "GATE");
   const tier = field(run.stdout, "TIER");
   if (!gate) return { error: "the " + label + " merge-gate plan names no gate" };
+  if (!(gate in GATE_RANK)) return { error: "the " + label + " merge-gate plan names the gate '" + gate + "', which is not one of " + Object.keys(GATE_RANK).join(", ") };
   if (!(tier in TIER_RANK)) return { error: "the " + label + " merge-gate plan names no known tier" };
   return { tier, gate, steps: STEPS(run.stdout) };
 }
@@ -162,6 +173,15 @@ function runPlan(root, base, head, copy) {
   const lines = ["BASE_TRACK=" + basePlan.track, "HEAD_TRACK=" + headPlan.track, "TRACK_SELF=" + (why ? "fail" : "pass")];
   if (why) return { ok: false, lines, error: "TRACK-SELF: " + why + " at two-track-gate.js:1. Fix: the base plan is the floor; the head may add a row but not lower the tier, gate or rows." };
   return { ok: true, lines, base: basePlan, head: headPlan, baseMerge, headMerge };
+}
+
+// The base commit's own supervisor, from the copy: its plan is the authority once the base knows the harness gate.
+function runBaseSupervisor(root, copy, baseSha, headSha) {
+  const tool = path.join(copy, "scripts/verify/two-track-gate.js");
+  if (!fs.existsSync(tool)) return { ok: false, lines: [], error: "the base " + baseSha.slice(0, 12) + " has no scripts/verify/two-track-gate.js" };
+  const run = spawnSync(process.execPath, [tool, "--plan", baseSha, headSha], { cwd: root, env: GIT_ENV, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const lines = run.stdout.split("\n").filter(Boolean);
+  return { ok: run.status === 0, lines, error: run.status === 0 ? null : firstLine(run.stderr) || "the base supervisor refused the plan" };
 }
 
 function runPins(root, copy) {
@@ -219,9 +239,9 @@ function prepare(root, base, head) {
 function main(argv) {
   const [mode, ...rest] = argv;
   const root = process.cwd();
-  const need = { "--plan": 2, "--pins": 2, "--check": 2, "--manifest": 2, "--stamp": 1 }[mode];
+  const need = { "--plan": 2, "--pins": 2, "--check": 2, "--manifest": 2, "--stamp": 1, "--base-check": 2 }[mode];
   if (!need || rest.length !== need) {
-    console.error("usage: two-track-gate.js --plan <base> <head> | --pins <base> <head> | --check <base> <head> | --manifest <base> <head> | --stamp <base>");
+    console.error("usage: two-track-gate.js --plan <base> <head> | --pins <base> <head> | --check <base> <head> | --manifest <base> <head> | --stamp <base> | --base-check <base> <head>");
     return 2;
   }
   const prepared = prepare(root, rest[0], mode === "--stamp" ? "HEAD" : rest[1]);
@@ -241,6 +261,28 @@ function main(argv) {
         return 1;
       }
       return 0;
+    }
+    // The harness gate's first row: the base's pins, then the base's own supervisor. A base that predates the harness
+    // gate cannot judge a harness plan, so the head's rules may judge it once, behind a loud BOOTSTRAP line.
+    if (mode === "--base-check") {
+      const pins = runPins(root, copy.dir);
+      for (const line of pins.lines) console.log(line);
+      if (!pins.ok) {
+        console.error(pins.error);
+        return 1;
+      }
+      const baseRun = runBaseSupervisor(root, copy.dir, baseSha, headSha);
+      for (const line of baseRun.lines) console.log(line);
+      if (baseRun.ok) return 0;
+      const headPlan = runPlan(root, baseSha, headSha, copy.dir);
+      if (headPlan.ok) {
+        for (const line of headPlan.lines) console.log(line);
+        console.log("BOOTSTRAP=the base " + baseSha.slice(0, 12) + " predates the harness gate; this landing is judged by the head supervisor once");
+        return 0;
+      }
+      console.error(baseRun.error);
+      console.error(headPlan.error);
+      return 1;
     }
     if (mode === "--stamp" && git(root, ["merge-base", "--is-ancestor", baseSha, headSha], true) === null) {
       return refuse("the base " + baseSha.slice(0, 12) + " is not an ancestor of HEAD, so this is not a fast-forward range");

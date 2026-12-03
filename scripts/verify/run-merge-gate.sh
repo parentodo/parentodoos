@@ -1,6 +1,7 @@
 #!/bin/bash -p
 # Runs the merge gate this lane's diff needs (the tier tool of the base decides: t0, t1, t2, design, full or
-# calendar) and, when every row passes, records the stamp for merge-gate.js: refs/gates/<kind>/<tree>, and for t0 to t2
+# calendar; a harness range takes the harness gate, a mixed range the harness plus product rows) and, when every row
+# passes, records the stamp for merge-gate.js: refs/gates/<kind>/<tree>, and for t0 to t2 and harness
 # refs/gates/<kind>/<tree>/<base sha>. A direct commit on dev/build is gated there with --base <its parent>.
 #   scripts/verify/run-merge-gate.sh [--base dev/build] [--push] [--session <label>]
 # Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows one at a
