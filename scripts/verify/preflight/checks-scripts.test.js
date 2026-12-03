@@ -232,6 +232,7 @@ test("MERGE_GATE=true trusts a matching stamp, and runs the set when the tree ch
   fs.mkdirSync(path.join(root, "scripts"));
   const runs = path.join(root, ".git", "runs");
   const stamp = path.join(root, ".git", "parentodo-script-tests.stamp");
+  const closure = path.join(root, ".git", "parentodo-script-tests.closure");
   fs.writeFileSync(
     path.join(root, "scripts", "counted.test.js"),
     'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("ok", () => {});\n',
@@ -252,7 +253,15 @@ test("MERGE_GATE=true trusts a matching stamp, and runs the set when the tree ch
 
   run();
   assert.equal(count(), 1);
-  assert.ok(fs.existsSync(stamp), "a passing lane run wrote no stamp");
+  assert.match(fs.readFileSync(stamp, "utf8"), /^[0-9a-f]{40}\n$/, "a passing lane run wrote no whole digest stamp");
+  assert.ok(fs.existsSync(closure), "a passing lane run wrote no closure record");
+  const record = fs.readFileSync(closure, "utf8");
+  assert.match(record, /^base=/m);
+  assert.match(record, /^base_tree=$/m);
+  assert.match(record, /^head_tree=$/m);
+  assert.match(record, /^tests=[0-9a-f]{40}$/m);
+  assert.match(record, /^count=1$/m);
+  assert.match(record, /^input=[0-9a-f]{40}$/m);
 
   const gate = run({ MERGE_GATE: "true" });
   assert.equal(count(), 1, "the merge gate did not trust the matching stamp: " + gate);
@@ -262,9 +271,50 @@ test("MERGE_GATE=true trusts a matching stamp, and runs the set when the tree ch
   run({ MERGE_GATE: "true" });
   assert.equal(count(), 2, "a changed tree did not run the script tests");
 
-  assert.ok(fs.existsSync(stamp), "a passing merge gate run wrote no stamp");
+  assert.ok(fs.existsSync(closure), "a passing merge gate run wrote no closure record");
   assert.match(run(), /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
   assert.equal(count(), 2, "a lane run did not use the stamp the merge gate wrote");
+});
+
+// The closure record is bound to the landing range: a record whose base is another range excuses nothing, even when
+// its test list and digest match. It can stand alone when the bare stamp is gone.
+test("a closure record from another landing range does not skip the script tests", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-closure-range-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  fs.mkdirSync(path.join(root, "scripts"));
+  const runs = path.join(root, ".git", "runs");
+  const record = path.join(root, ".git", "parentodo-script-tests.closure");
+  const stamp = path.join(root, ".git", "parentodo-script-tests.stamp");
+  fs.writeFileSync(
+    path.join(root, "scripts", "counted.test.js"),
+    'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("ok", () => {});\n',
+  );
+  const script = [
+    "set -euo pipefail",
+    'info() { :; }; ok() { :; }; warn() { :; }; err() { :; }',
+    'record() { echo "record: $*"; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+  ].join("\n");
+  const run = () => {
+    const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, RUNS_FILE: runs }) });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return result.stdout;
+  };
+  const count = () => fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length;
+
+  run();
+  assert.equal(count(), 1);
+  fs.rmSync(stamp);
+  assert.match(run(), /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
+  assert.equal(count(), 1, "a matching closure record did not stand in for the bare stamp");
+
+  fs.writeFileSync(record, fs.readFileSync(record, "utf8").replace(/^base=.*$/m, "base=" + "0".repeat(40)));
+  run();
+  assert.equal(count(), 2, "a record from another landing base skipped the suite");
+  assert.match(run(), /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
+  assert.equal(count(), 2, "the passing run did not record its own landing range");
 });
 
 // Pre-review attack of gate-no-stamp: preflight inherits MERGE_GATE=true from local-build.sh --gate, and a script test

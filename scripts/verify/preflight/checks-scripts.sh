@@ -5,6 +5,8 @@
 
 # shellcheck source=scripts/build/lib/input-digest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/input-digest.sh"
+# shellcheck source=scripts/verify/lib/harness-suite.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/harness-suite.sh"
 # shellcheck source=scripts/build/lib/unit-timeout.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/unit-timeout.sh"
 # shellcheck source=scripts/verify/preflight/script-test-files.sh
@@ -217,10 +219,14 @@ script_test_list_contains() {
 # leases a real build slot. If one starts doing that, skip it here and say what
 # it needs.
 #
-# A pass stamps a digest of the checkout, and the next run skips while the
-# digest matches. The app test trees stay out of the digest because most script
-# tests build their own fixtures; the entries below are the paths a test reads
-# from the real checkout. preflight-doctor-digest-inputs.test.js fails when a
+# A pass also writes a closure stamp (verify/lib/harness-suite.sh): the landing
+# base and its tree, the head tree, the executed test list and the same digest,
+# so the pass is bound to its landing range. The next run skips on the bare
+# digest stamp or on a closure record whose base, list and digest all match; a
+# record from another range never excuses the suite. The app test trees stay out
+# of the digest because most script tests build their own fixtures; the entries
+# below are the paths a test reads from the real checkout.
+# preflight-doctor-digest-inputs.test.js fails when a
 # test names one that is missing here, but it reads only literal paths and
 # path.join calls on a root bound from __dirname. All of Sources is in, because verify-skill-ids.test.js
 # and swiftlint-rules.test.js scan every Sources file. check-test-hygiene.test.js
@@ -314,9 +320,11 @@ script_tests_stamp_path() {
 # `parentodo-ios/scripts/**/*.test.js`를 전부 한 번의 병렬 `node --test` 호출로 돌린다. 호출 전체에 Apple silicon 3000초, Intel 6000초 제한(`script_tests_timeout_seconds`)이 있다. 호출이
 # 실패하면 그 로그가 지목한 파일만 하나씩(파일마다 Apple silicon 600초, Intel 1200초 제한: `script_test_file_timeout_seconds`) 다시 돌려 실패한 파일 이름과 함께 refuse한다. 로그에서 파일을 하나도 읽지 못하면(크래시, 제한 시간 초과, 요약 없음) 예전처럼 모든 파일을 하나씩 돌린다. 각 파일은 혼자 통과하는데 함께 돌릴 때만 실패하면 `(only when run together)`로 적고
 # refuse한다. 통과하면 체크아웃 digest(`build/lib/input-digest.sh` 의 `input_digest`, 렌더 suite 건너뛰기와 공용)를
-# worktree의 git 디렉터리(`parentodo-script-tests.stamp`, `PARENTODO_SCRIPT_TESTS_STAMP`로 바꿀 수 있음)에
-# 남기고, 다음 실행은 digest가 같으면 건너뛴다. 머지 게이트(`MERGE_GATE=true`)도 같은 stamp를 믿는다(오너 2026-12-02:
-# 오버킬을 줄인다). 통과하면 stamp는 남긴다. digest는 node 버전과, iOS 앱 테스트
+# worktree의 git 디렉터리(`parentodo-script-tests.stamp`, `PARENTODO_SCRIPT_TESTS_STAMP`로 바꿀 수 있음)에 남기고,
+# closure 스탬프(`verify/lib/harness-suite.sh`: landing base와 그 tree, head tree, 실행한 테스트 목록, 같은 digest)도
+# 남긴다(`parentodo-script-tests.closure`, `PARENTODO_SCRIPT_TESTS_CLOSURE`로 바꿀 수 있음). 다음 실행은 digest가 같은
+# bare stamp나 base·목록·digest가 모두 같은 closure 기록이면 건너뛴다. 머지 게이트(`MERGE_GATE=true`)도 같은 stamp를 믿는다(오너 2026-12-02:
+# 오버킬을 줄인다). closure의 tree는 증거이고 판정에는 쓰지 않는다(레인이 통과시킨 편집을 커밋하면 tree가 움직인다). digest는 node 버전과, iOS 앱 테스트
 # 트리(`parentodo-ios/ParentodoTests/`,
 # `parentodo-ios/ParentodoUITests/`)를 뺀 모든 추적·미추적 파일의 이름과 내용을 덮는다. 스크립트 테스트나 그 테스트가 부르는 스크립트가 실제
 # 체크아웃에서 읽는 이 트리의 파일은 `checks-scripts.sh`의 `SCRIPT_TESTS_DIGEST_REINCLUDE`에 적는다. 테스트가 그런 파일을 이름으로
@@ -324,7 +332,8 @@ script_tests_stamp_path() {
 # 부팅, 에뮬레이터 기동)가 필요한 suite만 `scripts/verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다.
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
-  local f files rc digest="" stamp="" per_file combined_log
+  local f files rc digest="" stamp="" closure="" per_file combined_log
+  local base="" base_tree="" head_tree="" tests=""
   local list=() failed=() named=() together=() rerun=() unplaced=0
   if ! files="$(script_test_files "$root")"; then
     warn "script test discovery failed under $files"
@@ -360,9 +369,24 @@ check_script_tests() {
   fi
 
   digest="$(script_tests_digest "$root")" || digest=""
-  [ -z "$digest" ] || stamp="$(script_tests_stamp_path "$root")"
+  if [ -n "$digest" ]; then
+    stamp="$(script_tests_stamp_path "$root")" || stamp=""
+    closure="$(harness_suite_closure_path "$root")" || closure=""
+    base="$(harness_suite_landing_base "$root")"
+    base_tree="$(harness_suite_tree_of "$root" "$base")"
+    head_tree="$(harness_suite_tree_of "$root" HEAD)"
+    tests="$(printf '%s\n' "${list[@]}" | harness_suite_tests_digest "$root")" || tests=""
+  fi
 
-  if [ -n "$stamp" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$digest" ]; then
+  if [ -n "$digest" ] && [ -n "$stamp" ] && [ -f "$stamp" ] && [ "$(sed -n 1p "$stamp")" = "$digest" ]; then
+    ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"
+    record script_tests info true false "skipped: inputs unchanged since the last pass" none
+    return
+  fi
+  # The closure record is range-bound evidence: the landing base, the executed
+  # test list and the input digest of the pass it came from. A missing or
+  # unreadable record never matches.
+  if [ -n "$digest" ] && [ -n "$tests" ] && harness_suite_closure_matches "$root" "$base" "$tests" "$digest"; then
     ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"
     record script_tests info true false "skipped: inputs unchanged since the last pass" none
     return
@@ -373,9 +397,12 @@ check_script_tests() {
   rc=0
   (cd "$root" && run_script_test_run "$(script_tests_timeout_seconds)" node --test "${list[@]}" >"$combined_log" 2>&1) || rc=$?
   if [ "$rc" -eq 0 ]; then
-    # A tree edited while the tests ran gets no stamp, so the next run covers the edit.
+    # A tree edited while the tests ran gets no stamp or closure record, so the next run covers the edit.
     if [ -n "$stamp" ] && [ "$(script_tests_digest "$root" || true)" = "$digest" ]; then
       printf '%s\n' "$digest" > "$stamp" || true
+      if [ -n "$closure" ] && [ -n "$tests" ]; then
+        harness_suite_closure_write "$root" "$base" "$base_tree" "$head_tree" "$tests" "$digest" "${#list[@]}" || true
+      fi
     fi
     [ "$combined_log" = /dev/null ] || rm -f "$combined_log"
     ok "script tests pass (${#list[@]} files)"
