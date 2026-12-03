@@ -189,7 +189,9 @@ test("reads the gate from the dev/build checkout, not from the head it lands", (
   put(repo, "scripts/verify/diff-risk.js", fs.readFileSync(here("diff-risk.js"), "utf8").replace(/return \{ tier, reasons, gate: GATES\[tier\] \};/, "return { tier: 'docs', reasons: [], gate: [] };"));
   git(repo, "commit", "-qam", "lane weakens the gate");
   git(repo, "checkout", "-q", "dev/build");
-  assertRefused(repo, land(repo), /GATE=full .*needs a passed full gate/);
+  // The lane's gate-script change is track B, so the base plan makes the range MIXED and runs the harness gate. That
+  // is the base's answer; the weakened diff-risk.js on the head cannot lower it.
+  assertRefused(repo, land(repo), /GATE=harness .*needs a passed harness gate/);
 });
 
 test("runs from a subfolder of the checkout", () => {

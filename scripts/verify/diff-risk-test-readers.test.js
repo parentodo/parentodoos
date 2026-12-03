@@ -75,14 +75,16 @@ test("a doc stays docs when the tree has none of the read sources, and is full w
   assert.equal(missingTree.tier, "full");
 });
 
+// A docs/policies doc is track B since the two-track flip, and a B range runs the harness gate with no product raise.
+// docs/plans stays track A, where the read-by-test raise is what this test proves.
 test("the merge gate, its plan and diff-risk.js judge a doc that a test reads as full", () => {
   const source = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "diff-risk-src-")), "a.test.js");
-  fs.writeFileSync(source, 'require("node:fs").readFileSync("docs/policies/domain/rules.md");\n');
-  const repo = repoWithLane(["docs/policies/domain/rules.md"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js"), "functions/test/a.test.js": source });
+  fs.writeFileSync(source, 'require("node:fs").readFileSync("docs/plans/rules.md");\n');
+  const repo = repoWithLane(["docs/plans/rules.md"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js"), "functions/test/a.test.js": source });
   const node = (...args) => spawnSync("node", args, { cwd: repo, encoding: "utf8" });
   const range = node("scripts/verify/diff-risk.js", "--range", "dev/build..lane").stdout;
   assert.match(range, /^DIFF-RISK tier=full files=1$/m);
-  assert.match(range, /needs the full gate: docs\/policies\/domain\/rules\.md: read by a test: functions\/test\/a\.test\.js$/m);
+  assert.match(range, /needs the full gate: docs\/plans\/rules\.md: read by a test: functions\/test\/a\.test\.js$/m);
   const fromSub = (...args) => spawnSync("node", args, { cwd: path.join(repo, "functions"), encoding: "utf8" }).stdout;
   assert.match(fromSub("../scripts/verify/diff-risk.js", "--range", "dev/build..lane"), /^DIFF-RISK tier=full files=1$/m, "run from a subfolder");
   git(repo, "checkout", "-q", "lane");
@@ -96,9 +98,9 @@ test("the merge gate, its plan and diff-risk.js judge a doc that a test reads as
   assert.match(sub, /^GATE=full$/m, "--plan from a subfolder");
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
-  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: docs\/policies\/domain\/rules\.md: read by a test: functions\/test\/a\.test\.js .*No full gate passed/);
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: docs\/plans\/rules\.md: read by a test: functions\/test\/a\.test\.js .*No full gate passed/);
   git(repo, "commit", "-qm", "Merge lane");
-  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: docs\/policies\/domain\/rules\.md: read by a test: functions\/test\/a\.test\.js/);
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: docs\/plans\/rules\.md: read by a test: functions\/test\/a\.test\.js/);
   assert.ok(gateStamp.write(repo, "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD"));
   assert.deepEqual(checkPush(repo), []);
 });
