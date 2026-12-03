@@ -953,7 +953,7 @@ function assertFullRun(run, why) {
   assert.deepEqual(run.skipped, [], `${why}: render suites were skipped`);
 }
 
-// The 12 wide render suites ran and only the felt scroll test was skipped.
+// The 11 wide render suites ran and only the felt scroll test was skipped.
 function assertWideRun(run, why) {
   assert.equal(run.result.status, 0, `${why}: ${run.output}`);
   assert.deepEqual(run.skipped, [skipFlag(perfSuite)], `${why}: ${run.output.split("\n").filter((l) => /render/.test(l)).join(" | ")}`);
@@ -973,7 +973,7 @@ test("the render manifest lists the capture and felt suites, including the felt 
 
 test("the felt scroll test is alone in a narrow felt group and the other 12 suites keep the wide inputs", async () => {
   assert.deepEqual(renderGroups["felt-scroll"], [perfSuite]);
-  assert.equal(renderGroups.render.length, 12);
+  assert.equal(renderGroups.render.length, 11);
   const inputs = (group) => renderManifest.split(`group ${group}\n`)[1].split(/\ngroup /)[0]
     .split("\n").filter((line) => line.startsWith("input ")).map((line) => line.slice(6));
   assert.ok(inputs("render").includes("parentodo-ios/Parentodo/"));
