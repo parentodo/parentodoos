@@ -88,13 +88,6 @@ struct HomeDialogCaptureRenderTests {
         }
     }
 
-    @Test("Guide update notice through the root dialog host")
-    func guideUpdate() throws {
-        let store = Self.loadedStore()
-        store.guideUpgradeNotice = AppStrings.home("home.alert.guide_update.title", defaultValue: "Guide Update")
-        try render(tabs, store: store, name: "home-guide-update-notice")
-    }
-
     @Test("Empty Home")
     func empty() throws {
         let store = FamilyDataStore()

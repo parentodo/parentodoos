@@ -1356,5 +1356,12 @@
     "to": "resetFromChildProfile",
     "reason": "S5: the step after the child profile was the Guide selection, which is gone; the reset test now starts from the child profile.",
     "commit": "0bc5e571c775a5051f049caf9f4edda006500cc7"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/HomeDialogCaptureRenderTests.swift",
+    "from": "guideUpdate",
+    "removed": true,
+    "reason": "S5: the Home Guide update notice dialog is deleted with the Guide UI, so this capture has nothing to render.",
+    "commit": "0000000"
   }
 ]
