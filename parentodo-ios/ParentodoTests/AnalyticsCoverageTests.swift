@@ -17,7 +17,7 @@ struct AnalyticsCoverageTests {
             .joined(separator: "\n")
 
         // Event names of screens S5 removed from the UI. They stay in the enum so old reports still resolve.
-        let historical: Set<String> = ["tabContents", "onboardingGuideSelection"]
+        let historical: Set<String> = ["tabContents", "onboardingGuideSelection", "sheetGuideDetail"]
         let dead = AnalyticsScreen.allCases
             .map { String(describing: $0) }
             .filter { !historical.contains($0) && !code.contains(".\($0)") }
