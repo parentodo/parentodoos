@@ -420,8 +420,9 @@ check_script_tests() {
     done <<<"$quarantine_out"
   fi
   if [ ${#list[@]} -eq 0 ]; then
-    info "script tests: every discovered test is quarantined"
-    record script_tests info true false "skipped: every discovered test is quarantined" none
+    # A registry that hides every test is not a green suite; the owner has to shrink it.
+    warn "script tests: every discovered test is quarantined (${#quarantined[@]})"
+    record script_tests refuse false false "FLAKY-QUARANTINE: every discovered test is quarantined (${#quarantined[@]})" manual
     return
   fi
 
@@ -490,6 +491,8 @@ check_script_tests() {
   fi
   [ ${#rerun[@]} -gt 0 ] || rerun=(${list[@]+"${list[@]}"})
 
+  # The per-file pass only names which file failed the combined run; the run still refuses, so it never turns a
+  # combined failure green and is not a retry of a quarantined test.
   per_file="$(script_test_file_timeout_seconds)"
   for f in ${rerun[@]+"${rerun[@]}"}; do
     rc=0

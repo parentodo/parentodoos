@@ -36,6 +36,14 @@ const KEY_SCRIPT = [
   'source "$checks"',
   'quarantine_key "$root"',
 ].join("\n");
+const DIGEST_SCRIPT = [
+  "set -euo pipefail",
+  'root="$1"; checks="$2"',
+  'ok(){ :; }; info(){ :; }; warn(){ :; }; err(){ :; }; record(){ :; }',
+  'export REPO_TOPLEVEL="$root"',
+  'source "$checks"',
+  'script_tests_digest "$root"',
+].join("\n");
 
 function fixture(t, registry, tests) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "flaky-runner-")));
@@ -95,4 +103,38 @@ test("the digest key carries the active set (id and expiry, sorted) and is empty
   assert.equal(spawnSync("bash", ["-c", KEY_SCRIPT, "quarantine-key", empty, CHECKS], { encoding: "utf8", env: sealedEnv() }).stdout, "");
   const source = fs.readFileSync(CHECKS, "utf8");
   assert.match(source, /key="\$\(node --version\)" \|\| return 0\n[^]*quarantine_key "\$root"/, "script_tests_digest does not mix the active quarantine set into its key");
+});
+
+test("a registry that quarantines every discovered test refuses instead of passing", (t) => {
+  const root = fixture(t, entry("scripts/a.test.js") + "\n" + entry("scripts/b.test.js") + "\n", { "scripts/a.test.js": PASS, "scripts/b.test.js": PASS });
+  const { result, report, ran } = run(t, root);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(ran, 0);
+  assert.match(report, /^record script_tests refuse false false FLAKY-QUARANTINE: every discovered test is quarantined \(2\)/m);
+});
+
+function digestFixture(t, registry) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "flaky-digest-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "scripts/verify/lib"), { recursive: true });
+  fs.copyFileSync(path.join(REPO, "scripts/verify/lib/flaky-quarantine.js"), path.join(root, "scripts/verify/lib/flaky-quarantine.js"));
+  fs.writeFileSync(path.join(root, "scripts/a.test.js"), PASS);
+  fs.writeFileSync(path.join(root, "scripts/b.test.js"), PASS);
+  fs.writeFileSync(path.join(root, REGISTRY), registry);
+  const git = (...args) => assert.equal(spawnSync("git", args, { cwd: root, env: sealedEnv(), encoding: "utf8" }).status, 0, args.join(" "));
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  return root;
+}
+const digestAt = (root, today) => spawnSync("bash", ["-c", DIGEST_SCRIPT, "digest", root, CHECKS], { encoding: "utf8", env: sealedEnv({ PARENTODO_QUARANTINE_TODAY: today }) }).stdout.trim();
+
+test("the digest changes when an active entry crosses its expiry, and is constant with none", (t) => {
+  const root = digestFixture(t, entry("scripts/b.test.js", "2026-12-10") + "\n");
+  const before = digestAt(root, "2026-12-05");
+  const after = digestAt(root, "2026-12-11");
+  assert.match(before, /^[0-9a-f]{40}$/);
+  assert.notEqual(before, after, "the digest did not change when the entry expired");
+  const none = digestFixture(t, "# no entries\n");
+  assert.equal(digestAt(none, "2026-12-05"), digestAt(none, "2026-12-11"));
 });
