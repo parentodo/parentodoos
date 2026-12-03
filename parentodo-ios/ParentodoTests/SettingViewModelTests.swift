@@ -207,10 +207,20 @@ struct SettingViewModelTests {
         #expect(viewModel.isCreatingInvite == false)
     }
 
-    @Test("an invite without a family in the store shows the missing-family message")
+    @Test("an invite without a family in the store or the server shows the missing-family message")
     @MainActor func inviteWithoutFamily() async {
-        let (viewModel, _, store, _) = Self.makeSUT()
+        let user = MockUserRepository()
+        user.stubbedFamilyId = nil
+        let store = FamilyDataStore(familyRepo: MockFamilyRepository(), userRepo: user)
         store.familyId = nil
+        let appState = AppState()
+        appState.currentFlow = .main
+        appState.currentUserUID = "test-uid"
+        let viewModel = SettingViewModel(
+            session: MockSession(auth: MockAuthRepository()),
+            store: store,
+            appState: appState
+        )
 
         viewModel.createAndShareInvite()
         while viewModel.isCreatingInvite { await Task.yield() }
