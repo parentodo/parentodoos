@@ -38,6 +38,9 @@ const SEALED = [
   "PARENTODO_GATE_NO_CACHE",
   // Set by row A of a short merge gate: with it, MERGE-GATE run by hand on dev/build judges nothing.
   "PARENTODO_GATE_ROW",
+  // The harness gate row sets it for its script tests, which then ignore the script-test stamps and run the full
+  // list: a test child that inherited it would run the full list inside a normal run.
+  "PARENTODO_HARNESS_GATE",
   // The hook slot pool: a caller's hook name, held slot or timing log path would reach the hook scripts a test starts,
   // make a child believe it already holds a slot, or write into the caller's timing log.
   "PARENTODO_HOOK",
@@ -56,8 +59,14 @@ const SEALED = [
   "PARENTODO_NIGHTLY_POLL_SECONDS",
   "PARENTODO_NIGHTLY_STALE_SECONDS",
   "PARENTODO_NIGHTLY_WATCH_SECONDS",
+  // The two-track supervisor runs a base pin against the head tree: a child that inherited it would read another
+  // tree's data instead of this checkout's.
+  "PARENTODO_PIN_ROOT",
   "PARENTODO_PUSH_BASE",
   "PARENTODO_PUSH_REF",
+  // The documented test override of the quarantine date: an earlier caller date activates more entries, so a child
+  // that inherited it skips a different set of script tests.
+  "PARENTODO_QUARANTINE_TODAY",
   // The landing tool and the release script mark a commit or a push; a test child that inherits a mark would land
   // on a protected branch or write main.
   "PARENTODO_LANDING",
