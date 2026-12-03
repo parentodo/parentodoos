@@ -10,4 +10,4 @@
   - 기존 문서는 `scripts/delete-activity-collection.js` 로 지운다. 기본값은 삭제 없이 family별 개수만 세는 dry-run 이고 `--apply` 를 줘야 실제로 지운다.
   - 대가: activity 문서가 재시도 영수증을 겸했으므로 같은 변경 요청을 다시 보내면 이전 응답 replay 대신 `stale_updated_at` (`failed-precondition`) 으로 거부된다. 서버는 이 오류를 클라이언트의 terminal `stale` 분류로 넘기고, durable `operations/{operationId}` 등록 검증은 그대로 둔다.
   - 문서: `docs/policies/domain/firestore-data-model-contract.md` 와 탭을 5개로 적던 화면 문서를 4탭 기준으로 고쳤다.
-- v1 보류 (2026-12-03): v1 Figma는 기본 모드 화면만 다룬다. 이 결정은 삭제하지 않고, Guide 화면을 재부착할 때 Activity 노출 여부도 함께 다시 연다.
+- v1 범위 (2026-12-03): Activity 탭과 데이터 제거는 v1에도 유지한다. Guide 화면을 재부착할 때 Activity 노출 여부를 다시 검토한다.

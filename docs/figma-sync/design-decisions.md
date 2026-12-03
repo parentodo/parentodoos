@@ -30,7 +30,7 @@ Figma 가 정의하지 않았거나, 정의했지만 그대로 적용할 수 없
 | D-19 | 가이드 타일 아이콘 글리프 누락 | v1 보류 (2026-12-03) | 가이드 타일 글리프 누락, 원인 미확정으로 보류 | [D-19-guide-tile-icon-glyph.md](decisions/D-19-guide-tile-icon-glyph.md) |
 | D-20 | 릴리스 영수증은 만들지 않는다 | 채택 | 릴리스 영수증을 만들지 않고 외부 파이프라인에 맡김 | [D-20-no-release-receipt.md](decisions/D-20-no-release-receipt.md) |
 | D-21 | 다크 모드 제거 | 채택 | `UIUserInterfaceStyle = Light` 로 앱 전체 라이트 고정 | [D-21-remove-dark-mode.md](decisions/D-21-remove-dark-mode.md) |
-| D-22 | Activity 탭과 activity 데이터 제거 | v1 보류 (2026-12-03) | Activity 탭과 activity 데이터, 서버 경로 제거 | [D-22-remove-activity-tab.md](decisions/D-22-remove-activity-tab.md) |
+| D-22 | Activity 탭과 activity 데이터 제거 | 채택 | Activity 탭과 activity 데이터, 서버 경로 제거 | [D-22-remove-activity-tab.md](decisions/D-22-remove-activity-tab.md) |
 | D-23 | 로그인 화면: 전면 히어로 + 하단 시트 | 채택 | 로그인에 전면 히어로와 하단 시트 적용 | [D-23-login-hero-bottom-sheet.md](decisions/D-23-login-hero-bottom-sheet.md) |
 | D-24 | 증가 대비(Increased Contrast) 로그인 표면 미지원 (보류) | 보류 | 증가 대비 로그인 표면은 토큰 작업으로 분리해 보류 | [D-24-increased-contrast-login.md](decisions/D-24-increased-contrast-login.md) |
 | D-25 | 비활성 주 행동 버튼의 대비 | 채택 | 비활성 주 행동 캡슐은 회색 채움과 `#666666` 라벨 | [D-25-disabled-primary-action-contrast.md](decisions/D-25-disabled-primary-action-contrast.md) |
