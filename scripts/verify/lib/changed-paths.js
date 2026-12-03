@@ -35,7 +35,7 @@ const HARNESS = [
   { re: /^scripts\/verify\/lib\/track-select\.sh$/, why: "the --track selector, which reads every check's declared track and picks the run" },
   { re: /^scripts\/verify\/lib\/tree-bytes\.js$/, why: "the clean-tree check, whose verdict decides whether a check runs and a pass counts" },
   { re: /^scripts\/verify\/check-stamps\.js$/, why: "the pass store, whose hit skips a check" },
-  { re: /^scripts\/verify\/checks\.d\//, why: "the checks themselves: a changed check is the one that would judge its own change, so the whole tree runs instead" },
+  { re: /^scripts\/verify\/checks\.d\/(?:\d\d-[a-z0-9-]+\.sh|README)$/, why: "the checks themselves and their README: a changed check is the one that would judge its own change, so the whole tree runs instead" },
   { re: /^scripts\/verify\/risk-tier\.js$/, why: "the tier tool, which sizes the gate and names the track of a landing" },
   { re: /^scripts\/verify\/merge-gate\.js$/, why: "the gate judge, which decides what a landing needs" },
   { re: /^scripts\/verify\/diff-risk\.js$/, why: "the design, full and calendar rows and their order" },
