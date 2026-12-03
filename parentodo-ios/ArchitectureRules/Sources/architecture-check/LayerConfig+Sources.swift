@@ -220,7 +220,7 @@ extension LayerConfig {
                     fix: "Move the View to Views/ and keep this file to onboarding state or app setup."
                 )
             ),
-        ] + guideStateMemberRules
+        ] + guideStateMemberRules + guideEntryMemberRules
     )
 
     private static let guideStateAllowed = ["Models/", "Store/", "Repositories/", "App/AppState.swift"]
@@ -273,6 +273,28 @@ extension LayerConfig {
             text: guideStateText
         )
     }
+
+    /// One member rule per Guide write method, all under one rule id so every direct
+    /// Guide write reports as GUIDE_ENTRY_ONLY.
+    private static let guideEntryMemberRules: [LayerRule] = [
+        "createFromGuide", "unsubscribeGuide", "approveGuideUpgrade",
+        "dismissGuideEndedNotice", "dismissGuideUpgradeNotice",
+    ].map { member in
+        .forbidMemberReference(
+            baseName: nil,
+            memberName: member,
+            allowedPathPrefixes: guideEntryAllowed,
+            text: guideEntryText
+        )
+    }
+
+    private static let guideEntryAllowed = ["Store/", "Repositories/"]
+
+    private static let guideEntryText = RuleText(
+        ruleID: "GUIDE_ENTRY_ONLY",
+        message: "calls a Guide write method outside Store/ and Repositories/, so Guide entry logic sits in the UI layer.",
+        fix: "Call store.guides (GuideService in Sources/Store/Guide/), the only Guide door. The write methods createFromGuide, unsubscribeGuide, approveGuideUpgrade, dismissGuideEndedNotice and dismissGuideUpgradeNotice are called only inside Store/ and Repositories/."
+    )
 
     /// Shown-to-parent error text; applied to Views/ and ViewModels/.
     static let rawErrorText = LayerRule.forbidMemberReference(
