@@ -3,7 +3,7 @@
 **Kind:** Model
 **Source:** parentodo-ios/Parentodo/Sources/Models/KoreanTemplates.swift
 
-> **v1 보류 (2026-12-03):** Guide는 v1에서 보류(parked) 상태다. 엔진, 데이터, 형식 모델은 유지되고 Guide 화면과 진입점만 v1에 없다. 재부착은 `FamilyDataStore.guideAvailability`를 `.offered`로 바꾸고 `GuideService` 위에 화면을 다시 붙이는 것이다. 결정 기록은 [[figma-sync/decisions/D-37-guide-parked-v1]]에 있다.
+> **v1 보류 (2026-12-03):** Guide는 v1에서 보류(parked) 상태다. 엔진, 데이터, 형식 모델은 유지되고 Guide 화면과 진입점만 v1에 없다. 재부착은 `Session`이 `FamilyDataStore`에 넘기는 `guideAvailability` 값을 `.offered`로 바꾸고, anchor pass(`GATE_ANCHOR_REPLAY_PASS=on`)를 다시 켜고, `GuideService` 위에 화면을 다시 붙이는 것이다. 결정 기록은 [[figma-sync/decisions/D-37-guide-parked-v1]]에 있다.
 
 2026-11-02 `53bec87`에서 알림 분류와 canonical Guide operation 디코더를 정적으로 확인했다. 로더와 생성 경로 전체는 확인하지 않았다. [이전 원문](../archive/superseded/2026-11-02/architecture/Guide.md)은 역사 기록이다.
 
