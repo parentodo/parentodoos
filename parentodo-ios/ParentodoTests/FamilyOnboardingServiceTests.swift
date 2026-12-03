@@ -174,8 +174,12 @@ struct FamilyOnboardingServiceTests {
         user.stubbedFamilyId = nil
         let (service, _, _, _) = Self.makeSUT(family: family, user: user)
 
-        await #expect(throws: FamilyOnboardingError.self) {
+        do {
             try await service.completeOnboarding(Self.request(inviteToken: "token-1", inviteFamilyId: "family-1"))
+            Issue.record("expected an adoption without a family to fail")
+        } catch FamilyOnboardingError.alreadyInFamilyWithoutFamily {
+        } catch {
+            Issue.record("expected alreadyInFamilyWithoutFamily, got \(error)")
         }
     }
 
