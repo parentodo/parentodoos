@@ -8,7 +8,8 @@ const test = require("node:test");
 const path = require("node:path");
 const tool = require("./risk-tier.js");
 
-const REPO = path.resolve(__dirname, "../..");
+// The supervisor runs this pin from the base copy with PARENTODO_PIN_ROOT set to the head worktree.
+const REPO = process.env.PARENTODO_PIN_ROOT ? path.resolve(process.env.PARENTODO_PIN_ROOT) : path.resolve(__dirname, "../..");
 
 // The tracks each top-level name holds today. Both, for a folder that holds product code and harness code (docs holds
 // plans and policies; functions holds src and tools; parentodo-ios holds app code and its scripts).
@@ -34,6 +35,7 @@ const SAMPLES = {
   "functions/test/x.test.js": "A",
   "functions/package.json": "A",
   "parentodo-ios/ParentodoTests/FooTests.swift": "A",
+  "parentodo-ios/scripts/x.test.js": "B",
   "tokens/tokens.json": "A",
   "package.json": "B",
   "project.yml": "A",

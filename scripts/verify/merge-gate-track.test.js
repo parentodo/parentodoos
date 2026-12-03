@@ -31,16 +31,19 @@ test("planOf reads the base tool's TRACK and defaults to A when it names none", 
   assert.equal(plan.gate, "full", "an old base still sizes the gate as it did");
 });
 
-test("recordStamp writes a range-bound harness ref with track B and every product kind with track A", () => {
+test("recordStamp writes a range-bound harness ref with track B and a manifest; a harness record without one is refused", () => {
   const repo = repoWithLane(["functions/src/index.js"]);
   git(repo, "checkout", "-q", "lane");
   const base = git(repo, "rev-parse", "dev/build");
   const tree = git(repo, "rev-parse", "HEAD^{tree}");
-  const ref = recordStamp(repo, "harness", base);
+  const manifest = planOf(repo, base, "HEAD", { manifest: true }).manifest;
+  const ref = recordStamp(repo, "harness", base, manifest);
   assert.equal(ref, "refs/gates/harness/" + tree + "/" + base);
   assert.equal(gateStamp.state(repo, ref), "stamp");
   assert.match(git(repo, "cat-file", "tag", git(repo, "rev-parse", ref)), /^track=B$/m);
+  assert.match(git(repo, "cat-file", "tag", git(repo, "rev-parse", ref)), /^impact=[0-9a-f]{64}$/m);
   assert.equal(gateStamp.expectedTrack(ref), "B");
+  assert.throws(() => recordStamp(repo, "harness", base), /needs an impact manifest/);
   const full = recordStamp(repo, "full", base);
   assert.equal(full, "refs/gates/full/" + tree);
   assert.equal(gateStamp.state(repo, full), "stamp");

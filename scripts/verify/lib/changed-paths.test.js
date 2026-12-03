@@ -8,6 +8,7 @@ const { spawnSync } = require("node:child_process");
 const { changedPaths, isHarness, symlinkProblems } = require("./changed-paths");
 const { pinProblems } = require("./pin-walk");
 
+const REPO = process.env.PARENTODO_PIN_ROOT ? path.resolve(process.env.PARENTODO_PIN_ROOT) : path.resolve(__dirname, "../../..");
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.test" };
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"]) delete env[name];
 
@@ -112,13 +113,12 @@ test("isHarness takes only the runner, the lister, the pass store, the hooks, th
     assert.ok(!isHarness(rel), rel);
   }
 });
-
 // The gate's own scripts and the checks themselves decide every verdict, so a change to one is harness: the checks
 // that are changed cannot be the ones that judge the change, and the whole tree runs instead.
 test("isHarness takes the gate tools and checks.d", () => {
   for (const rel of ["scripts/verify/risk-tier.js", "scripts/verify/merge-gate.js", "scripts/verify/diff-risk.js", "scripts/verify/gate-runner.js",
     "scripts/verify/run-merge-gate.sh", "scripts/verify/land-ff.sh", "scripts/verify/lib/gate-stamp.js", "scripts/verify/check-stamps.js",
-    "scripts/verify/two-track-gate.js", "scripts/verify/lib/track-select.sh", "scripts/verify/lib/flaky-quarantine.js", "scripts/verify/flaky-quarantine.txt",
+    "scripts/verify/two-track-gate.js", "scripts/verify/lib/track-select.sh", "scripts/verify/lib/flaky-quarantine.js", "scripts/verify/flaky-quarantine.txt", "scripts/verify/lib/impact-manifest.js",
     "scripts/verify/checks.d/50-functions-tests.sh", "scripts/verify/checks.d/README"]) {
     assert.ok(isHarness(rel), rel);
   }
@@ -151,7 +151,7 @@ const MUST_REACH = {
 };
 
 test("every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it", () => {
-  assert.deepEqual(pinProblems(path.resolve(__dirname, "../../.."), { judged: JUDGED, mustReach: MUST_REACH }), []);
+  assert.deepEqual(pinProblems(REPO, { judged: JUDGED, mustReach: MUST_REACH }), []);
 });
 
 // Review r3 of harness-scope: each form below loaded or ran a new file that was on no runner list, and the pin test
@@ -596,5 +596,5 @@ test("symlinkProblems allows only <dir>/CLAUDE.md -> AGENTS.md and .claude/skill
 });
 
 test("today's index holds only the two allowed symlink shapes", () => {
-  assert.deepEqual(symlinkProblems(path.resolve(__dirname, "../../..")), []);
+  assert.deepEqual(symlinkProblems(REPO), []);
 });

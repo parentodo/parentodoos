@@ -6,7 +6,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-const DIR = path.join(__dirname, "checks.d");
+// The supervisor runs this pin from the base copy with PARENTODO_PIN_ROOT set to the head worktree.
+const REPO = process.env.PARENTODO_PIN_ROOT ? path.resolve(process.env.PARENTODO_PIN_ROOT) : path.resolve(__dirname, "../..");
+const DIR = path.join(REPO, "scripts/verify/checks.d");
 const A = [
   "10-swiftlint", "11-architecture", "12-project-yml", "15-ios-source-scans", "31-arch-ratchet-raise", "32-arch-baseline-sites",
   "40-formal-sync", "41-tokens", "43-formal-model", "45-project-config", "46-swiftlint-ratchet", "50-functions-tests", "51-functions-static",

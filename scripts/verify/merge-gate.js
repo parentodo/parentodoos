@@ -88,8 +88,9 @@ function raiseForDocs(cwd, base, head, plan) {
   plan.lines = plan.lines.filter((line) => !line.startsWith("STEP=")).map((line) => (line.startsWith("TIER=") ? "TIER=T3" : line.startsWith("GATE=") ? "GATE=" + plan.gate : line.startsWith("ACCEPTS=") ? "ACCEPTS=" + plan.accepts.join(",") : line.startsWith("REASON=") ? "REASON=" + plan.reason : line));
 }
 
-// What base..head needs. Anything the base's tool does not say stays at the full gate.
-function planOf(cwd, base, head) {
+// What base..head needs. Anything the base's tool does not say stays at the full gate. manifest: build the impact
+// evidence too. Admission paths (checkStaged, checkPush) leave it off, so no selector or manifest runs before a landing.
+function planOf(cwd, base, head, { manifest = false } = {}) {
   // The manifest names commits, not a ref: resolve HEAD and a branch name once, and judge the same pair.
   const baseSha = git(cwd, ["rev-parse", "--verify", "--quiet", base + "^{commit}"], true) || base;
   const headSha = git(cwd, ["rev-parse", "--verify", "--quiet", head + "^{commit}"], true) || head;
@@ -115,13 +116,16 @@ function planOf(cwd, base, head) {
   // earlier landing already gated. A short gate's rows come from the tier tool and are already its own.
   const changed = changedPaths({ root: cwd, from: baseSha + ".." + headSha });
   if (!SHORT.includes(plan.gate)) plan.steps = neededRows(plan.steps, changed);
-  // The impact target manifest is evidence, never admission: a tool that cannot build it leaves the plan as it was.
-  try {
-    const built = impact.build({ root: cwd, base: baseSha, head: headSha, tree: treeOf(cwd, headSha), tier: plan.tier, gate: plan.gate, track: plan.track, rows: plan.steps, changed });
-    plan.impact = built.sha;
-    plan.manifest = built.manifest;
-  } catch {
-    plan.impact = null;
+  // The impact target manifest is evidence, never admission: the CLI asks for it explicitly, and a tool that cannot
+  // build it leaves the admission plan as it was.
+  if (manifest) {
+    try {
+      const built = impact.build({ root: cwd, base: baseSha, head: headSha, tree: treeOf(cwd, headSha), tier: plan.tier, gate: plan.gate, track: plan.track, rows: plan.steps, changed });
+      plan.impact = built.sha;
+      plan.manifest = built.manifest;
+    } catch {
+      plan.impact = null;
+    }
   }
   return plan;
 }
@@ -133,8 +137,10 @@ const stampRef = (kind, tree, base) => "refs/gates/" + kind + "/" + tree + (RANG
 const covered = (cwd, kinds, tree, base) => kinds.some((kind) => gateRecord.state(cwd, stampRef(kind, tree, base)) === "stamp");
 
 /** Records that the gate of this kind passed on HEAD's tree, for the range that starts at base. Returns the ref. */
-function recordStamp(cwd, kind, base, manifest = null) {
+function recordStamp(cwd, kind, base, manifest = null, skipped) {
   if (!KINDS.includes(kind)) throw new Error("merge-gate.js: '" + kind + "' is not a gate kind (" + KINDS.join(", ") + ")");
+  // A harness record describes what ran: without the manifest its impact sha is missing, so it would not be a stamp.
+  if (kind === "harness" && !manifest) throw new Error("merge-gate.js: a harness record needs an impact manifest");
   const tree = treeOf(cwd, "HEAD");
   const ref = stampRef(kind, tree, base);
   const meta = { track: kind === "harness" ? "B" : "A" };
@@ -143,6 +149,7 @@ function recordStamp(cwd, kind, base, manifest = null) {
     if (!written) throw new Error("the impact manifest of " + ref + " could not be written");
     meta.impact = written.sha;
   }
+  if (skipped !== undefined) meta.skipped = [...skipped].sort();
   if (!gateRecord.write(cwd, ref, "HEAD", meta)) throw new Error("the gate record " + ref + " could not be written");
   return ref;
 }
@@ -338,7 +345,8 @@ if (require.main === module) {
       console.error("MERGE-GATE: '" + head + "' is not a commit here, at scripts/verify/merge-gate.js:1. Fix: name the head to judge, or omit it for HEAD.");
       process.exit(2);
     }
-    const plan = planOf(cwd, base, headRev);
+    // --plan is advisory evidence for the checkout's HEAD; admission (checkStaged, checkPush) never builds it.
+    const plan = planOf(cwd, base, headRev, { manifest: true });
     console.log("BASE=" + base);
     const lines = plan.lines.length ? plan.lines : ["TIER=T3", "REASON=" + plan.reason, "GATE=full"];
     const hasTrack = lines.some((line) => line.startsWith("TRACK="));

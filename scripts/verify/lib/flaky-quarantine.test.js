@@ -48,6 +48,13 @@ test("an entry is active through its expiry date and expired the day after", () 
   assert.deepEqual(quarantine.expired(entries, "2026-12-03").map((e) => e.id), ["scripts/c.test.js"]);
   assert.deepEqual(quarantine.activeIds(entries, "2026-12-05"), []);
   assert.equal(quarantine.todayUtc(new Date("2026-12-03T23:30:00-08:00")), "2026-12-04", "UTC, not local");
+  const saved = process.env.PARENTODO_QUARANTINE_TODAY;
+  process.env.PARENTODO_QUARANTINE_TODAY = "2026-12-10";
+  try {
+    assert.equal(quarantine.todayUtc(), "2026-12-10", "the documented test override");
+  } finally {
+    if (saved === undefined) delete process.env.PARENTODO_QUARANTINE_TODAY; else process.env.PARENTODO_QUARANTINE_TODAY = saved;
+  }
 });
 
 test("the CLI prints active entries and the digest key, and refuses malformed input without writing the file", (t) => {
@@ -63,6 +70,7 @@ test("the CLI prints active entries and the digest key, and refuses malformed in
   assert.equal(active.status, 0, active.stderr);
   assert.equal(active.stdout, "scripts/a.test.js\t2026-12-31\tagent:claude:abcdef123456\tflaky\n");
   assert.equal(cli("key", root, "2026-12-03").stdout, "scripts/a.test.js\t2026-12-31\n");
+  assert.equal(cli("entries", root).stdout, "scripts/a.test.js\tagent:claude:abcdef123456\t2026-12-31\tflaky\n");
   const before = fs.readFileSync(registry, "utf8");
   fs.writeFileSync(registry, "scripts/a.test.js\thuman:x\t2026-12-31\n");
   const bad = cli("active", root, "2026-12-03");

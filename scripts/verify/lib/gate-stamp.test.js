@@ -54,20 +54,33 @@ test("a stamp names its track, and a legacy tag with no track still passes for a
   assert.equal(stamp.state(r.dir, legacy), "stamp");
 });
 
-test("a harness ref needs track=B; a legacy tag, track=A or another ref's track is foreign", (t) => {
+test("a harness ref needs track=B and an impact; a legacy tag, track=A or no impact is foreign", (t) => {
   const r = repo(t);
+  const impact = "a".repeat(64);
   const harness = "refs/gates/harness/" + r.tree() + "/" + r.head();
-  assert.ok(stamp.write(r.dir, harness, "HEAD", { track: "B" }));
+  assert.ok(stamp.write(r.dir, harness, "HEAD", { track: "B", impact }));
   assert.equal(stamp.state(r.dir, harness), "stamp");
+  const noImpact = "refs/gates/harness/" + r.tree() + "/" + "b".repeat(40);
+  assert.ok(stamp.write(r.dir, noImpact, "HEAD", { track: "B" }));
+  assert.equal(stamp.state(r.dir, noImpact), "foreign", "a harness record without its manifest sha");
   const other = "refs/gates/harness/" + r.tree() + "/" + "f".repeat(40);
   legacyTag(r, other);
   assert.equal(stamp.state(r.dir, other), "foreign");
   const wrong = "refs/gates/harness/" + r.tree() + "/" + "e".repeat(40);
-  assert.ok(stamp.write(r.dir, wrong, "HEAD", { track: "A" }));
+  assert.ok(stamp.write(r.dir, wrong, "HEAD", { track: "A", impact }));
   assert.equal(stamp.state(r.dir, wrong), "foreign");
   const product = "refs/gates/full/" + r.tree();
-  assert.ok(stamp.write(r.dir, product, "HEAD", { track: "B" }));
+  assert.ok(stamp.write(r.dir, product, "HEAD", { track: "B", impact }));
   assert.equal(stamp.state(r.dir, product), "foreign", "a product ref with track B");
+});
+
+test("a stamp can carry the run-time skipped set, and refuses a comma in an id", (t) => {
+  const r = repo(t);
+  const ref = "refs/gates/t1/" + r.tree() + "/" + r.head();
+  const tag = stamp.write(r.dir, ref, "HEAD", { track: "A", skipped: ["scripts/a.test.js", "scripts/b.test.js"] });
+  assert.match(r.git("cat-file", "tag", tag), /^skipped=scripts\/a\.test\.js,scripts\/b\.test\.js$/m);
+  assert.equal(stamp.state(r.dir, ref), "stamp");
+  assert.equal(stamp.write(r.dir, ref, "HEAD", { track: "A", skipped: ["scripts/a,b.test.js"] }), null);
 });
 
 test("expectedTrack names the family of a ref, and a gate row trusts no stamp", (t) => {

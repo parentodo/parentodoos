@@ -8,6 +8,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const impact = require("./impact-manifest");
+const { GATES } = require("../diff-risk.js");
 
 const IDS = [
   "10-swiftlint", "11-architecture", "12-project-yml", "13-doc-source-paths", "14-doc-line-cites", "14-symlinks", "15-ios-source-scans",
@@ -32,7 +33,7 @@ function root(t, extra = {}) {
   return dir;
 }
 
-const plan = (dir, rows, extra = {}) => impact.build({ root: dir, base: "a".repeat(40), head: "b".repeat(40), tree: "c".repeat(40), tier: "T3", gate: "full", track: "B", rows, changed: [], today: "2026-12-03", ...extra });
+const plan = (dir, rows, extra = {}) => impact.build({ root: dir, base: "a".repeat(40), head: "b".repeat(40), tree: "c".repeat(40), tier: "T3", gate: "full", track: "B", rows, changed: [], ...extra });
 
 test("a row reaches the exact checks the gate runs for it", (t) => {
   const dir = root(t);
@@ -41,6 +42,7 @@ test("a row reaches the exact checks the gate runs for it", (t) => {
   assert.deepEqual(impact.rowChecks(["scripts/verify/run-checks.sh --all"], dir), all);
   assert.deepEqual(impact.rowChecks(["scripts/verify/run-checks.sh --commit HEAD --except 10-swiftlint,50-functions-tests"], dir), all.filter((id) => id !== "10-swiftlint" && id !== "50-functions-tests"));
   assert.deepEqual(impact.rowChecks(["scripts/verify/run-checks.sh --all --only 12-project-yml,74-merge-gate"], dir), ["12-project-yml", "74-merge-gate"]);
+  assert.deepEqual(impact.rowChecks(["scripts/verify/run-checks.sh --all --only 12-project-yml,99-nothing"], dir), ["12-project-yml"], "an --only id the tree lacks reaches nothing");
   assert.deepEqual(impact.rowChecks(["~/.local/bin/buildslot scripts/local-build.sh --gate --phase rules,functions,unit"], dir), ["50-functions-tests"]);
   assert.deepEqual(impact.rowChecks(["~/.local/bin/buildslot scripts/local-build.sh --gate --phase unit"], dir), []);
   for (const row of ["node scripts/tools/generate-tokens.js --check", "scripts/verify/check-ds-catalog.sh", "node scripts/verify/check-localization-tables.js"]) {
@@ -55,11 +57,15 @@ test("the canonical bytes have the fixed key order, sorted lists and no timestam
   const second = plan(dir, ["scripts/verify/run-checks.sh --all", "scripts/verify/verify-arch.sh"]);
   assert.equal(first.canonical, second.canonical);
   assert.equal(first.sha, second.sha);
-  assert.deepEqual(Object.keys(first.manifest), ["version", "base", "head", "tree", "tier", "gate", "track", "rows", "checks", "functionsTests", "pins", "quarantined"]);
+  assert.deepEqual(Object.keys(first.manifest), ["version", "base", "head", "tree", "tier", "gate", "track", "rows", "checks", "functionsTests", "pins", "quarantine"]);
   assert.deepEqual(first.manifest.rows, ["scripts/verify/run-checks.sh --all", "scripts/verify/verify-arch.sh"]);
   assert.deepEqual(first.manifest.checks, [...first.manifest.checks].sort());
   assert.doesNotMatch(first.canonical, /tmp|private|20\d\d-\d\d-\d\dT/);
   assert.match(first.sha, /^[0-9a-f]{64}$/);
+
+  const unsorted = plan(dir, [], { checks: ["74-merge-gate", "10-swiftlint"] });
+  assert.deepEqual(unsorted.manifest.checks, ["10-swiftlint", "74-merge-gate"]);
+  assert.match(unsorted.canonical, /"checks":\["10-swiftlint","74-merge-gate"\]/);
 });
 
 test("the functions tests are selected only when the plan reaches check 50", (t) => {
@@ -80,11 +86,31 @@ test("the functions tests are selected only when the plan reaches check 50", (t)
   assert.equal(fs.existsSync(seen), false, "the selector ran for a plan that does not reach check 50");
 });
 
-test("an active quarantine entry is listed, and one expired entry is not", (t) => {
-  const dir = root(t, { "scripts/a.test.js": "// test\n", "scripts/b.test.js": "// test\n", "scripts/verify/flaky-quarantine.txt": "scripts/a.test.js\thuman:x\t2099-12-31\treason\nscripts/b.test.js\thuman:x\t2000-01-01\treason\n" });
-  assert.deepEqual(plan(dir, ["scripts/verify/verify-arch.sh"]).manifest.quarantined, ["scripts/a.test.js"]);
-  assert.deepEqual(plan(dir, ["scripts/verify/verify-arch.sh"], { today: "2099-12-31" }).manifest.quarantined, ["scripts/a.test.js"], "active through its expiry");
-  assert.deepEqual(plan(dir, ["scripts/verify/verify-arch.sh"], { today: "2100-01-01" }).manifest.quarantined, []);
+test("the manifest lists every registry entry, owner and expiry, and does not depend on the date", (t) => {
+  const registry = "scripts/a.test.js\thuman:x\t2099-12-31\treason\nscripts/b.test.js\tagent:claude:abcdef123456\t2000-01-01\told\n";
+  const dir = root(t, { "scripts/a.test.js": "// test\n", "scripts/b.test.js": "// test\n", "scripts/verify/flaky-quarantine.txt": registry });
+  const saved = process.env.PARENTODO_QUARANTINE_TODAY;
+  t.after(() => { if (saved === undefined) delete process.env.PARENTODO_QUARANTINE_TODAY; else process.env.PARENTODO_QUARANTINE_TODAY = saved; });
+  process.env.PARENTODO_QUARANTINE_TODAY = "2026-12-05";
+  const before = plan(dir, ["scripts/verify/verify-arch.sh"]);
+  process.env.PARENTODO_QUARANTINE_TODAY = "2100-01-01";
+  const after = plan(dir, ["scripts/verify/verify-arch.sh"]);
+  assert.deepEqual(before.manifest.quarantine, [["scripts/a.test.js", "human:x", "2099-12-31"], ["scripts/b.test.js", "agent:claude:abcdef123456", "2000-01-01"]]);
+  assert.equal(before.canonical, after.canonical, "the manifest changed with the clock");
+});
+
+test("the full gate reaches every check in the tree, and design and calendar reach their rows", (t) => {
+  const dir = root(t);
+  const all = [...IDS].sort();
+  assert.deepEqual(impact.rowChecks(GATES.full, dir), all);
+  assert.deepEqual(impact.rowChecks(GATES.design, dir), all);
+  assert.deepEqual(impact.rowChecks(GATES.calendar, dir), all);
+  for (const tier of ["full", "design", "calendar"]) assert.ok(impact.rowChecks(GATES[tier], dir).includes("41-tokens"), tier + " lacks the design token row");
+});
+
+test("a selector that runs and fails fails the build closed", (t) => {
+  const dir = root(t, { "scripts/verify/functions-test-deps.js": "process.exit(3);\n" });
+  assert.throws(() => plan(dir, ["scripts/verify/run-checks.sh --all"], { changed: ["functions/src/x.js"] }), /functions-test-deps\.js --select failed/);
 });
 
 test("the manifest file mirrors the stamp ref and its bytes are the canonical JSON", (t) => {

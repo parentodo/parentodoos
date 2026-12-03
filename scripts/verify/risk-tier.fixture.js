@@ -8,7 +8,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const REPO = path.resolve(__dirname, "../..");
+// The supervisor runs this pin from the base copy against the head tree: PARENTODO_PIN_ROOT names that tree's data.
+const REPO = process.env.PARENTODO_PIN_ROOT ? path.resolve(process.env.PARENTODO_PIN_ROOT) : path.resolve(__dirname, "../..");
 const TOOL = path.join(__dirname, "risk-tier.js");
 const LIB = path.join(REPO, "scripts/review/lib/risk-tier.sh");
 // The last dev/build commit before the tier tool: its diff-risk.js, self-eligible.sh and changed-paths.js are the

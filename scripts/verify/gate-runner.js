@@ -18,6 +18,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { recordStamp } = require("./merge-gate.js");
 const impact = require("./lib/impact-manifest.js");
+const quarantine = require("./lib/flaky-quarantine.js");
 const { cleanEnv } = require("../build/lib/clean-env.js");
 const { treeChanges } = require("./lib/tree-bytes.js");
 
@@ -35,6 +36,13 @@ const rowEnv = (env, configHome) => {
 function sh(cwd, cmd, args, env = process.env) {
   const r = spawnSync(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return r.status === 0 ? r.stdout.trim() : null;
+}
+
+// The quarantine entries active on this run, from the tree under check. Throws on a malformed registry.
+function activeSkips(root) {
+  const file = path.join(root, quarantine.REGISTRY);
+  if (!fs.existsSync(file)) return [];
+  return quarantine.activeIds(quarantine.parse(fs.readFileSync(file, "utf8"), { exists: quarantine.existsIn(root) }));
 }
 
 function parsePlan(text) {
@@ -257,17 +265,24 @@ async function main(argv) {
     console.error("run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.");
     return 1;
   }
-  // The evidence is built from the plan the rows ran, on the tree that passed, and its sha goes into the tag.
+  // The evidence is built from the plan the rows ran, on the tree that passed, and its sha goes into the tag. Evidence
+  // never blocks a tier record: a manifest or registry that cannot be read is a warning, and the tag carries no line.
   let manifest = null;
+  let skipped;
+  try {
+    skipped = activeSkips(cwd);
+  } catch (error) {
+    console.error("run-merge-gate: warning: the quarantine registry could not be read (" + String(error.message).split("\n")[0] + "); the tier record has no skipped line.");
+  }
   try {
     const headSha = sh(cwd, "git", ["rev-parse", "HEAD"]);
     manifest = impact.build({ root: cwd, base: plan.base, head: headSha, tree: sh(cwd, "git", ["rev-parse", "HEAD^{tree}"]), tier: plan.tier, gate: plan.gate, track: plan.track || "A", rows: plan.steps }).manifest;
   } catch (error) {
-    console.error("run-merge-gate: the impact manifest could not be built (" + String(error.message).split("\n")[0] + "), so no tier record was written. Fix: repair scripts/verify/lib/impact-manifest.js, then rerun.");
-    return 1;
+    console.error("run-merge-gate: warning: the impact manifest could not be built (" + String(error.message).split("\n")[0] + "); the tier record has no impact line.");
   }
-  const ref = recordStamp(cwd, plan.gate, plan.base, manifest);
-  console.log("run-merge-gate: recorded " + ref + " (impact " + impact.digest(manifest) + ")");
+  if (skipped !== undefined) console.log("run-merge-gate: skipped " + (skipped.length ? skipped.join(",") : "none"));
+  const ref = recordStamp(cwd, plan.gate, plan.base, manifest, skipped);
+  console.log("run-merge-gate: recorded " + ref + (manifest ? " (impact " + impact.digest(manifest) + ")" : ""));
   if (argv.includes("--record-out")) fs.writeFileSync(argv[argv.indexOf("--record-out") + 1], ref + "\n");
   return 0;
 }

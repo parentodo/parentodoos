@@ -5,9 +5,11 @@
 //   <repo-relative scripts/**/*.test.js or parentodo-ios/scripts/**/*.test.js><TAB><owner><TAB><YYYY-MM-DD><TAB><reason>
 // Owner: human:<name> or agent:<runtime>:<id> (the same forms as a review receipt).
 //   node scripts/verify/lib/flaky-quarantine.js active <root> [<today>]   id<TAB>expiry<TAB>owner<TAB>reason, active only
+//   node scripts/verify/lib/flaky-quarantine.js entries <root>            id<TAB>owner<TAB>expiry<TAB>reason, all, sorted
 //   node scripts/verify/lib/flaky-quarantine.js expired <root> [<today>]  id<TAB>expiry, expired only
 //   node scripts/verify/lib/flaky-quarantine.js key <root> [<today>]      id<TAB>expiry for the active set, sorted
-// <today> defaults to the UTC date. The registry is <root>/scripts/verify/flaky-quarantine.txt; absent means empty.
+// <today> defaults to the UTC date, or PARENTODO_QUARANTINE_TODAY (a documented test override). The registry is
+// <root>/scripts/verify/flaky-quarantine.txt; absent means empty.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -50,7 +52,9 @@ function parse(text, { exists } = {}) {
   return entries;
 }
 
-const todayUtc = (now = new Date()) => now.toISOString().slice(0, 10);
+// PARENTODO_QUARANTINE_TODAY is the documented test override for crossing an expiry without waiting; production leaves
+// it unset and takes the UTC date.
+const todayUtc = (now = new Date()) => process.env.PARENTODO_QUARANTINE_TODAY || now.toISOString().slice(0, 10);
 const active = (entries, today = todayUtc()) => entries.filter((entry) => entry.expiry >= today);
 const activeIds = (entries, today = todayUtc()) => [...new Set(active(entries, today).map((entry) => entry.id))].sort();
 const expired = (entries, today = todayUtc()) => entries.filter((entry) => entry.expiry < today);
@@ -63,8 +67,11 @@ function registryText(root) {
 // A tracked test file in the tree under check: the snapshot holds tracked files only; a plain checkout also needs it
 // to exist. A folder that is not a git repo (a fixture) falls back to the file alone.
 function existsIn(root) {
-  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" });
-  if (top.status === 0) return (id) => fs.existsSync(path.join(root, id)) && spawnSync("git", ["ls-files", "--error-unmatch", "--", id], { cwd: root, encoding: "utf8" }).status === 0;
+  // A hook exports the index and git dir of the repo it runs for; this lister asks the tree under check instead.
+  const env = { ...process.env };
+  for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"]) delete env[name];
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, env, encoding: "utf8" });
+  if (top.status === 0) return (id) => fs.existsSync(path.join(root, id)) && spawnSync("git", ["ls-files", "--error-unmatch", "--", id], { cwd: root, env, encoding: "utf8" }).status === 0;
   return (id) => fs.existsSync(path.join(root, id));
 }
 
@@ -72,8 +79,8 @@ const entriesOf = (root) => parse(registryText(root), { exists: existsIn(root) }
 
 function main(argv) {
   const [mode, root = ".", today = todayUtc()] = argv;
-  if (!["active", "expired", "key"].includes(mode)) {
-    console.error("usage: flaky-quarantine.js active|expired|key <root> [<today>]");
+  if (!["active", "entries", "expired", "key"].includes(mode)) {
+    console.error("usage: flaky-quarantine.js active|entries|expired|key <root> [<today>]");
     return 2;
   }
   let entries;
@@ -83,7 +90,9 @@ function main(argv) {
     console.error(error.message);
     return 1;
   }
-  if (mode === "expired") {
+  if (mode === "entries") {
+    for (const entry of [...entries].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) console.log([entry.id, entry.owner, entry.expiry, entry.reason].join("\t"));
+  } else if (mode === "expired") {
     for (const entry of expired(entries, today)) console.log(entry.id + "\t" + entry.expiry);
   } else if (mode === "key") {
     for (const entry of active(entries, today).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) console.log(entry.id + "\t" + entry.expiry);

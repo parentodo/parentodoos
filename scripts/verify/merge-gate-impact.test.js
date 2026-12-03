@@ -29,7 +29,7 @@ function base(t) {
     files["scripts/verify/checks.d/" + id + ".sh"] = file;
   }
   const selector = path.join(dir, "functions-test-deps.js");
-  fs.writeFileSync(selector, 'const fs = require("node:fs");\nfs.writeFileSync(process.env.IMPACT_SEEN, fs.readFileSync(0, "utf8"));\nconsole.log("some\\nfunctions/test/a.test.js");\n');
+  fs.writeFileSync(selector, 'const fs = require("node:fs");\nif (process.env.IMPACT_SEEN) fs.writeFileSync(process.env.IMPACT_SEEN, fs.readFileSync(0, "utf8"));\nconsole.log("some\\nfunctions/test/a.test.js");\n');
   files["scripts/verify/functions-test-deps.js"] = selector;
   return files;
 }
@@ -46,12 +46,13 @@ test("a views-only range plans a reproducible impact with no emulator or formal 
   process.env.IMPACT_SEEN = seen;
   t.after(() => { fs.rmSync(seen, { force: true }); if (saved === undefined) delete process.env.IMPACT_SEEN; else process.env.IMPACT_SEEN = saved; });
   const { repo, base: at } = lane(t, ["parentodo-ios/Parentodo/Sources/Views/HomeView.swift"]);
-  const first = planOf(repo, at, "HEAD");
-  const second = planOf(repo, at, "HEAD");
+  const first = planOf(repo, at, "HEAD", { manifest: true });
+  const second = planOf(repo, at, "HEAD", { manifest: true });
   assert.match(first.impact, /^[0-9a-f]{64}$/);
   assert.equal(first.impact, second.impact, "the same base and head gave another sha");
   assert.deepEqual(first.manifest.checks, [...IDS].sort());
   assert.deepEqual(first.manifest.functionsTests, ["functions/test/a.test.js"]);
+  assert.deepEqual(first.manifest.quarantine, []);
   assert.match(fs.readFileSync(seen, "utf8"), /parentodo-ios\/Parentodo\/Sources\/Views\/HomeView\.swift/, "the selector saw no changed path");
   assert.deepEqual(first.manifest.rows.filter((row) => /run-functions-emulator-suite|check-formal-model\.js --gate/.test(row)), [], "a design range kept a row it cannot affect");
 
@@ -67,7 +68,7 @@ test("a functions range keeps the emulator row and selects the functions tests",
   process.env.IMPACT_SEEN = seen;
   t.after(() => { fs.rmSync(seen, { force: true }); if (saved === undefined) delete process.env.IMPACT_SEEN; else process.env.IMPACT_SEEN = saved; });
   const { repo, base: at } = lane(t, ["functions/src/x.js"]);
-  const plan = planOf(repo, at, "HEAD");
+  const plan = planOf(repo, at, "HEAD", { manifest: true });
   assert.equal(plan.gate, "full");
   assert.ok(plan.manifest.rows.some((row) => /run-functions-emulator-suite/.test(row)), "the emulator row was dropped for a functions change");
   assert.ok(!plan.manifest.rows.some((row) => /check-formal-model\.js --gate/.test(row)), "the formal row has no input in functions/src/x.js");
@@ -75,9 +76,21 @@ test("a functions range keeps the emulator row and selects the functions tests",
   assert.match(fs.readFileSync(seen, "utf8"), /functions\/src\/x\.js/);
 });
 
-test("recordStamp writes the manifest under the gate record and the tag carries impact and track", (t) => {
+test("admission (planOf without the manifest flag) builds no impact and runs no selector", (t) => {
+  const seen = path.join(os.tmpdir(), "impact-admission-" + process.pid + ".txt");
+  const saved = process.env.IMPACT_SEEN;
+  process.env.IMPACT_SEEN = seen;
+  t.after(() => { fs.rmSync(seen, { force: true }); if (saved === undefined) delete process.env.IMPACT_SEEN; else process.env.IMPACT_SEEN = saved; });
   const { repo, base: at } = lane(t, ["functions/src/x.js"]);
   const plan = planOf(repo, at, "HEAD");
+  assert.equal(plan.impact, undefined);
+  assert.equal(plan.manifest, undefined);
+  assert.equal(fs.existsSync(seen), false, "the admission path ran the functions selector");
+});
+
+test("recordStamp writes the manifest under the gate record and the tag carries impact and track", (t) => {
+  const { repo, base: at } = lane(t, ["functions/src/x.js"]);
+  const plan = planOf(repo, at, "HEAD", { manifest: true });
   const tree = git(repo, "rev-parse", "HEAD^{tree}");
   const ref = recordStamp(repo, "harness", at, plan.manifest);
   assert.equal(ref, "refs/gates/harness/" + tree + "/" + at);

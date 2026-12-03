@@ -44,6 +44,7 @@ const HARNESS = [
   { re: /^scripts\/verify\/land-ff\.sh$/, why: "the fast-forward landing check" },
   { re: /^scripts\/verify\/lib\/gate-stamp\.js$/, why: "the one writer and reader of a gate record" },
   { re: /^scripts\/verify\/two-track-gate\.js$/, why: "the base supervisor that re-runs the base's own tools and pins" },
+  { re: /^scripts\/verify\/lib\/impact-manifest\.js$/, why: "the impact manifest builder, which names the rows and checks a gate ran" },
   { re: /^scripts\/verify\/lib\/flaky-quarantine\.js$/, why: "the quarantine reader, which decides which script tests run" },
   { re: /^scripts\/verify\/flaky-quarantine\.txt$/, why: "the quarantine registry, whose entries skip a script test" },
   { re: /^scripts\/verify\/lib\/select\.(?:js|sh)$/, why: "the staged-selection helper every selecting check loads, which picks the files a --staged run judges" },

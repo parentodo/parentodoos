@@ -13,7 +13,7 @@ const VERSION = 1;
 const RANGE_BOUND = ["t0", "t1", "t2", "harness"];
 const CHECK_ID = /^[0-9][0-9]-[a-z0-9-]+$/;
 const sorted = (list) => [...new Set(list)].sort();
-const todayUtc = (now = new Date()) => now.toISOString().slice(0, 10);
+const byId = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
 
 /** The checks.d ids in the tree under check. A tree without the folder reaches none. */
 function checkIds(root) {
@@ -27,7 +27,8 @@ function checkIds(root) {
 function runChecks(args, all) {
   const only = /(?:^|\s)--only\s+([0-9a-z,-]+)/.exec(args);
   const except = ((/(?:^|\s)--except\s+([0-9a-z,-]+)/.exec(args) || [])[1] || "").split(",").filter(Boolean);
-  return (only ? only[1].split(",") : all).filter((id) => !except.includes(id));
+  // An --only id that the tree does not hold reaches nothing; an --except id that it does not hold excludes nothing.
+  return (only ? only[1].split(",") : all).filter((id) => all.includes(id) && !except.includes(id));
 }
 
 // The static row -> check mapping. hook-tiers.test.js keeps its own independent computation on purpose: the two must
@@ -58,38 +59,45 @@ const changedPathsOf = (root, base, head) => {
 };
 
 // The functions unit tests the changed paths can affect, from the selector the gate uses. A tree without the selector
-// selects none; the selector itself returns the full set on an internal error, never an empty one.
+// selects none; a selector that runs and fails is an error, so the build fails closed instead of under-reporting.
 function functionsTestsOf(root, changed) {
   const tool = path.join(root, "scripts/verify/functions-test-deps.js");
   if (!fs.existsSync(tool)) return [];
   const input = changed.length ? changed.join("\0") + "\0" : "";
   const run = spawnSync(process.execPath, [tool, "--select"], { cwd: root, encoding: "utf8", input, maxBuffer: 64 * 1024 * 1024 });
-  if (run.status !== 0) return [];
+  if (run.status !== 0) throw new Error("functions-test-deps.js --select failed: " + String(run.stderr || "").split("\n")[0]);
   return sorted(run.stdout.split("\n").slice(1).filter(Boolean));
 }
 
-const activeQuarantined = (root, today = todayUtc()) => {
+// The full registry from the tree under check, sorted by id, each entry as [id, owner, expiry]. It is the input the
+// manifest pins: no date, so the same base, head and registry content give the same bytes. The active set at run time is
+// separate evidence and goes in the gate tag.
+function quarantineEntries(root) {
   const file = path.join(root, quarantine.REGISTRY);
   if (!fs.existsSync(file)) return [];
-  return quarantine.activeIds(quarantine.parse(fs.readFileSync(file, "utf8"), { exists: quarantine.existsIn(root) }), today);
-};
+  return quarantine.parse(fs.readFileSync(file, "utf8"), { exists: quarantine.existsIn(root) })
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((entry) => [entry.id, entry.owner, entry.expiry]);
+}
 
-function manifest({ base, head, tree, tier, gate, track, rows, checks, functionsTests, pins, quarantined }) {
+const normalizeQuarantine = (list) => list.map((entry) => (Array.isArray(entry) ? entry : [entry.id, entry.owner, entry.expiry])).sort(byId);
+
+function manifest({ base, head, tree, tier, gate, track, rows, checks, functionsTests, pins, quarantine: entries }) {
   return {
     version: VERSION, base, head, tree, tier, gate, track,
-    rows: [...rows], checks: sorted(checks), functionsTests: sorted(functionsTests), pins: sorted(pins), quarantined: sorted(quarantined),
+    rows: [...rows], checks: sorted(checks), functionsTests: sorted(functionsTests), pins: sorted(pins), quarantine: normalizeQuarantine(entries),
   };
 }
 
 const canonical = (record) => JSON.stringify(record);
 const digest = (record) => crypto.createHash("sha256").update(canonical(record)).digest("hex");
 
-// The manifest of one plan. changed: the range's changed paths when the caller already listed them; today: the UTC date
-// the active quarantine set is read at (a quarantine entry expiring changes the set, by design).
-function build({ root = process.cwd(), base, head, tree, tier, gate, track, rows = [], checks, changed, pins = [], quarantined, today = todayUtc() }) {
+// The manifest of one plan. changed: the range's changed paths when the caller already listed them; quarantine: the
+// full registry entries when a caller (the supervisor) read them with the base copy's parser.
+function build({ root = process.cwd(), base, head, tree, tier, gate, track, rows = [], checks, changed, pins = [], quarantine: entries }) {
   const reach = checks === undefined ? rowChecks(rows, root) : checks;
   const functionsTests = reach.includes("50-functions-tests") ? functionsTestsOf(root, changed === undefined ? changedPathsOf(root, base, head) : changed) : [];
-  const record = manifest({ base, head, tree, tier, gate, track, rows, checks: reach, functionsTests, pins, quarantined: quarantined === undefined ? activeQuarantined(root, today) : quarantined });
+  const record = manifest({ base, head, tree, tier, gate, track, rows, checks: reach, functionsTests, pins, quarantine: entries === undefined ? quarantineEntries(root) : entries });
   return { manifest: record, canonical: canonical(record), sha: digest(record) };
 }
 
@@ -112,4 +120,4 @@ function write(root, kind, tree, base, record) {
   return { path: file, sha: digest(record) };
 }
 
-module.exports = { VERSION, build, canonical, digest, rowChecks, checkIds, functionsTestsOf, manifestPath, write };
+module.exports = { VERSION, build, canonical, digest, rowChecks, checkIds, functionsTestsOf, quarantineEntries, manifestPath, write };

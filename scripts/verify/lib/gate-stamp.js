@@ -23,14 +23,20 @@ function git(cwd, args, input) {
 const expectedTrack = (ref) => (HARNESS.test(ref) ? "B" : "A");
 
 // Records that a merge gate passed for ref: writes the tag and points ref at it. meta.track is A|B (A when omitted);
-// meta.impact is the sha256 of the impact manifest, written only when the caller has one. Returns the tag, or null.
+// meta.impact is the sha256 of the impact manifest, written when the caller has one; meta.skipped is the sorted active
+// quarantine ids at run time, one comma-separated line. Returns the tag, or null.
 function write(cwd, ref, commit = "HEAD", meta = {}) {
   const track = meta.track === undefined ? "A" : meta.track;
   if (track !== "A" && track !== "B") return null;
   if (meta.impact !== undefined && !/^[0-9a-f]{64}$/.test(meta.impact)) return null;
+  if (meta.skipped !== undefined && (!Array.isArray(meta.skipped) || meta.skipped.some((id) => typeof id !== "string" || /[,\n\r]/.test(id)))) return null;
   const sha = git(cwd, ["rev-parse", "--verify", "--quiet", commit + "^{commit}"]);
   if (!sha) return null;
-  const text = [MARK, "ref=" + ref, "pid=" + process.pid, "track=" + track, ...(meta.impact === undefined ? [] : ["impact=" + meta.impact])].join("\n");
+  const text = [
+    MARK, "ref=" + ref, "pid=" + process.pid, "track=" + track,
+    ...(meta.impact === undefined ? [] : ["impact=" + meta.impact]),
+    ...(meta.skipped === undefined ? [] : ["skipped=" + meta.skipped.join(",")]),
+  ].join("\n");
   const tag = git(cwd, ["mktag"], "object " + sha + "\ntype commit\ntag gate-record\ntagger merge-gate <merge-gate@parentodo.invalid> " + Math.floor(Date.now() / 1000) + " +0000\n\n" + text + "\n");
   return tag && git(cwd, ["update-ref", ref, tag]) !== null ? tag : null;
 }
@@ -50,6 +56,10 @@ function state(cwd, ref, object = git(cwd, ["show-ref", "--verify", "--hash", re
   if (text[0] !== MARK || text[1] !== "ref=" + ref) return "foreign";
   const tracks = text.filter((line) => line.startsWith("track="));
   if (tracks.length > 1) return "foreign";
+  const impacts = text.filter((line) => line.startsWith("impact="));
+  if (impacts.length > 1 || (impacts.length && !/^impact=[0-9a-f]{64}$/.test(impacts[0]))) return "foreign";
+  // A harness record carries the manifest's sha: without it the record does not describe what ran.
+  if (HARNESS.test(ref) && !impacts.length) return "foreign";
   if (!tracks.length) return expectedTrack(ref) === "A" ? "stamp" : "foreign";
   return tracks[0] === "track=" + expectedTrack(ref) ? "stamp" : "foreign";
 }
