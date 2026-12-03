@@ -66,6 +66,11 @@ function linkHooks(dir) {
 // Every file review-receipt.sh sources, so a new lib file needs no edit here.
 const reviewLibFiles = () => fs.readdirSync(path.join(scriptsRoot, "review/lib")).map((file) => `lib/${file}`);
 
+// The scripts buildArmedRepo copies from the tree. fixture-copy-lists.test.js walks the relative requires of these,
+// so a module the gate or the receipt check loads at start must join this list.
+const ARMED_FILES = ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", ...reviewLibFiles().map((file) => `review/${file}`),
+  "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/merge-gate.js", "verify/diff-risk.js", "verify/lib/changed-paths.js", "verify/lib/run-check.sh", "verify/lib/gate-stamp.js", "verify/lib/tree-bytes.js", "verify/checks.d/README", "build/lib/hook-slots.sh"];
+
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
 // what each hook decides. armedRepo below runs the real runner.
 function hookTree(t) {
@@ -239,8 +244,7 @@ function buildArmedRepo(dir) {
     fs.copyFileSync(path.join(scriptsRoot, file), path.join(repo, "scripts", file));
   };
   linkHooks(path.join(repo, "scripts/build/git-hooks"));
-  for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", ...reviewLibFiles().map((file) => `review/${file}`),
-    "verify/check-split-equivalence.js", "verify/risk-tier.js", "verify/merge-gate.js", "verify/diff-risk.js", "verify/lib/changed-paths.js", "verify/lib/run-check.sh", "verify/lib/gate-stamp.js", "verify/lib/tree-bytes.js", "verify/checks.d/README", "build/lib/hook-slots.sh"]) copy(file);
+  for (const file of ARMED_FILES) copy(file);
   fs.mkdirSync(path.join(repo, "functions/tools"), { recursive: true });
   fs.copyFileSync(path.join(scriptsRoot, "../functions/tools/js-tokens.js"), path.join(repo, "functions/tools/js-tokens.js"));
   for (const file of ["verify/run-checks.sh", "verify/checks.d/80-commit-subject.sh"]) linkScript(path.join(repo, "scripts", file), file);
@@ -278,4 +282,4 @@ function push(t, setup) {
   return { result, ranModes: tree.ranModes, ...fixture };
 }
 
-module.exports = { scriptsRoot, ZERO, LOCK_LIB, PUSH_STD, prePushArgv, prePush, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };
+module.exports = { scriptsRoot, ZERO, LOCK_LIB, PUSH_STD, ARMED_FILES, prePushArgv, prePush, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };
