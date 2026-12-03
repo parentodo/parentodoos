@@ -179,6 +179,23 @@ struct FamilyOnboardingServiceTests {
         }
     }
 
+    @Test("an adoption read failure wraps the error as an adoption failure")
+    @MainActor func completeAdoptReadFailure() async {
+        let family = MockFamilyRepository()
+        family.stubbedJoinFamilyError = InviteError.alreadyInFamily
+        let user = MockUserRepository()
+        user.stubbedFetchFamilyIdError = SubmitFailure()
+        let (service, _, _, _) = Self.makeSUT(family: family, user: user)
+
+        do {
+            try await service.completeOnboarding(Self.request(inviteToken: "token-1", inviteFamilyId: "family-1"))
+            Issue.record("expected an adoption failure")
+        } catch FamilyOnboardingError.adoptionFailed {
+        } catch {
+            Issue.record("expected adoptionFailed, got \(error)")
+        }
+    }
+
     @Test("a create failure other than an invite error propagates")
     @MainActor func completeCreateFailure() async {
         let family = MockFamilyRepository()

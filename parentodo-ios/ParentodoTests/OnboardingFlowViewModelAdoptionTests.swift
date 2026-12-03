@@ -6,6 +6,7 @@ import Foundation
 
 @Suite("OnboardingFlowViewModel Adoption")
 struct OnboardingFlowViewModelAdoptionTests {
+    private struct FetchFailure: Error {}
 
     // MARK: - alreadyInFamily on a second device
 
@@ -127,6 +128,40 @@ struct OnboardingFlowViewModelAdoptionTests {
 
         #expect(store.familyId == "existing-family")
         #expect(successCalled == true)
+        #expect(vm.isCreatingFamily == false)
+    }
+
+    @Test("an adoption that cannot read the family reports the reopen action")
+    @MainActor func adoptionFetchFailureReportsReopenAction() async {
+        let user = MockUserRepository()
+        user.stubbedFamilyId = "existing-family"
+        user.stubbedFetchFamilyIdError = FetchFailure()
+        let family = MockFamilyRepository()
+        family.stubbedJoinFamilyError = InviteError.alreadyInFamily
+        let vm = OnboardingFlowViewModel(
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: FamilyDataStore(todoRepo: MockTodoRepository())
+            ),
+            inviteToken: "tok",
+            inviteFamilyId: "fam"
+        )
+
+        var successCalled = false
+        var crashAction: String?
+        let task = vm.completeOnboarding(
+            uid: "uid-b",
+            onboardingState: OnboardingState(),
+            onSuccess: { successCalled = true },
+            onCrash: { _, action in crashAction = action }
+        )
+        await task?.value
+
+        #expect(successCalled == false)
+        #expect(crashAction == "reopenExistingFamily")
+        #expect(vm.joinError != nil)
+        #expect(vm.joinErrorIsRetryable == true)
         #expect(vm.isCreatingFamily == false)
     }
 }
