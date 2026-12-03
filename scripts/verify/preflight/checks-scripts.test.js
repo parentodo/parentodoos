@@ -59,6 +59,107 @@ test("a failed combined script test run keeps its output and names the log", (t)
   assert.match(fs.readFileSync(log[1], "utf8"), /kept-in-the-log/);
 });
 
+// Owner 2026-12-02: a failed combined run reran every file alone, a second full pass after one failure.
+test("a combined failure reruns only the files its log names", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-named-rerun-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "scripts"));
+  const runs = path.join(root, "runs");
+  fs.writeFileSync(path.join(root, "scripts", "one.test.js"), 'require("node:test")("one", () => require("node:assert").equal(1, 2));\n');
+  fs.writeFileSync(path.join(root, "scripts", "two.test.js"), 'require("node:test")("two", () => require("node:assert").equal(3, 4));\n');
+  fs.writeFileSync(path.join(root, "scripts", "passes.test.js"), 'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("passes", () => {});\n');
+  const script = [
+    "set -euo pipefail",
+    'info() { :; }; ok() { :; }; err() { :; }; record() { :; }',
+    'warn() { echo "warn: $*"; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+  ].join("\n");
+  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, RUNS_FILE: runs, TMPDIR: root, NODE_OPTIONS: "" }) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length, 1, "a passing file was rerun alone");
+  assert.match(result.stdout, /script tests failed: scripts\/one\.test\.js scripts\/two\.test\.js \(combined run log:/);
+});
+
+test("an unparsable combined log reruns every file alone", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-unparsable-log-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "scripts"));
+  fs.writeFileSync(path.join(root, "scripts", "one.test.js"), 'require("node:test")("one", () => require("node:assert").equal(1, 2));\n');
+  fs.writeFileSync(path.join(root, "scripts", "two.test.js"), 'require("node:test")("two", () => require("node:assert").equal(3, 4));\n');
+  const script = [
+    "set -euo pipefail",
+    'info() { :; }; ok() { :; }; err() { :; }; record() { :; }',
+    'warn() { echo "warn: $*"; }',
+    `source "${checksScriptsPath}"`,
+    'combined_limit="$(script_tests_timeout_seconds)"',
+    'run_bounded() { if [ "$1" = "$combined_limit" ]; then return 137; fi; shift 2; "$@"; }',
+    "check_script_tests",
+  ].join("\n");
+  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, PARENTODO_CPU_ARCH: "arm64", TMPDIR: root, NODE_OPTIONS: "" }) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /script tests failed: scripts\/one\.test\.js scripts\/two\.test\.js \(combined run log:/);
+});
+
+// A file that passes alone stays named, so a flaky neighbour is not silently dropped.
+test("a file that passes alone is reported as failing only when run together", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-together-only-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "scripts"));
+  // Every file in one node --test run shares its parent process and its TMPDIR, so maker's marker exists only in the
+  // combined run. victim polls briefly, because node may start the two files in either order.
+  fs.writeFileSync(path.join(root, "scripts", "maker.test.js"), [
+    'const fs = require("node:fs"), os = require("node:os"), path = require("node:path");',
+    'fs.writeFileSync(path.join(os.tmpdir(), "together-" + process.ppid), "");',
+    'require("node:test")("maker", () => {});',
+    "",
+  ].join("\n"));
+  fs.writeFileSync(path.join(root, "scripts", "victim.test.js"), [
+    'const fs = require("node:fs"), os = require("node:os"), path = require("node:path");',
+    'require("node:test")("victim", async () => {',
+    '  const marker = path.join(os.tmpdir(), "together-" + process.ppid);',
+    '  const deadline = Date.now() + 2000;', // bound-ok: a poll window for the sibling file's marker, not a test deadline
+    '  while (!fs.existsSync(marker) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));',
+    '  if (fs.existsSync(marker)) throw new Error("a sibling file ran in this run");',
+    '});',
+    "",
+  ].join("\n"));
+  const script = [
+    "set -euo pipefail",
+    'info() { :; }; ok() { :; }; err() { :; }; record() { :; }',
+    'warn() { echo "warn: $*"; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+  ].join("\n");
+  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, TMPDIR: root, NODE_OPTIONS: "" }) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /script tests failed: scripts\/victim\.test\.js \(only when run together\) \(combined run log:/);
+});
+
+// Node attributes a test registered in a required module to that module, which is not a discovered test file. A name
+// the discovery does not know means the parse cannot say which files to rerun, so every file runs alone again.
+test("a log naming a non-test module reruns every file alone", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-non-test-module-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "scripts"));
+  const runs = path.join(root, "runs");
+  fs.writeFileSync(path.join(root, "scripts", "helper.js"), 'require("node:test")("helper-fails", () => require("node:assert").equal(1, 2));\n');
+  fs.writeFileSync(path.join(root, "scripts", "uses-helper.test.js"), 'require("./helper.js");\nrequire("node:test")("uses-helper", () => {});\n');
+  fs.writeFileSync(path.join(root, "scripts", "fails.test.js"), 'require("node:test")("fails", () => require("node:assert").equal(3, 4));\n');
+  fs.writeFileSync(path.join(root, "scripts", "passes.test.js"), 'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("passes", () => {});\n');
+  const script = [
+    "set -euo pipefail",
+    'info() { :; }; ok() { :; }; err() { :; }; record() { :; }',
+    'warn() { echo "warn: $*"; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+  ].join("\n");
+  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, RUNS_FILE: runs, TMPDIR: root, NODE_OPTIONS: "" }) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length, 2, "the unknown name did not force a full rerun");
+  assert.match(result.stdout, /script tests failed: scripts\/fails\.test\.js scripts\/uses-helper\.test\.js \(combined run log:/);
+});
+
 // Ledger 129 and review r1 of timeouts-followups: a fixture that leaves the test file's process group (local-build.sh in
 // a new session) outlived its file when the per-file limit killed that group, because only the file's own t.after knew it.
 // The runner now sweeps every process whose command line names the run's own TMPDIR, after the run ends either way.
