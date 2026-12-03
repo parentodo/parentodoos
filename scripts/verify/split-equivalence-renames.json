@@ -1433,5 +1433,12 @@
     "to": "js: the harness row runs the base supervisor, and a base that knows harness is final",
     "reason": "The pre-review attack moved the harness row to two-track-base-check.js, which runs the base copy of the supervisor; the test now pins that entry point and its final refusal for a base that knows harness.",
     "commit": "9519c3ea1"
+  },
+  {
+    "file": "scripts/build/git-hooks.test.js",
+    "from": "js: pre-push records the tree alone, and sends a lane commit that changes a check, a check helper or the agent settings to the range run",
+    "to": "js: pre-push records the tree alone, sends a lane commit that changes a check to the whole tree, and a check helper or the agent settings to the range run",
+    "reason": "The track split (d9c8aaef8) made checks.d harness (isHarness), so a changed check now gets every check on the whole tree instead of the range run. The test pins the whole-tree run for a check and keeps the range run for a check helper and the agent settings.",
+    "commit": "0000000"
   }
 ]
