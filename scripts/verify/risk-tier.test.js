@@ -65,9 +65,47 @@ test("a script test is T1 only when it is known that no other file names it", ()
 });
 
 test("gate, server, config and unknown paths are T3 with an independent receipt", () => {
-  const cases = { "scripts/verify/run-checks.sh": "gate", "scripts/build/git-hooks/pre-push": "gate", ".githooks/pre-commit": "gate", "functions/tools/x.js": "gate", "functions/src/todos.js": "server", "functions/index.js": "server", "firestore.rules": "server", "firestore.indexes.json": "server", "firebase.json": "server", "package.json": "config", "functions/package-lock.json": "config", "tools/x.py": "unknown", "Makefile": "unknown" };
+  const cases = { "scripts/verify/run-checks.sh": "gate", "scripts/build/git-hooks/pre-push": "gate", ".githooks/pre-commit": "gate", "functions/tools/x.js": "gate", "functions/src/todos.js": "server", "functions/index.js": "server", "firestore.rules": "server", "firestore.indexes.json": "server", "firebase.json": "server", "package.json": "config", "functions/package-lock.json": "config", "Makefile": "config", "tools/x.py": "unknown", "parentodo-web/public/index.html": "web" };
   for (const [file, token] of Object.entries(cases)) assert.deepEqual(shape(one("M", file)), ["T3", token, "full", "independent"], file);
   assert.deepEqual(shape(one("M", "tokens/tokens.json")), ["T3", "config", "design", "independent"]);
+});
+
+// The track of a range: A for product work, B for the harness, MIXED when the paths disagree or one is unknown.
+const trackOf = (file) => tool.trackOf(file);
+const tracks = (changes) => tool.judge(changes).track;
+
+test("a range's track is A, B or MIXED from the rule each path matches", () => {
+  assert.equal(tracks([]), "A", "an empty range is a product change");
+  for (const file of ["functions/src/x.js", "functions/test/x.test.js", "parentodo-ios/Parentodo/Sources/Views/A.swift", "parentodo-ios/ParentodoTests/FooTests.swift", "docs/plans/x.md", "tokens/tokens.json", "parentodo-web/public/index.html", "functions/package.json", "project.yml", ".firebaserc"]) {
+    assert.equal(trackOf(file), "A", file);
+  }
+  for (const file of ["scripts/verify/run-checks.sh", "functions/tools/x.js", "docs/policies/operations/x.md", "docs/agents/domain.md", "Makefile", "package.json", "AGENTS.md", ".github/workflows/x.yml", "scripts/verify/free.test.js"]) {
+    assert.equal(trackOf(file), "B", file);
+  }
+  assert.equal(trackOf("misc/x.py"), "MIXED", "a path no rule knows");
+  assert.equal(tracks([change("M", "vendor/sub", "160000", "160000")]), "MIXED", "a gitlink");
+  assert.equal(tracks([change("M", "docs/plans/x.md"), change("M", "parentodo-ios/Parentodo/Sources/Views/A.swift")]), "A");
+  assert.equal(tracks([change("M", "scripts/verify/run-checks.sh"), change("M", "docs/policies/x.md")]), "B");
+  assert.equal(tracks([change("M", "docs/plans/x.md"), change("M", "scripts/verify/run-checks.sh")]), "MIXED", "A and B in one range");
+  assert.equal(tracks([change("M", "docs/plans/x.md"), change("M", "misc/x.py")]), "MIXED", "an unknown path is MIXED");
+  assert.equal(tracks([change("D", "scripts/verify/a.test.js", "100644", "000000")]), "B", "a deleted script test is harness");
+  assert.equal(tracks([change("D", "parentodo-ios/ParentodoTests/A.swift", "100644", "000000")]), "A", "a deleted app test is product");
+});
+
+test("trackOf is one synthetic modified change, and --plan prints TRACK right after TOKENS", (t) => {
+  const repo = scratch(t);
+  const base = repo.commit({ "docs/a.md": "a\n" });
+  const head = repo.commit({ "docs/a.md": "b\n", "scripts/x.sh": "echo\n" });
+  const lines = runTool(repo.dir, ["--plan", base, head]).stdout.split("\n");
+  const at = (prefix) => lines.findIndex((line) => line.startsWith(prefix));
+  assert.equal(lines[0].startsWith("TIER="), true);
+  assert.equal(at("TRACK="), at("TOKENS=") + 1, "TRACK follows TOKENS");
+  assert.equal(at("TRACK="), at("REASON=") - 1, "and comes before REASON");
+  assert.equal(lines[at("TRACK=")], "TRACK=MIXED");
+  assert.equal(lines[at("REASON=") - 2], "TOKENS=docs,gate");
+  assert.deepEqual(fields(runTool(repo.dir, ["--paths", "docs/a.md"]).stdout).TRACK, ["A"]);
+  assert.deepEqual(fields(runTool(repo.dir, ["--paths", "scripts/x.sh"]).stdout).TRACK, ["B"]);
+  assert.deepEqual(fields(runTool(repo.dir, ["--plan", "no-such-rev", head]).stdout).TRACK, ["MIXED"], "a range it cannot judge is MIXED");
 });
 
 test("a range takes the highest tier, sorted tokens, the joined gate and the highest receipt", () => {
