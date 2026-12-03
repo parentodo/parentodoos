@@ -1439,6 +1439,6 @@
     "from": "js: pre-push records the tree alone, and sends a lane commit that changes a check, a check helper or the agent settings to the range run",
     "to": "js: pre-push records the tree alone, sends a lane commit that changes a check to the whole tree, and a check helper or the agent settings to the range run",
     "reason": "The track split (d9c8aaef8) made checks.d harness (isHarness), so a changed check now gets every check on the whole tree instead of the range run. The test pins the whole-tree run for a check and keeps the range run for a check helper and the agent settings.",
-    "commit": "0000000"
+    "commit": "fb684019c"
   }
 ]
