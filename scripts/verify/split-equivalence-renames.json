@@ -1418,6 +1418,6 @@
     "from": "testSignupOnboardingGuideThenTodoLifecycle",
     "to": "testSignupOnboardingThenTodoLifecycle",
     "reason": "S5 removes the Guide step and the Guide lifecycle stages from the journey, so the test now proves v1 onboarding followed by a seeded legacy Guide Todo.",
-    "commit": "0000000"
+    "commit": "a62861501748add915a17b8693db3c1086bf11a4"
   }
 ]
