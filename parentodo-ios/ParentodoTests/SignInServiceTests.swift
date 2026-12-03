@@ -170,12 +170,22 @@ struct SignInServiceTests {
         #expect(!sut.user.createOrUpdateUserCalled)
     }
 
-    @Test("the route after sign-in: onboarding, then the ATT prompt once, then Home")
+    @Test("the route after sign-in: onboarding, then Home")
     func destinationAfterSignIn() async {
         let sut = SUT()
         #expect(await sut.service.destination(afterSignInOf: "uid") == .onboarding)
 
         sut.user.stubbedOnboarded = true
         #expect(await sut.service.destination(afterSignInOf: "uid") == .main)
+    }
+
+    @Test("the launch route reads onboarding from the user document")
+    func isOnboardedReadsTheUserDocument() async {
+        let sut = SUT()
+        #expect(await sut.service.isOnboarded(uid: "uid") == false)
+
+        sut.user.stubbedOnboarded = true
+        #expect(await sut.service.isOnboarded(uid: "uid") == true)
+        #expect(sut.user.checkOnboardedUIDs == ["uid", "uid"])
     }
 }

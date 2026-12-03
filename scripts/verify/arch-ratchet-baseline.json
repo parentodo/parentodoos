@@ -421,15 +421,7 @@
     },
     "UI_NO_REPOSITORY": {
       "App/RootView.swift": {
-        "count": 8,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      },
-      "ViewModels/LoginViewModel.swift": {
-        "count": 4,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      },
-      "Views/Auth/LoginView.swift": {
-        "count": 1,
+        "count": 6,
         "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
       },
       "Views/Main/MainTabView.swift": {

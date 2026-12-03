@@ -29,7 +29,7 @@ struct RootView: View {
                 StartView()
                     .analyticsScreen(.start)
             case .login:
-                LoginView(viewModel: loginViewModel, authRepository: authRepository)
+                LoginView(viewModel: loginViewModel)
                     .analyticsScreen(.login)
             case .onboarding:
                 OnboardingFlowView(
@@ -89,7 +89,7 @@ struct RootView: View {
                 // Resolve pending invite if present
                 await resolveInviteIfNeeded()
 
-                let onboarded = await userRepository.checkOnboarded(uid: result.uid)
+                let onboarded = await loginViewModel.signIn.isOnboarded(uid: result.uid)
                 guard !Task.isCancelled else { return }
                 if onboarded {
                     if resolvedInvite != nil {

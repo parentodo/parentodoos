@@ -74,7 +74,7 @@ final class GuideService {
             entryYearAdjust: entryYearAdjust,
             pickedBirthDate: pickedBirthDate
         )
-        let items = resolved.anchorDate.map { items(for: guide, anchor: $0) } ?? []
+        let items = resolved.anchorDate.map { self.items(for: guide, anchor: $0) } ?? []
         return GuidePreview(
             isSchoolGuide: guide.anchorType == .schoolEntryDate,
             anchorIsReady: resolved.anchorDate != nil,

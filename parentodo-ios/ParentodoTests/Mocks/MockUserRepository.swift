@@ -13,6 +13,7 @@ final class MockUserRepository: UserRepositoryProtocol {
 
     var createOrUpdateUserCalled = false
     var setOnboardedCalled = false
+    private(set) var checkOnboardedUIDs: [String] = []
 
     // MARK: - Protocol
 
@@ -22,7 +23,8 @@ final class MockUserRepository: UserRepositoryProtocol {
     }
 
     func checkOnboarded(uid: String) async -> Bool {
-        stubbedOnboarded
+        checkOnboardedUIDs.append(uid)
+        return stubbedOnboarded
     }
 
     func setOnboarded(uid: String) async throws {
