@@ -1,4 +1,4 @@
-// Fails when a check the full merge gate runs disappears: a GATES.full row (run-checks.sh --all among them), a phase the
+// Fails when a check the full merge gate runs disappears: a GATES.full row (the run-checks row among them), a phase the
 // local-build row selects, the line in the script that phase runs, or the checks a row runs through --only. The table no
 // longer carries the two rows that ran tests a second time (node --test 'scripts/**/*.test.js' and
 // cd functions && npm test): preflight's check_script_tests and local-build's functions phase, which this test asserts,
@@ -144,7 +144,6 @@ const CHECKS = [
     // Required once diff-risk.js names the suite or the lane that adds its row (functions-emulator-gate.test.js) has landed.
     when: (repo) => (repo.read("scripts/verify/diff-risk.js") || "").includes(EMULATOR_SUITE) || repo.read("scripts/verify/functions-emulator-gate.test.js") !== null,
   },
-  { name: "run-checks --all row", row: /^scripts\/verify\/run-checks\.sh --all$/ },
 ];
 
 const expanded = new WeakMap();
@@ -343,7 +342,7 @@ test("an order entry whose row is in no tier, or whose awaited row is missing fr
 });
 
 // A tier ranked above full (calendar) gates every full row plus its own rows, so a calendar-only train still runs
-// every full row, the run-checks --all row among them, or 14-doc-line-cites would never run on it.
+// every full row, the run-checks row among them, or 14-doc-line-cites would never run on it.
 test("every tier ranked at or above full runs every full row", () => {
   const { RANK } = require("./diff-risk");
   for (const [tier, rank] of Object.entries(RANK)) {

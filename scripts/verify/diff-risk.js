@@ -40,6 +40,7 @@ const RANK = { docs: 0, design: 1, full: 2, calendar: 3 };
 // check-formal-model.js --gate row ran formal-scheduler/check.sh on this tree, so local-build does not run it again
 // (lib/formal-step.sh).
 const FULL_LOCAL_BUILD_ROW = "FSCHED_GRAPH_SHARDS=all ~/.local/bin/buildslot scripts/local-build.sh --gate --phase rules,functions,unit,integration,app --formal-checked-by-gate";
+const FORMAL_ROW = "node scripts/verify/check-formal-model.js --gate";
 // Offset 450 keeps the emulator suites off the build-slot offsets local-build leases, the default suite and the
 // rules (300) and lifecycle (420) suites; functions-emulator-gate.test.js checks every fixed port (firebase-tools
 // picks a free Firestore websocket port). Two runs at 450 on one Mac take turns on its emulator lease.
@@ -56,16 +57,14 @@ const CALENDAR_PATHS = [
 const FULL = [
   "scripts/verify/verify-arch.sh",
   "scripts/verify/run-checks.sh --commit HEAD --except 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans,50-functions-tests",
-  "node scripts/verify/check-formal-model.js --gate",
+  FORMAL_ROW,
   FULL_LOCAL_BUILD_ROW,
   FUNCTIONS_EMULATOR_ROW,
-  // Every git-hook check on the whole tree: a lane push runs the push-range checks over its range only.
-  "scripts/verify/run-checks.sh --all",
 ];
 
 // The run-checks.sh rows: every git-hook check on the tree that lands, less the ones another row of the tier runs
 // (verify-arch.sh: 10, 11, 14, 15; the functions phase of the full local-build row: 50). hook-tiers.test.js computes
-// what the rows of a tier reach and fails unless that is every check in scripts/verify/checks.d.
+// what the rows of a tier reach and fails unless that is every check in scripts/verify/checks.d, exactly once.
 const GATES = {
   docs: [],
   design: [
