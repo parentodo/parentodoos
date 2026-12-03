@@ -28,7 +28,7 @@ final class SessionGraph {
             familyRepo: familyRepository,
             userRepo: userRepository,
             authUid: { authRepository.currentAuthResult()?.uid },
-            guideAvailability: .offered
+            guideAvailability: .parked
         )
         onboardingService = FamilyOnboardingService(
             familyRepository: familyRepository,
