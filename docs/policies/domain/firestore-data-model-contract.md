@@ -3,13 +3,15 @@
 > 범위: Phase 1 데이터 모델, iOS 클라이언트, Firestore Rules/Indexes, Cloud Functions lifecycle 자동화. Export 기능은 아직 구현하지 않고 이슈 아티팩트로 남긴다.
 >
 > 2026-11-02 `53bec87` 정적 확인은 Family purge 대상과 chain shift 실패 기록으로 한정한다. 나머지 Rules, indexes, 서버 배포 상태와 lifecycle은 전수 검증하지 않았다. 보안과 삭제 정책은 별도 수동 리뷰가 필요하다. [이전 원문](../../archive/superseded/2026-11-02/policies/domain/firestore-data-model-contract.md)은 역사 기록이다.
+>
+> **v1 보류 (2026-12-03):** Guide 스키마, Rules, 인덱스, 서버 콜러블은 v1에도 그대로 유지된다. v1 클라이언트에는 Guide 화면과 진입점이 없어 신규 Guide 쓰기에 도달할 경로가 없다. 이미 있는 legacy Guide Todo와 구독 문서는 계속 읽히고 서버 경로가 처리한다. 결정 기록은 [[figma-sync/decisions/D-37-guide-parked-v1]]에 있다.
 
 ## 컬렉션
 
 - `users/{userId}`: Auth UID 소유자만 읽기/쓰기.
 - `family/{familyId}`: 가족 구성원만 읽을 수 있다. 직접 클라이언트 update는 `updated_at`만 바꾸는 안전한 갱신 또는 본인 Parent의 가족 탈퇴 전이로 제한된다. membership 배열과 가족 삭제 필드는 임의로 갱신할 수 없으며 `delete`는 금지한다.
 - `family/{familyId}/members/{memberId}`: `role = parent | child | extended`. 일반 프로필 안전 갱신은 가족 구성원에게 허용되지만 archive/delete 계열 필드의 직접 클라이언트 갱신은 거부한다. Member 보관/복원은 `archiveMember`/`restoreMember` callable 또는 본인 Parent 탈퇴·서버 cascade 경로로 처리한다.
-- `family/{familyId}/guideSubscriptions/{subscriptionId}`: `(Guide × Subject)` 구독 단위. `guide_id`, `guide_document_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `subscribed_at`, `unsubscribed_at`, `pending_upgrade_to`, `approved_at`를 저장한다. Rules 기준 필수 필드는 `guide_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `subscribed_at`, `unsubscribed_at`, `pending_upgrade_to`이며, `guide_document_id`와 `approved_at`는 허용 필드다. 서버 해지는 `active = false`와 `unsubscribed_at`을 기록하고, 재구독은 같은 문서에서 `unsubscribed_at = null`과 `active = true`를 되돌린다. Rules는 재구독 갱신에서 `active`, `unsubscribed_at`, `updated_at`만 허용한다.
+- `family/{familyId}/guideSubscriptions/{subscriptionId}`: `(Guide × Subject)` 구독 단위. v1에도 이 스키마와 Rules는 유지되지만, v1 클라이언트는 새 구독 문서를 쓸 수 없다. `guide_id`, `guide_document_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `subscribed_at`, `unsubscribed_at`, `pending_upgrade_to`, `approved_at`를 저장한다. Rules 기준 필수 필드는 `guide_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `subscribed_at`, `unsubscribed_at`, `pending_upgrade_to`이며, `guide_document_id`와 `approved_at`는 허용 필드다. 서버 해지는 `active = false`와 `unsubscribed_at`을 기록하고, 재구독은 같은 문서에서 `unsubscribed_at = null`과 `active = true`를 되돌린다. Rules는 재구독 갱신에서 `active`, `unsubscribed_at`, `updated_at`만 허용한다.
 - `family/{familyId}/todos/{todoId}`: Subject, ShiftIntent, cached window, lifecycle, audit actor 필드를 저장한다. 모든 쓰기에는 `updated_at` timestamp와 비어 있지 않은 `updated_by`가 필요하며, `status == done`이면 `completed_at` timestamp와 비어 있지 않은 `completed_by`가 함께 필요하다. 레거시 `assigned_member_id`, `user_delta_days`, `guide_item_id` 쓰기는 거부한다.
 - `family/{familyId}/customTodoReceipts/{todoId}`: `resolveCustomTodoWindow`가 서버에서 만든 Custom Todo window 영수증이다. 행위자 Member, subject, `window_start`/`window_end`/`precision`, `due_at`, 생성·만료 시각을 묶는다. 가족 구성원은 읽을 수 있지만 클라이언트 쓰기는 거부되며, 새 클라이언트의 Todo 생성 Rules가 영수증과 값을 대조한다. 영수증 만료는 7일이다.
 - `family/{familyId}/activities/{activityId}`: 2026-11-06 제거됐다(D-22). 서버도 클라이언트도 이 컬렉션에 쓰지 않는다.
@@ -88,6 +90,8 @@ Rules가 하지 않는 항목:
 
 ## Cloud Functions lifecycle 자동화
 
+> **v1 보류 (2026-12-03):** Guide를 다루는 콜러블과 lifecycle 함수는 v1에도 배포된 채로 남는다. v1 클라이언트에서는 도달할 수 없고, 최소 버전 게이트를 설계할 때까지 유지한다.
+
 `functions/index.js`와 `functions/src/firestore-adapter.js`는 named DB(`parentodo-dev`, `parentodo-prod`)를 대상으로 다음 lifecycle 작업을 제공한다.
 
 - `purgeExpiredArchivedTodos`: 24시간마다 실행되어 `status == archived && pending_purge_at <= now`인 Todo를 batch 삭제한다.
@@ -119,6 +123,8 @@ Rules가 하지 않는 항목:
 
 
 ## Indexes
+
+> **v1 보류 (2026-12-03):** 아래 Guide 인덱스는 v1에도 유지한다. 남아 있는 legacy Guide Todo와 구독 문서를 읽는 경로가 계속 쓰기 때문이다.
 
 `firestore.indexes.json`은 여러 필드 조건이나 필터·정렬 조합이 필요한 쿼리 목적을 포함한다. 단일 필드 정렬은 Firestore가 자동으로 제공하는 단일 필드 인덱스를 사용하므로 별도 복합 인덱스를 정의하지 않는다.
 

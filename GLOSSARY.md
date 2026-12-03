@@ -2,11 +2,19 @@
 
 부모를 위한 육아 Todo 앱 Parentodo와, 그 콘텐츠를 운영하는 Parentodo Admin에서 쓰는 도메인 용어. 코드, UI, 문서, 이슈에서 같은 말을 쓴다.
 
+v1은 Guide 화면과 진입점 없이 첫 출시하는 버전을 뜻한다. Guide 기능은 v1에서 보류(parked) 상태다. 엔진, 번들, 서버, Rules는 바이너리에 남고 화면과 진입점만 없다.
+
 ## 앱 도메인
 
 **Guide**:
-육아 일정 가이드. 특정 상황(출산 준비, 입학 등)에서 해야 할 항목과 각 항목의 일정 규칙을 묶은 것이다.
+육아 일정 가이드. 특정 상황(출산 준비, 입학 등)에서 해야 할 항목과 각 항목의 일정 규칙을 묶은 것이다. 번들 JSON 20개로 제공되고, 가족이 구독하면 아이별 Guide Todo가 만들어진다. v1에서는 보류(parked) 상태라 Guide 화면과 진입점이 없고, 새 가족은 Guide를 선택하거나 구독할 수 없다.
 _Avoid_: template, todoSet, set
+
+**GuideSubscription**:
+가족 구성원이 Guide 하나를 구독한 기록. `family/{familyId}/guideSubscriptions/{guideId}__{memberId}` 문서에 `active`, `unsubscribed_at`, `pending_*` 필드를 둔다. v1에서는 신규 구독을 만드는 UI, 온보딩, App Intent 경로가 없다. 기존 구독 문서는 리스너, Todo 투영, 연쇄 이동을 위해 계속 읽힌다.
+
+**GuideTodo**:
+Guide 항목에서 만들어진 Todo. `guideId`, `sourceGuideItemId`, `subscriptionId`, `anchorRef`, `scheduleRule`, `taskType` 등 Guide 필드를 가진다. v1에서는 새 Guide Todo를 만들 수 없다. 이미 있는 Guide Todo는 해지 전까지 번들 제목, 연쇄 이동, anchor 복원, Track 1 알림이 그대로 동작한다.
 
 **Todo**:
 한 가족에게 할당된 개별 할 일. Guide 항목에서 만들어지거나 사용자가 직접 만든다.

@@ -4,6 +4,8 @@
 
 앱의 인증 및 네비게이션 플로우를 나타내는 상태 다이어그램.
 
+> **v1 변경 (2026-12-03):** v1 온보딩은 아이 프로필(`ChildProfile`)에서 끝난다. 아래 `Onboarding` 상태의 `GuideSelection`, `GuidePreview`, `CreateFamily`와 `JoinFamily` Guide Todo 생성 단계는 v1에 없다. 새 가족은 Guide 없이 만들어지고 Home은 빈 목록으로 시작한다. 아래 다이어그램은 현행 구현이다.
+
 ## AppFlow 상태 전이
 
 ```mermaid
