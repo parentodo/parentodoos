@@ -11,6 +11,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/harness-suite.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/unit-timeout.sh"
 # shellcheck source=scripts/verify/preflight/script-test-files.sh
 source "$(dirname "${BASH_SOURCE[0]}")/script-test-files.sh"
+# shellcheck source=scripts/verify/preflight/quarantine-tests.sh
+source "$(dirname "${BASH_SOURCE[0]}")/quarantine-tests.sh"
 
 # 22b. Simulator operating rules — a booted simulator with no app costs 219% CPU.
 check_simulator_guard() {
@@ -296,28 +298,8 @@ script_tests_digest_inputs() {
 }
 
 # Prints nothing unless root is a git checkout's top level, so fixtures and
-# subdirectories always run.
-# The flaky quarantine (scripts/verify/lib/flaky-quarantine.js): an active entry is skipped, and its id and expiry join
-# the digest key so an entry that expires invalidates the stamp and the suite runs again. A malformed registry fails
-# closed. The registry is read from the tree under check; absent means empty.
-quarantine_command() {
-  local root="$1" mode="$2"
-  if [ ! -f "$root/scripts/verify/lib/flaky-quarantine.js" ]; then
-    [ ! -f "$root/scripts/verify/flaky-quarantine.txt" ] || {
-      printf 'FLAKY-QUARANTINE: the tree has scripts/verify/flaky-quarantine.txt but no scripts/verify/lib/flaky-quarantine.js, so no entry can be read, at scripts/verify/flaky-quarantine.txt:1. Fix: restore the module with git checkout dev/build -- scripts/verify/lib/flaky-quarantine.js, or delete the registry.\n' >&2
-      return 1
-    }
-    return 0
-  fi
-  (cd "$root" && node scripts/verify/lib/flaky-quarantine.js "$mode" "$root")
-}
-quarantine_key() {
-  local root="$1" out
-  [ -f "$root/scripts/verify/flaky-quarantine.txt" ] || return 0
-  out="$(quarantine_command "$root" key 2>/dev/null)" || return 1
-  [ -z "$out" ] || printf '%s\n' "$out"
-}
-
+# subdirectories always run. The flaky quarantine selection and its digest key
+# live in scripts/verify/preflight/quarantine-tests.sh.
 script_tests_digest() {
   local root="$1" toplevel inputs key qkey
   toplevel="$(cd "$root" && git rev-parse --show-toplevel 2>/dev/null)" || return 0
@@ -355,7 +337,7 @@ script_tests_stamp_path() {
 # 부팅, 에뮬레이터 기동)가 필요한 suite만 `scripts/verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다.
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
-  local f files rc digest="" stamp="" closure="" per_file combined_log
+  local f files rc digest="" stamp="" closure="" per_file combined_log note=""
   local base="" base_tree="" head_tree="" tests=""
   local list=() failed=() named=() together=() rerun=() unplaced=0
   if ! files="$(script_test_files "$root")"; then
@@ -392,36 +374,15 @@ check_script_tests() {
   fi
 
   # Active quarantine entries are skipped, every skip is printed, and an expired one runs normally. A malformed
-  # registry refuses the run before a test starts. A quarantined id never reaches the run list, so nothing retries it.
-  local quarantine_out quarantine_rc=0 quarantined=() qid qexpiry qowner qreason kept note
-  quarantine_out="$(quarantine_command "$root" active 2>&1)" || quarantine_rc=$?
-  if [ "$quarantine_rc" -ne 0 ]; then
-    err "$quarantine_out"
+  # registry or one that hides every test refuses the run before a test starts. A quarantined id never reaches the run
+  # list, so nothing retries it.
+  local quarantined=() qt_rc=0
+  filter_quarantined "$root" || qt_rc=$?
+  if [ "$qt_rc" -eq 1 ]; then
     record script_tests refuse false false "FLAKY-QUARANTINE: malformed registry" manual
     return
   fi
-  if [ -n "$quarantine_out" ]; then
-    while IFS=$'\t' read -r qid qexpiry qowner qreason; do
-      [ -n "$qid" ] || continue
-      printf 'FLAKY-QUARANTINE: %s skipped until %s, owner %s: %s\n' "$qid" "$qexpiry" "$qowner" "$qreason" >&2
-      quarantined+=("$qid")
-      kept=()
-      for f in ${list[@]+"${list[@]}"}; do
-        [ "$f" = "$qid" ] || kept+=("$f")
-      done
-      list=(${kept[@]+"${kept[@]}"})
-    done <<<"$quarantine_out"
-  fi
-  quarantine_out="$(quarantine_command "$root" expired 2>/dev/null)" || quarantine_out=""
-  if [ -n "$quarantine_out" ]; then
-    while IFS=$'\t' read -r qid qexpiry; do
-      [ -n "$qid" ] || continue
-      printf 'FLAKY-QUARANTINE: %s expired on %s, so it runs normally.\n' "$qid" "$qexpiry" >&2
-    done <<<"$quarantine_out"
-  fi
-  if [ ${#list[@]} -eq 0 ]; then
-    # A registry that hides every test is not a green suite; the owner has to shrink it.
-    warn "script tests: every discovered test is quarantined (${#quarantined[@]})"
+  if [ "$qt_rc" -eq 2 ]; then
     record script_tests refuse false false "FLAKY-QUARANTINE: every discovered test is quarantined (${#quarantined[@]})" manual
     return
   fi

@@ -47,6 +47,7 @@ const HARNESS = [
   { re: /^scripts\/verify\/lib\/impact-manifest\.js$/, why: "the impact manifest builder, which names the rows and checks a gate ran" },
   { re: /^scripts\/verify\/lib\/flaky-quarantine\.js$/, why: "the quarantine reader, which decides which script tests run" },
   { re: /^scripts\/verify\/flaky-quarantine\.txt$/, why: "the quarantine registry, whose entries skip a script test" },
+  { re: /^scripts\/verify\/preflight\/quarantine-tests\.sh$/, why: "the script-test runner's quarantine selection, which decides which tests run" },
   { re: /^scripts\/verify\/lib\/select\.(?:js|sh)$/, why: "the staged-selection helper every selecting check loads, which picks the files a --staged run judges" },
   { re: /^scripts\/build\/git-hooks\//, why: "the hooks, which pick the runner mode and the base of a range" },
   { re: /^\.githooks\//, why: "the old hook folder" },

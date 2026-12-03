@@ -118,7 +118,7 @@ test("isHarness takes only the runner, the lister, the pass store, the hooks, th
 test("isHarness takes the gate tools and checks.d", () => {
   for (const rel of ["scripts/verify/risk-tier.js", "scripts/verify/merge-gate.js", "scripts/verify/diff-risk.js", "scripts/verify/gate-runner.js",
     "scripts/verify/run-merge-gate.sh", "scripts/verify/land-ff.sh", "scripts/verify/lib/gate-stamp.js", "scripts/verify/check-stamps.js",
-    "scripts/verify/two-track-gate.js", "scripts/verify/lib/track-select.sh", "scripts/verify/lib/flaky-quarantine.js", "scripts/verify/flaky-quarantine.txt", "scripts/verify/lib/impact-manifest.js",
+    "scripts/verify/two-track-gate.js", "scripts/verify/lib/track-select.sh", "scripts/verify/lib/flaky-quarantine.js", "scripts/verify/flaky-quarantine.txt", "scripts/verify/lib/impact-manifest.js", "scripts/verify/preflight/quarantine-tests.sh",
     "scripts/verify/checks.d/50-functions-tests.sh", "scripts/verify/checks.d/README"]) {
     assert.ok(isHarness(rel), rel);
   }
