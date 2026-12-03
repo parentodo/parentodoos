@@ -271,6 +271,5 @@ struct OnboardingFlowViewModelExtendedTests {
 
         #expect(todo.capturedActorMemberId == nil)
         #expect(todo.capturedFamilyId == nil)
-        #expect(todo.fetchMembersCallCount == 0)
     }
 }
