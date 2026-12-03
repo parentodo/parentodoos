@@ -85,3 +85,14 @@ test("without --track a check needs no track line", (t) => {
   assert.match(result.stdout, /run-checks: 1 checks passed/);
   assert.deepEqual(lines(), []);
 });
+
+test("--all --track A leaves a tree check of track B out of the delegated HEAD run and the summary", (t) => {
+  const { run, lines } = sandbox(t, {
+    "10-app.sh": { body: '# run-checks: track A\n# run-checks: tree\necho app >> "$RAN"' },
+    "20-harness.sh": { body: '# run-checks: track B\n# run-checks: tree\necho harness >> "$RAN"' },
+  });
+  const result = run("--all", "--track", "A");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(lines(), ["app"], "a B tree check ran under --track A");
+  assert.match(result.stdout, /run-checks: 1 checks passed/);
+});

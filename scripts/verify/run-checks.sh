@@ -360,7 +360,9 @@ all_ids=()
 staged_ids=()
 if [ -n "$stamp_tree" ] && [ "$mode" != --commit-msg ]; then
   for check in "$dir"/[0-9][0-9]-*.sh; do
-    if [ "$(slot_of "$check")" = staged ]; then staged_ids+=("$(basename "$check" .sh)"); else all_ids+=("$(basename "$check" .sh)"); fi
+    id="$(basename "$check" .sh)"
+    if [ -n "$track" ] && [[ "$tracked" != *",$id,"* ]]; then continue; fi
+    if [ "$(slot_of "$check")" = staged ]; then staged_ids+=("$id"); else all_ids+=("$id"); fi
   done
 fi
 lookup all - ${all_ids[@]+"${all_ids[@]}"}
@@ -376,13 +378,19 @@ failed=""
 fresh=()
 if [ "$mode" = --all ] && [ -n "$stamp_tree" ]; then
   while read -r slot kind id; do
-    if [ "$kind" = tree ] && wanted "$id"; then fresh+=("$id"); fi
+    if [ "$kind" = tree ] && wanted "$id"; then
+      if [ -z "$track" ]; then fresh+=("$id")
+      elif [[ "$tracked" == *",$id,"* ]]; then fresh+=("$id")
+      fi
+    fi
   done <<<"$stamps"
 fi
 delegated=",$(IFS=,; printf '%s' "${fresh[*]-}"),"
 if [ ${#fresh[@]} -gt 0 ]; then
   ran=$((ran + ${#fresh[@]}))
-  if ! "$home/scripts/verify/run-checks.sh" --commit HEAD --only "${delegated:1:${#delegated}-2}"; then failed="$failed (the tree checks on HEAD above)"; fi
+  delegated_args=(--commit HEAD --only "${delegated:1:${#delegated}-2}")
+  [ -z "$track" ] || delegated_args+=(--track "$track")
+  if ! "$home/scripts/verify/run-checks.sh" "${delegated_args[@]}"; then failed="$failed (the tree checks on HEAD above)"; fi
 fi
 jobs="${PARENTODO_CHECK_JOBS:-}"
 if [[ ! "$jobs" =~ ^[1-9][0-9]*$ ]]; then
