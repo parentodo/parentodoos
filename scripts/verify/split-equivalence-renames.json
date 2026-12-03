@@ -1125,5 +1125,47 @@
     "to": "js: the account deletion files run one file at a time, each after the emulator goes quiet",
     "reason": "Row 5 flake: serializing the three files in one node --test call did not fix it, so each file now runs in its own call after wait-emulator-quiet.js. Same test, stronger claim, pinned by the rename.",
     "commit": "3d6374c4f700b2f35109d5e140a767dde4f85b05"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE=true runs the script tests over a matching stamp and still writes the stamp",
+    "to": "js: MERGE_GATE=true trusts a matching stamp, and runs the set when the tree changed",
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.; the same scenario now pins the skip.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE trusts a matching stamp when the landing changes no harness file",
+    "removed": true,
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE runs the script tests when the landing changes a harness file before the base",
+    "removed": true,
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE runs the script tests when no landing base can be found",
+    "removed": true,
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE runs the script tests when the landing changes ParentodoTests or ParentodoUITests",
+    "removed": true,
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE runs the script tests when a rename, a deletion or a nested AGENTS.md touches the harness",
+    "removed": true,
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
+    "commit": "0000000"
   }
 ]

@@ -292,32 +292,13 @@ script_tests_stamp_path() {
 # 실패하면 파일을 하나씩(파일마다 Apple silicon 600초, Intel 1200초 제한: `script_test_file_timeout_seconds`) 다시 돌려 실패한 파일 이름과 함께 refuse한다. 각 파일은 혼자 통과하는데 함께 돌릴 때만 실패하면 그렇게 적고
 # refuse한다. 통과하면 체크아웃 digest(`build/lib/input-digest.sh` 의 `input_digest`, 렌더 suite 건너뛰기와 공용)를
 # worktree의 git 디렉터리(`parentodo-script-tests.stamp`, `PARENTODO_SCRIPT_TESTS_STAMP`로 바꿀 수 있음)에
-# 남기고, 다음 실행은 digest가 같으면 건너뛴다. 머지 게이트(`MERGE_GATE=true`)는 그 landing이 하니스 파일을 건드리지 않을 때만
-# stamp를 믿고, 하니스(`scripts/`, `.githooks/`, `.agents/`, `.claude/`, `functions/tools/`, `functions/package*.json`, 루트
-# `package*.json`, `parentodo-ios/ParentodoTests/`, `parentodo-ios/ParentodoUITests/` — 테스트 위생 검사가 그 트리를 전부 읽는다 —
-# 또는 어느 깊이의 `AGENTS.md`·`CLAUDE.md`)가 diff에 있거나 base를 판정할 수 없으면 늘 돌린다(오너 2026-12-01: 앱과 functions가
-# 제품이고 하니스는 도구다). 통과하면 stamp는 남긴다. digest는 node 버전과, iOS 앱 테스트
+# 남기고, 다음 실행은 digest가 같으면 건너뛴다. 머지 게이트(`MERGE_GATE=true`)도 같은 stamp를 믿는다(오너 2026-12-02:
+# 오버킬을 줄인다). 통과하면 stamp는 남긴다. digest는 node 버전과, iOS 앱 테스트
 # 트리(`parentodo-ios/ParentodoTests/`,
 # `parentodo-ios/ParentodoUITests/`)를 뺀 모든 추적·미추적 파일의 이름과 내용을 덮는다. 스크립트 테스트나 그 테스트가 부르는 스크립트가 실제
 # 체크아웃에서 읽는 이 트리의 파일은 `checks-scripts.sh`의 `SCRIPT_TESTS_DIGEST_REINCLUDE`에 적는다. 테스트가 그런 파일을 이름으로
 # 읽는데 목록에 없으면 `preflight-doctor-digest-inputs.test.js`가 실패한다. 새 테스트는 목록 등록 없이 자동으로 돈다. 실제 인프라(빌드 슬롯 임대, 시뮬레이터
 # 부팅, 에뮬레이터 기동)가 필요한 suite만 `scripts/verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다.
-# Whether the landing a merge gate judges changes no harness file: then a matching stamp may stand for the tests.
-# The bases are the ones scripts/verify/lib/landing-base.js names; an unknown base or a git failure returns 1, so the
-# gate fails closed and runs the set.
-script_tests_harness_untouched_by_landing() {
-  local root="${REPO_TOPLEVEL:-.}" dir bases="" commit="" changed=""
-  dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  bases="$(cd "$root" && node "$dir/landing-bases.js" 2>/dev/null)" || return 1
-  [ -n "$bases" ] || return 1
-  while IFS= read -r commit; do
-    [ -n "$commit" ] || continue
-    changed="$(cd "$root" && node "$dir/../lib/changed-paths.js" --from "$commit" -- scripts .githooks .agents .claude functions/tools functions/package.json functions/package-lock.json package.json package-lock.json parentodo-ios/ParentodoTests parentodo-ios/ParentodoUITests ':(glob)**/AGENTS.md' ':(glob)**/CLAUDE.md' 2>/dev/null)" || return 1
-    [ -z "$changed" ] || return 1
-  done <<<"$bases"
-  return 0
-}
-
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
   local f files rc digest="" stamp="" per_file combined_log
@@ -359,12 +340,9 @@ check_script_tests() {
   [ -z "$digest" ] || stamp="$(script_tests_stamp_path "$root")"
 
   if [ -n "$stamp" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$digest" ]; then
-    if [ "${MERGE_GATE:-false}" != true ] || script_tests_harness_untouched_by_landing; then
-      ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"
-      record script_tests info true false "skipped: inputs unchanged since the last pass" none
-      return
-    fi
-    info "script tests: the landing changes the harness, so the merge gate runs every script test"
+    ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"
+    record script_tests info true false "skipped: inputs unchanged since the last pass" none
+    return
   fi
 
   # The combined run's output is kept when it fails, so a failure that only shows with every file at once names its test.
