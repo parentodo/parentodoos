@@ -296,8 +296,10 @@ final class UIBoundaryRuleTests: XCTestCase {
         @Observable
         final class OnboardingFlowViewModel {
             let familyDataStore: FamilyDataStore
-            func complete(_ guides: Set<String>) async throws {
-                try await familyDataStore.createFromGuide(guideIds: guides, childId: "c")
+            func complete(_ guide: Guide, child: FamilyMemberInfo, anchorDate: Date) async throws {
+                try await familyDataStore.createFromGuide(
+                    guide: guide, memberId: child.id, anchorDate: anchorDate
+                )
             }
         }
         """
@@ -312,8 +314,10 @@ final class UIBoundaryRuleTests: XCTestCase {
         struct GuideDetailView: View {
             let store: FamilyDataStore
             var body: some View { EmptyView() }
-            func save(_ guides: Set<String>) async throws {
-                try await store.createFromGuide(guideIds: guides, childId: "c")
+            func save(_ guide: Guide, child: FamilyMemberInfo, anchorDate: Date) async throws {
+                try await store.createFromGuide(
+                    guide: guide, memberId: child.id, anchorDate: anchorDate
+                )
             }
         }
         """
@@ -335,8 +339,10 @@ final class UIBoundaryRuleTests: XCTestCase {
         """
         let view = try violations(at: "Views/Setting/SettingView+Rows.swift", block)
         let store = try violations(at: "Store/Setting/SettingView+Rows.swift", block)
+        let repositories = try violations(at: "Repositories/SettingView+Rows.swift", block)
         XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: view), 2)
         XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: store), 0)
+        XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: repositories), 0)
     }
 
     func testGuideNoticeDismissalFromAViewIsRejectedAndAcceptedInStore() throws {
