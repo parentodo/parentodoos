@@ -15,7 +15,6 @@ extension FamilyDataStore {
     func createInvite(userId: String) async throws -> InviteLink {
         let familyId = try requireFamilyId()
         let result = try await familyRepo.createInvite(familyId: familyId, userId: userId)
-        let invitationPath = "\(ParentodoApp.inviteBaseURL)\(ParentodoApp.invitePath)"
-        return InviteLink(url: "\(invitationPath)\(result.token)?c=\(result.shortCode)")
+        return InviteLink(url: "\(Endpoint.inviteLinkBase)\(result.token)?c=\(result.shortCode)")
     }
 }

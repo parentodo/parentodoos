@@ -77,35 +77,35 @@ struct TutorialViewFullRenderTests {
     }
 }
 
-// MARK: - ParentodoApp Extract Tests
+// MARK: - Invite token parsing
 
-@Suite("ParentodoApp Logic")
-struct ParentodoAppLogicTests {
-    @Test("extractInviteToken returns token from path-based invite URL")
+@Suite("Invite token parsing")
+struct InviteTokenParsingTests {
+    @Test("inviteToken returns token from path-based invite URL")
     func validInviteURL() {
         let url = URL(string: "https://parentodo-4e4c6.firebaseapp.com/invite/abc123")!
-        let token = ParentodoApp.extractInviteToken(from: url)
+        let token = Endpoint.inviteToken(from: url)
         #expect(token == "abc123")
     }
 
-    @Test("extractInviteToken returns token from dev invite URL")
+    @Test("inviteToken returns token from dev invite URL")
     func devInviteURL() {
         let url = URL(string: "https://parentodo-4e4c6.firebaseapp.com/dev/invite/xyz789")!
-        let token = ParentodoApp.extractInviteToken(from: url)
+        let token = Endpoint.inviteToken(from: url)
         #expect(token == "xyz789")
     }
 
-    @Test("extractInviteToken returns nil for non-invite path")
+    @Test("inviteToken returns nil for non-invite path")
     func nonInvitePath() {
         let url = URL(string: "https://parentodo-4e4c6.firebaseapp.com/other/page")!
-        let token = ParentodoApp.extractInviteToken(from: url)
+        let token = Endpoint.inviteToken(from: url)
         #expect(token == nil)
     }
 
-    @Test("extractInviteToken returns nil for empty token")
+    @Test("inviteToken returns nil for empty token")
     func emptyToken() {
         let url = URL(string: "https://parentodo-4e4c6.firebaseapp.com/invite/")!
-        let token = ParentodoApp.extractInviteToken(from: url)
+        let token = Endpoint.inviteToken(from: url)
         #expect(token == nil)
     }
 }

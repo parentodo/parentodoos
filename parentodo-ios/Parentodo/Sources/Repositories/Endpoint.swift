@@ -15,6 +15,23 @@ enum Endpoint {
     /// Origin of the Firebase Hosting site that serves invite links.
     static let hostingOrigin = "https://parentodo-4e4c6.firebaseapp.com"
 
+    static var invitePath: String {
+        Bundle.main.bundleIdentifier == "com.2pac.parentodo.dev"
+            ? "/dev/invite/" : "/invite/"
+    }
+
+    static var inviteLinkBase: String { hostingOrigin + invitePath }
+
+    /// The token in an inbound invite link, from either the dev or the prod prefix.
+    static func inviteToken(from url: URL) -> String? {
+        let path = url.path
+        for prefix in ["/dev/invite/", "/invite/"] where path.hasPrefix(prefix) {
+            let token = String(path.dropFirst(prefix.count))
+            return token.isEmpty ? nil : token
+        }
+        return nil
+    }
+
     var url: URL {
         switch self {
         case .cloudFunctions(let name):

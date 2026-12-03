@@ -206,7 +206,7 @@ extension ParentodoApp {
                     // Priority 2: Google OAuth callback
                     GIDSignIn.sharedInstance.handle(url)
                     // Priority 3: Invite deep link
-                    if let token = Self.extractInviteToken(from: url) {
+                    if let token = Endpoint.inviteToken(from: url) {
                         appState.pendingInviteToken = token
                     }
                 }
@@ -218,7 +218,7 @@ extension ParentodoApp {
                         return
                     }
                     // Priority 2: Invite deep link
-                    if let token = Self.extractInviteToken(from: url) {
+                    if let token = Endpoint.inviteToken(from: url) {
                         appState.pendingInviteToken = token
                     }
                 }
@@ -269,22 +269,5 @@ extension ParentodoApp {
         updateNotificationSnapshot()
         prepareNotificationIntent()
         await todoRepository.drainOperations(familyId: session.familyId)
-    }
-
-    /// Firebase Hosting origin for invite links. Pinned by `EndpointContractTests`.
-    static var inviteBaseURL: String { Endpoint.hostingOrigin }
-
-    static var invitePath: String {
-        Bundle.main.bundleIdentifier == "com.2pac.parentodo.dev"
-            ? "/dev/invite/" : "/invite/"
-    }
-
-    static func extractInviteToken(from url: URL) -> String? {
-        let path = url.path
-        for prefix in ["/dev/invite/", "/invite/"] where path.hasPrefix(prefix) {
-            let token = String(path.dropFirst(prefix.count))
-            return token.isEmpty ? nil : token
-        }
-        return nil
     }
 }

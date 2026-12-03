@@ -36,8 +36,7 @@ struct FamilyDataStoreInviteTests {
 
         #expect(family.capturedInviteFamilyId == "family-1")
         #expect(family.capturedInviteUserId == "uid-1")
-        let prefix = "\(ParentodoApp.inviteBaseURL)\(ParentodoApp.invitePath)"
-        #expect(link.url == "\(prefix)mock-invite-token?c=123456")
+        #expect(link.url == "\(Endpoint.inviteLinkBase)mock-invite-token?c=123456")
     }
 
     @Test("createInvite without a family writes nothing")
