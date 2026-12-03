@@ -185,6 +185,29 @@ script_test_file_timeout_seconds() {
   esac
 }
 
+# The files a combined node --test log names as failing, one per line, read only from the reporter's final
+# "failing tests" section so a test's own output cannot invent one. The spec reporter writes
+# "test at <path>:<line>:<col>" for each failing test. A run killed at its limit, or one whose reporter
+# writes no such line, yields nothing, and the caller then runs every file alone.
+script_test_log_failed_files() {
+  local log="$1" start
+  [ -f "$log" ] || return 0
+  start="$(sed -n '/^✖ failing tests:$/=' "$log" | tail -n 1)"
+  [ -n "$start" ] || return 0
+  tail -n +"$start" "$log" | sed -n 's/^test at \(.*\):[0-9][0-9]*:[0-9][0-9]*$/\1/p'
+}
+
+script_test_list_contains() {
+  local needle="$1" item
+  shift
+  for item in "$@"; do
+    if [ "$item" = "$needle" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # 6e. Script tests. Every scripts/**/*.test.js runs, not a hand-kept list that
 # drifts, in one concurrent node --test call under one timeout. When that call
 # fails, the files run again one at a time so the refusal names each failing
@@ -289,7 +312,7 @@ script_tests_stamp_path() {
 
 # 프리플라이트의 스크립트 테스트 검사(`check_script_tests`)는 `scripts/**/*.test.js`와
 # `parentodo-ios/scripts/**/*.test.js`를 전부 한 번의 병렬 `node --test` 호출로 돌린다. 호출 전체에 Apple silicon 3000초, Intel 6000초 제한(`script_tests_timeout_seconds`)이 있다. 호출이
-# 실패하면 파일을 하나씩(파일마다 Apple silicon 600초, Intel 1200초 제한: `script_test_file_timeout_seconds`) 다시 돌려 실패한 파일 이름과 함께 refuse한다. 각 파일은 혼자 통과하는데 함께 돌릴 때만 실패하면 그렇게 적고
+# 실패하면 그 로그가 지목한 파일만 하나씩(파일마다 Apple silicon 600초, Intel 1200초 제한: `script_test_file_timeout_seconds`) 다시 돌려 실패한 파일 이름과 함께 refuse한다. 로그에서 파일을 하나도 읽지 못하면(크래시, 제한 시간 초과, 요약 없음) 예전처럼 모든 파일을 하나씩 돌린다. 각 파일은 혼자 통과하는데 함께 돌릴 때만 실패하면 `(only when run together)`로 적고
 # refuse한다. 통과하면 체크아웃 digest(`build/lib/input-digest.sh` 의 `input_digest`, 렌더 suite 건너뛰기와 공용)를
 # worktree의 git 디렉터리(`parentodo-script-tests.stamp`, `PARENTODO_SCRIPT_TESTS_STAMP`로 바꿀 수 있음)에
 # 남기고, 다음 실행은 digest가 같으면 건너뛴다. 머지 게이트(`MERGE_GATE=true`)도 같은 stamp를 믿는다(오너 2026-12-02:
@@ -302,7 +325,7 @@ script_tests_stamp_path() {
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
   local f files rc digest="" stamp="" per_file combined_log
-  local list=() failed=()
+  local list=() failed=() named=() together=() rerun=() unplaced=0
   if ! files="$(script_test_files "$root")"; then
     warn "script test discovery failed under $files"
     record script_tests refuse false false "script test discovery failed under $files" manual
@@ -360,11 +383,35 @@ check_script_tests() {
     return
   fi
 
+  # A name outside the discovered files means node attributed a test to the module that registered it; the parse
+  # cannot say which files to rerun, so every file runs alone.
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if ! script_test_list_contains "$f" ${list[@]+"${list[@]}"}; then
+      unplaced=1
+      continue
+    fi
+    if ! script_test_list_contains "$f" ${named[@]+"${named[@]}"}; then
+      named+=("$f")
+    fi
+  done <<<"$(script_test_log_failed_files "$combined_log")"
+  if [ "$unplaced" -eq 0 ]; then
+    for f in ${list[@]+"${list[@]}"}; do
+      if script_test_list_contains "$f" ${named[@]+"${named[@]}"}; then
+        rerun+=("$f")
+      fi
+    done
+  fi
+  [ ${#rerun[@]} -gt 0 ] || rerun=(${list[@]+"${list[@]}"})
+
   per_file="$(script_test_file_timeout_seconds)"
-  for f in "${list[@]}"; do
+  for f in ${rerun[@]+"${rerun[@]}"}; do
     rc=0
     (cd "$root" && run_script_test_run "$per_file" node --test "$f" >/dev/null 2>&1) || rc=$?
     if [ "$rc" -eq 0 ]; then
+      if script_test_list_contains "$f" ${named[@]+"${named[@]}"}; then
+        together+=("$f (only when run together)")
+      fi
       continue
     fi
     if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] || [ "$rc" -eq 142 ]; then
@@ -373,6 +420,7 @@ check_script_tests() {
       failed+=("$f")
     fi
   done
+  failed=(${failed[@]+"${failed[@]}"} ${together[@]+"${together[@]}"})
   [ ${#failed[@]} -gt 0 ] || failed=("only when run together; each file passes alone")
   warn "script tests failed: ${failed[*]} (combined run log: $combined_log)"
   record script_tests refuse false false "script tests failed: ${failed[*]}" manual
