@@ -167,21 +167,6 @@ struct GuideServiceTests {
         #expect(service.notice == nil)
     }
 
-    @Test("the onboarding completion condition lives in OnboardingState")
-    func completionConditionLivesInState() {
-        let state = OnboardingState()
-        #expect(!state.guideSelectionComplete)
-        #expect(state.selectedGuideCount == 0)
-
-        state.toggleGuide("guide-a")
-        #expect(state.isGuideSelected("guide-a"))
-        #expect(state.selectedGuideCount == 1)
-        #expect(state.guideSelectionComplete)
-
-        state.toggleGuide("guide-a")
-        #expect(!state.guideSelectionComplete)
-    }
-
     @Test("addForOnboarding matches each Guide to the children whose status it anchors on")
     func addForOnboardingMatchesLegacyPairs() async throws {
         let repo = MockTodoRepository()

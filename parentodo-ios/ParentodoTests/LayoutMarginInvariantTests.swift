@@ -52,7 +52,7 @@ struct LayoutMarginInvariantTests {
             case .childCount:
                 return AnyView(ChildCountView(state: state, parentName: .constant(""), onBack: {}))
             case .childProfile:
-                return AnyView(ChildProfileView(state: state, onBack: {}))
+                return AnyView(ChildProfileView(state: state, onBack: {}, onComplete: {}))
             }
         }
     }

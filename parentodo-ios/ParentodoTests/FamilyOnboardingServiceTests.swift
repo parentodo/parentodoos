@@ -220,7 +220,6 @@ struct FamilyOnboardingServiceTests {
             uid: "uid-1",
             parentName: "Parent",
             children: children,
-            selectedGuideIDs: [],
             inviteToken: inviteToken,
             inviteFamilyId: inviteFamilyId
         )

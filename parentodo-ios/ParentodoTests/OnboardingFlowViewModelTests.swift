@@ -214,7 +214,7 @@ struct OnboardingFlowViewModelExtendedTests {
 
         #expect(vm.isCreatingFamily == true)
     }
-    @Test("completeOnboarding prepares actor context before creating selected guides")
+    @Test("completeOnboarding prepares actor context before creating the family's members")
     @MainActor func completeOnboardingPreparesActorContext() async {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
@@ -240,8 +240,6 @@ struct OnboardingFlowViewModelExtendedTests {
                 birthDate: nil
             )
         ]
-        // SR-029: Guide items that ended before today are not created, so the clock sits just
-        // after the birthday below; with the real clock every item of the Guide has ended.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         let today = calendar.date(from: DateComponents(year: 2023, month: 6, day: 20, hour: 12)) ?? .distantPast
@@ -263,14 +261,6 @@ struct OnboardingFlowViewModelExtendedTests {
                 isBorn: true
             )
         ]
-        guard let guide = GuideLoader.loadAll().first(where: {
-            $0.anchorType == .birthDate || $0.anchorType == .schoolEntryDate
-        }) else {
-            Issue.record("Expected a born-child guide in the bundled catalog")
-            return
-        }
-        state.selectedGuides = [guide.id]
-
         let task = vm.completeOnboarding(
             uid: "test-uid",
             onboardingState: state,

@@ -39,8 +39,6 @@ struct OnboardingFlowView: View {
             Group {
                 if showsCompletion {
                     OnboardingCompletionView(
-                        childCount: onboardingState.children.count,
-                        guideCount: onboardingState.selectedGuideCount,
                         joinedFamily: viewModel.effectiveInviteToken != nil,
                         onContinue: finishCompletion
                     )
@@ -103,7 +101,8 @@ struct OnboardingFlowView: View {
         case .childProfile:
             ChildProfileView(
                 state: onboardingState,
-                onBack: { onboardingState.step = .childCount }
+                onBack: { onboardingState.step = .childCount },
+                onComplete: triggerCompleteOnboarding
             )
         }
     }

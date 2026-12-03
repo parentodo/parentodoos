@@ -16,9 +16,11 @@ struct AnalyticsCoverageTests {
             .map { Self.strippingCommentsAndStrings(try String(contentsOf: $0, encoding: .utf8)) }
             .joined(separator: "\n")
 
+        // Event names of screens S5 removed from the UI. They stay in the enum so old reports still resolve.
+        let historical: Set<String> = ["tabContents", "onboardingGuideSelection"]
         let dead = AnalyticsScreen.allCases
             .map { String(describing: $0) }
-            .filter { !code.contains(".\($0)") }
+            .filter { !historical.contains($0) && !code.contains(".\($0)") }
 
         #expect(dead.isEmpty, "Screens declared but never emitted, so they can never appear in reports: \(dead)")
     }

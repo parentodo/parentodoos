@@ -3,6 +3,7 @@ import SwiftUI
 struct ChildProfileView: View {
     @Bindable var state: OnboardingState
     var onBack: () -> Void
+    var onComplete: () -> Void
 
     @State var attemptedSubmit = false
     @State var isDatePickerPresented = false

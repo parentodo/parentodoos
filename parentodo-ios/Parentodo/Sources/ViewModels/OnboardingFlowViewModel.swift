@@ -61,7 +61,6 @@ final class OnboardingFlowViewModel {
             uid: uid,
             parentName: parentName,
             children: onboardingState.children,
-            selectedGuideIDs: onboardingState.selectedGuideIDs,
             inviteToken: effectiveInviteToken,
             inviteFamilyId: effectiveFamilyId
         )

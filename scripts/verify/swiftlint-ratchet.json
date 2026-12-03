@@ -43,7 +43,7 @@
         "reason": "Provider button label in .system(size:); the Apple and Google sign-in brand rules set this type, not a DSTextRole."
       },
       "Views/Onboarding/OnboardingCompletionComponents.swift": {
-        "count": 5,
+        "count": 4,
         "reason": "Uses .font(.zenMaru(DSFont.*)) from before .dsText existed; .dsText adds the Figma line height, so the move changes layout and needs a render test and a Figma check."
       },
       "Views/Onboarding/OnboardingComponents.swift": {

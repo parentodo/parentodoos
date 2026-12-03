@@ -197,7 +197,7 @@ struct ChildProfileViewRenderTests {
         let state = OnboardingState()
         state.selectedChildCount = 1
         state.currentChildIndex = 0
-        let view = ChildProfileView(state: state, onBack: {})
+        let view = ChildProfileView(state: state, onBack: {}, onComplete: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -207,7 +207,7 @@ struct ChildProfileViewRenderTests {
         let state = OnboardingState()
         state.selectedChildCount = 2
         state.currentChildIndex = 1
-        let view = ChildProfileView(state: state, onBack: {})
+        let view = ChildProfileView(state: state, onBack: {}, onComplete: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }

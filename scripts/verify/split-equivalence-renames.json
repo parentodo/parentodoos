@@ -1328,5 +1328,33 @@
     "removed": true,
     "reason": "S5: the NewEdit Guide lock is deleted with the Guide picker.",
     "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/GuideServiceTests.swift",
+    "from": "completionConditionLivesInState",
+    "removed": true,
+    "reason": "S5: the onboarding Guide selection and its completion condition are gone; onboarding ends at the child profile.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/OnboardingStateAdditionalTests.swift",
+    "from": "guideManipulation",
+    "removed": true,
+    "reason": "S5: OnboardingState no longer holds a Guide selection set.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/OnboardingStateAdditionalTests.swift",
+    "from": "keepOnlyApplicableGuides",
+    "removed": true,
+    "reason": "S5: OnboardingState no longer prunes a Guide selection list.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/OnboardingStateAdditionalTests.swift",
+    "from": "resetFromTodoSelection",
+    "to": "resetFromChildProfile",
+    "reason": "S5: the step after the child profile was the Guide selection, which is gone; the reset test now starts from the child profile.",
+    "commit": "0000000"
   }
 ]

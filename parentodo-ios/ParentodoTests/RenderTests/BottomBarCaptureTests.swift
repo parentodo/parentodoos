@@ -46,7 +46,10 @@ struct BottomBarCaptureTests {
 
     @Test("child profile")
     func childProfile() throws {
-        try capture(ChildProfileView(state: onboarding(children: 1), onBack: {}), name: "child_profile")
+        try capture(
+            ChildProfileView(state: onboarding(children: 1), onBack: {}, onComplete: {}),
+            name: "child_profile"
+        )
     }
 
     @Test("invite code")
@@ -62,7 +65,7 @@ struct BottomBarCaptureTests {
 
     @Test("completion")
     func completion() throws {
-        let view = OnboardingCompletionView(childCount: 1, guideCount: 1, joinedFamily: false, onContinue: {})
+        let view = OnboardingCompletionView(joinedFamily: false, onContinue: {})
         try capture(view, name: "completion")
     }
 

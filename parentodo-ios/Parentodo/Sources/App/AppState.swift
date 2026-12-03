@@ -160,14 +160,12 @@ final class OnboardingState {
     var children: [Child] = []
     var childDrafts: [ChildProfileDraft] = []
     var currentChildIndex: Int = 0
-    var selectedGuides: Set<String> = []
 
     enum OnboardingStep: Equatable {
         case invitePrompt
         case inviteCodeEntry
         case childCount
         case childProfile
-        case guideSelection
     }
 
     var totalChildrenToRegister: Int {
@@ -208,18 +206,6 @@ final class OnboardingState {
             min(currentChildIndex + 1, totalChildrenToRegister),
             totalChildrenToRegister
         )
-    }
-
-    var selectedCountLabel: String {
-        let count = selectedGuides.count
-        if count > 0 {
-            return AppStrings.format(
-                "Onboarding", "onboarding.guides.next_count",
-                defaultValue: "Next (%d)",
-                count
-            )
-        }
-        return AppStrings.common("app.action.next", defaultValue: "Next")
     }
 
     func selectChildCount(_ count: Int, isTwins: Bool) {
@@ -273,42 +259,6 @@ final class OnboardingState {
         }
     }
 
-    func keepOnlyGuides(withIDs guideIDs: Set<String>) {
-        selectedGuides.formIntersection(guideIDs)
-    }
-
-    func keepOnlyGuides(in catalog: [Guide]) {
-        keepOnlyGuides(withIDs: Set(catalog.map(\.id)))
-    }
-
-    // MARK: - Guide selection
-
-    var selectedGuideCount: Int {
-        selectedGuides.count
-    }
-
-    var selectedGuideIDs: Set<String> {
-        selectedGuides
-    }
-
-    func isGuideSelected(_ guideID: String) -> Bool {
-        selectedGuides.contains(guideID)
-    }
-
-    func toggleGuide(_ guideID: String) {
-        if selectedGuides.contains(guideID) {
-            selectedGuides.remove(guideID)
-        } else {
-            selectedGuides.insert(guideID)
-        }
-    }
-
-    /// The onboarding completion condition lives here. Today a family must pick one Guide;
-    /// the v1 rebuild, which drops the Guide step, removes the condition.
-    var guideSelectionComplete: Bool {
-        !selectedGuides.isEmpty
-    }
-
     func reset() {
         step = .invitePrompt
         selectedChildCount = 1
@@ -317,7 +267,6 @@ final class OnboardingState {
         children = []
         childDrafts = []
         currentChildIndex = 0
-        selectedGuides = []
     }
 }
 

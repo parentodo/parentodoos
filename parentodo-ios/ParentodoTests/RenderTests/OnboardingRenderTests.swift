@@ -62,7 +62,7 @@ struct OnboardingScreenRenderTests {
     @MainActor func renderChildProfileValidation() {
         let state = OnboardingState()
         state.selectChildCount(1, isTwins: false)
-        var view = ChildProfileView(state: state, onBack: {})
+        var view = ChildProfileView(state: state, onBack: {}, onComplete: {})
         view.attemptedSubmit = true
 
         let image = RenderTestHelpers.renderHierarchy(view)

@@ -60,8 +60,6 @@ struct OnboardingSavingView: View {
 }
 
 struct OnboardingCompletionView: View {
-    let childCount: Int
-    let guideCount: Int
     let joinedFamily: Bool
     let onContinue: () -> Void
 
@@ -95,18 +93,6 @@ struct OnboardingCompletionView: View {
                         )
                         .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .foregroundStyle(DSColor.inkSecondary)
-                        .multilineTextAlignment(.center)
-
-                        Text(
-                            AppStrings.format(
-                                "Onboarding", "onboarding.completion.summary",
-                                defaultValue: "%d child profiles · %d Guides",
-                                childCount,
-                                guideCount
-                            )
-                        )
-                        .font(.zenMaru(DSFont.body, relativeTo: .body))
-                        .foregroundStyle(DSColor.fillPrimary)
                         .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)

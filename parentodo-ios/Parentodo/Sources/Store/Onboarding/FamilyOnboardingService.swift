@@ -4,7 +4,6 @@ struct OnboardingRequest: Sendable {
     let uid: String
     let parentName: String
     let children: [Child]
-    let selectedGuideIDs: Set<String>
     let inviteToken: String?
     let inviteFamilyId: String?
 }
@@ -72,13 +71,6 @@ final class FamilyOnboardingService {
                 children: childInputs
             )
             try await store.prepareFamilyContext(familyId: family.familyId, uid: request.uid)
-            if !family.childMemberIds.isEmpty {
-                try await addGuides(
-                    childMemberIds: family.childMemberIds,
-                    childInputs: childInputs,
-                    selectedGuideIDs: request.selectedGuideIDs
-                )
-            }
             try await userRepository.setOnboarded(uid: request.uid)
         } catch InviteError.alreadyInFamily {
             try await adoptExistingFamily(uid: request.uid)
@@ -100,17 +92,6 @@ final class FamilyOnboardingService {
                 isBorn: child.isBorn
             )
         }
-    }
-
-    private func addGuides(
-        childMemberIds: [String],
-        childInputs: [ChildInput],
-        selectedGuideIDs: Set<String>
-    ) async throws {
-        let registeredChildren = zip(childMemberIds, childInputs).map { memberId, input in
-            RegisteredChild(memberId: memberId, birthDate: input.birthDate, isBorn: input.isBorn)
-        }
-        _ = try await store.guides?.addForOnboarding(selectedGuideIDs, children: registeredChildren)
     }
 
     private func adoptExistingFamily(uid: String) async throws {

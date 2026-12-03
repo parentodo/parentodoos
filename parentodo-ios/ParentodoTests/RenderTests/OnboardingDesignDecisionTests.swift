@@ -19,7 +19,7 @@ struct OnboardingDesignDecisionTests {
         if let draft {
             state.updateDraft(draft, at: 0)
         }
-        return ChildProfileView(state: state, onBack: {})
+        return ChildProfileView(state: state, onBack: {}, onComplete: {})
     }
 
     private func joinError(retryable: Bool) -> DSModal<EmptyView> {
