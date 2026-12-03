@@ -35,10 +35,14 @@ struct OnboardingFlowStepsRenderExtraTests {
     @MainActor func withInviteToken() {
         let appState = RenderTestHelpers.makeAppState(flow: .onboarding)
         appState.pendingInviteToken = "test-token"
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
         let view = OnboardingFlowView(
-            userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository(),
-            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository())
+            onboardingService: FamilyOnboardingService(
+                familyRepository: MockFamilyRepository(),
+                userRepository: MockUserRepository(),
+                store: store
+            ),
+            familyDataStore: store
         ).environment(appState)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)

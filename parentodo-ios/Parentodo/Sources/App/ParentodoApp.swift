@@ -154,6 +154,7 @@ extension ParentodoApp {
                     userRepository: session.graph.userRepository,
                     familyRepository: session.graph.familyRepository,
                     loginViewModel: session.graph.loginViewModel,
+                    familyOnboardingService: session.graph.onboardingService,
                     session: session
                 )
                 .environment(appState)

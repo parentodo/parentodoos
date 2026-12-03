@@ -4,10 +4,8 @@ import Observation
 @Observable @MainActor
 final class SettingViewModel {
     private let session: SessionSigningOut
+    private let store: FamilyDataStore
     private let appState: AppState
-    private var userRepository: UserRepositoryProtocol?
-    private var familyRepository: FamilyRepositoryProtocol?
-    private var confirmedFamilyID: String?
     private var confirmedLeaveMemberID: String?
     enum DestructiveAction: Equatable { case logout, leaveFamily }
 
@@ -21,32 +19,15 @@ final class SettingViewModel {
     var inviteURL: String?
     var inviteError: String?
 
-    init(session: SessionSigningOut, appState: AppState) {
+    init(session: SessionSigningOut, store: FamilyDataStore, appState: AppState) {
         self.session = session
+        self.store = store
         self.appState = appState
-    }
-
-    init(
-        session: SessionSigningOut,
-        userRepository: UserRepositoryProtocol,
-        familyRepository: FamilyRepositoryProtocol,
-        appState: AppState
-    ) {
-        self.session = session
-        self.userRepository = userRepository
-        self.familyRepository = familyRepository
-        self.appState = appState
-    }
-
-    func configureInvite(userRepository: UserRepositoryProtocol, familyRepository: FamilyRepositoryProtocol) {
-        self.userRepository = userRepository
-        self.familyRepository = familyRepository
     }
 
     func requestLogoutConfirmation() async {
         guard !isLoggingOut else { return }
         logoutError = nil
-        confirmedFamilyID = nil
         confirmedLeaveMemberID = nil
         confirmationAction = .logout
         showLogoutConfirmation = true
@@ -55,33 +36,23 @@ final class SettingViewModel {
     func requestLeaveConfirmation(memberID: String) async {
         guard !isLoggingOut else { return }
         logoutError = nil
-        guard let uid = appState.currentUserUID, let userRepository else {
+        guard appState.currentUserUID != nil else {
             logoutError = AppStrings.settings(
                 "settings.leave.unavailable",
                 defaultValue: "Family information could not be loaded. Try again shortly."
             )
             return
         }
-        do {
-            guard let familyID = try await userRepository.fetchFamilyId(uid: uid),
-                  !familyID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                logoutError = AppStrings.settings(
-                    "settings.pending.family_missing",
-                    defaultValue: "Family information was not found. Set up a family first."
-                )
-                return
-            }
-            confirmedFamilyID = familyID
-            confirmedLeaveMemberID = memberID
-            confirmationAction = .leaveFamily
-            showLogoutConfirmation = true
-        } catch {
+        guard (try? store.requireFamilyId()) != nil else {
             logoutError = AppStrings.settings(
-                "settings.leave.unavailable",
-                defaultValue: "Family information could not be loaded. Try again shortly."
+                "settings.pending.family_missing",
+                defaultValue: "Family information was not found. Set up a family first."
             )
-            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "leaveConfirmation"]))
+            return
         }
+        confirmedLeaveMemberID = memberID
+        confirmationAction = .leaveFamily
+        showLogoutConfirmation = true
     }
 
     func performLogout() async {
@@ -108,11 +79,9 @@ final class SettingViewModel {
 
     func performLeave() async {
         guard !isLoggingOut else { return }
-        guard let familyID = confirmedFamilyID,
-              !familyID.isEmpty,
-              let memberID = confirmedLeaveMemberID,
+        guard let memberID = confirmedLeaveMemberID,
               let uid = appState.currentUserUID,
-              let familyRepository else {
+              (try? store.requireFamilyId()) != nil else {
             logoutError = AppStrings.settings(
                 "settings.leave.unavailable",
                 defaultValue: "Family information could not be loaded. Try again shortly."
@@ -124,7 +93,7 @@ final class SettingViewModel {
         defer { isLoggingOut = false }
         do {
             eventEvidence.append("leave.remoteDeparture.started")
-            try await familyRepository.departParent(familyId: familyID, memberId: memberID, userId: uid)
+            try await store.departParent(memberId: memberID, userId: uid)
             eventEvidence.append("leave.remoteDeparture.committed")
             appState.pendingMagicLinkURL = nil
             appState.currentFlow = .onboarding
@@ -138,7 +107,7 @@ final class SettingViewModel {
         }
     }
 
-    func updateBirthDate(member: FamilyMemberInfo, to date: Date, store: FamilyDataStore) async -> String? {
+    func updateBirthDate(member: FamilyMemberInfo, to date: Date) async -> String? {
         do {
             try await store.correctMemberBirthDate(memberId: member.id, birthDate: date)
             return nil
@@ -149,9 +118,7 @@ final class SettingViewModel {
 
     func createAndShareInvite() {
         guard !isCreatingInvite else { return }
-        guard let uid = appState.currentUserUID,
-              let userRepo = userRepository,
-              let familyRepo = familyRepository else {
+        guard let uid = appState.currentUserUID else {
             inviteError = AppStrings.settings(
                 "settings.invite.unavailable",
                 defaultValue: "Invites are unavailable. Check the family setup."
@@ -163,17 +130,12 @@ final class SettingViewModel {
         Task {
             defer { isCreatingInvite = false }
             do {
-                guard let familyId = try await userRepo.fetchFamilyId(uid: uid),
-                      !familyId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    inviteError = AppStrings.settings(
-                        "settings.invite.family_missing",
-                        defaultValue: "Family was not found. Set up a family first."
-                    )
-                    return
-                }
-                let result = try await familyRepo.createInvite(familyId: familyId, userId: uid)
-                let invitationPath = "\(ParentodoApp.inviteBaseURL)\(ParentodoApp.invitePath)"
-                inviteURL = "\(invitationPath)\(result.token)?c=\(result.shortCode)"
+                inviteURL = try await store.createInvite(userId: uid).url
+            } catch FamilyDataStoreLifecycleError.familyUnavailable {
+                inviteError = AppStrings.settings(
+                    "settings.invite.family_missing",
+                    defaultValue: "Family was not found. Set up a family first."
+                )
             } catch {
                 inviteError = AppStrings.settings(
                     "settings.invite.failed",
@@ -183,5 +145,4 @@ final class SettingViewModel {
             }
         }
     }
-
 }

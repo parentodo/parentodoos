@@ -17,9 +17,11 @@ struct OnboardingFlowViewModelAdoptionTests {
         family.stubbedJoinFamilyError = InviteError.alreadyInFamily
         let store = FamilyDataStore(todoRepo: MockTodoRepository())
         let vm = OnboardingFlowViewModel(
-            userRepository: user,
-            familyRepository: family,
-            familyDataStore: store,
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: store
+            ),
             inviteToken: "tok",
             inviteFamilyId: "fam"
         )
@@ -59,9 +61,11 @@ struct OnboardingFlowViewModelAdoptionTests {
         let family = MockFamilyRepository()
         family.stubbedJoinFamilyError = InviteError.alreadyInFamily
         let vm = OnboardingFlowViewModel(
-            userRepository: user,
-            familyRepository: family,
-            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: FamilyDataStore(todoRepo: MockTodoRepository())
+            ),
             inviteToken: "tok",
             inviteFamilyId: "fam"
         )
@@ -91,9 +95,11 @@ struct OnboardingFlowViewModelAdoptionTests {
         family.stubbedJoinFamilyError = InviteError.alreadyInFamily
         let store = FamilyDataStore(todoRepo: MockTodoRepository())
         let vm = OnboardingFlowViewModel(
-            userRepository: user,
-            familyRepository: family,
-            familyDataStore: store,
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: store
+            ),
             inviteToken: "tok",
             inviteFamilyId: "fam"
         )

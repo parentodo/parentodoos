@@ -15,32 +15,28 @@ struct SettingViewModelBirthDateTests {
     )
 
     @MainActor
-    private static func makeSUT(familyId: String? = "family-1") -> (SettingViewModel, MockFamilyRepository, FamilyDataStore) {
-        let user = MockUserRepository()
-        user.stubbedFamilyId = familyId
+    private static func makeSUT(familyId: String? = "family-1") -> (SettingViewModel, MockFamilyRepository) {
         let family = MockFamilyRepository()
+        let store = FamilyDataStore(familyRepo: family, userRepo: MockUserRepository())
+        store.familyId = familyId
+        store.members = [Self.member]
         let appState = AppState()
         appState.currentFlow = .main
         appState.currentUserUID = "uid-1"
         let viewModel = SettingViewModel(
             session: MockSession(auth: MockAuthRepository()),
-            userRepository: user,
-            familyRepository: family,
+            store: store,
             appState: appState
         )
-        // S3 U23: the correction goes through the store, which owns the family id and the member's anchors.
-        let store = FamilyDataStore(familyRepo: family)
-        store.familyId = familyId
-        store.members = [Self.member]
-        return (viewModel, family, store)
+        return (viewModel, family)
     }
 
     @Test("writes the corrected date and the member's anchors to the repository")
     @MainActor func writesThroughRepository() async {
-        let (viewModel, family, store) = Self.makeSUT()
+        let (viewModel, family) = Self.makeSUT()
         let corrected = Date(timeIntervalSince1970: 1_700_000_000)
 
-        let message = await viewModel.updateBirthDate(member: Self.member, to: corrected, store: store)
+        let message = await viewModel.updateBirthDate(member: Self.member, to: corrected)
 
         #expect(message == nil)
         #expect(family.capturedBirthDateUpdate?.familyId == "family-1")
@@ -51,9 +47,9 @@ struct SettingViewModelBirthDateTests {
 
     @Test("a missing family id surfaces the unavailable message and writes nothing")
     @MainActor func missingFamilyWritesNothing() async {
-        let (viewModel, family, store) = Self.makeSUT(familyId: nil)
+        let (viewModel, family) = Self.makeSUT(familyId: nil)
 
-        let message = await viewModel.updateBirthDate(member: Self.member, to: Date(), store: store)
+        let message = await viewModel.updateBirthDate(member: Self.member, to: Date())
 
         #expect(message == FamilyDataStoreLifecycleError.familyUnavailable.localizedDescription)
         #expect(family.capturedBirthDateUpdate == nil)

@@ -9,6 +9,7 @@ struct RootView: View {
     let userRepository: UserRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
     let loginViewModel: LoginViewModel
+    let familyOnboardingService: FamilyOnboardingService
     let session: SessionSigningOut
     @State private var hasCheckedSession = false
     @State private var resolvedInvite: Invite?
@@ -32,8 +33,7 @@ struct RootView: View {
                     .analyticsScreen(.login)
             case .onboarding:
                 OnboardingFlowView(
-                    userRepository: userRepository,
-                    familyRepository: familyRepository,
+                    onboardingService: familyOnboardingService,
                     familyDataStore: familyDataStore,
                     inviteToken: resolvedInvite?.token,
                     inviteFamilyId: resolvedInvite?.familyId
@@ -167,7 +167,7 @@ struct RootView: View {
         guard resolvedInvite == nil else { return }
         CrashLogger.debugLog("[Invite] resolving token=\(token)")
         do {
-            let invite = try await familyRepository.lookupInvite(token: token)
+            let invite = try await familyOnboardingService.lookupInvite(token: token)
             guard appState.pendingInviteToken == token else { return }
             if let invite {
                 CrashLogger.debugLog("[Invite] resolved familyId=\(invite.familyId)")

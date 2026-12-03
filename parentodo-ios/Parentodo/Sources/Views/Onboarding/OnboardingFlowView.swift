@@ -8,23 +8,22 @@ struct OnboardingFlowView: View {
 
     private let inviteToken: String?
     private let inviteFamilyId: String?
+    private let onboardingService: FamilyOnboardingService
     private let familyDataStore: FamilyDataStore
 
     init(
-        userRepository: UserRepositoryProtocol,
-        familyRepository: FamilyRepositoryProtocol,
+        onboardingService: FamilyOnboardingService,
         familyDataStore: FamilyDataStore,
         inviteToken: String? = nil,
         inviteFamilyId: String? = nil
     ) {
         self.inviteToken = inviteToken
         self.inviteFamilyId = inviteFamilyId
+        self.onboardingService = onboardingService
         self.familyDataStore = familyDataStore
 
         let vm = OnboardingFlowViewModel(
-            userRepository: userRepository,
-            familyRepository: familyRepository,
-            familyDataStore: familyDataStore,
+            onboardingService: onboardingService,
             inviteToken: inviteToken,
             inviteFamilyId: inviteFamilyId
         )
@@ -87,7 +86,7 @@ struct OnboardingFlowView: View {
             )
         case .inviteCodeEntry:
             InviteCodeEntryView(
-                familyRepository: viewModel.familyRepo,
+                service: onboardingService,
                 onResolved: { invite in
                     viewModel.codeResolvedInvite = invite
                     onboardingState.step = .childCount

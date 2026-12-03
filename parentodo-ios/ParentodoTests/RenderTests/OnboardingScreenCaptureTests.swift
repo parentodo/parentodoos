@@ -75,10 +75,15 @@ struct OnboardingScreenCaptureTests {
     }
 
     @Test("invite prompt and code entry")
-    func inviteScreens() throws {
+    @MainActor func inviteScreens() throws {
         try capture(InvitePromptView(onYes: {}, onNo: {}), name: "x_invite_prompt")
+        let service = FamilyOnboardingService(
+            familyRepository: MockFamilyRepository(),
+            userRepository: MockUserRepository(),
+            store: FamilyDataStore(todoRepo: MockTodoRepository())
+        )
         try capture(
-            InviteCodeEntryView(familyRepository: MockFamilyRepository(), onResolved: { _ in }, onBack: {}),
+            InviteCodeEntryView(service: service, onResolved: { _ in }, onBack: {}),
             name: "x_invite_code"
         )
     }

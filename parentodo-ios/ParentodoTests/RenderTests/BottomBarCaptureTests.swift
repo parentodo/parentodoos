@@ -81,8 +81,13 @@ struct BottomBarCaptureTests {
     }
 
     @Test("invite code")
-    func inviteCode() throws {
-        let view = InviteCodeEntryView(familyRepository: MockFamilyRepository(), onResolved: { _ in }, onBack: {})
+    @MainActor func inviteCode() throws {
+        let service = FamilyOnboardingService(
+            familyRepository: MockFamilyRepository(),
+            userRepository: MockUserRepository(),
+            store: FamilyDataStore(todoRepo: MockTodoRepository())
+        )
+        let view = InviteCodeEntryView(service: service, onResolved: { _ in }, onBack: {})
         try capture(view, name: "invite_code")
     }
 

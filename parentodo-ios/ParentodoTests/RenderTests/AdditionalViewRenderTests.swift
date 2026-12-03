@@ -22,7 +22,11 @@ struct InviteCodeEntryViewRenderTests {
     @MainActor func emptyRender() {
         let mock = MockFamilyRepository()
         let view = InviteCodeEntryView(
-            familyRepository: mock,
+            service: FamilyOnboardingService(
+                familyRepository: mock,
+                userRepository: MockUserRepository(),
+                store: FamilyDataStore(todoRepo: MockTodoRepository())
+            ),
             onResolved: { _ in },
             onBack: {}
         )

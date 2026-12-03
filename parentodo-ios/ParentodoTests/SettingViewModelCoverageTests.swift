@@ -8,18 +8,16 @@ import Foundation
 struct SettingViewModelCoverageTests {
 
     @MainActor
-    private func makeVM(uid: String? = "test-uid") -> SettingViewModel {
+    private func makeVM(uid: String? = "test-uid", familyId: String? = "family-1") -> SettingViewModel {
         let appState = AppState()
         appState.currentUserUID = uid
-        let vm = SettingViewModel(
+        let store = FamilyDataStore(familyRepo: MockFamilyRepository(), userRepo: MockUserRepository())
+        store.familyId = familyId
+        return SettingViewModel(
             session: MockSession(auth: MockAuthRepository()),
+            store: store,
             appState: appState
         )
-        vm.configureInvite(
-            userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository()
-        )
-        return vm
     }
 
     // MARK: - Initial State
@@ -42,13 +40,12 @@ struct SettingViewModelCoverageTests {
         let appState = AppState()
         appState.currentUserUID = "test-uid"
         appState.currentFlow = .main
+        let store = FamilyDataStore(familyRepo: MockFamilyRepository(), userRepo: MockUserRepository())
+        store.familyId = "family-1"
         let vm = SettingViewModel(
             session: MockSession(auth: MockAuthRepository()),
+            store: store,
             appState: appState
-        )
-        vm.configureInvite(
-            userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository()
         )
 
         await vm.requestLogoutConfirmation()
@@ -70,28 +67,30 @@ struct SettingViewModelCoverageTests {
         #expect(vm.isLoggingOut == true)
     }
 
-    // MARK: - configureInvite
-
-    @Test("configureInvite wires repositories for invite creation")
+    @Test("createAndShareInvite shares the link the store creates for its family")
     @MainActor func configureInvite() async throws {
         let appState = AppState()
         appState.currentUserUID = "test-uid"
-        let vm = SettingViewModel(session: MockSession(auth: MockAuthRepository()), appState: appState)
-        let userRepo = MockUserRepository()
         let familyRepo = MockFamilyRepository()
-        vm.configureInvite(userRepository: userRepo, familyRepository: familyRepo)
+        let store = FamilyDataStore(familyRepo: familyRepo, userRepo: MockUserRepository())
+        store.familyId = "family-1"
+        let vm = SettingViewModel(
+            session: MockSession(auth: MockAuthRepository()),
+            store: store,
+            appState: appState
+        )
 
         vm.createAndShareInvite()
         while vm.isCreatingInvite {
-            try await Task.sleep(nanoseconds: 1_000_000)
+            await Task.yield()
         }
 
         #expect(familyRepo.createInviteCalled)
+        #expect(familyRepo.capturedInviteFamilyId == "family-1")
+        #expect(familyRepo.capturedInviteUserId == "test-uid")
         #expect(vm.inviteError == nil)
         #expect(vm.inviteURL?.contains("mock-invite-token") == true)
     }
-
-    // MARK: - createAndShareInvite
 
     @Test("createAndShareInvite does nothing without UID")
     @MainActor func createInviteNoUID() {

@@ -9,9 +9,15 @@ struct OnboardingFlowViewExtendedRenderTests {
 
     @MainActor
     private func makeView() -> some View {
-        let user = MockUserRepository()
-        let family = MockFamilyRepository()
-        return OnboardingFlowView(userRepository: user, familyRepository: family, familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()))
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
+        return OnboardingFlowView(
+            onboardingService: FamilyOnboardingService(
+                familyRepository: MockFamilyRepository(),
+                userRepository: MockUserRepository(),
+                store: store
+            ),
+            familyDataStore: store
+        )
     }
 
     @Test("renders default onboarding")
@@ -22,10 +28,14 @@ struct OnboardingFlowViewExtendedRenderTests {
 
     @Test("renders with invite token")
     @MainActor func renderWithInvite() {
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
         let view = OnboardingFlowView(
-            userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository(),
-            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
+            onboardingService: FamilyOnboardingService(
+                familyRepository: MockFamilyRepository(),
+                userRepository: MockUserRepository(),
+                store: store
+            ),
+            familyDataStore: store,
             inviteToken: "test-token",
             inviteFamilyId: "test-fam"
         )

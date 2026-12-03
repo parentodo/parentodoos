@@ -13,13 +13,12 @@ struct SettingViewModelAdditionalTests {
         let appState = AppState()
         appState.currentFlow = .main
         appState.currentUserUID = "test-uid"
+        let store = FamilyDataStore(familyRepo: MockFamilyRepository(), userRepo: MockUserRepository())
+        store.familyId = "family-1"
         let vm = SettingViewModel(
             session: MockSession(auth: auth),
+            store: store,
             appState: appState
-        )
-        vm.configureInvite(
-            userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository()
         )
         return (vm, auth, appState)
     }

@@ -37,8 +37,7 @@ extension SettingView {
         guard viewModel == nil else { return }
         let vm = SettingViewModel(
             session: session,
-            userRepository: userRepository,
-            familyRepository: familyRepository,
+            store: store,
             appState: appState
         )
         viewModel = vm

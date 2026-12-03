@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct InviteCodeEntryView: View {
-    let familyRepository: FamilyRepositoryProtocol
     var onResolved: (Invite) -> Void
     var onBack: () -> Void
 
@@ -10,17 +9,14 @@ struct InviteCodeEntryView: View {
     @AccessibilityFocusState private var isErrorFocused: Bool
 
     init(
-        familyRepository: FamilyRepositoryProtocol,
+        service: FamilyOnboardingService,
         onResolved: @escaping (Invite) -> Void,
         onBack: @escaping () -> Void
     ) {
-        self.familyRepository = familyRepository
         self.onResolved = onResolved
         self.onBack = onBack
         _viewModel = State(
-            initialValue: InviteCodeEntryViewModel(
-                familyRepository: familyRepository
-            )
+            initialValue: InviteCodeEntryViewModel(service: service)
         )
     }
 

@@ -13,14 +13,21 @@ struct RootViewRenderTests {
         let coordinator = RescheduleCoordinator(notificationCenter: MockNotificationCenter())
         let auth = MockAuthRepository()
         let session = MockSession(auth: auth)
+        let userRepository = MockUserRepository()
+        let familyRepository = MockFamilyRepository()
         let view = RootView(
             authRepository: auth,
-            userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository(),
+            userRepository: userRepository,
+            familyRepository: familyRepository,
             loginViewModel: LoginViewModel(signIn: SignInService(
                 authRepository: auth, userRepository: MockUserRepository(),
                 session: session
             )),
+            familyOnboardingService: FamilyOnboardingService(
+                familyRepository: familyRepository,
+                userRepository: userRepository,
+                store: store
+            ),
             session: session
         ).environment(appState).environment(store).environment(coordinator)
             .environment(NotificationResponseInbox())

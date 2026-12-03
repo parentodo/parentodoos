@@ -87,7 +87,15 @@ struct OnboardingFlowViewRenderTests {
     @MainActor func childCountRender() {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
-        let view = OnboardingFlowView(userRepository: user, familyRepository: family, familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()))
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
+        let view = OnboardingFlowView(
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: store
+            ),
+            familyDataStore: store
+        )
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
     }
@@ -100,7 +108,15 @@ struct OnboardingFlowViewStepsRenderTests {
     @MainActor func childProfileRender() {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
-        let view = OnboardingFlowView(userRepository: user, familyRepository: family, familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()))
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
+        let view = OnboardingFlowView(
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: store
+            ),
+            familyDataStore: store
+        )
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
     }
@@ -109,10 +125,14 @@ struct OnboardingFlowViewStepsRenderTests {
     @MainActor func inviteFlowRender() {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
         let view = OnboardingFlowView(
-            userRepository: user,
-            familyRepository: family,
-            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: store
+            ),
+            familyDataStore: store,
             inviteToken: "test-token",
             inviteFamilyId: "test-family"
         )

@@ -85,7 +85,9 @@ struct SettingDesignCaptureRenderTests {
         let appState = AppState()
         appState.currentFlow = .main
         appState.currentUserUID = Self.parentUID
-        let viewModel = SettingViewModel(session: MockSession(auth: MockAuthRepository()), appState: appState)
+        let viewModel = SettingViewModel(
+            session: MockSession(auth: MockAuthRepository()), store: store, appState: appState
+        )
         return Fixture(store: store, appState: appState, viewModel: viewModel)
     }
 

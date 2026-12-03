@@ -167,18 +167,10 @@
       "ViewModels/NewEditViewModel.swift": {
         "count": 2,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "ViewModels/OnboardingFlowViewModel.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
       }
     },
     "NO_NOW_FALLBACK": {
       "Models/ScheduleResolver+Resolution.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). The nil case falls back to today; handle nil or take today from an injected AppClock, then lower this count."
-      },
-      "ViewModels/OnboardingFlowViewModel.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). The nil case falls back to today; handle nil or take today from an injected AppClock, then lower this count."
       },
@@ -408,10 +400,6 @@
       }
     },
     "UI_NO_DOMAIN_CALC": {
-      "ViewModels/OnboardingFlowViewModel.swift": {
-        "count": 1,
-        "reason": "Onboarding child profile date validation keeps its date check until the onboarding service moves it (S3b-2)."
-      },
       "Views/Main/ArchivedTodosView.swift": {
         "count": 2,
         "reason": "Archive list date grouping remains a View calculation; the UI rebuild replaces it with a display value."
@@ -433,23 +421,11 @@
     },
     "UI_NO_REPOSITORY": {
       "App/RootView.swift": {
-        "count": 11,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      },
-      "ViewModels/InviteCodeEntryViewModel.swift": {
-        "count": 5,
+        "count": 8,
         "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
       },
       "ViewModels/LoginViewModel.swift": {
         "count": 4,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      },
-      "ViewModels/OnboardingFlowViewModel.swift": {
-        "count": 13,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      },
-      "ViewModels/SettingViewModel.swift": {
-        "count": 20,
         "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
       },
       "Views/Auth/LoginView.swift": {
@@ -460,16 +436,8 @@
         "count": 15,
         "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
       },
-      "Views/Onboarding/InviteCodeEntryView.swift": {
-        "count": 5,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      },
-      "Views/Onboarding/OnboardingFlowView.swift": {
-        "count": 5,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      },
       "Views/Setting/SettingView+Header.swift": {
-        "count": 4,
+        "count": 2,
         "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
       },
       "Views/Setting/SettingView.swift": {

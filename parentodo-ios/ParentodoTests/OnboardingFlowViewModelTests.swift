@@ -13,9 +13,11 @@ struct OnboardingFlowViewModelExtendedTests {
         inviteFamilyId: String? = nil
     ) -> OnboardingFlowViewModel {
         OnboardingFlowViewModel(
-            userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository(),
-            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
+            onboardingService: FamilyOnboardingService(
+                familyRepository: MockFamilyRepository(),
+                userRepository: MockUserRepository(),
+                store: FamilyDataStore(todoRepo: MockTodoRepository())
+            ),
             inviteToken: inviteToken,
             inviteFamilyId: inviteFamilyId
         )
@@ -73,18 +75,17 @@ struct OnboardingFlowViewModelExtendedTests {
         #expect(vm.effectiveFamilyId == "code-fam")
     }
 
-    // MARK: - buildChildInputs
-
-    @Test("buildChildInputs converts children correctly")
+    @Test("childInputs converts children correctly")
     @MainActor func buildChildInputs() {
-        let vm = makeVM()
-        let state = OnboardingState()
-        state.children = [
+        let service = FamilyOnboardingService(
+            familyRepository: MockFamilyRepository(),
+            userRepository: MockUserRepository(),
+            store: FamilyDataStore(todoRepo: MockTodoRepository())
+        )
+        let inputs = service.childInputs(from: [
             Child(name: "Yu", birthday: "2023/06/15", gender: .male, avatarStyle: .toddlerBoy, isBorn: true),
             Child(name: "Aki", birthday: "2024/01/20", gender: .female, avatarStyle: .toddlerGirl, isBorn: true)
-        ]
-
-        let inputs = vm.buildChildInputs(from: state)
+        ])
         #expect(inputs.count == 2)
         #expect(inputs[0].name == "Yu")
         #expect(inputs[0].gender == "Boy")
@@ -93,15 +94,16 @@ struct OnboardingFlowViewModelExtendedTests {
         #expect(inputs[1].gender == "Girl")
     }
 
-    @Test("buildChildInputs handles unborn child")
+    @Test("childInputs handles unborn child")
     @MainActor func buildChildInputsUnborn() {
-        let vm = makeVM()
-        let state = OnboardingState()
-        state.children = [
+        let service = FamilyOnboardingService(
+            familyRepository: MockFamilyRepository(),
+            userRepository: MockUserRepository(),
+            store: FamilyDataStore(todoRepo: MockTodoRepository())
+        )
+        let inputs = service.childInputs(from: [
             Child(name: "Baby", birthday: "2026/09/01", gender: .unknown, avatarStyle: .baby, isBorn: false)
-        ]
-
-        let inputs = vm.buildChildInputs(from: state)
+        ])
         #expect(inputs.count == 1)
         #expect(inputs[0].isBorn == false)
         #expect(inputs[0].gender == "Unknown")
@@ -163,9 +165,11 @@ struct OnboardingFlowViewModelExtendedTests {
         let family = MockFamilyRepository()
         family.stubbedChildMemberIds = []
         let vm = OnboardingFlowViewModel(
-            userRepository: user,
-            familyRepository: family,
-            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository())
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: FamilyDataStore(todoRepo: MockTodoRepository())
+            )
         )
         let state = OnboardingState()
         state.children = [
@@ -243,9 +247,11 @@ struct OnboardingFlowViewModelExtendedTests {
         let today = calendar.date(from: DateComponents(year: 2023, month: 6, day: 20, hour: 12)) ?? .distantPast
         let store = FamilyDataStore(todoRepo: todo, clock: { today })
         let vm = OnboardingFlowViewModel(
-            userRepository: user,
-            familyRepository: family,
-            familyDataStore: store
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: store
+            )
         )
         let state = OnboardingState()
         state.children = [

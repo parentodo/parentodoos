@@ -9,6 +9,7 @@ final class SessionGraph {
     let familyRepository: FamilyRepositoryProtocol
     let todoRepository: TodoRepositoryProtocol
     let store: FamilyDataStore
+    let onboardingService: FamilyOnboardingService
     let loginViewModel: LoginViewModel
 
     init(
@@ -27,6 +28,11 @@ final class SessionGraph {
             userRepo: userRepository,
             authUid: { authRepository.currentAuthResult()?.uid },
             guideAvailability: .offered
+        )
+        onboardingService = FamilyOnboardingService(
+            familyRepository: familyRepository,
+            userRepository: userRepository,
+            store: store
         )
         loginViewModel = LoginViewModel(
             authRepository: authRepository,

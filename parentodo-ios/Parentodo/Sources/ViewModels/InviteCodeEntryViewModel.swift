@@ -3,15 +3,15 @@ import Observation
 
 @Observable @MainActor
 final class InviteCodeEntryViewModel {
-    private let familyRepository: FamilyRepositoryProtocol
+    private let service: FamilyOnboardingService
 
     var code = ""
     var isLoading = false
     var errorMessage: String?
     private var submissionGeneration = 0
 
-    init(familyRepository: FamilyRepositoryProtocol) {
-        self.familyRepository = familyRepository
+    init(service: FamilyOnboardingService) {
+        self.service = service
     }
 
     /// Invalidates an in-flight lookup before leaving the screen.
@@ -51,8 +51,7 @@ final class InviteCodeEntryViewModel {
 
         Task {
             do {
-                let invite = try await familyRepository
-                    .lookupInviteByShortCode(code)
+                let invite = try await service.lookupInvite(shortCode: code)
                 finishLookup(invite, generation: generation, onResolved: onResolved)
             } catch {
                 failLookup(error, generation: generation)

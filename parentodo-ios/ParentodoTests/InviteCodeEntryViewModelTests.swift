@@ -9,8 +9,18 @@ struct InviteCodeEntryViewModelExtendedTests {
 
     @MainActor
     private func makeVM() -> InviteCodeEntryViewModel {
+        makeVMWithRepository().0
+    }
+
+    @MainActor
+    private func makeVMWithRepository() -> (InviteCodeEntryViewModel, MockFamilyRepository) {
         let repo = MockFamilyRepository()
-        return InviteCodeEntryViewModel(familyRepository: repo)
+        let service = FamilyOnboardingService(
+            familyRepository: repo,
+            userRepository: MockUserRepository(),
+            store: FamilyDataStore(todoRepo: MockTodoRepository())
+        )
+        return (InviteCodeEntryViewModel(service: service), repo)
     }
 
     // MARK: - Initial State
@@ -131,5 +141,59 @@ struct InviteCodeEntryViewModelExtendedTests {
 
         #expect(vm.isLoading == false)
         #expect(vm.errorMessage == nil)
+    }
+
+    @Test("submitCode resolves the invite the service returns for the code")
+    @MainActor func submitCodeResolves() async {
+        let (vm, repo) = makeVMWithRepository()
+        repo.stubbedInvite = Invite(
+            token: "token-1",
+            familyId: "family-1",
+            shortCode: "123456",
+            createdBy: "uid-1",
+            expiresAt: Date(timeIntervalSince1970: 2_000_000_000),
+            used: false
+        )
+        vm.code = "123456"
+        var resolved: Invite?
+        vm.submitCode { resolved = $0 }
+        while vm.isLoading { await Task.yield() }
+
+        #expect(repo.capturedLookupShortCode == "123456")
+        #expect(resolved?.token == "token-1")
+        #expect(vm.errorMessage == nil)
+    }
+
+    @Test("submitCode shows the invalid-code message when the code resolves to nothing")
+    @MainActor func submitCodeNotFound() async {
+        let (vm, repo) = makeVMWithRepository()
+        repo.stubbedInvite = nil
+        vm.code = "123456"
+        var resolved = false
+        vm.submitCode { _ in resolved = true }
+        while vm.isLoading { await Task.yield() }
+
+        #expect(resolved == false)
+        #expect(vm.errorMessage == AppStrings.onboarding(
+            "onboarding.invite.code.error.invalid",
+            defaultValue: "This code is invalid or has expired. Check it and try again."
+        ))
+    }
+
+    @Test("submitCode shows the connection message when the lookup fails")
+    @MainActor func submitCodeLookupFails() async {
+        struct LookupFailure: Error {}
+        let (vm, repo) = makeVMWithRepository()
+        repo.stubbedLookupError = LookupFailure()
+        vm.code = "123456"
+        var resolved = false
+        vm.submitCode { _ in resolved = true }
+        while vm.isLoading { await Task.yield() }
+
+        #expect(resolved == false)
+        #expect(vm.errorMessage == AppStrings.onboarding(
+            "onboarding.invite.code.error.network",
+            defaultValue: "We couldn't check the code. Check your connection and try again."
+        ))
     }
 }
