@@ -1,0 +1,52 @@
+# Mutations for mutations.sh: one block per mutant, blocks separated by a blank line.
+# Each mutant copies this folder to a temp dir, replaces `from` (exactly one match) with `to` in `file`,
+# keeps only `invariant` in the safety cfg, runs the copy's check.sh --cfg safety, and must exit 1 naming
+# `invariant`. Mutate the behaviour, never the invariant.
+
+invariant: NoDoubleClaim
+why: a reclaim adds its claim without revoking the stale one, so one issue has two claims
+file: AutopilotTrain.tla
+from:   /\ claims' = [claims EXCEPT ![i] = {[who |-> c, lane |-> l, lease |-> "live"]}]  \* revoke, then claim
+to:   /\ claims' = [claims EXCEPT ![i] = @ \cup {[who |-> c, lane |-> l, lease |-> "live"]}]  \* revoke, then claim
+
+invariant: ClaimHasLane
+why: a claim takes no lane, so an active issue has no lane it can run on
+file: AutopilotTrain.tla
+from:   /\ laneOwner' = [laneOwner EXCEPT ![l] = i]
+to:   /\ laneOwner' = laneOwner
+
+invariant: NoLandWithoutExactLaneReceipt
+why: add accepts the lane's earlier receipt for its new head
+file: AutopilotTrain.tla
+from:   /\ laneReceipt[ClaimLane(i)] = Head(ClaimLane(i))
+to:   /\ laneReceipt[ClaimLane(i)] /= "none"
+
+invariant: NoLandWithoutExactStamp
+why: land accepts any gate stamp, not one for the combined tree
+file: AutopilotTrain.tla
+from:   /\ gateStamp = TreeOf(trainSlots)  \* the landing tree
+to:   /\ gateStamp /= {}  \* the landing tree
+
+invariant: NoLandWithoutExactTipReceipt
+why: land accepts a tip receipt recorded for an earlier tree
+file: AutopilotTrain.tla
+from:   /\ tipReceipt = TreeOf(trainSlots)
+to:   /\ tipReceipt /= {}
+
+invariant: ReturnInvalidatesReview
+why: a returned lane is still treated as reviewed for its new head
+file: AutopilotTrain.tla
+from:   /\ state' = [state EXCEPT ![i] = "running"]  \* send the lane back
+to:   /\ state' = [state EXCEPT ![i] = "reviewed"]  \* send the lane back
+
+invariant: QueuedOncePerReason
+why: a second failure for the same reason returns the issue to the queue again
+file: AutopilotTrain.tla
+from:        IF queueEvents[i][r] = 0 THEN "queued" ELSE "blocked"]
+to:        IF queueEvents[i][r] = 0 THEN "queued" ELSE "queued"]
+
+invariant: NotStranded
+why: landing empties the slots but leaves the issues out of the train
+file: AutopilotTrain.tla
+from:        IF InSlots(i) THEN "landed" ELSE state[i]]
+to:        IF InSlots(i) THEN "train" ELSE state[i]]
