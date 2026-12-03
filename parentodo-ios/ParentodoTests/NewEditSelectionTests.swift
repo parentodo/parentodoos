@@ -4,7 +4,7 @@ import Foundation
 
 // swiftlint:disable file_length
 
-@Suite("NewEdit subject selection", .serialized) @MainActor
+@Suite("NewEdit date selection", .serialized) @MainActor
 // swiftlint:disable:next type_body_length
 struct NewEditSelectionTests {
 
