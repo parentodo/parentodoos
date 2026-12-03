@@ -185,7 +185,13 @@ parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.sw
 # still the same two lines (:96-97, its cite moved by the two added lines), and the new value is production-identical
 # (calendar() is .current, the same zone the old default used). covered file(s) were read against the model; the
 # model was not changed.
-sync 684b4f3f3897aca7bd30082e03f54fcbc14233b0
+# 2026-12-02 (lane guide-s3b1, S3b-1): FamilyDataStore gained an injected authUid closure for a Siri capture that
+# arrives before load, and FamilyDataStore+TodoToggle gained completion intent methods that decide the toggle; the
+# toggle's transactions, lineage and listeners are unchanged. With the sync line at parent bd979e00a, check.sh
+# (75 runs) and mutations.sh 42/42 passed on bd979e00a's tree. The follow-up at e2761982c only splits the pure
+# decision from the revert call, moves the shift path to a Models property and regenerates the calendar oracle; it
+# does not touch the toggle.
+sync e2761982c6c2fa0fb5ba453756235c5d1a2673c9
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

@@ -46,6 +46,7 @@ struct HomeViewExtendedRenderTests {
     ) -> CGImage? {
         let view = TodoCompletionDateSheet(
             todoTitle: "Test Todo",
+            store: FamilyDataStore(),
             onCancel: {},
             onSave: { _ in }
         )

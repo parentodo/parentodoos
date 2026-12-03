@@ -40,12 +40,12 @@
 ### 3.1 인텐트 진입
 
 ```swift
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:259  struct CaptureFuzzyTodoIntent: AppIntent {
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:264      static var openAppWhenRun: Bool { false }
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:280      func perform() async throws -> some IntentResult & ProvidesDialog {
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:281          let outcome = await FuzzyTodoCaptureFlow.run(request, year: year)
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:292  struct CaptureFuzzyTodoToolIntent: AppIntent {
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:314      func perform() async throws -> some IntentResult & ProvidesDialog {
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:228  struct CaptureFuzzyTodoIntent: AppIntent {
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:233      static var openAppWhenRun: Bool { false }
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:249      func perform() async throws -> some IntentResult & ProvidesDialog {
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:250          let outcome = await FuzzyTodoCaptureFlow.run(request, year: year)
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:261  struct CaptureFuzzyTodoToolIntent: AppIntent {
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:283      func perform() async throws -> some IntentResult & ProvidesDialog {
 ```
 
 스킬 번들도 Siri 진입 층이다. 도구 선택과 빠진 값 수집을 맡는다.
@@ -66,12 +66,12 @@ parentodo-ios/Parentodo/Resources/Skills.skillsbundle/Skills/fuzzy-period-captur
 ### 3.2 모델 라우트 로그
 
 ```swift
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:80   SiriDialog.record("model=unsupported reason=\(reason)")
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:126              SiriDialog.record("model=miss request=\(request)")
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:132            SiriDialog.record("model=unsupported-action request=\(request)")
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:140            SiriDialog.record("model=primary title=\(plan.title) request=\(request)")
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:145            SiriDialog.record("model=question \(question)")
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:102          SiriDialog.record("plan title=\(plan.title) scope=\(plan.scope)")
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:49   SiriDialog.record("model=unsupported reason=\(reason)")
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:95              SiriDialog.record("model=miss request=\(request)")
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:101            SiriDialog.record("model=unsupported-action request=\(request)")
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:109            SiriDialog.record("model=primary title=\(plan.title) request=\(request)")
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:114            SiriDialog.record("model=question \(question)")
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:71          SiriDialog.record("plan title=\(plan.title) scope=\(plan.scope)")
 ```
 
 로그는 append-only 파일이다 (`SiriDialog.swift:18-30`). 행마다 실행 전에 파일을 비우거나

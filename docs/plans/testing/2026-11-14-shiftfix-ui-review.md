@@ -20,15 +20,15 @@ blockers: 없음. CRITICAL/HIGH/MEDIUM 없음, LOW 3건은 이번 레인 범위 
 
 ### LOW
 
-1. **플래너 이중 호출** — `shiftedRowsEndOnOrAfterToday`(ScheduleEditViewModel+Execution.swift:104)가 거부 판정에 플래너를 한 번, 통과 후 Store가 같은 순수 함수를 다시 돌린다. 단일 출처는 `ScheduleShiftService`라 로직 중복은 아니며, Store/Service는 병렬 레인 소유라 최소 변경은 이 형태다. 가드 직후 리스너가 `store.todos`를 바꾸는 밀리초 창은 단일 사용자 액션 범위에서 무시할 수준.
+1. **플래너 이중 호출** — `shiftedRowsEndOnOrAfterToday`(ScheduleEditViewModel+Execution.swift)가 거부 판정에 플래너를 한 번, 통과 후 Store가 같은 순수 함수를 다시 돌린다. 단일 출처는 `ScheduleShiftService`라 로직 중복은 아니며, Store/Service는 병렬 레인 소유라 최소 변경은 이 형태다. 가드 직후 리스너가 `store.todos`를 바꾸는 밀리초 창은 단일 사용자 액션 범위에서 무시할 수준.
 2. **빈 결과 경로** — `guideId == nil` 또는 offset 0이면 플래너가 `[]`를 반환하고 `allSatisfy`가 공집합에서 true다. 이때 쓰기는 Store의 `changed.isEmpty` 가드가 막고 기존 오류 문구가 나간다(FamilyDataStoreScheduleShift.swift:40, 96 부근). 기존 동작과 같다.
-3. **ISO 문자열 날짜 비교** — `$0.windowEnd >= today`(ScheduleEditViewModel+Execution.swift:96)는 `CivilDatePolicy` 정규 YYYY-MM-DD 전제의 문자열 비교다. overdue 질의와 기존 가드가 쓰는 프로젝트 관습과 같다.
+3. **ISO 문자열 날짜 비교** — `$0.windowEnd >= today`(ScheduleEditViewModel+Execution.swift)는 `CivilDatePolicy` 정규 YYYY-MM-DD 전제의 문자열 비교다. overdue 질의와 기존 가드가 쓰는 프로젝트 관습과 같다.
 
 ## 목표 체크리스트
 
 1. **withChain이 모든 이동 행의 과거 진입을 잡는가** — 예. `store.todos` 기반 `shiftWithChain` 결과 전체의 `windowEnd`를 검사하고 하나라도 오늘 이전이면 전체 거부한다. 오늘 종료는 허용(기존 계약 유지).
 2. **solo가 해석된 offset으로 검사하는가** — 예. 가드와 `applyShift`가 같은 `offset`을 받고, `shiftSolo`는 `DateComponents`를 `windowEnd`에 직접 적용하므로 월 클램프 끝값이 가드·쓰기에서 같다.
-3. **커스텀 이동이 일 기반 대상 검사를 유지하는가** — 예. `executeCustomShift`가 `resolvedWindowEndsOnOrAfterToday`를 유지한다(ScheduleEditViewModel+Execution.swift:46).
+3. **커스텀 이동이 일 기반 대상 검사를 유지하는가** — 예. `executeCustomShift`가 `resolvedWindowEndsOnOrAfterToday`를 유지한다(ScheduleEditViewModel+Execution.swift).
 4. **픽커 과거 날짜 거부가 유지되는가** — 예. `validateGuideIntervalSelection`이 이제 플래너 결과 행의 `windowEnd`를 검사해 이전보다 강하다.
 5. **거부 시 쓰기 없음, 기존 overdue 행 불변** — 예. 거부 시 `abandonApply()`만 실행되고 Store 호출이 없다. 이동 대상 아닌 과거 행은 플래너가 반환하지 않는다.
 6. **테스트가 결정론적인가** — 예. `fixedNow` 주입, sleep 없음, `ProcessWideStateSerialized`, 관측 가능한 결과(오류 문구/시트 잔류/쓰기 미호출/스토어 불변) 단언. 월 클램프 시나리오는 수정 전 가드가 통과시켰을 정확한 경우를 고정한다. 파일 117줄 < 400줄, `check-modularity.js` exit 0 — 리뷰어가 직접 재실행해 확인.

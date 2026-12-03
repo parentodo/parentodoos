@@ -27,7 +27,7 @@ extension ScheduleEditViewModel {
     func openDatePicker() {
         sheetStep = .datePicker
         if selectedDate == nil {
-            selectedDate = Date.fromISODateString(todo.windowStart)
+            selectedDate = todo.windowStartDate
         }
     }
 
@@ -58,11 +58,12 @@ extension ScheduleEditViewModel {
     }
 
     private func continueDateSelection() {
-        if isGuideTodo {
+        switch todo.shiftPath {
+        case .chooseIntent:
             guard validateGuideIntervalSelection() else { return }
             sheetStep = .shiftModeSelect
-            return
+        case .directCustomMove:
+            Task { await executeCustomShift() }
         }
-        Task { await executeCustomShift() }
     }
 }

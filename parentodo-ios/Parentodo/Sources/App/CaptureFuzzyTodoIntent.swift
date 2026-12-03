@@ -1,36 +1,5 @@
 import AppIntents
-import FirebaseAuth
 import Foundation
-import Intents
-
-@MainActor
-protocol FuzzyTodoCapturing: AnyObject {
-    func prepareForSiriCapture() async
-    func captureCustomTodo(_ request: CustomTodoCreationRequest) async throws
-    func captureCustomTodoReport(_ request: CustomTodoCreationRequest) async throws -> TodoMutationState
-}
-
-@MainActor
-extension FuzzyTodoCapturing {
-    /// A capture that only enqueues locally must not report a server save.
-    func captureCustomTodoReport(
-        _ request: CustomTodoCreationRequest
-    ) async throws -> TodoMutationState {
-        try await captureCustomTodo(request)
-        return .queued
-    }
-}
-
-extension FamilyDataStore: FuzzyTodoCapturing {
-    func prepareForSiriCapture() async {
-        guard familyId == nil, let uid = Auth.auth().currentUser?.uid else { return }
-        await loadIfNeeded(uid: uid)
-    }
-
-    func captureCustomTodo(_ request: CustomTodoCreationRequest) async throws {
-        try await createCustomTodos(request: request)
-    }
-}
 
 @MainActor
 enum FuzzyTodoCaptureRuntime {

@@ -25,6 +25,7 @@ final class SessionGraph {
             todoRepo: todoRepository,
             familyRepo: familyRepository,
             userRepo: userRepository,
+            authUid: { authRepository.currentAuthResult()?.uid },
             guideAvailability: .offered
         )
         loginViewModel = LoginViewModel(

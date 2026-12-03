@@ -79,7 +79,7 @@ UI는 새 읽기를 추가하지 않는다.
 
 ### createCustomTodos
 
-- Store: `FamilyDataStore.createCustomTodos(request:)` (`FamilyDataStoreCustomTodoCreation.swift:60`).
+- Store: `FamilyDataStore.createCustomTodos(request:)` (`FamilyDataStoreCustomTodoCreation.swift:104`).
 - Repository: `TodoRepository.createCustomTodos(familyId:request:)` (`TodoRepositoryCustomTodoCreation.swift:10`).
 - 큐: `family/{familyId}/operations/{operationId}` 문서를 `enqueue`하고 `drainOperations`를 깨운다. operation 타입은 `customTodoCreate`다.
 - 실행: `drainCustomTodoCreate`가 (a) 유효한 `customTodoReceipts/{todoId}`가 있으면 그 창을 재사용하고, (b) 없으면 `resolveCustomTodoWindow` 콜러블로 창을 받는다.
@@ -89,7 +89,7 @@ UI는 새 읽기를 추가하지 않는다.
 
 ### transitionTodoStatus
 
-- Store: `FamilyDataStore`의 토글 경로 (`FamilyDataStore+TodoToggle.swift:102`).
+- Store: `FamilyDataStore`의 토글 경로 (`FamilyDataStore+TodoToggle.swift:143`).
 - Repository: `TodoRepository.toggleTodoStatus` (`TodoRepository.swift`).
 - 큐: operation 타입 `statusTransition`을 `enqueue`하고 drain한다.
 - 실행: `drainResolvedServerOperation`이 `clientLifecycleMutation`을 먼저 호출한다 (`TodoMutationQueueRepository.swift:266`).

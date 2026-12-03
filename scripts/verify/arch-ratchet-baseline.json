@@ -164,10 +164,6 @@
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
-      "ViewModels/NewEditViewModel+DateSelection.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
       "ViewModels/NewEditViewModel.swift": {
         "count": 2,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
@@ -209,7 +205,7 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
       "ViewModels/ScheduleEditViewModel+Execution.swift": {
-        "count": 3,
+        "count": 2,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
       "ViewModels/ScheduleEditViewModel+Selection.swift": {
@@ -294,10 +290,6 @@
         "count": 6,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
-      "ViewModels/NewEditViewModel+DateSelection.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
       "ViewModels/NewEditViewModel.swift": {
         "count": 2,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
@@ -312,10 +304,6 @@
       },
       "Views/Main/ScheduleEditComponents.swift": {
         "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "Views/Main/TodoCompletionDateSheet.swift": {
-        "count": 2,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
       "Views/NewEdit/NewEditView.swift": {
@@ -417,79 +405,23 @@
       "Repositories/FamilyDeletionLifecycle+Feature.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
-      },
-      "Views/Main/TodoCompletionDateSheet.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
       }
     },
     "UI_NO_DOMAIN_CALC": {
-      "App/ExactTodoCaptureLogic.swift": {
-        "count": 5,
-        "reason": "S1: the exact-capture date math moved out of CaptureExactTodoToolIntent into this file in the k8 train; measured on dev/build 4d8488206 and moved in S3/N11"
-      },
-      "ViewModels/HomeNotificationViewModel.swift": {
-        "count": 2,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "ViewModels/NewEditViewModel+DateSelection.swift": {
-        "count": 14,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "ViewModels/NewEditViewModel+Presentation.swift": {
-        "count": 3,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "ViewModels/NewEditViewModel+Saving.swift": {
-        "count": 9,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "ViewModels/NewEditViewModel.swift": {
-        "count": 2,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
       "ViewModels/OnboardingFlowViewModel.swift": {
         "count": 1,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "ViewModels/ScheduleEditViewModel+Execution.swift": {
-        "count": 12,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "ViewModels/ScheduleEditViewModel+Feasibility.swift": {
-        "count": 9,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "ViewModels/ScheduleEditViewModel+Presentation.swift": {
-        "count": 11,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "ViewModels/ScheduleEditViewModel+Selection.swift": {
-        "count": 1,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+        "reason": "Onboarding child profile date validation keeps its date check until the onboarding service moves it (S3b-2)."
       },
       "Views/Main/ArchivedTodosView.swift": {
         "count": 2,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
-      },
-      "Views/Main/TodoCompletionDateSheet.swift": {
-        "count": 1,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+        "reason": "Archive list date grouping remains a View calculation; the UI rebuild replaces it with a display value."
       },
       "Views/Main/TodoItemRowFigma.swift": {
         "count": 2,
-        "reason": "Date and domain calculation still in the UI; S3b-1 moves it into ShiftFeasibility, the shift request builder, the custom date resolver or the completion-date validator."
+        "reason": "Todo row date rendering remains in the View; it moves with the UI rebuild."
       }
     },
     "UI_NO_GUIDE_STATE": {
-      "App/ExactTodoCaptureLogic.swift": {
-        "count": 1,
-        "reason": "S1 UI boundary rule: measured on the rebased dev/build 4d8488206"
-      },
-      "ViewModels/NewEditViewModel+Saving.swift": {
-        "count": 1,
-        "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
-      },
       "Views/Filter/FilterView.swift": {
         "count": 1,
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
@@ -543,12 +475,6 @@
       "Views/Setting/SettingView.swift": {
         "count": 18,
         "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      }
-    },
-    "UI_NO_STORE_EXTENSION": {
-      "App/CaptureFuzzyTodoIntent.swift": {
-        "count": 1,
-        "reason": "FamilyDataStore extension in an App Intent file; S3b-1 moves it into Store/."
       }
     },
     "VIEW_NO_SWALLOWED_ASYNC_ERROR": {}

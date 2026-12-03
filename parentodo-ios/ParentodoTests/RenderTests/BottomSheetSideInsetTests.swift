@@ -72,7 +72,9 @@ struct BottomSheetSideInsetTests {
                 })
             },
             Sheet(name: "completion date", height: 852) {
-                AnyView(TodoCompletionDateSheet(todoTitle: "Book a checkup", onCancel: {}, onSave: { _ in }))
+                AnyView(TodoCompletionDateSheet(
+                    todoTitle: "Book a checkup", store: FamilyDataStore(), onCancel: {}, onSave: { _ in }
+                ))
             },
             Sheet(name: "Edit Schedule", height: 600) { AnyView(ScheduleEditSheet(viewModel: makeVM())) },
             Sheet(name: "Calendar & Time", height: 852) {

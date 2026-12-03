@@ -15,7 +15,7 @@
 
 | 보고 | 소스 확인 | 조치 |
 |---|---|---|
-| Xcode 27.2에서 Siri 선언 두 곳 빌드 실패 | `Sources/App/CaptureExactTodoToolIntent.swift:6`, `Sources/App/CaptureFuzzyTodoIntent.swift:291`의 `@AppIntent(.tool)`. 두 선언 모두 `@available(iOS 27.3, *)`이고, 이 속성은 런타임 가드가 아니라 SDK가 알아야 컴파일되는 선언이다 | 코드 변경 없음. Xcode 27.3 베타 업그레이드로 해결(오너 지시). 27.3 미만 툴체인에서는 저장소 빌드가 되지 않는 것이 현재 상태다 |
+| Xcode 27.2에서 Siri 선언 두 곳 빌드 실패 | `Sources/App/CaptureExactTodoToolIntent.swift:6`, `Sources/App/CaptureFuzzyTodoIntent.swift:260`의 `@AppIntent(.tool)`. 두 선언 모두 `@available(iOS 27.3, *)`이고, 이 속성은 런타임 가드가 아니라 SDK가 알아야 컴파일되는 선언이다 | 코드 변경 없음. Xcode 27.3 베타 업그레이드로 해결(오너 지시). 27.3 미만 툴체인에서는 저장소 빌드가 되지 않는 것이 현재 상태다 |
 | 테스트 전용 심볼 검사에 걸려 선언 제거 시도 | `parentodo-ios/scripts/detect-test-only-symbols.sh`가 빌드 페이즈로 실행되고, 테스트가 그 intent 타입을 참조한다 | 우리 저장소에는 영향 없음. 선언을 지우지 말고 SDK를 올린다 |
 | 시드 스크립트 필드명 불일치 | 앱은 `anchor_ref.owner_member_id`, `guideSubscriptions.subscribed_at`, Todo `updated_by`를 읽는다(`TodoRepositoryMapping+Feature.swift`, `TodoRepositoryGuides.swift`). 필드 이름만 틀린 것이 아니라 **Firestore 규칙을 전혀 통과하지 못한다** | 스크립트 재작성. 아래 "시드 스크립트" 참고 |
 | `testFullOnboarding` 실패 | `GuideLoader.loadAll()`이 `Locale.current.region`으로 번들 가이드를 거른다(`KoreanTemplates.swift`). 형 Mac의 시뮬레이터 지역이 JP라 일본 가이드만 남았다. 테스트는 `onboarding-guide-us_ca_kindergarten_launch`를 하드코딩한다 | 테스트가 `-AppleLocale en_US`를 launch argument로 넘겨 지역을 고정(`ParentodoUITests/LoginUITestBase.swift`). 단언 문자열은 바꾸지 않았다 |

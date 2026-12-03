@@ -18,9 +18,11 @@ extension ScheduleEditViewModel {
         ) else {
             return abandonApply()
         }
-        guard plannedRowsEndOnOrAfterToday({
-            try shiftedRows(target: shift.live, offset: offset, mode: mode)
-        }) else {
+        guard plannedRowsEndOnOrAfterToday(
+            store.moveFeasibility(
+                todo: shift.live, offset: offset, mode: mode.todoShiftMode, today: today
+            )
+        ) else {
             return abandonApply()
         }
 
@@ -39,9 +41,9 @@ extension ScheduleEditViewModel {
 
         isLoading = true
         errorMessage = nil
-        guard plannedRowsEndOnOrAfterToday({
-            [try ScheduleShiftService.shiftCustomTodo(target: shift.live, newStartDate: shift.targetDate.isoDateString)]
-        }) else {
+        guard plannedRowsEndOnOrAfterToday(
+            store.customMoveFeasibility(todo: shift.live, targetDate: shift.targetDate, today: today)
+        ) else {
             return abandonApply()
         }
         await store.applyCustomShift(
@@ -89,16 +91,15 @@ extension ScheduleEditViewModel {
     /// The planner decides where every moved row lands; recomputing the target end
     /// by day span disagrees with month clamping, a Custom whole month (SR-075) and chain
     /// successors. A planner refusal (such as a Todo no longer pending) is shown before the floor.
-    private func plannedRowsEndOnOrAfterToday(_ plan: () throws -> [Todo]) -> Bool {
-        do {
-            let rows = try plan()
-            guard rows.allSatisfy({ $0.windowEnd >= today }) else {
-                setInvalidTargetErrorIfNeeded(invalidTargetGuidance)
-                return false
-            }
+    private func plannedRowsEndOnOrAfterToday(_ feasibility: ShiftFeasibility) -> Bool {
+        switch feasibility {
+        case .applicable:
             return true
-        } catch {
-            errorMessage = error.localizedDescription
+        case .refusedPastWindow:
+            setInvalidTargetErrorIfNeeded(invalidTargetGuidance)
+            return false
+        case .unavailable(let message):
+            errorMessage = message
             return false
         }
     }
@@ -108,7 +109,7 @@ extension ScheduleEditViewModel {
             return normalizedDateOnly(selectedDate)
         }
         guard hasStepperChanges else { return nil }
-        guard let base = Date.fromISODateString(live.windowStart) else {
+        guard let base = live.windowStartDate else {
             errorMessage = AppStrings.guides(
                 "schedule.error.invalid_start_date",
                 defaultValue: "The current Todo has an invalid start date."
@@ -136,12 +137,7 @@ extension ScheduleEditViewModel {
         targetDate: Date
     ) throws -> DateComponents {
         guard selectedDate != nil else { return stepperShiftOffset }
-        return DateComponents(
-            day: try ScheduleShiftService.daysBetween(
-                live.windowStart,
-                targetDate.isoDateString
-            )
-        )
+        return try ShiftRequestBuilder.offset(from: live, to: targetDate)
     }
 
     private func applyShift(mode: ShiftMode, offset: DateComponents) async {
@@ -175,7 +171,9 @@ extension ScheduleEditViewModel {
 
     func validateDatePickerSelection() -> Bool {
         guard let selectedDate else { return true }
-        let unsupportedFields = unsupportedDatePickerFields(in: selectedDate)
+        let unsupportedFields = ScheduleDateValidator.unsupportedDatePickerFields(
+            in: selectedDate, calendar: calendar
+        )
         guard !unsupportedFields.isEmpty else { return true }
 
         errorMessage = AppStrings.format(
@@ -198,52 +196,38 @@ extension ScheduleEditViewModel {
             return false
         }
 
+        let feasibility: ShiftFeasibility
         do {
             let offset = try liveShiftOffset(
                 live: shift.live,
                 targetDate: shift.targetDate
             )
-            let changed = try shiftedRows(target: shift.live, offset: offset, mode: .soloRelative)
-            guard changed.allSatisfy({ $0.windowEnd >= today }) else {
-                errorMessage = invalidTargetGuidance
-                isLoading = false
-                isDismissed = false
-                return false
-            }
-            errorMessage = nil
-            return true
+            feasibility = store.moveFeasibility(
+                todo: shift.live, offset: offset, mode: .soloRelative, today: today
+            )
         } catch {
             errorMessage = error.localizedDescription
             isLoading = false
             isDismissed = false
             return false
         }
-    }
 
-    private func unsupportedDatePickerFields(in date: Date) -> [String] {
-        let components = calendar.dateComponents(
-            [.hour, .minute, .second, .nanosecond],
-            from: date
-        )
-        var fields: [String] = []
-        if let hour = components.hour, hour != 0, hour != 12 {
-            fields.append("hour")
+        switch feasibility {
+        case .applicable:
+            errorMessage = nil
+            return true
+        case .refusedPastWindow:
+            errorMessage = invalidTargetGuidance
+        case .unavailable(let message):
+            errorMessage = message
         }
-        if let minute = components.minute, minute != 0 {
-            fields.append("minute")
-        }
-        if let second = components.second, second != 0 {
-            fields.append("second")
-        }
-        if let nanosecond = components.nanosecond, nanosecond != 0 {
-            fields.append("nanosecond")
-        }
-        return fields
+        isLoading = false
+        isDismissed = false
+        return false
     }
 
     func validatedDeltaDays() throws -> Int {
-        let targetString = resolvedTargetDate?.isoDateString ?? todo.windowStart
-        return try ScheduleShiftService.daysBetween(todo.windowStart, targetString)
+        try ShiftRequestBuilder.dayCount(windowStartOf: todo, targetDate: resolvedTargetDate)
     }
 
     private func setInvalidTargetErrorIfNeeded(_ message: String) {

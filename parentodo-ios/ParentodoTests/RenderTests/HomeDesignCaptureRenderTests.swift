@@ -242,7 +242,9 @@ struct HomeDesignCaptureRenderTests {
 
     @Test("home-completion-date")
     func completionDate() throws {
-        let sheet = TodoCompletionDateSheet(todoTitle: Self.vaccine.title, onCancel: {}, onSave: { _ in })
+        let sheet = TodoCompletionDateSheet(
+            todoTitle: Self.vaccine.title, store: store(), onCancel: {}, onSave: { _ in }
+        )
         try capture(sheet, name: "home-completion-date", store: store())
     }
 

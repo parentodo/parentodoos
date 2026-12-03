@@ -11,6 +11,19 @@ struct TodoDetailsWindow: Sendable, Equatable {
     let today: String
 }
 
+extension TodoDetailsWindow {
+    /// The edit's window from the resolved chip selection, so the form never reads the window fields.
+    init(window: ResolvedWindow, today: String) {
+        self.init(
+            start: window.windowStart,
+            end: window.windowEnd,
+            precision: window.precision,
+            dueAt: window.dueAt,
+            today: today
+        )
+    }
+}
+
 struct TodoDetailsSubject: Sendable, Equatable {
     let kind: SubjectKind
     let memberId: String?

@@ -80,6 +80,9 @@ final class FamilyDataStore {
     @ObservationIgnored var clock: () -> Date
     /// Device calendar with its time zone, injected so a test can simulate a flight.
     @ObservationIgnored var calendar: () -> Calendar
+    /// The signed-in uid for a Siri capture that arrives before the store has loaded. Injected from Session
+    /// so the Store never imports Firebase.
+    let authUid: @MainActor () -> String?
     /// The one Guide switch. Read only by the `guides` getter; the engine never reads it.
     let guideAvailability: GuideAvailability
 
@@ -170,6 +173,7 @@ final class FamilyDataStore {
         userRepo: UserRepositoryProtocol? = nil,
         clock: @escaping () -> Date = Date.init,
         calendar: @escaping () -> Calendar = { .current },
+        authUid: @escaping @MainActor () -> String? = { nil },
         guideAvailability: GuideAvailability = .offered
     ) {
         self.todoRepo = todoRepo ?? TodoRepository()
@@ -177,6 +181,7 @@ final class FamilyDataStore {
         self.userRepo = userRepo ?? UserRepository()
         self.clock = clock
         self.calendar = calendar
+        self.authUid = authUid
         self.guideAvailability = guideAvailability
         self.availableGuides = GuideLoader.loadAll()
         self.hiddenHomeCategories = Self.loadHiddenHomeCategories()
