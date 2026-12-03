@@ -93,10 +93,12 @@ struct SettingDesignCaptureRenderTests {
 
     private func settings(_ fixture: Fixture) -> SettingView {
         SettingView(
-            authRepository: MockAuthRepository(),
             session: MockSession(),
-            familyRepository: MockFamilyRepository(),
-            userRepository: MockUserRepository(),
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: MockAuthRepository(),
+                userRepository: MockUserRepository(),
+                session: MockSession()
+            ),
             previewViewModel: fixture.viewModel
         )
     }

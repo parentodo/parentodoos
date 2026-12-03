@@ -16,9 +16,9 @@ struct RootViewRenderTests {
         let userRepository = MockUserRepository()
         let familyRepository = MockFamilyRepository()
         let view = RootView(
-            authRepository: auth,
-            userRepository: userRepository,
-            familyRepository: familyRepository,
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: auth, userRepository: userRepository, session: session
+            ),
             loginViewModel: LoginViewModel(signIn: SignInService(
                 authRepository: auth, userRepository: MockUserRepository(),
                 session: session

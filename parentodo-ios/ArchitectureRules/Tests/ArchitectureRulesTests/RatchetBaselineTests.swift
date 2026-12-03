@@ -9,13 +9,16 @@ final class RatchetBaselineTests: XCTestCase {
         Violation(file: "\(sources)/\(file)", line: line, column: 1, ruleID: ruleID, message: "m", fix: "f")
     }
 
-    private func apply(_ json: String, _ found: [Violation], missing: Set<String> = []) throws -> [Violation] {
+    private func apply(
+        _ json: String, _ found: [Violation], missing: Set<String> = [],
+        ratchetable: Set<String> = ["NO_RAW_NOW"]
+    ) throws -> [Violation] {
         let baseline = try RatchetBaseline.parse(Data(json.utf8))
         let checker = ArchitectureChecker(sourcesDir: sources)
         return baseline.apply(
             to: found,
             relativePath: checker.relativePath(of:),
-            ratchetable: ["NO_RAW_NOW"],
+            ratchetable: ratchetable,
             baselinePath: baselinePath,
             fileExists: { !missing.contains($0) }
         )
@@ -73,6 +76,15 @@ final class RatchetBaselineTests: XCTestCase {
         let json = #"{"rules": {"VIEW_NO_FIREBASE": {"Views/A.swift": {"count": 1, "reason": "x"}}}}"#
         let result = try apply(json, [site("Views/A.swift", "VIEW_NO_FIREBASE")])
         XCTAssertEqual(Set(result.map(\.ruleID)), ["VIEW_NO_FIREBASE", "ARCH_RATCHET_RULE_NOT_RATCHETED"])
+    }
+
+    // S3d: UI_NO_REPOSITORY has no baseline left, so it is a hard ban and cannot be ratcheted again.
+    func testUIRepositoryRuleIsAHardBan() throws {
+        let json = #"{"rules": {"UI_NO_REPOSITORY": {"Views/A.swift": {"count": 1, "reason": "x"}}}}"#
+        let result = try apply(
+            json, [site("Views/A.swift", "UI_NO_REPOSITORY")], ratchetable: LayerConfig.ratchetedRuleIDs
+        )
+        XCTAssertEqual(Set(result.map(\.ruleID)), ["UI_NO_REPOSITORY", "ARCH_RATCHET_RULE_NOT_RATCHETED"])
     }
 
     func testCheckedInBaselineOnlyNamesRatchetedRules() throws {

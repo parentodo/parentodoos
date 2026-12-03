@@ -5,9 +5,7 @@ struct RootView: View {
     @Environment(FamilyDataStore.self) private var familyDataStore
     @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
 
-    let authRepository: AuthRepositoryProtocol
-    let userRepository: UserRepositoryProtocol
-    let familyRepository: FamilyRepositoryProtocol
+    let accountDeletionServiceFactory: AccountDeletionServiceFactory
     let loginViewModel: LoginViewModel
     let familyOnboardingService: FamilyOnboardingService
     let session: SessionSigningOut
@@ -43,10 +41,8 @@ struct RootView: View {
                     .analyticsScreen(.tutorial)
             case .main:
                 MainTabView(
-                    authRepository: authRepository,
-                    session: session,
-                    familyRepository: familyRepository,
-                    userRepository: userRepository
+                    accountDeletionServiceFactory: accountDeletionServiceFactory,
+                    session: session
                 )
             }
         }

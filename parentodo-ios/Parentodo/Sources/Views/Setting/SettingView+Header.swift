@@ -28,9 +28,7 @@ extension SettingView {
     private func configureViewModelIfNeeded() {
         if accountDeletionViewModel == nil {
             accountDeletionViewModel = AccountDeletionViewModel(
-                service: AccountDeletionService(
-                    authRepository: authRepository, userRepository: userRepository, session: session
-                ),
+                service: accountDeletionServiceFactory.make(),
                 appState: appState
             )
         }

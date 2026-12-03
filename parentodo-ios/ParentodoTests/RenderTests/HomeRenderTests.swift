@@ -8,9 +8,13 @@ struct MainTabViewRenderTests {
     @Test("renders default state")
     @MainActor func defaultRender() {
         let auth = MockAuthRepository()
-        let family = MockFamilyRepository()
         let user = MockUserRepository()
-        let view = MainTabView(authRepository: auth, session: MockSession(), familyRepository: family, userRepository: user)
+        let view = MainTabView(
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: auth, userRepository: user, session: MockSession()
+            ),
+            session: MockSession()
+        )
         let image = RenderTestHelpers.renderWithAppState(view, flow: .main)
         #expect(image != nil)
     }

@@ -213,7 +213,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 - `parentodo-ios/Parentodo/Sources/Views/Status/StatusView.swift:5,57,93,110`:
   기본 이번 달, Store의 퍼센트·Member 통계·전체 availableGuides의 Guide 통계를 직접 사용한다.
   별도 StatusViewModel 테스트를 이 화면 연결의 증거로 세지 않는다.
-- `parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift:150`:
+- `parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift:154`:
   Status 화면의 이미지 생성 테스트이며 실제 수치·칩 조작 검증과 구분한다.
 
 **더할 것:**

@@ -125,9 +125,12 @@ private final class Fixture {
 
     func showMain() {
         let view = MainTabView(
-            authRepository: MockAuthRepository(),
-            session: MockSession(), familyRepository: MockFamilyRepository(),
-            userRepository: MockUserRepository()
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: MockAuthRepository(),
+                userRepository: MockUserRepository(),
+                session: MockSession()
+            ),
+            session: MockSession()
         )
         .environment(store).environment(state).environment(inbox)
         .environment(RescheduleCoordinator(notificationCenter: MockNotificationCenter()))

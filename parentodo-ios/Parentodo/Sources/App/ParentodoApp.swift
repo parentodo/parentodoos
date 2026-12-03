@@ -150,9 +150,7 @@ extension ParentodoApp {
                 Color.clear
             } else {
                 RootView(
-                    authRepository: authRepository,
-                    userRepository: session.graph.userRepository,
-                    familyRepository: session.graph.familyRepository,
+                    accountDeletionServiceFactory: session.graph.accountDeletionServiceFactory,
                     loginViewModel: session.graph.loginViewModel,
                     familyOnboardingService: session.graph.onboardingService,
                     session: session

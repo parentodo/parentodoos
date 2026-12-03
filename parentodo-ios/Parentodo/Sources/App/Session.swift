@@ -11,6 +11,7 @@ final class SessionGraph {
     let store: FamilyDataStore
     let onboardingService: FamilyOnboardingService
     let loginViewModel: LoginViewModel
+    let accountDeletionServiceFactory: AccountDeletionServiceFactory
 
     init(
         userRepository: UserRepositoryProtocol,
@@ -39,6 +40,9 @@ final class SessionGraph {
             userRepository: userRepository,
             session: session
         ))
+        accountDeletionServiceFactory = AccountDeletionServiceFactory(
+            authRepository: authRepository, userRepository: userRepository, session: session
+        )
     }
 
     static func live(

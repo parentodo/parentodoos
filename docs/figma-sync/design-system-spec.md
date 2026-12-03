@@ -581,7 +581,7 @@ Figma 정의가 없다 [I]. 다음 조합을 권한다.
 | 아바타·배지 | `AvatarImageView` `Shared/SharedComponents.swift:87`, `DSAvatar`(흰 테두리) `DesignSystem/Components/DSAvatar.swift`, `DSCheckBadge` `DSAvatar.swift:112`. `ChildDateCard`(`Contents/GuideChildSelectionView.swift:212`)는 `DSCard(.memberSelection)`의 `DSCheckBadge`(`DSCard.swift:57`)를 쓴다 | 재측정 안 함 | 2026-11-26 갱신(`ad0508e4`): `ChildDateCard.checkBadge`의 SF Symbol 체크는 `fa55823e`에서 지웠다. 체크는 그린 도형 `DSCheckMark`(`DSToggleStyle.swift:86`)다 |
 | 세그먼트 | 상태 기간 `Status/StatusView.swift:20`, 성별·출생 `Onboarding/ChildProfileView+Sections.swift:31` | 불일치 | 상태는 테두리 없는 알약, 선택색 `#F7F7F7`. 온보딩은 `#E3E3E3` 1pt, 선택 `#F7F7F7`. 성별은 세 칸이고 그대로 둔다(6.9) |
 | 칩 | `SelectableChip`/`PortionChip` `NewEdit/NewEditChips.swift:5`, `DSChip` (호출 0) | 불일치 | SF 글꼴, 선택 `#FF8484` + 흰 글자, 반경 캡슐 |
-| 탭바 | `MainTabView.configureTabBarAppearance` `Main/MainTabView.swift:32` | 불일치 | 시스템 탭바, `#FFF7F6`, 활성 `#E64042`, 비활성 `#7D6E6A`, SF 라벨 |
+| 탭바 | `MainTabView.configureTabBarAppearance` `Main/MainTabView.swift:26` | 불일치 | 시스템 탭바, `#FFF7F6`, 활성 `#E64042`, 비활성 `#7D6E6A`, SF 라벨 |
 | 92pt 헤더 | 없음. Home `Main/HomeView.swift:83`, Status `Status/StatusView.swift:12`, 그 밖은 시스템 `navigationTitle` | 불일치 | 컴포넌트 신설 |
 | 시트 크롬 | 시스템 `.sheet`, `LoginSheet` `Auth/LoginSheet.swift:41` | 부분 | `presentationCornerRadius`·`presentationBackground` 미사용 |
 | 다이얼로그 | `SettingDialogView` `SettingDialogComponents.swift` at f3d76c52, line 12, 시스템 `.alert` 12곳 | 부분 | 폭·반경 일치. 그림자·펠트 없음, 버튼 채움이 모두 `#F7F7F7`, 배경막 40% |

@@ -574,7 +574,7 @@ Phase 5: 결정 관문 — T3 와 유료화
 
 ### 12.3 지금 코드의 흐름 (code-map 측정, 일부는 종합 시 다시 확인)
 - 흐름은 데이터가 아니라 코드다. 최상위 AppFlow 7개(App/AppState.swift:18-26)를 RootView 가 switch 로 그린다. currentFlow 대입 16곳이 View 8곳, ViewModel 5곳, RootView 3곳에 흩어져 있다.
-- 온보딩 단계 5개(OnboardingStep), 메인 탭 4개 고정(MainTabView.swift:35-65), .sheet 12곳, 대화상자 19개(DSModal 14 + 시스템 alert 5), 일반 딥링크 라우터 없음.
+- 온보딩 단계 5개(OnboardingStep), 메인 탭 4개 고정(MainTabView.swift:29-57), .sheet 12곳, 대화상자 19개(DSModal 14 + 시스템 alert 5), 일반 딥링크 라우터 없음.
 - 이미 있는 재료 셋: AnalyticsScreen(화면 25종 목록, 노드 ID 의 출발점), NotificationDestination(알림 경로 3종), TodoMutationOperation(서버로 가는 명령 큐, payload 11종).
 - 바깥 입구: 알림 3종, 초대 링크, 매직 링크, 앱 열기 = 화면을 정하는 입구 6종. 화면 없이 쓰는 입구 3종(Siri 캡처 의도).
 - 규칙이 사는 곳:

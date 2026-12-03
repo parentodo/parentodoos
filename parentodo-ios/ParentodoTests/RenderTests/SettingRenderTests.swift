@@ -8,10 +8,14 @@ struct SettingViewRenderTests {
     @Test("renders without viewModel")
     @MainActor func nilViewModelRender() {
         let auth = MockAuthRepository()
-        let family = MockFamilyRepository()
         let user = MockUserRepository()
         let store = FamilyDataStore()
-        let view = SettingView(authRepository: auth, session: MockSession(), familyRepository: family, userRepository: user)
+        let view = SettingView(
+            session: MockSession(),
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: auth, userRepository: user, session: MockSession()
+            )
+        )
         let appState = RenderTestHelpers.makeAppState(flow: .main)
         let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
         let image = RenderTestHelpers.snapshot(hosted).cgImage
@@ -22,11 +26,16 @@ struct SettingViewRenderTests {
     @MainActor func injectedViewModelRender() {
         let auth = MockAuthRepository()
         let appState = RenderTestHelpers.makeAppState(flow: .main)
-        let family = MockFamilyRepository()
         let user = MockUserRepository()
         let store = FamilyDataStore()
         let vm = SettingViewModel(session: MockSession(auth: auth), store: store, appState: appState)
-        let view = SettingView(authRepository: auth, session: MockSession(), familyRepository: family, userRepository: user, previewViewModel: vm)
+        let view = SettingView(
+            session: MockSession(),
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: auth, userRepository: user, session: MockSession()
+            ),
+            previewViewModel: vm
+        )
         let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
         let image = RenderTestHelpers.snapshot(hosted).cgImage
         #expect(image != nil)

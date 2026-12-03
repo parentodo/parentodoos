@@ -1,10 +1,8 @@
 import SwiftUI
 
 struct MainTabView: View {
-    let authRepository: AuthRepositoryProtocol
+    let accountDeletionServiceFactory: AccountDeletionServiceFactory
     let session: SessionSigningOut
-    let familyRepository: FamilyRepositoryProtocol
-    let userRepository: UserRepositoryProtocol
     @Environment(FamilyDataStore.self) private var store
     @Environment(AppState.self) private var appState
     @Environment(NotificationResponseInbox.self) private var notificationInbox
@@ -17,15 +15,11 @@ struct MainTabView: View {
     @State private var dialogHost = RootDialogHost()
 
     init(
-        authRepository: AuthRepositoryProtocol,
-        session: SessionSigningOut,
-        familyRepository: FamilyRepositoryProtocol,
-        userRepository: UserRepositoryProtocol
+        accountDeletionServiceFactory: AccountDeletionServiceFactory,
+        session: SessionSigningOut
     ) {
-        self.authRepository = authRepository
+        self.accountDeletionServiceFactory = accountDeletionServiceFactory
         self.session = session
-        self.familyRepository = familyRepository
-        self.userRepository = userRepository
     }
 
     var body: some View {
@@ -55,10 +49,8 @@ struct MainTabView: View {
                 .tag(MainTab.status)
 
             SettingView(
-                authRepository: authRepository,
                 session: session,
-                familyRepository: familyRepository,
-                userRepository: userRepository
+                accountDeletionServiceFactory: accountDeletionServiceFactory
             )
                 .tabItem { MainTabItem(tab: .setting).label }
                 .toolbar(tabBarVisibility, for: .tabBar)

@@ -419,24 +419,6 @@
         "reason": "Guide state read by the UI that S5 deletes; the logic moves behind store.guides in S2 and S3."
       }
     },
-    "UI_NO_REPOSITORY": {
-      "App/RootView.swift": {
-        "count": 6,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      },
-      "Views/Main/MainTabView.swift": {
-        "count": 15,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      },
-      "Views/Setting/SettingView+Header.swift": {
-        "count": 2,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      },
-      "Views/Setting/SettingView.swift": {
-        "count": 18,
-        "reason": "Repository protocol or name used by the UI; S3b-2, S3c and S3d move the call into a Store service."
-      }
-    },
     "VIEW_NO_SWALLOWED_ASYNC_ERROR": {}
   }
 }

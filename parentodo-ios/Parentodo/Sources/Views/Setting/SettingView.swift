@@ -9,10 +9,8 @@ enum SettingViewLayout {
 struct SettingView: View {
     @Environment(AppState.self) var appState
     @Environment(FamilyDataStore.self) var store
-    let authRepository: AuthRepositoryProtocol
     let session: SessionSigningOut
-    let familyRepository: FamilyRepositoryProtocol
-    let userRepository: UserRepositoryProtocol
+    let accountDeletionServiceFactory: AccountDeletionServiceFactory
 
     @State var viewModel: SettingViewModel?
     @State var accountDeletionViewModel: AccountDeletionViewModel?
@@ -23,31 +21,23 @@ struct SettingView: View {
     @State var periodOrder: [TimeCategory] = []
 
     init(
-        authRepository: AuthRepositoryProtocol,
         session: SessionSigningOut,
-        familyRepository: FamilyRepositoryProtocol,
-        userRepository: UserRepositoryProtocol
+        accountDeletionServiceFactory: AccountDeletionServiceFactory
     ) {
         self.init(
-            authRepository: authRepository,
             session: session,
-            familyRepository: familyRepository,
-            userRepository: userRepository,
+            accountDeletionServiceFactory: accountDeletionServiceFactory,
             previewViewModel: nil
         )
     }
 
     init(
-        authRepository: AuthRepositoryProtocol,
         session: SessionSigningOut,
-        familyRepository: FamilyRepositoryProtocol,
-        userRepository: UserRepositoryProtocol,
+        accountDeletionServiceFactory: AccountDeletionServiceFactory,
         previewViewModel: SettingViewModel?
     ) {
-        self.authRepository = authRepository
         self.session = session
-        self.familyRepository = familyRepository
-        self.userRepository = userRepository
+        self.accountDeletionServiceFactory = accountDeletionServiceFactory
         self._viewModel = State(initialValue: previewViewModel)
     }
 
