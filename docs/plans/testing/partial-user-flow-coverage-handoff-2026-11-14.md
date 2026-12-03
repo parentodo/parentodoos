@@ -147,7 +147,7 @@ Custom Todo는 같은 파일에서 +1일·+1주·+1개월의 합산 기간도 �
   실제 선택 컨트롤, 두 문서 저장, listener, Home은 거치지 않는다.
 - `parentodo-ios/ParentodoTests/CustomTodoCreationSubjectPersistenceTests.swift:7`:
   Member/가족 대상 필드 전달을 Mock으로 확인한다.
-- `parentodo-ios/ParentodoUITests/UserFlowUITests.swift:63,133`:
+- `parentodo-ios/ParentodoUITests/UserFlowUITests.swift:97,137`:
   Custom Todo 생성·편집·이동은 있지만 두 아이를 선택하지 않는다.
 - `functions/test/custom-todos.test.js:24,43`:
   대상별 결정적 ID와 단일 대상·중복 대상 거부를 검증한다.

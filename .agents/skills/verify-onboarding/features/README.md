@@ -41,6 +41,6 @@ Keep implementation details out of the map. Name only user paths, stable handles
 
 ## Features
 
-- **Create a family** (`create-family.md`) covers the invite prompt, child count, child profile, Guide selection, completion, and the Home landing with Guide Todos.
+- **Create a family** (`create-family.md`) covers the invite prompt, child count, child profile, completion, tutorial, and the empty Home landing.
 - **Join a family** (`join-family.md`) covers the invite prompt's code path, code entry, and the invited child count state. No shipped XCUITest covers it yet.
-- **Select Guides** (`guide-selection.md`) covers the Guide card toggle, the preview gate, the empty state, and the Next gate.
+- **Legacy Guide Todos** (`legacy-guide-todos.md`) covers seeding a legacy Guide subscription and two Guide Todos, the Home rows, completion, the one-week shift, and the relaunch copy check.

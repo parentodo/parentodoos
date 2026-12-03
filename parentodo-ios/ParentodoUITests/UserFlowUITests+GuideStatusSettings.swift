@@ -11,18 +11,6 @@ enum StatusPeriodChip: String, CaseIterable {
     }
 }
 
-struct BackToSchoolGuideContext {
-    let memberId: String
-
-    var subscriptionId: String { "us_ca_back_to_school__\(memberId)" }
-    let firstItemId = "us_ca_bts_01"
-    let lastItemId = "us_ca_bts_06"
-    var firstTodoId: String { todoId(of: firstItemId) }
-
-    func todoId(of itemId: String) -> String { "\(subscriptionId)__\(itemId)" }
-    var removeIdentifier: String { "setting-guide-remove-us_ca_back_to_school" }
-}
-
 struct StatusDue {
     let completed: Int
     let total: Int
@@ -31,17 +19,15 @@ struct StatusDue {
 }
 
 extension UserFlowUITests {
+    /// The two seeded legacy Guide Todos are the whole family: one done, one pending.
     func assertStatusAfterCompletion() {
         require(app.buttons["tab-status"], id: "tab-status").tap()
         assertOnlySelectedTab("tab-status")
-        let one = StatusDue(completed: 1, total: 1, percent: 100, memberRows: 1)
-        assertStatus(period: .thisMonth, due: one)
-        assertStatus(period: .thisWeek, due: one)
-        assertStatus(period: .thisYear, due: one)
-        assertStatus(
-            period: .allTime,
-            due: StatusDue(completed: 1, total: 8, percent: 13, memberRows: 1)
-        )
+        let two = StatusDue(completed: 1, total: 2, percent: 50, memberRows: 1)
+        assertStatus(period: .thisMonth, due: two)
+        assertStatus(period: .thisWeek, due: two)
+        assertStatus(period: .thisYear, due: two)
+        assertStatus(period: .allTime, due: two)
         capture("flow-status-completed")
         capture("width-status")
     }
@@ -107,213 +93,11 @@ extension UserFlowUITests {
         )
     }
 
-    func closeContentsGuideAssignment() {
-        let close = require(
-            app.buttons["contents-guide-assignment-close"],
-            id: "contents-guide-assignment-close"
-        )
-        close.tap()
-        XCTAssertTrue(
-            close.waitForNonExistence(timeout: 150),
-            "Close must dismiss the Guide assignment step"
-        )
-    }
-
-    func saveBackToSchoolGuide() -> BackToSchoolGuideContext {
-        require(app.buttons["tab-guides"], id: "tab-guides").tap()
-
-        let card = require(
-            app.buttons["contents-guide-card-us_ca_back_to_school"],
-            id: "contents-guide-card-us_ca_back_to_school",
-            timeout: 60
-        )
-        capture("width-guides")
-        if !card.isHittable {
-            app.swipeUp()
-        }
-        XCTAssertTrue(card.isHittable, "The back-to-school Guide card must be reachable")
-        card.tap()
-
-        require(
-            app.buttons["contents-guide-preview-confirm"],
-            id: "contents-guide-preview-confirm"
-        ).tap()
-
-        let child = require(
-            app.buttons.matching(
-                NSPredicate(format: "identifier BEGINSWITH %@", "contents-guide-child-")
-            ).firstMatch,
-            id: "contents-guide-child-<memberId>"
-        )
-        let memberId = String(child.identifier.dropFirst("contents-guide-child-".count))
-        XCTAssertFalse(child.isSelected, "No child may be selected before the tap")
-        child.tap()
-        // Selection and the birth date picker render in the same pass, so once the
-        // child reads as selected a missing birth date would already show the picker.
-        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: child)
-        wait(for: [selected], timeout: 60)
-        XCTAssertFalse(
-            app.descendants(matching: .any)["contents-birthdate-picker"].exists,
-            "The fixture child must already have the birth date this Guide anchors on"
-        )
-
-        let save = require(
-            app.buttons["contents-guide-assignment-save"],
-            id: "contents-guide-assignment-save"
-        )
-        waitUntilEnabled(save)
-        capture("flow-guide-assignment")
-        save.tap()
-
-        let confirmation = requireSaveConfirmation()
-        confirmation.tap()
-        XCTAssertTrue(
-            save.waitForNonExistence(timeout: 150),
-            "Confirming the save must close the Guide assignment step"
-        )
-
-        return BackToSchoolGuideContext(memberId: memberId)
-    }
-
-    /// The success alert mirrors one action into a button that contains a copy of
-    /// itself, so the inner node is the only tappable owner of the identifier.
-    func requireSaveConfirmation(timeout: TimeInterval = 150) -> XCUIElement {
-        let identifier = "contents-guide-save-confirm"
-        let inner = app.alerts.buttons
-            .matching(identifier: identifier)
-            .children(matching: .button)
-            .matching(identifier: identifier)
-        let appeared = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "count == 1"),
-            object: inner
-        )
-        guard XCTWaiter().wait(for: [appeared], timeout: timeout) == .completed else {
-            attachCurrentUIState(named: "missing-contents-guide-save-confirm")
-            XCTFail("One inner \(identifier) button must own the alert action; the tree is attached")
-            return app.buttons[identifier]
-        }
-        XCTAssertEqual(
-            inner.count,
-            1,
-            "The alert action must have exactly one inner element owning \(identifier)"
-        )
-        return inner.element
-    }
-
     func waitUntilEnabled(_ element: XCUIElement, timeout: TimeInterval = 60) {
         let ready = expectation(
             for: NSPredicate(format: "isEnabled == true"),
             evaluatedWith: element
         )
         wait(for: [ready], timeout: timeout)
-    }
-
-    func assertBackToSchoolTodoOnHome(
-        _ guide: BackToSchoolGuideContext,
-        previousTodoIds: [String]
-    ) {
-        require(app.buttons["tab-home"], id: "tab-home").tap()
-
-        let row = homeRow(withRowIdentifier: "todo-row-\(guide.firstTodoId)")
-        XCTAssertTrue(
-            row.waitForExistence(timeout: 300),
-            "The saved Guide Todo \(guide.firstTodoId) must appear on Home"
-        )
-        XCTAssertTrue(
-            row.label.contains("Check school supply list"),
-            "The saved Guide Todo must keep its item title, got: \(row.label)"
-        )
-        assertGuideWindow(guide)
-
-        for todoId in previousTodoIds {
-            let previous = homeRow(withRowIdentifier: "todo-row-\(todoId)")
-            XCTAssertTrue(
-                previous.waitForExistence(timeout: 150),
-                "The existing Todo \(todoId) must survive the Guide save"
-            )
-        }
-        capture("flow-guide-saved")
-    }
-
-    func assertGuideWindow(_ guide: BackToSchoolGuideContext) {
-        let expected = expectedBackToSchoolWindowLabel()
-        let element = dateText(of: guide.firstTodoId)
-        let settled = expectation(
-            for: NSPredicate(format: "label == %@", expected),
-            evaluatedWith: element
-        )
-        guard XCTWaiter.wait(for: [settled], timeout: 150) == .completed else {
-            attachCurrentUIState(named: "guide-window")
-            XCTFail("The saved Guide window '\(element.label)' must equal '\(expected)'")
-            return
-        }
-    }
-
-    func expectedBackToSchoolWindowLabel() -> String {
-        let calendar = uiCalendar()
-        let birth = calendar.date(from: DateComponents(year: 2021, month: 6, day: 15))!
-        let entryYear = calendar.component(.year, from: birth) + 6
-        let entry = calendar.date(from: DateComponents(year: entryYear, month: 9, day: 1))!
-        let start = calendar.date(byAdding: .month, value: -2, to: entry)!
-        let end = calendar.date(byAdding: .day, value: 21, to: start)!
-        let days = calendar.dateComponents([.day], from: start, to: end).day!
-        let monthFormatter = DateFormatter()
-        monthFormatter.locale = Locale(identifier: "en_US")
-        let month = monthFormatter.shortMonthSymbols[calendar.component(.month, from: start) - 1]
-        let day = calendar.component(.day, from: start)
-        let year = calendar.component(.year, from: start)
-        let prefix = year == calendar.component(.year, from: Date()) ? "" : "\(year). "
-        let duration = days % 7 == 0 ? "\(days / 7) weeks" : "\(days) days"
-        return "\(prefix)\(month) \(day), ~\(duration)"
-    }
-
-    /// The save confirmation shows once the guideCreate operation is queued, before the
-    /// server applies it, so the counts wait for the server to acknowledge the resubscribe.
-    func assertNoDuplicateBackToSchoolTodos(
-        _ guide: BackToSchoolGuideContext,
-        guideCreatesBeforeResubscribe: Int
-    ) throws {
-        waitForGuideCreates(acknowledged: guideCreatesBeforeResubscribe + 1, context: "resubscribe")
-        require(app.buttons["tab-home"], id: "tab-home").tap()
-        try assertSingleTodoRow(guide, itemId: guide.firstItemId)
-        try assertSingleTodoRow(guide, itemId: guide.lastItemId)
-        capture("flow-guide-resubscribed")
-    }
-
-    func assertSingleTodoRow(_ guide: BackToSchoolGuideContext, itemId: String) throws {
-        let todoId = guide.todoId(of: itemId)
-        let serverCopies = try UITestEmulator.pendingGuideTodoCount(
-            subscriptionId: guide.subscriptionId,
-            itemId: itemId
-        )
-        let rowId = "todo-row-\(todoId)"
-        let row = homeRow(withRowIdentifier: rowId)
-        XCTAssertTrue(row.waitForExistence(timeout: 300), "\(todoId) must still be on Home")
-        let homeCopies = app.descendants(matching: .any).matching(identifier: rowId).count
-        XCTAssertEqual(
-            [homeCopies, serverCopies],
-            [1, 1],
-            "Resubscribing must not duplicate \(todoId) (Home copies, pending server copies)"
-        )
-    }
-
-    func guideCreateCount() throws -> Int {
-        try UITestEmulator.operationStates(type: "guideCreate").count
-    }
-
-    /// Waits until the server has acknowledged `expected` guideCreate operations and none is queued.
-    func waitForGuideCreates(acknowledged expected: Int, context: String, timeout: TimeInterval = 300) {
-        let deadline = Date().addingTimeInterval(timeout)
-        var states: [String] = []
-        repeat {
-            states = (try? UITestEmulator.operationStates(type: "guideCreate")) ?? []
-            if states.filter({ $0 == "acknowledged" }).count >= expected, !states.contains("queued") { break }
-            Thread.sleep(forTimeInterval: 0.5)
-        } while Date() < deadline
-        XCTAssertFalse(states.contains("rejected"), "No guideCreate may be rejected (\(context)): \(states)")
-        XCTAssertGreaterThanOrEqual(
-            states.filter { $0 == "acknowledged" }.count, expected,
-            "The server must acknowledge \(expected) guideCreate operations before the \(context) counts: \(states)"
-        )
     }
 }

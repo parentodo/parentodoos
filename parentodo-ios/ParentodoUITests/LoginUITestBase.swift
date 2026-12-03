@@ -28,13 +28,10 @@ class LoginUITestBase: XCTestCase {
         app.launchArguments.append("--emulatorPortOffset=\(UITestEmulator.portOffset)")
         app.launchArguments.append("--resetAuth")
         app.launchArguments.append("--childBirthDate=2021/06/15")
-        // GuideLoader filters the bundled Guide catalog by Locale.current.region,
-        // so the US Guide this flow selects only exists when the host is US.
-        app.launchArguments.append(contentsOf: ["-AppleLocale", "en_US"])
         app.launch()
     }
 
-    // MARK: - Full Onboarding (Login → Child Profile → Guide Selection)
+    // MARK: - Full Onboarding (Login → Child Count → Child Profile)
 
     func assertExists(_ element: XCUIElement, timeout: TimeInterval, message: String) {
         if !element.waitForExistence(timeout: timeout) {
@@ -139,23 +136,6 @@ class LoginUITestBase: XCTestCase {
         XCTAssertTrue(profileNext.waitForExistence(timeout: 60))
         profileNext.tap()
 
-        let guideButton = app.buttons["onboarding-guide-us_ca_kindergarten_launch"]
-        if !guideButton.waitForExistence(timeout: 5) { // bound-ok: probe before a swipe, tap or tab switch; it runs to its end whenever the element is not on screen yet
-            app.swipeUp()
-        }
-        assertExists(guideButton, timeout: 60, message: "Kindergarten guide should appear")
-        guideButton.tap()
-
-        let guidePreviewConfirm = app.buttons["onboarding-guide-preview-confirm"]
-        XCTAssertTrue(guidePreviewConfirm.waitForExistence(timeout: 60))
-        XCTAssertTrue(app.buttons["onboarding-guide-preview-close"].exists)
-        guidePreviewConfirm.tap()
-
-        let guideNext = app.buttons["onboarding-guide-next"]
-        XCTAssertTrue(guideNext.waitForExistence(timeout: 60))
-        guideNext.tap()
-
-
         let tutorialNext = app.buttons["tutorial-next"]
         let tutorialStart = app.buttons["tutorial-start"]
         for _ in 0..<8 {
@@ -178,68 +158,6 @@ class LoginUITestBase: XCTestCase {
         }
     }
 
-    func assertGuideTodosVisibleOnHome() {
-        let todoRowPredicate = NSPredicate(format: "identifier BEGINSWITH %@", "todo-row-")
-        let firstTodoRow = app.descendants(matching: .any).matching(todoRowPredicate).firstMatch
-        for _ in 0..<4 {
-            if firstTodoRow.waitForExistence(timeout: 3) { // bound-ok: probe before a swipe, tap or tab switch; it runs to its end whenever the element is not on screen yet
-                return
-            }
-            app.swipeUp()
-        }
-
-        attachCurrentUIState(named: "home-guide-todos-missing")
-        let allLabels = app.staticTexts.allElementsBoundByIndex.map { $0.label }
-        XCTFail("Guide selection completed, but no Home todo rows were visible. Labels: \(allLabels)")
-    }
-    func verifyContentsGuidePreviewBoundary() throws {
-        let guidesTab = app.buttons["tab-guides"]
-        XCTAssertTrue(guidesTab.waitForExistence(timeout: 60), "Guides tab should be available")
-        guidesTab.tap()
-
-        let guideButton = app.buttons["contents-guide-card-us_ca_childcare_hunt"]
-        if !guideButton.waitForExistence(timeout: 5) { // bound-ok: probe before a swipe, tap or tab switch; it runs to its end whenever the element is not on screen yet
-            app.swipeUp()
-        }
-        XCTAssertTrue(guideButton.waitForExistence(timeout: 60), "Contents guide card should be available")
-        guideButton.tap()
-
-        let previewConfirm = app.buttons["contents-guide-preview-confirm"]
-        let previewCancel = app.buttons["contents-guide-preview-cancel"]
-        XCTAssertTrue(previewConfirm.waitForExistence(timeout: 60), "Contents Guide tap should open Todo title preview first")
-        XCTAssertTrue(
-            previewCancel.waitForExistence(timeout: 60),
-            "Contents preview should allow cancel before assignment"
-        )
-        XCTAssertFalse(
-            app.buttons["contents-guide-assignment-save"].waitForExistence(timeout: 0.5), // bound-ok: negative wait (expects absence, runs to the end)
-            "Save should not be available before preview confirmation"
-        )
-
-        previewCancel.tap()
-        XCTAssertTrue(
-            previewConfirm.waitForNonExistence(timeout: 60),
-            "Cancel should dismiss preview without entering assignment"
-        )
-        XCTAssertFalse(
-            app.buttons["contents-guide-assignment-save"].exists,
-            "Cancel must not enter the assignment step"
-        )
-
-        XCTAssertTrue(guideButton.waitForExistence(timeout: 60), "Guide card should be visible after cancel")
-        guideButton.tap()
-        XCTAssertTrue(previewConfirm.waitForExistence(timeout: 60), "Contents preview should reopen on Guide tap")
-        previewConfirm.tap()
-
-        XCTAssertTrue(
-            app.buttons["contents-guide-assignment-save"].waitForExistence(timeout: 60),
-            "Confirm should enter the existing child/date/save assignment step"
-        )
-        XCTAssertTrue(
-            app.buttons["contents-guide-assignment-close"].waitForExistence(timeout: 60),
-            "Assignment step should keep the existing close action"
-        )
-    }
     func dismissKeyboard(context: String) {
         guard app.keyboards.element.waitForExistence(timeout: 2) else { // bound-ok: optional step; absence is a valid path, so this wait runs to its end when the element is absent
             return

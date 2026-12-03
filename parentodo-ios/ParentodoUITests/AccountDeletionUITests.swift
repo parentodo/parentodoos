@@ -6,7 +6,11 @@ final class AccountDeletionUITests: LoginUITestBase {
     func testSoleParentDeletesAccountAndCannotSignInAgain() throws {
         try completeOnboardingToHome()
         let familyId = try XCTUnwrap(try documentIds("family").first, "onboarding must have created a family")
-        XCTAssertFalse(try documentIds("family/\(familyId)/todos").isEmpty, "the Guide must have given the family Todos")
+        XCTAssertFalse(
+            try documentIds("family/\(familyId)/members").isEmpty,
+            "onboarding must have created the family's Members"
+        )
+        XCTAssertTrue(try documentIds("family/\(familyId)/todos").isEmpty, "v1 onboarding creates no Todos")
 
         openDeleteAccountScreen()
         let confirm = app.buttons["account-deletion-confirm"]

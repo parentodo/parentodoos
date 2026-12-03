@@ -1,6 +1,6 @@
 ---
 name: verify-onboarding
-description: "Drive the Parentodo iOS onboarding journey on a simulator and prove it end to end: login, invite prompt, child count, child profile, Guide selection, completion, Home with Guide Todos. Use before calling an onboarding change verified, when reproducing an onboarding defect, or for /skill:verify-onboarding."
+description: "Drive the Parentodo iOS onboarding journey on a simulator and prove it end to end: login, invite prompt, child count, child profile, completion, tutorial, and an empty Home. Use before calling an onboarding change verified, when reproducing an onboarding defect, or for /skill:verify-onboarding."
 user-invocable: true
 ---
 
@@ -8,7 +8,7 @@ user-invocable: true
 
 This skill drives the real app through the onboarding flow on a simulator and leaves evidence a reviewer can read. It wraps the repo's own UI harness (`ParentodoUITests`) instead of inventing a second one. Read the feature map before driving a path other than the default journey.
 
-Scope: the onboarding flow that starts right after sign-in (`Sources/Views/Onboarding/`, `OnboardingFlowViewModel`). Login itself is exercised as the entry step. Tutorial, ATT and Home appear only as journey endpoints.
+Scope: the onboarding flow that starts right after sign-in (`Sources/Views/Onboarding/`, `OnboardingFlowViewModel`). Onboarding ends at the last child profile, so v1 has no Guide selection step. Login itself is exercised as the entry step. Tutorial and Home appear only as journey endpoints.
 
 ## Launch
 
@@ -55,7 +55,7 @@ app.launchArguments += [
 ]
 ```
 
-`UITestEmulator.resetAndSeed()` runs in `setUpWithError`. It clears Auth accounts and Firestore documents over REST, creates `test@test.com` / `test1234`, and PATCHes the Guide document `guides/us_ca_kindergarten_launch` with one `pre_event_countdown` todo. That seed is why a Guide tile exists at all in a wiped emulator.
+`UITestEmulator.resetAndSeed()` runs in `setUpWithError`. It clears Auth accounts and Firestore documents over REST, creates `test@test.com` / `test1234`, and PATCHes the Guide document `guides/us_ca_kindergarten_launch` with one `pre_event_countdown` todo. v1 onboarding never reads that catalog, but the legacy-Todo fixture and the end-to-end journey still seed from it.
 
 Stable handles, by screen.
 
@@ -65,10 +65,9 @@ Stable handles, by screen.
 | Invite code | `onboarding-invite-code`, `onboarding-invite-code-submit`, `onboarding-invite-code-error` |
 | Child count | `onboarding-child-count-single`, `-twins`, `-two_kids`, `-more`, `onboarding-child-count-stepper`, `onboarding-parent-name`, `dual-next` |
 | Child profile | `onboarding-child-name`, `onboarding-child-gender-boy`/`-girl`/`-unknown`, `onboarding-child-status-<id>`, `onboarding-child-date`, `onboarding-child-date-choose`, `onboarding-child-date-done`, `onboarding-child-profile-error`, `dual-next` |
-| Guide selection | `onboarding-guide-<guideId>`, `onboarding-guide-toggle-<guideId>`, `onboarding-guide-preview-confirm`, `onboarding-guide-preview-close`, `onboarding-guide-next`, `onboarding-guides-empty`, `onboarding-guide-selection-summary` |
 | Completion | `onboarding-completion-continue` |
 | Tutorial | `tutorial-next`, `tutorial-start` |
-| Home endpoint | `tab-home`, `todo-row-<id>` |
+| Home endpoint | `tab-home`, `home-empty-state`, `todo-row-<id>` |
 
 The command for a single journey, after the launch sequence is already up. The wrapper takes the UI lock, prepares the simulator, and fails a run that executed zero tests.
 
@@ -77,7 +76,7 @@ The command for a single journey, after the launch sequence is already up. The w
   -destination "platform=iOS Simulator,id=$PARENTODO_SIMULATOR_ID" \
   -derivedDataPath <checkout derived data> \
   -enableCodeCoverage NO -resultBundlePath /tmp/run.xcresult \
-  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle \
+  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingThenTodoLifecycle \
   -parallel-testing-enabled NO -- CODE_SIGN_IDENTITY=-
 ```
 
@@ -93,7 +92,7 @@ Default location is `/tmp/parentodo-onboarding-verify/<UTC timestamp>/`. Overrid
 | `test-summary.json` | `totalTestCount`, `passedTests`, `failedTests` from the xcresult |
 | `xcodebuild.log` | the drive itself, including each `Test Case ... passed` line |
 | `attachments/` | screenshots and the accessibility tree the harness attached |
-| `firestore/family.json`, `members.json`, `todos.json`, `users.json` | the side effects: the family document, the parent member, the child member, the Guide Todos, `onboarded: true` |
+| `firestore/family.json`, `members.json`, `todos.json`, `users.json` | the side effects: the family document, the parent member, the child member, no Todos (`todos.json` is empty), `onboarded: true` |
 | `onboarding.mp4` | the whole drive recorded from the simulator display, from app launch to the Home screen |
 | `run.xcresult` | the raw bundle, re-exportable |
 
@@ -122,7 +121,7 @@ Proof standards.
 ./scripts/verify-onboarding.sh run [--test <Class>/<method>] [--evidence <dir>] [--keep-emulators]
 ```
 
-`--test` selects one XCUITest case inside `ParentodoUITests`, for example `UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle`. Exit codes: 0 pass, 1 the drive failed, 2 refused before driving, 3 internal error.
+`--test` selects one XCUITest case inside `ParentodoUITests`, for example `UserFlowUITests/testSignupOnboardingThenTodoLifecycle`. Exit codes: 0 pass, 1 the drive failed, 2 refused before driving, 3 internal error.
 
 It reads `PARENTODO_SIMULATOR_ID` when set and otherwise takes the one simulator named `iPhone 12` (`scripts/build/ui-test-simulator.js select`). UI tests run only on iPhone 12-type or iPhone Duo simulators.
 
@@ -138,8 +137,7 @@ It reads `PARENTODO_SIMULATOR_ID` when set and otherwise takes the one simulator
 - `-resultBundlePath` must not exist. A leftover bundle fails the run in about 10 seconds with exit 64, before any test starts.
 - `-only-testing` filters execution, not compilation. One broken unit-test file blocks this drive too.
 - The child birthday comes from the launch argument `--childBirthDate=2021/06/15`, and the child profile date picker still needs `onboarding-child-date-done` confirmed before Next works.
-- `dual-next` on child count is disabled until a count is chosen. `onboarding-guide-next` on Guide selection is disabled until at least one Guide is confirmed.
-- The Guide preview is a gate, not a detail sheet. `onboarding-guide-preview-confirm` must be tapped before `onboarding-guide-next` accepts the selection, and `onboarding-guide-preview-close` must leave the selection unchanged.
+- `dual-next` on child count is disabled until a count is chosen.
 - Do not assert on English copy. The simulator language decides the strings, and the copy lives in `Onboarding.xcstrings`.
 - One `xcodebuild` per derived data path. Two runs sharing a path block on `build.db`. The doctor names the holder.
 - The machine may be shared with another session. A full drive is a machine owner, so check `ps -ww -axo pid=,command= | grep '[x]codebuild'` before starting.

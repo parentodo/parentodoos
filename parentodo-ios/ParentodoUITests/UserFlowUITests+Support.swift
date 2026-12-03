@@ -164,18 +164,6 @@ extension UserFlowUITests {
         return calendar
     }
 
-    func firstEnabledRow() throws -> XCUIElement {
-        let rows = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "todo-row-"))
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 150), "A Home todo row is required")
-        let enabled = expectation(
-            for: NSPredicate(format: "isEnabled == true"),
-            evaluatedWith: rows.firstMatch
-        )
-        wait(for: [enabled], timeout: 150)
-        return rows.firstMatch
-    }
-
     func settledFrame(of element: XCUIElement) -> CGRect {
         var last = element.frame
         for _ in 0..<20 {

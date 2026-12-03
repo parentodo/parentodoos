@@ -32,7 +32,7 @@ test("refuses raw xcodebuild hidden behind wrappers, env, cd and remote shells",
 
 test("allows the wrappers and read-only xcodebuild queries", () => {
   for (const command of [
-    "scripts/build/xcodebuild-test.sh check -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle",
+    "scripts/build/xcodebuild-test.sh check -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingThenTodoLifecycle",
     "~/.local/bin/buildslot scripts/build/xcodebuild-test.sh test -derivedDataPath /tmp/dd -destination 'platform=iOS Simulator,id=X' -only-testing:ParentodoTests/A",
     "~/.local/bin/buildslot ./scripts/local-build.sh --phase unit",
     "scripts/build/xcodebuild-isolated.sh build -scheme Parentodo",

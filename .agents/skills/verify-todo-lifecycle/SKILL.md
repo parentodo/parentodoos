@@ -1,6 +1,6 @@
 ---
 name: verify-todo-lifecycle
-description: "Drive the Parentodo daily Todo loop on a simulator and prove it against the emulator's Firestore: open a Guide Todo, complete it, and assert the server recorded it as done. Undo has no UI test today. Use before calling Todo completion or the Home pending list verified, when reproducing a lifecycle defect, or for /skill:verify-todo-lifecycle."
+description: "Drive the Parentodo daily Todo loop on a simulator and prove it against the emulator's Firestore: open a seeded legacy Guide Todo, complete it, and assert the server recorded it as done. Undo has no UI test today. Use before calling Todo completion or the Home pending list verified, when reproducing a lifecycle defect, or for /skill:verify-todo-lifecycle."
 user-invocable: true
 ---
 
@@ -10,7 +10,7 @@ The parent-facing promise this check guards has two halves. Completing a Todo re
 
 The tap sequence is not proof. Completion is a queued operation drained by the client-side status transition in `TodoRepositoryClientLifecycle.swift`, so the row can leave the list while the document never changes. The custom-Todo defect on 2026-11-07 had that shape, which is why this run reads the document, not only the screen.
 
-Scope: Home pending list, row expansion, Complete, the completion date sheet, the server transition, the undo toast, and the return to pending. Onboarding runs only as the road to Home; its own proof lives in `verify-onboarding`.
+Scope: Home pending list, row expansion, Complete, the completion date sheet, the server transition, the undo toast, and the return to pending. Onboarding runs only as the road to an empty Home; v1 onboarding creates no Todos, so the drive seeds a legacy Guide subscription and two Guide Todos before it completes one. Onboarding's own proof lives in `verify-onboarding`.
 
 ## Launch
 
@@ -22,7 +22,7 @@ Start from a checkout, never a copied tree. Emulator suite on the default ports,
 
 That command hands the launch sequence to `verify-onboarding.sh`, which copies the gitignored Firebase plist, runs `xcodegen`, starts an emulator suite it owns, wipes Firestore and Auth, resets the simulator Keychain, records the screen, captures evidence, and stops the suite it started.
 
-Ready means the drive reaches Home with at least one Guide Todo row. `UITestEmulator.resetAndSeed()` seeds a `guides/us_ca_kindergarten_launch` document so the Guide tile exists, and confirming that Guide in onboarding creates its Todos; the 2026-11-08 run produced eight. The drive completes the first row, so eight or one both work. A process answering on the simulator is not ready.
+Ready means onboarding has reached an empty Home and `UITestEmulator.seedLegacyGuideTodos()` has written the subscription and two Guide Todos. v1 onboarding creates no Todos, so the drive seeds them over the emulator REST API. The drive completes the first seeded row. A process answering on the simulator is not ready.
 
 ## Doctor
 
@@ -45,7 +45,7 @@ The harness is `parentodo-ios/ParentodoUITests/UserFlowUITests.swift`, on the sa
   -destination "platform=iOS Simulator,id=$PARENTODO_SIMULATOR_ID" \
   -derivedDataPath <checkout derived data> \
   -enableCodeCoverage NO -resultBundlePath /tmp/run.xcresult \
-  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle \
+  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingThenTodoLifecycle \
   -parallel-testing-enabled NO -- CODE_SIGN_IDENTITY=-
 ```
 
@@ -116,7 +116,7 @@ The app's important features are split across five project-local checks. Pick by
 
 | Important feature | Check | What it proves |
 |---|---|---|
-| Onboarding: login, invite prompt, child profile, Guide selection, Home | `verify-onboarding` | The journey plus the family, member, and Guide Todo documents |
+| Onboarding: login, invite prompt, child profile, empty Home | `verify-onboarding` | The journey plus the family and member documents; v1 onboarding creates no Todos |
 | Todo complete, Home pending list | this skill | The server records the completion (undo is not covered) |
 | Custom Todo creation and delete against a deployed project | `verify-custom-todo` | Resolver receipt, pinned intent, no orphan receipt, no permission write failure |
 | Notification scheduling and reschedule ordering | `formal-scheduler` | TLA+ invariants over every interleaving of the coordinator |
@@ -137,6 +137,7 @@ A change that touches more than one row runs more than one check. None of them s
 - `-resultBundlePath` must not exist. A leftover bundle fails the run in about 10 seconds with exit 64.
 - `simctl io recordVideo` finalizes the mp4 only on SIGINT. The inherited script sends SIGINT and fails the verdict below 100 KiB.
 - A Todo created outside the run is gone after the wipe, so never assert on a document you saw only in an earlier run.
+- The two Guide Todos are seeded over the REST API after onboarding. A missing row means the seed failed or the listener did not deliver it, not that the app lost the Todo.
 
 ## Coverage record
 

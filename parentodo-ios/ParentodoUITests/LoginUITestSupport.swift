@@ -186,7 +186,7 @@ enum UITestEmulator {
         return fields
     }
 
-    private static func civilDay(offset: Int) -> String {
+    static func civilDay(offset: Int) -> String {
         let date = Calendar.current.date(byAdding: .day, value: offset, to: Date()) ?? Date()
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -234,7 +234,7 @@ enum UITestEmulator {
         }
     }
 
-    private static func lastSegment(of path: String) -> String {
+    static func lastSegment(of path: String) -> String {
         path.components(separatedBy: "/").last ?? path
     }
 
@@ -243,7 +243,7 @@ enum UITestEmulator {
         return body["documents"] as? [[String: Any]] ?? []
     }
 
-    private static func patchDocument(_ path: String, fields: [String: Any]) throws {
+    static func patchDocument(_ path: String, fields: [String: Any]) throws {
         _ = try documentRequest(method: "PATCH", path: path, body: ["fields": fields])
     }
 

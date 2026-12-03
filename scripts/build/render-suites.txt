@@ -8,7 +8,7 @@
 # and model). A group runs when its key cannot be computed, including when one
 # of its suites is not declared in a file under the group's inputs.
 #
-# `render` 그룹: 일본어 화면 캡처 suite 와 펠트 표면 렌더 suite 12개. 입력은 `parentodo-ios/Parentodo/`(앱 소스 전체와
+# `render` 그룹: 일본어 화면 캡처 suite 와 펠트 표면 렌더 suite 11개. 입력은 `parentodo-ios/Parentodo/`(앱 소스 전체와
 # 폰트·에셋·String Catalog·가이드), `parentodo-ios/ParentodoTests/`(suite·헬퍼·mock), `project.yml`,
 # `Parentodo.xctestplan` 이다. 캡처 suite 는 Store·Models·ViewModels·App 코드를 거쳐 실제 화면을 그리므로 DS·View 만
 # 입력으로 두면 안 된다(M4 리뷰에서 `FamilyDataStore+Presentation.swift` 의 `displayTitle(for:)` 를 바꿔도 키가
@@ -18,7 +18,7 @@
 # 결정(2026-11-17)에 따라 펠트 코드가 바뀔 때만 돈다. 입력은 `DesignSystem/Components/Felt*.swift`(래스터라이저·타일
 # 캐시·`FeltPrewarm` 포함), 펠트를 표면에 그리는 `DSSurface*.swift`(`DSSurface+Paint` → `FeltBackdrop`), 테스트 파일
 # 자체, `project.yml`, `Parentodo.xctestplan` 이다. 테스트 화면이 그리는 다른 DS 컴포넌트(`DSCard`, `DSListRow`,
-# `DSChip`, `DSButton`)는 이 결정에 따라 입력이 아니다. 펠트가 아닌 앱 수정은 이 테스트만 건너뛰고 나머지 12개는 돌린다.
+# `DSChip`, `DSButton`)는 이 결정에 따라 입력이 아니다. 펠트가 아닌 앱 수정은 이 테스트만 건너뛰고 나머지 11개는 돌린다.
 #
 # 결정(2026-11-22, 소유자): `felt-scroll` 그룹은 기본으로 꺼 둔다. 이 테스트에 시간을 쓰지 않으려는 의도적 범위 축소이며
 # 고친 것이 아니다. 테스트 코드는 그대로 두고 `lib/render-skip.sh` 가 항상 -skip-testing 을 붙인다. 로그에 한 줄로 알린다.
@@ -38,7 +38,6 @@ group render
 # Japanese screens captured at full size (ja_JP locale, run on the Duo).
 suite DesignCaptureRenderTests
 suite HomeDesignCaptureRenderTests
-suite GuideDesignCaptureRenderTests
 suite StatusDesignCaptureRenderTests
 suite SettingDesignCaptureRenderTests
 suite HomeDialogCaptureRenderTests

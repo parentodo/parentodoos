@@ -6,7 +6,7 @@ This directory is the maintained source for verifying what a parent does with a 
 
 - Launch the app with `--useEmulators`, `--emulatorPortOffset=0`, `--resetAuth` and `--childBirthDate=2021/06/15`, which `LoginUITestBase` does.
 - Run the Firebase emulator suite on 9099/8080/5001, owned by this checkout (`scripts/dev/emulator-lib.sh`), with functions loaded. Completion is drained by the client-side status transition in `TodoRepositoryClientLifecycle.swift`.
-- Wipe Firestore and Auth before every run. `UITestEmulator.resetAndSeed()` seeds `guides/us_ca_kindergarten_launch`, and confirming that Guide creates its Todos; the 2026-11-08 run created eight.
+- Wipe Firestore and Auth before every run. v1 onboarding creates no Todos; after it reaches Home, `UITestEmulator.seedLegacyGuideTodos()` writes one legacy Guide subscription and two pending Guide Todos.
 - Sign in as `test@test.com` / `test1234`.
 - Use `scripts/verify-todo-lifecycle.sh run` so launch, drive, evidence and cleanup run as one owned sequence.
 

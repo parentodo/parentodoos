@@ -1,12 +1,12 @@
 import XCTest
 
 extension UserFlowUITests {
-    static let tabIds = ["tab-home", "tab-guides", "tab-status", "tab-settings"]
+    static let tabIds = ["tab-home", "tab-status", "tab-settings"]
 
-    /// The region the system tab bar covers. All four tab buttons must be present and hittable,
+    /// The region the system tab bar covers. All three tab buttons must be present and hittable,
     /// so the check cannot pass on an empty query. iPhone exposes the bar as a TabBar whose frame
     /// also covers the home indicator strip below the items; iPhone Duo puts its side bar in a
-    /// full-screen Toolbar, so there the four buttons bound the bar.
+    /// full-screen Toolbar, so there the three buttons bound the bar.
     func tabBarRegion() -> CGRect {
         let items = Self.tabIds.map { id in
             let item = require(app.buttons[id], id: id)
@@ -31,9 +31,9 @@ extension UserFlowUITests {
     /// is up, a tap where a tab was must not switch tabs, and the bar must return on cancel.
     func assertRootDialogHidesTabBar(openWith trigger: XCUIElement, cancelId: String) {
         _ = tabBarRegion()
-        let guides = app.buttons["tab-guides"].frame
-        let guidesPoint = app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: guides.midX, dy: guides.midY))
+        let status = app.buttons["tab-status"].frame
+        let statusPoint = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: status.midX, dy: status.midY))
 
         trigger.tap()
         let cancel = require(app.buttons[cancelId], id: cancelId)
@@ -49,8 +49,8 @@ extension UserFlowUITests {
         }
         attachCurrentUIState(named: "root-dialog-up")
 
-        guidesPoint.tap()
-        XCTAssertTrue(cancel.isHittable, "A tap where the Guides tab was must leave the dialog up")
+        statusPoint.tap()
+        XCTAssertTrue(cancel.isHittable, "A tap where the Status tab was must leave the dialog up")
 
         cancel.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 60), "Cancel must close the dialog")

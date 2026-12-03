@@ -89,14 +89,14 @@ xcrun simctl openurl booted "https://parentodo-4e4c6.firebaseapp.com/__/auth/act
 
 ## 온보딩/Auth UI 테스트 안정화 체크리스트
 
-온보딩 전체 플로우(`UserFlowUITests.testSignupOnboardingGuideThenTodoLifecycle`)는 Firebase Auth + Firestore
+온보딩 전체 플로우(`UserFlowUITests.testSignupOnboardingThenTodoLifecycle`)는 Firebase Auth + Firestore
 에뮬레이터와 iOS Keychain을 모두 사용한다. 다음 규칙을 어기면 `Send sign-in link`
 또는 `Continue` 이후 화면이 안 넘어간 것처럼 보이지만, 실제로는 로그인 오류 상태에
 머무른다.
 
 1. **접근성 식별자로 조작한다.** AXe/XCUITest는 좌표가 아니라
    `login-send-link-button`, `login-password-fallback-button`,
-   `login-password-continue-button`, `dual-next`, `onboarding-guide-next` 같은
+   `login-password-continue-button`, `dual-next`, `onboarding-child-gender-boy` 같은
    `accessibilityIdentifier`를 우선 사용한다. 좌표 탭은 접근성 트리가 비어 있는
    환경에서의 임시 수동 우회일 뿐, 검증 증거로 취급하지 않는다.
 2. **UI Auth 패스는 simulator signing + Keychain reset이 필요하다.**
@@ -134,7 +134,7 @@ xcodebuild test -project Parentodo.xcodeproj -scheme Parentodo \
   -derivedDataPath /tmp/wt-operations \
   -clonedSourcePackagesDirPath /private/tmp/parentodo-derived/SourcePackages \
   -skipPackageUpdates \
-  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle \
+  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingThenTodoLifecycle \
   DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
   CODE_SIGN_STYLE=Automatic \
   CODE_SIGN_IDENTITY='Apple Development'

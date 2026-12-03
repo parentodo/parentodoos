@@ -1412,5 +1412,12 @@
     "to": "js: --stamp refuses A/A but stamps A/B, and refuses a dirty tree, a non-ancestor and a failing check",
     "reason": "The review accepted A -> B as the stricter tightening, so --stamp requires only the head plan to be B.",
     "commit": "59be988e1c9f035d725da4fa2bfd297161a30e17"
+  },
+  {
+    "file": "parentodo-ios/ParentodoUITests/UserFlowUITests.swift",
+    "from": "testSignupOnboardingGuideThenTodoLifecycle",
+    "to": "testSignupOnboardingThenTodoLifecycle",
+    "reason": "S5 removes the Guide step and the Guide lifecycle stages from the journey, so the test now proves v1 onboarding followed by a seeded legacy Guide Todo.",
+    "commit": "0000000"
   }
 ]
