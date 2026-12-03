@@ -27,10 +27,14 @@ const gateRecord = require("./lib/gate-stamp.js");
 const INTEGRATION = "dev/build";
 const TIER_TOOL = "scripts/verify/risk-tier.js";
 const SHORT = ["t0", "t1", "t2"];
-const KINDS = [...SHORT, "design", "full", "calendar"];
+// A harness landing is the shadow gate of the harness track. It has no GATES rows yet (the later migration adds them),
+// so a plan for it runs none; its stamp is range-bound like a short one, refs/gates/harness/<tree>/<base>.
+const KINDS = [...SHORT, "design", "full", "calendar", "harness"];
+const RANGE_BOUND = SHORT.concat("harness");
 // The kinds a stamp of each gate must name: risk-tier.js COVERS, spelled here so this file needs no copy of the tier
 // tool to answer it (the base plan carries the same answer in ACCEPTS=; this table is for a raise and for land-ff).
-const ACCEPTS = { t0: SHORT.concat("full", "calendar"), t1: ["t1", "t2", "full", "calendar"], t2: ["t2", "full", "calendar"], design: ["design", "full", "calendar"], full: ["full", "calendar"], calendar: ["calendar"] };
+// harness has no risk-tier.js COVERS row until the migration; a harness stamp covers only a harness gate.
+const ACCEPTS = { t0: SHORT.concat("full", "calendar"), t1: ["t1", "t2", "full", "calendar"], t2: ["t2", "full", "calendar"], design: ["design", "full", "calendar"], full: ["full", "calendar"], calendar: ["calendar"], harness: ["harness"] };
 
 function git(cwd, args, allowFail = false, env = process.env) {
   const result = spawnSync("git", args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -86,11 +90,12 @@ function raiseForDocs(cwd, base, head, plan) {
 // What base..head needs. Anything the base's tool does not say stays at the full gate.
 function planOf(cwd, base, head) {
   const { lines, why } = basePlan(cwd, base, head);
-  const plan = { tier: "T3", gate: "full", accepts: ["full"], reason: why, steps: [], where: "", empty: false, lines: [] };
+  const plan = { tier: "T3", gate: "full", track: "A", accepts: ["full"], reason: why, steps: [], where: "", empty: false, lines: [] };
   for (const line of lines) {
     plan.lines.push(line);
     const value = line.slice(line.indexOf("=") + 1);
     if (line.startsWith("TIER=")) plan.tier = value;
+    else if (line.startsWith("TRACK=")) plan.track = value;
     else if (line.startsWith("GATE=") && KINDS.includes(value)) plan.gate = value;
     else if (line.startsWith("ACCEPTS=")) plan.accepts = value.split(",").filter((kind) => KINDS.includes(kind));
     else if (line.startsWith("REASON=")) plan.reason = value;
@@ -98,7 +103,8 @@ function planOf(cwd, base, head) {
     else if (line.startsWith("STEP=")) plan.steps.push(value);
     else if (line.startsWith("HIT=") && !plan.where) plan.where = value.slice(0, value.lastIndexOf(" "));
   }
-  if (!SHORT.includes(plan.gate)) plan.steps = GATES[plan.gate];
+  // A base tool before TRACK prints none; A keeps the old admission behavior for every product landing.
+  if (!SHORT.includes(plan.gate)) plan.steps = GATES[plan.gate] || [];
   plan.empty = plan.empty && plan.tier === "T0";
   if (!plan.empty) raiseForDocs(cwd, base, head, plan);
   // A row whose paths the range leaves untouched falls out of the plan: its inputs, and so its verdict, are what an
@@ -107,7 +113,7 @@ function planOf(cwd, base, head) {
   return plan;
 }
 
-const stampRef = (kind, tree, base) => "refs/gates/" + kind + "/" + tree + (SHORT.includes(kind) ? "/" + base : "");
+const stampRef = (kind, tree, base) => "refs/gates/" + kind + "/" + tree + (RANGE_BOUND.includes(kind) ? "/" + base : "");
 // A ref on its own is no stamp: gate-stamp.js reads "stamp" only for the annotated tag the gate wrote for this exact
 // ref, "foreign" for anything else, and "none" under MERGE_GATE (a gate row trusts no stamp). rev-parse would also
 // find a branch named refs/gates/<tier>/<tree> (refs/heads/refs/gates/...), which anyone can make.
@@ -117,7 +123,7 @@ const covered = (cwd, kinds, tree, base) => kinds.some((kind) => gateRecord.stat
 function recordStamp(cwd, kind, base) {
   if (!KINDS.includes(kind)) throw new Error("merge-gate.js: '" + kind + "' is not a gate kind (" + KINDS.join(", ") + ")");
   const ref = stampRef(kind, treeOf(cwd, "HEAD"), base);
-  if (!gateRecord.write(cwd, ref)) throw new Error("the gate record " + ref + " could not be written");
+  if (!gateRecord.write(cwd, ref, "HEAD", kind === "harness" ? "B" : "A")) throw new Error("the gate record " + ref + " could not be written");
   return ref;
 }
 
@@ -291,7 +297,7 @@ function checkPush(cwd, env = process.env) {
   return [...out];
 }
 
-module.exports = { checkStaged, checkPush, recordStamp, covered, gatePassed, SHORT, ACCEPTS };
+module.exports = { checkStaged, checkPush, planOf, recordStamp, covered, gatePassed, SHORT, KINDS, ACCEPTS };
 
 if (require.main === module) {
   const [mode, arg, head = "HEAD"] = process.argv.slice(2);

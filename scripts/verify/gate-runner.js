@@ -37,9 +37,10 @@ function sh(cwd, cmd, args, env = process.env) {
 }
 
 function parsePlan(text) {
-  const plan = { tier: null, gate: null, base: null, reasons: [], steps: [], after: {} };
+  const plan = { tier: null, gate: null, track: null, base: null, reasons: [], steps: [], after: {} };
   for (const line of text.split("\n")) {
     if (line.startsWith("TIER=")) plan.tier = line.slice(5);
+    else if (line.startsWith("TRACK=")) plan.track = line.slice(6);
     else if (line.startsWith("GATE=")) plan.gate = line.slice(5);
     else if (line.startsWith("BASE=")) plan.base = line.slice(5);
     else if (line.startsWith("REASON=")) plan.reasons.push(line.slice(7));

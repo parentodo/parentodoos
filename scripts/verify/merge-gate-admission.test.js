@@ -13,8 +13,9 @@ const { git, here, GATE, stamp, repoWithLane } = require("./lib/merge-gate-harne
 // The gate keeps its own ACCEPTS table so land-ff and raiseForDocs need no copy of the tier tool. Pin it to the tool's
 // COVERS so the two cannot drift: an edit to one alone must go red here.
 test("the gate's ACCEPTS table matches risk-tier.js COVERS for every kind", () => {
-  assert.deepEqual(Object.keys(ACCEPTS).sort(), Object.keys(tool.COVERS).sort());
+  assert.deepEqual(Object.keys(ACCEPTS).filter((kind) => kind !== "harness").sort(), Object.keys(tool.COVERS).sort());
   for (const kind of Object.keys(tool.COVERS)) assert.deepEqual(ACCEPTS[kind], tool.accepts(kind), kind);
+  assert.deepEqual(ACCEPTS.harness, ["harness"]);
 });
 
 // Admission: how a path's tier follows the symlinks that reach it (diff-risk.js), and what counts as a gate stamp
