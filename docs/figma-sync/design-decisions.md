@@ -22,15 +22,15 @@ Figma 가 정의하지 않았거나, 정의했지만 그대로 적용할 수 없
 | D-11 | 성별 선택지 | 코드와 불일치 (2026-11-15) | 세그먼트 UI 는 Figma 형태, 항목은 기존 두 값 | [D-11-gender-options.md](decisions/D-11-gender-options.md) |
 | D-12 | 출생/출산예정 컨트롤 | 채택 | 출생·출산예정 컨트롤 유지, 세그먼트 스타일 재사용 | [D-12-birth-due-date-control.md](decisions/D-12-birth-due-date-control.md) |
 | D-13 | 부모 프로필 변형 | 채택 | 부모 프로필 화면은 이번 범위에서 만들지 않음 | [D-13-parent-profile-variants.md](decisions/D-13-parent-profile-variants.md) |
-| D-14 | 가이드 상세 히어로 이미지 | 코드와 불일치 (2026-11-15) | 가이드 히어로 이미지는 이번 범위에서 제외 | [D-14-guide-hero-image.md](decisions/D-14-guide-hero-image.md) |
-| D-15 | 콘텐츠 화면의 가이드 개수 | 채택 | 카드 디자인은 Figma, 개수는 데이터에 맡김 | [D-15-content-guide-count.md](decisions/D-15-content-guide-count.md) |
+| D-14 | 가이드 상세 히어로 이미지 | v1 보류 (2026-12-03) | 가이드 히어로 이미지는 이번 범위에서 제외 | [D-14-guide-hero-image.md](decisions/D-14-guide-hero-image.md) |
+| D-15 | 콘텐츠 화면의 가이드 개수 | v1 보류 (2026-12-03) | 카드 디자인은 Figma, 개수는 데이터에 맡김 | [D-15-content-guide-count.md](decisions/D-15-content-guide-count.md) |
 | D-16 | 출시 시점 | 채택 | 개편 완료와 게이트 통과 전까지 TestFlight 업로드 안 함 | [D-16-release-timing.md](decisions/D-16-release-timing.md) |
 | D-17 | 온보딩 단계 표시 제거 | 채택 | 단계 표시 제거, 뒤로 가기는 원형 버튼으로 대체 | [D-17-onboarding-step-indicator.md](decisions/D-17-onboarding-step-indicator.md) |
 | D-18 | 탭바 다크 모드 | 대체됨 (D-21) | 탭바 색을 trait 클로저로 넘겨 다크 모드 대응 | [D-18-tabbar-dark-mode.md](decisions/D-18-tabbar-dark-mode.md) |
-| D-19 | 가이드 타일 아이콘 글리프 누락 | 보류 | 가이드 타일 글리프 누락, 원인 미확정으로 보류 | [D-19-guide-tile-icon-glyph.md](decisions/D-19-guide-tile-icon-glyph.md) |
+| D-19 | 가이드 타일 아이콘 글리프 누락 | v1 보류 (2026-12-03) | 가이드 타일 글리프 누락, 원인 미확정으로 보류 | [D-19-guide-tile-icon-glyph.md](decisions/D-19-guide-tile-icon-glyph.md) |
 | D-20 | 릴리스 영수증은 만들지 않는다 | 채택 | 릴리스 영수증을 만들지 않고 외부 파이프라인에 맡김 | [D-20-no-release-receipt.md](decisions/D-20-no-release-receipt.md) |
 | D-21 | 다크 모드 제거 | 채택 | `UIUserInterfaceStyle = Light` 로 앱 전체 라이트 고정 | [D-21-remove-dark-mode.md](decisions/D-21-remove-dark-mode.md) |
-| D-22 | Activity 탭과 activity 데이터 제거 | 채택 | Activity 탭과 activity 데이터, 서버 경로 제거 | [D-22-remove-activity-tab.md](decisions/D-22-remove-activity-tab.md) |
+| D-22 | Activity 탭과 activity 데이터 제거 | v1 보류 (2026-12-03) | Activity 탭과 activity 데이터, 서버 경로 제거 | [D-22-remove-activity-tab.md](decisions/D-22-remove-activity-tab.md) |
 | D-23 | 로그인 화면: 전면 히어로 + 하단 시트 | 채택 | 로그인에 전면 히어로와 하단 시트 적용 | [D-23-login-hero-bottom-sheet.md](decisions/D-23-login-hero-bottom-sheet.md) |
 | D-24 | 증가 대비(Increased Contrast) 로그인 표면 미지원 (보류) | 보류 | 증가 대비 로그인 표면은 토큰 작업으로 분리해 보류 | [D-24-increased-contrast-login.md](decisions/D-24-increased-contrast-login.md) |
 | D-25 | 비활성 주 행동 버튼의 대비 | 채택 | 비활성 주 행동 캡슐은 회색 채움과 `#666666` 라벨 | [D-25-disabled-primary-action-contrast.md](decisions/D-25-disabled-primary-action-contrast.md) |
@@ -45,3 +45,4 @@ Figma 가 정의하지 않았거나, 정의했지만 그대로 적용할 수 없
 | D-34 | 입력 행 테두리 대비 | 채택 | `#F7F7F7` 펠트 테두리 유지, 라벨·플레이스홀더 필수, 1.4.11 차이 기록 | [D-34-input-outline-contrast.md](decisions/D-34-input-outline-contrast.md) |
 | D-35 | 누름 상태 강조 라벨의 대비 | 채택 | 누름 상태 `#C5031A` 4.36:1 허용 (일시 상태) | [D-35-pressed-accent-label.md](decisions/D-35-pressed-accent-label.md) |
 | D-36 | 시스템 탭바로 되돌림 | 채택 | 메인 탭바는 시스템 `TabView` 탭바(Liquid Glass), 라벨 표시, D-32 대체 | [D-36-system-tab-bar.md](decisions/D-36-system-tab-bar.md) |
+| D-37 | Guide 기능 v1 보류 | 채택 | v1 Figma는 기본 모드 화면만, Guide 화면은 삭제 | [D-37-guide-parked-v1.md](decisions/D-37-guide-parked-v1.md) |
