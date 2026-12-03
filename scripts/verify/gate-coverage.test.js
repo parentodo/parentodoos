@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { GATES, afterFor } = require("./diff-risk");
+const { GATES, afterFor, HARNESS_BUILD_ROW } = require("./diff-risk");
 const { stripComments: stripJsComments } = require("../../functions/tools/js-tokens");
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -356,6 +356,10 @@ test("every GATES row that runs local-build.sh passes only --gate, one --phase l
   for (const [tier, row] of rows) assert.equal(localBuildArgs(row, tier).error, undefined, "GATES." + tier + ' row "' + row + '"');
   const design = localBuildArgs(GATES.design.find((r) => LOCAL_BUILD_ROW.test(r)), "design");
   assert.ok(design.gate && design.phases.has("unit"), "the design gate's local-build runs --gate and the unit phase");
+  // The harness build row is appended at plan time, not a GATES row, so this test carries its form check.
+  const harness = localBuildArgs(HARNESS_BUILD_ROW, "design");
+  assert.equal(harness.error, undefined, "HARNESS_BUILD_ROW: " + harness.error);
+  assert.ok(harness.gate && harness.phases.has("unit"), "the harness build row runs --gate and the unit phase");
 });
 
 test("a local-build row with any other word runs none of the local-build checks, in any place of the row", () => {

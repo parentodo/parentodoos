@@ -50,6 +50,8 @@ function fixture(t, options = {}) {
     write(rel, PIN(rel === "scripts/verify/track-split.test.js" ? "scripts/build/build-paths.sh" : "pinned.txt"));
   }
   write("scripts/build/build-paths.sh", "#!/usr/bin/env bash\n");
+  // The supervisor and its entry point share the base-copy module; the fixture's archive must carry it.
+  write("scripts/verify/lib/base-copy.js", fs.readFileSync(path.join(REPO, "scripts/verify/lib/base-copy.js"), "utf8"));
   if (baseHasTool) {
     if (linkRiskTier) {
       write("scripts/verify/risk-tier-target.js", PLAN(basePlan.track, basePlan));
@@ -335,8 +337,23 @@ test("the harness row runs the base supervisor, and a base that knows harness is
   assert.doesNotMatch(authoritative.stdout, /^BOOTSTRAP=/m);
 });
 
-// Pre-review finding 1: the row must not trust the head's supervisor. A head that stubs the supervisor to exit 0 must
-// not hide a base that knows harness and refused a dropped harness row.
+// Pre-review finding 1: the row must not load the head's supervisor at all. The base supervisor's own plan lines prove
+// the base copy ran even when the head's supervisor exits on load.
+test("the base check never loads the head supervisor", (t) => {
+  const harnessRow = "node scripts/verify/two-track-base-check.js BASE HEAD";
+  const repo = fixture(t, {
+    baseMerge: { tier: "T3", gate: "harness", steps: [harnessRow] },
+    headMerge: { tier: "T3", gate: "harness", steps: [harnessRow] },
+    headSupervisor: 'process.exit(0);\n',
+  });
+  const passed = runBootstrap(repo.dir, repo.base, repo.head);
+  assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+  assert.match(passed.stdout, /^TRACK_SELF=pass$/m, "the base supervisor did not run: " + passed.stdout);
+  assert.doesNotMatch(passed.stdout, /^BOOTSTRAP=/m);
+});
+
+// Pre-review finding 1: a head that stubs the supervisor to exit 0 must not hide a base that knows harness and refused a
+// dropped harness row.
 test("a stubbed head supervisor cannot hide the base's refusal of a dropped harness row", (t) => {
   const harnessRow = "node scripts/verify/two-track-base-check.js BASE HEAD";
   const repo = fixture(t, {
