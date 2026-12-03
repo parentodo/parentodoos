@@ -274,8 +274,6 @@ extension LayerConfig {
         )
     }
 
-    /// One member rule per Guide write method, all under one rule id so every direct
-    /// Guide write reports as GUIDE_ENTRY_ONLY.
     private static let guideEntryMemberRules: [LayerRule] = [
         "createFromGuide", "unsubscribeGuide", "approveGuideUpgrade",
         "dismissGuideEndedNotice", "dismissGuideUpgradeNotice",

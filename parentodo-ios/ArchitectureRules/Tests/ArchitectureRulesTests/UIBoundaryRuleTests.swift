@@ -1,9 +1,6 @@
 import XCTest
 @testable import architecture_check
 
-// UI_NO_GUIDE_STATE, UI_NO_DOMAIN_CALC, UI_NO_REPOSITORY, UI_NO_STORE_EXTENSION,
-// GUIDE_ENTRY_ONLY and the View guard for the files the first two rules allow by name.
-// Each bad fixture is code that the Guide park design moves out of the UI (section 3.5).
 final class UIBoundaryRuleTests: XCTestCase {
     // GuideDetailView.swift:85-98 before S2: the UI resolved Guide windows itself.
     func testDomainCalculationInAViewIsRejectedAndAcceptedInStore() throws {
@@ -294,7 +291,6 @@ final class UIBoundaryRuleTests: XCTestCase {
         XCTAssertEqual(count("UI_ALLOWED_FILE_NO_VIEW", in: found), 0)
     }
 
-    // OnboardingFlowViewModel.swift:225 before S2 created Guide Todos through the store.
     func testGuideWriteFromAViewModelIsRejectedAndAcceptedInStore() throws {
         let block = """
         @Observable
@@ -311,7 +307,6 @@ final class UIBoundaryRuleTests: XCTestCase {
         XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: store), 0)
     }
 
-    // GuideDetailView.swift:217 before S2 saved Guide Todos through the store.
     func testGuideWriteFromAViewIsRejectedAndAcceptedInStore() throws {
         let block = """
         struct GuideDetailView: View {
@@ -328,7 +323,6 @@ final class UIBoundaryRuleTests: XCTestCase {
         XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: store), 0)
     }
 
-    // SettingView+Rows.swift:37,49 before S2 unsubscribed and approved through the store.
     func testGuideLifecycleWritesFromAViewAreRejectedAndAcceptedInStore() throws {
         let block = """
         struct SettingGuideRow: View {
@@ -345,7 +339,6 @@ final class UIBoundaryRuleTests: XCTestCase {
         XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: store), 0)
     }
 
-    // HomeView+Alerts.swift:111-112 before S2 dismissed Guide notices through the store.
     func testGuideNoticeDismissalFromAViewIsRejectedAndAcceptedInStore() throws {
         let block = """
         struct AlertFixture: View {
@@ -363,7 +356,6 @@ final class UIBoundaryRuleTests: XCTestCase {
         XCTAssertEqual(count("GUIDE_ENTRY_ONLY", in: store), 0)
     }
 
-    // store.guides?.unsubscribe is not one of the five write names, so the GuideService door stays open in a View.
     func testGuideServiceDoorIsAcceptedInAView() throws {
         let found = try violations(at: "Views/Contents/GuideDetailView.swift", """
         struct GuideRemovalFixture: View {
