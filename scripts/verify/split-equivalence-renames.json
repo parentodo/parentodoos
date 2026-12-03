@@ -1432,6 +1432,6 @@
     "from": "js: --base-check runs the base pins and the base supervisor, and bootstraps a base that predates harness",
     "to": "js: the harness row runs the base supervisor, and a base that knows harness is final",
     "reason": "The pre-review attack moved the harness row to two-track-base-check.js, which runs the base copy of the supervisor; the test now pins that entry point and its final refusal for a base that knows harness.",
-    "commit": "0000000"
+    "commit": "9519c3ea1"
   }
 ]
