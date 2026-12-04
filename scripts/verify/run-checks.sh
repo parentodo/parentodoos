@@ -15,10 +15,10 @@
 # declares "# run-checks: push-range" in its first 10 lines. Those checks run first, with --staged, in a tree that has
 # HEAD at <base> and the content of <head> staged, so they see every difference between the two trees as one staged
 # change and do only the work it can affect. <base> need not be an ancestor of <head>. A check may declare it only when its --staged finds everything its --all finds for
-# such a change (scripts/verify/checks.d/README, "Slow checks"). A push-range check runs --all on the pushed commit
-# all the same when the range changes its own file or a file on one of its "# run-checks: runner <path>" lines (in its
-# first 10 lines), since that changes how it runs. A range that changes the check harness (isHarness in
-# scripts/verify/lib/changed-paths.js) runs every check --all on the pushed commit instead, as --commit does.
+# such a change (scripts/verify/checks.d/README, "Slow checks"). A push-range check also runs --all on the pushed commit
+# when the range changes its own file or a "# run-checks: runner <path>" file, and keeps its --staged run over the range:
+# --all compares with HEAD^ only, so alone it can miss an earlier commit of the range (issue 124). A range that changes
+# the check harness (isHarness in scripts/verify/lib/changed-paths.js) runs every check --all on the pushed commit instead, as --commit does.
 # Known limits of --range, by design. The design and full merge gates close them: each runs a run-checks.sh row that
 # runs every check the other rows of its tier do not (diff-risk.js GATES, pinned by hook-tiers.test.js), and a push of
 # dev/build runs every check only after the landing. The limits:
@@ -320,9 +320,8 @@ declares() { grep -qx "# run-checks: $2" <<<"$(sed -n '1,10p' "$1")"; }
 # --track reads every check's declared track before --only and --except narrow the list further; a check that lost its
 # line cannot hide from the selection (scripts/verify/lib/track-select.sh).
 [ -z "$track" ] || . "$home/scripts/verify/lib/track-select.sh"
-# grep exits 1 for no match and above 1 on an error. An error counts as a hit, so an unreadable runner list never leaves
-# a check on --staged. The match ignores case, on the safe side: a case variant of a runner path upgrades its check too,
-# which runs more, never less, and it accepts no path but a runner path (issue 124).
+# grep exits 1 for no match and above 1 on an error; an error counts as a hit, so an unreadable runner list never leaves
+# a check on --staged. The match ignores case, on the safe side: a case variant upgrades its check, which runs more (issue 124).
 all_on_pushed=","
 if [ "$mode" = --range ]; then
   for check in "$dir"/[0-9][0-9]-*.sh; do
@@ -333,7 +332,7 @@ if [ "$mode" = --range ]; then
     hit="$(grep -m 1 -iFxf <(printf '%s\n' "scripts/verify/checks.d/$id.sh"; sed -n '1,10s/^# run-checks: runner //p' "$check") "$scratch/changed")" || rc=$?
     case "$rc" in 0|1) ;; *) hit="its runner list" ;; esac
     [ -n "$hit" ] || continue
-    printf 'run-checks: %s changes how %s runs (it is on its runner list), so %s runs --all on the pushed commit.\n' "$hit" "$id" "$id" >&2
+    printf 'run-checks: %s changes how %s runs (it is on its runner list), so %s runs --staged over the range and --all on the pushed commit.\n' "$hit" "$id" "$id" >&2
     all_on_pushed+="$id,"
   done
 fi
@@ -452,6 +451,8 @@ for check in "$dir"/*; do
     left+=("${name%.sh}")
     continue
   fi
+  # An upgraded push-range check keeps its --staged run over the range; the all-slot branch below still queues --all.
+  if [ "$mode" = --range ] && [[ "$all_on_pushed" == *",${name%.sh},"* ]]; then batch+=("staged $check"); fi
   if [ "$mode" = --range ] && [ "$(slot_of "$check")" = all ]; then
     later+=("all $check")
     continue
