@@ -229,6 +229,14 @@ test("a wrapped closure-record call without its harness guard fails", (t) => {
   assert.match(fx.problems().join("\n"), /^GATE-NO-SKIP: scripts\/verify\/preflight\/checks-scripts\.sh reads .* in check_script_tests\(\), /m);
 });
 
+// A lane can copy an allowed skip pair above the guards; the text is allowed, so the count must catch it.
+test("a copied allowed skip pair before the guards fails", (t) => {
+  const fx = tree(t);
+  const pair = '  ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"\n  record script_tests info true false "skipped: inputs unchanged since the last pass" none\n  return\n';
+  fx.edit("scripts/verify/preflight/checks-scripts.sh", "check_script_tests() {\n", "check_script_tests() {\n" + pair);
+  assert.match(fx.problems().join("\n"), /matches 3 lines, more than the 2 allowed/);
+});
+
 // G3: a run form the check cannot follow warns with file:line; single-quoted and extensionless requires are followed.
 test("a line the check cannot follow warns with its file and line; a single-quoted extensionless require is followed", (t) => {
   const fx = tree(t);

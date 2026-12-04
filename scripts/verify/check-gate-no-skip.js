@@ -44,11 +44,11 @@ const ALLOW = [
     'local f files rc digest="" stamp="" closure="" per_file combined_log note=""',
     'record script_tests info true false "skipped: fixture has no test files" none',
     'stamp="$(script_tests_stamp_path "$root")" || stamp=""',
-    'ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"',
-    'record script_tests info true false "skipped: inputs unchanged since the last pass" none',
     'if [ -n "$stamp" ] && [ "$(script_tests_digest "$root" || true)" = "$digest" ]; then',
     'printf \'%s\\n\' "$digest" > "$stamp" || true',
-  ], reason: "the stamp variable, its path, the skip messages and the post-pass write; the stamp read itself is the exact guarded line above" },
+  ], reason: "the stamp variable, its path and the post-pass write; the stamp read itself is the exact guarded line above" },
+  { file: "scripts/verify/preflight/checks-scripts.sh", scope: "check_script_tests", line: 'ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"', max: 2, reason: "the two guarded skip branches print this line; a third copy is an early skip the harness row would take" },
+  { file: "scripts/verify/preflight/checks-scripts.sh", scope: "check_script_tests", line: 'record script_tests info true false "skipped: inputs unchanged since the last pass" none', max: 2, reason: "the two guarded skip branches record this line; a third copy is an early skip the harness row would take" },
   { file: "functions/src/lifecycle-operations.js", scope: "operationManifest", line: "return { operationId, type, state: OPERATION_STATES.PREPARED, revision, payloadHash, cursor: 0, targetCount: rows.length, manifestDigest: digest(rows), createdAt: createdAt || null, updatedAt: createdAt || null, lease: null, attempt: 0, failure: null, counters: { targets: rows.length, completed: 0, skipped: 0, effects: 0, markers: 0, writes: 1, manifestDigest: digest(rows) } };", reason: "skipped is a field of the operation's counters object; no stamp, pass or cache is read" },
   { file: "scripts/build/lib/input-digest.sh", scope: "input_stamp_path", lines: [
     "input_stamp_path() {",
@@ -513,13 +513,19 @@ function check(root) {
   const { GATES } = require(path.join(root, "scripts/verify/diff-risk.js"));
   const files = closure(root, GATES, problems, warnings);
   const used = new Set();
-  for (const hit of files.flatMap((f) => scan(root, f))) {
+  const hits = files.flatMap((f) => scan(root, f));
+  for (const hit of hits) {
     const entry = allowed(hit);
     if (entry) {
       used.add(entry.lines ? entry.lines.indexOf(hit.line) + " " + ALLOW.indexOf(entry) : entry);
       continue;
     }
     problems.push("GATE-NO-SKIP: " + hit.file + " reads a stamp, pass or cache (" + hit.line + ") in " + (hit.scope === "(top)" ? "its top level" : /\.ya?ml$/.test(hit.file) ? "the " + hit.scope : hit.scope + "()") + ", which reads no MERGE_GATE, so the merge gate could skip work on a file its own user can write, at " + hit.file + ":" + hit.n + ". Fix: under MERGE_GATE=true do not read it (run the work and still record the pass), or add an entry with a one-line reason to ALLOW in scripts/verify/check-gate-no-skip.js.");
+  }
+  for (const a of ALLOW) {
+    if (a.max === undefined) continue;
+    const seen = hits.filter((hit) => glob(a.file).test(hit.file) && (a.scope === undefined || a.scope === hit.scope) && (a.line === undefined || a.line === hit.line) && (a.match === undefined || a.match.test(hit.line)));
+    if (seen.length > a.max) problems.push("GATE-NO-SKIP: the ALLOW entry for " + a.file + " " + (a.scope ? a.scope + "() " : "") + "matches " + seen.length + " lines, more than the " + a.max + " allowed, at scripts/verify/check-gate-no-skip.js:1. Fix: remove the extra copy; an allowed skip line copied before its guard skips work the gate must run.");
   }
   for (const rel of files.filter((f) => /\.ya?ml$/.test(f))) {
     const text = fs.readFileSync(path.join(root, rel), "utf8");
