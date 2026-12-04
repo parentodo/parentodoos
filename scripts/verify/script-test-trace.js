@@ -1,0 +1,194 @@
+"use strict";
+// Preload for the script tests (script-test-deps.js sets NODE_OPTIONS="--require <this file>").
+// It writes, per process and worker thread, the repo paths a test file loads or reads, so the gate can run only the
+// tests a change can affect. Each record goes to PARENTODO_TRACE_DIR at once: a killed process loses nothing.
+//   ["test", path]   the test file this process or thread works for (first line)
+//   ["read", path]   a module it loaded or a file it read or probed; "dir/" is a folder it listed or probed
+//   ["blind", name]  a command it started whose reads cannot be seen (anything but node)
+//   ["error", text]  the tracer itself failed; script-test-deps.js fails the run
+// How it sees: Module._extensions (every require of .js, .json and .node, at load time, because a test may delete
+// modules from the module cache), the public fs read, list and probe calls, and child_process (a child started with an
+// env of its own gets the tracer's variables added).
+// Module._resolveFilename: the names a relative require tried before the file it found (a file added there wins).
+// Blind spots: a command that is not node (recorded as "blind", the test is then always selected), dynamic import()
+// of an ES module, a test that replaces an fs function, and reads made through a file descriptor that this file did
+// not see opened. Node's own reads of package.json, .npmrc and node_modules are not seen either; any change to such a
+// file selects the full set (RESOLUTION in lib/script-test-deps.js).
+(() => {
+  const dir = process.env.PARENTODO_TRACE_DIR;
+  const rootArg = process.env.PARENTODO_TRACE_ROOT;
+  if (!dir || !rootArg) return;
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const Module = require("node:module");
+  const childProcess = require("node:child_process");
+  const { fileURLToPath } = require("node:url");
+  const { threadId, isMainThread } = require("node:worker_threads");
+
+  const real = { append: fs.appendFileSync, realpath: fs.realpathSync.native, stat: fs.statSync };
+  const root = real.realpath(rootArg);
+  // The repo path of an absolute path, through symlinks. null: outside the repo, or under node_modules or .git.
+  function repoPath(file) {
+    let at = path.resolve(file);
+    let rest = "";
+    for (;;) {
+      try { at = real.realpath(at); break; } catch {
+        const up = path.dirname(at);
+        if (up === at) return null;
+        rest = path.join(path.basename(at), rest);
+        at = up;
+      }
+    }
+    const rel = path.relative(root, path.join(at, rest));
+    if (rel.startsWith("..") || path.isAbsolute(rel)) return null;
+    const parts = rel.split(path.sep);
+    if (parts.includes("node_modules") || parts[0] === ".git") return null;
+    return parts.join("/");
+  }
+
+  if (!process.env.PARENTODO_TRACE_TEST) {
+    // node --test starts each test file as a child with NODE_TEST_CONTEXT; the runner itself has --test and no test.
+    if (!isMainThread || process.execArgv.includes("--test") || !process.env.NODE_TEST_CONTEXT || !process.argv[1]) return;
+    const test = repoPath(process.argv[1]);
+    if (!test) return;
+    // Worker threads and child processes copy the environment, so their records name the same test.
+    process.env.PARENTODO_TRACE_TEST = test;
+  }
+  const testId = process.env.PARENTODO_TRACE_TEST;
+  // The trace settings are the tool's own, not context a test inspects: capture them, then take them out of the
+  // environment and take this preload out of NODE_OPTIONS (a spawned node child gets both back below).
+  const preloadFlag = "--require " + JSON.stringify(__filename);
+  delete process.env.PARENTODO_TRACE_DIR;
+  delete process.env.PARENTODO_TRACE_ROOT;
+  delete process.env.PARENTODO_TRACE_TEST;
+  process.env.NODE_OPTIONS = String(process.env.NODE_OPTIONS || "").split(preloadFlag).join(" ").split("--require " + __filename).join(" ").trim();
+  if (!process.env.NODE_OPTIONS) delete process.env.NODE_OPTIONS;
+
+  const out = path.join(dir, process.pid + "-" + threadId + ".trace");
+  const seen = new Set();
+  function emit(kind, value) {
+    const key = kind + "\t" + value;
+    if (seen.has(key)) return;
+    seen.add(key);
+    try {
+      real.append(out, JSON.stringify([kind, value]) + "\n");
+    } catch (error) {
+      // The run is over and its folder is gone: a child that outlived its test has nobody left to tell.
+      if (!error || error.code !== "ENOENT") throw error;
+    }
+  }
+  emit("test", testId);
+
+  const known = new Map();
+  function note(target, listed) {
+    try {
+      if (target instanceof URL) target = fileURLToPath(target);
+      else if (Buffer.isBuffer(target)) target = target.toString();
+      if (typeof target !== "string") return;
+      const key = (listed ? "d" : "f") + path.resolve(target);
+      if (known.has(key)) return;
+      known.set(key, true);
+      let rel = repoPath(target);
+      if (rel === null) return;
+      let folder = listed;
+      if (!folder) try { folder = real.stat(path.join(root, rel)).isDirectory(); } catch {}
+      // A probe or a listing of the repo root: every change counts.
+      if (rel === "") rel = "*";
+      else if (folder) rel += "/";
+      emit("read", rel);
+    } catch (error) {
+      emit("error", "note " + String(target) + ": " + (error && error.message));
+    }
+  }
+
+  function wrap(object, name, listed) {
+    const original = object[name];
+    if (typeof original !== "function") return;
+    const wrapped = function (target, ...rest) {
+      note(target, listed);
+      return Reflect.apply(original, this, [target, ...rest]);
+    };
+    for (const key of Reflect.ownKeys(original)) {
+      if (key === "length" || key === "name" || key === "prototype") continue;
+      Object.defineProperty(wrapped, key, Object.getOwnPropertyDescriptor(original, key));
+    }
+    Object.defineProperty(wrapped, "name", { value: name });
+    object[name] = wrapped;
+  }
+  const READS = ["readFile", "stat", "lstat", "access", "open", "copyFile", "cp", "readlink"];
+  const LISTS = ["readdir", "opendir"];
+  for (const name of READS) { wrap(fs, name, false); wrap(fs, name + "Sync", false); wrap(fs.promises, name, false); }
+  for (const name of LISTS) { wrap(fs, name, true); wrap(fs, name + "Sync", true); wrap(fs.promises, name, true); }
+  for (const name of ["exists", "existsSync", "createReadStream"]) wrap(fs, name, false);
+
+  const extensions = Module._extensions;
+  if (!extensions || typeof extensions[".js"] !== "function" || typeof extensions[".json"] !== "function") {
+    emit("error", "this node (" + process.version + ") has no Module._extensions to wrap, so loaded modules cannot be recorded");
+  } else {
+    for (const ext of Object.keys(extensions)) {
+      const load = extensions[ext];
+      extensions[ext] = function (module, filename) {
+        note(filename, false);
+        return Reflect.apply(load, this, arguments);
+      };
+    }
+  }
+
+  // The resolver tries require("./x") as x, x.js, x.json, x.node, x/package.json, x/index.js, ... and takes the first
+  // that exists, through its own stat calls. The names it tried before the one it took are inputs too.
+  const resolveFilename = Module._resolveFilename;
+  if (typeof resolveFilename !== "function") {
+    emit("error", "this node (" + process.version + ") has no Module._resolveFilename to wrap, so the names a require tried cannot be recorded");
+  } else {
+    Module._resolveFilename = function (request, parent) {
+      const resolved = Reflect.apply(resolveFilename, this, arguments);
+      try {
+        if (typeof request === "string" && typeof resolved === "string" && (path.isAbsolute(request) || /^\.\.?(\/|$)/.test(request))) {
+          const base = path.resolve(parent && parent.filename ? path.dirname(parent.filename) : process.cwd(), request);
+          const exts = Object.keys(Module._extensions);
+          const target = repoPath(resolved);
+          for (const candidate of [base, ...exts.map((ext) => base + ext), path.join(base, "package.json"), ...exts.map((ext) => path.join(base, "index" + ext))]) {
+            if (repoPath(candidate) === target) break;
+            note(candidate, false);
+          }
+        }
+      } catch (error) {
+        emit("error", "resolve " + String(request) + ": " + (error && error.message));
+      }
+      return resolved;
+    };
+  }
+
+  const mine = { PARENTODO_TRACE_DIR: dir, PARENTODO_TRACE_ROOT: rootArg, PARENTODO_TRACE_TEST: testId };
+  const isOptions = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  function wrapSpawn(name, shell) {
+    const original = childProcess[name];
+    if (typeof original !== "function") return;
+    const wrapped = function (command, ...rest) {
+      const base = path.basename(String(command)).replace(/\.exe$/, "");
+      if (shell) emit("blind", "sh -c (" + name + ")");
+      else if (name !== "fork" && command !== process.execPath && base !== "node") emit("blind", base);
+      const at = rest.findIndex(isOptions);
+      if (at !== -1 && isOptions(rest[at].env)) {
+        const own = rest[at].env;
+        const isNode = name === "fork" || command === process.execPath || base === "node";
+        // A command that is not node cannot load this preload, and a nested tool that names its own trace folder owns
+        // its children: neither gets the tracer's files or variables, so a test that runs a traced suite of its own
+        // sees its own settings and a script that sanitizes its environment sees none of ours.
+        if (!isNode || (own.PARENTODO_TRACE_DIR && own.PARENTODO_TRACE_DIR !== dir)) return Reflect.apply(original, this, [command, ...rest]);
+        const env = { ...own, ...mine };
+        const options = String(own.NODE_OPTIONS || "");
+        env.NODE_OPTIONS = options.includes(preloadFlag) ? options : (options + " " + preloadFlag).trim();
+        rest[at] = { ...rest[at], env };
+      }
+      return Reflect.apply(original, this, [command, ...rest]);
+    };
+    for (const key of Reflect.ownKeys(original)) {
+      if (key === "length" || key === "name" || key === "prototype") continue;
+      Object.defineProperty(wrapped, key, Object.getOwnPropertyDescriptor(original, key));
+    }
+    childProcess[name] = wrapped;
+  }
+  for (const name of ["spawn", "spawnSync", "execFile", "execFileSync", "fork"]) wrapSpawn(name, false);
+  for (const name of ["exec", "execSync"]) wrapSpawn(name, true);
+})();

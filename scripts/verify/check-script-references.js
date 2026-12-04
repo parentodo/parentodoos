@@ -5,6 +5,9 @@ const { execFileSync } = require("node:child_process");
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const SCRIPTS = path.join(ROOT, "scripts");
 const ALLOWLIST = path.join(__dirname, "script-references-allowlist.json");
+// A generated dep listing names every repo path a test reads, scripts among them; that is a record of a read, not a
+// caller.
+const GENERATED = new Set(["scripts/verify/script-test-deps.txt", "scripts/verify/functions-test-deps.txt"]);
 
 function trackedFiles() {
   return execFileSync("git", ["-c", "core.quotePath=false", "ls-files", "-z"], { cwd: ROOT, encoding: "utf8" })
@@ -50,7 +53,7 @@ function main() {
     const ownTest = `${self.replace(/\.(sh|js)$/, "")}.test.js`;
     const callers = [];
     for (const [file, body] of contents) {
-      if (file === self || file === ownTest) continue;
+      if (file === self || file === ownTest || GENERATED.has(file)) continue;
       if (body.includes(base)) callers.push(file);
     }
     if (callers.length > 0) continue;

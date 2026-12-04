@@ -19,6 +19,9 @@ const SCOPE = [
   /^scripts\//,
 ];
 const SELF = /^scripts\/verify\/(check-glossary(\.test)?\.js|glossary-baseline\.json|checks\.d\/.*)$/;
+// A generated list of repo paths is not prose: a recorded test name or asset folder can hold a banned word, and the
+// file that owns the path is where it is judged.
+const GENERATED = /^scripts\/verify\/(script-test-deps|functions-test-deps)\.txt$/;
 const TEXT_EXT = /\.(swift|js|json|xcstrings|strings|sh|yml|yaml|txt|plist)$/;
 const BANNED = [
   { re: /template/i, say: "Guide" },
@@ -56,7 +59,7 @@ function stripAllowed(rel, line) {
 }
 
 function inScope(rel) {
-  return SCOPE.some((s) => s.test(rel)) && !SELF.test(rel);
+  return SCOPE.some((s) => s.test(rel)) && !SELF.test(rel) && !GENERATED.test(rel);
 }
 
 function scan(files) {

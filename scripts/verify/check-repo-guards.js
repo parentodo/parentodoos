@@ -26,6 +26,7 @@ const TOOL_WORDS_ALLOW = [
   { file: /^scripts\/verify\/(check-modularity\.test|check-repo-guards(\.test)?)\.js$/, re: /./, reason: "tests and this checker name the words they ban" },
   { file: /^scripts\/verify\/poteto-playbook-gate\.test\.js$/, re: /"\.omo"/, reason: "the test loads the gate adapter that lives in that folder" },
   { file: /^scripts\/review\/review-receipt-identity\.test\.js$/, re: /omo-native-code-reviewer/, reason: "a free-text reviewer name that really sits in old receipts; the test proves record refuses it" },
+  { file: /^scripts\/verify\/(script|functions)-test-deps\.txt$/, re: /./, reason: "a generated list of repo paths: a test that reads a path under a tool folder records it, which is not a dependency on the tool" },
 ];
 const TOOL_WORDS_SCOPE = /^scripts\/|(^|\/)(AGENTS|CLAUDE)\.md$/;
 const REF_SCOPE = /^(AGENTS|CLAUDE)\.md$|\/(AGENTS|CLAUDE)\.md$|^docs\/policies\/|^\.agents\/skills\/(verify-|local-|formal-|jpark)/;
