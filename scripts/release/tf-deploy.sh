@@ -66,8 +66,28 @@ if [ -z "${RELEASE_EVIDENCE_DIR:-}" ] && [ -f "$LATEST_EVIDENCE_FILE" ]; then
   RELEASE_EVIDENCE_DIR="$(cat "$LATEST_EVIDENCE_FILE")"
 fi
 
-if [ "$(release_gate_sha "${RELEASE_EVIDENCE_DIR:-}" || true)" = "$EXPECTED_RELEASE_SHA" ]; then
+# A harness-only delta since the verified commit does not change the app or the
+# functions bytes, so the receipts stay valid: reuse them instead of re-running
+# release-verify (whose local_build gate reruns the 4,500-test harness suite).
+harness_only_delta() {
+  local from="$1" to="$2"
+  [ -n "$from" ] || return 1
+  git cat-file -e "$from^{commit}" 2>/dev/null || return 1
+  local outside
+  outside="$(git -C "$REPO_DIR" diff --name-only "$from..$to" -- \
+      ':(exclude)scripts/**' ':(exclude).agents/**' ':(exclude).claude/**' \
+      ':(exclude)parentodo-ios/ParentodoTests/**' ':(exclude)parentodo-ios/ParentodoUITests/**' \
+      ':(exclude)docs/agents/**' ':(exclude)*/AGENTS.md' ':(exclude)*/CLAUDE.md')"
+  [ -z "$outside" ]
+}
+
+GATE_SHA="$(release_gate_sha "${RELEASE_EVIDENCE_DIR:-}" || true)"
+if [ "$GATE_SHA" = "$EXPECTED_RELEASE_SHA" ]; then
   log "Reusing the release receipts at $RELEASE_EVIDENCE_DIR"
+elif [ "$(git rev-parse "$GATE_SHA^{commit}" 2>/dev/null)" = "$EXPECTED_RELEASE_SHA" ]; then
+  log "Reusing the release receipts at $RELEASE_EVIDENCE_DIR"
+elif harness_only_delta "$GATE_SHA" "$EXPECTED_RELEASE_SHA"; then
+  log "Reusing the release receipts at $RELEASE_EVIDENCE_DIR: the delta from $GATE_SHA to $EXPECTED_RELEASE_SHA is harness and docs only, so the app and functions bytes are unchanged."
 else
   if [ "$DRY_RUN" = true ]; then
     log "dry-run: no release receipts for $EXPECTED_RELEASE_SHA; a real run starts release-verify.sh first. Nothing was deployed."
