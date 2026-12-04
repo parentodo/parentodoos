@@ -346,48 +346,117 @@
         }
       }
     },
-    "home.alert.permanent_delete.message": {
-      "comment": "Permanent delete confirmation body.",
+    "home.alert.guide_items_ended.title": {
+      "comment": "Title of the notice shown when adding a Guide created no Todo because every item had already ended.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permanently deletes the selected deleted todo."
+            "value": "No Todos Added"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "選択した削除済みTodoを完全に削除します。"
+            "value": "追加されたTodoなし"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택한 삭제된 할 일을 영구적으로 삭제합니다."
+            "value": "추가된 할 일 없음"
           }
         }
       }
     },
-    "home.alert.permanent_delete.title": {
-      "comment": "Permanent delete confirmation title.",
+    "home.alert.guide_add_refused.anchor_mismatch": {
+      "comment": "Notice shown when a Guide add was refused because the Guide was already added for this child with another anchor date (GR-05). It can appear at the next launch when the add was sent late. %@ is the Guide title.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permanent Delete"
+            "value": "“%@” was not added because it was already added for this child with a different date."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "完全に削除"
+            "value": "「%@」は、この子にすでに別の日付で追加されたことがあるため、追加されませんでした。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "영구 삭제"
+            "value": "‘%@’ 가이드는 이 아이에게 이미 다른 날짜로 추가된 적이 있어서 추가하지 않았어요."
+          }
+        }
+      }
+    },
+    "home.alert.guide_add_refused.date_out_of_range": {
+      "comment": "Notice shown when a Guide add was refused because its dates fall outside 1900-2100 (GR-10). It can appear at the next launch when the add was sent late. %@ is the Guide title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was not added because its dates fall outside 1900–2100."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」は日付が1900〜2100年の範囲外のため、追加されませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 가이드는 날짜가 1900~2100년 범위를 벗어나서 추가하지 않았어요."
+          }
+        }
+      }
+    },
+    "home.alert.guide_add_refused.title": {
+      "comment": "Title of the notice shown when a Guide add was refused or rejected, so the Guide created no Todo.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide Not Added"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ガイド未追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가이드 추가 안 됨"
+          }
+        }
+      }
+    },
+    "home.alert.guide_items_ended.message": {
+      "comment": "Notice shown when adding a Guide created no Todo because every item had already ended. It can appear at the next launch when the add was sent late. %@ is the Guide title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All items in “%@” have already ended, so no Todos were added."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の項目はすべて期間が終わっているため、Todoは追加されませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 가이드의 항목이 모두 이미 끝나서 추가된 할 일이 없어요."
           }
         }
       }
@@ -461,29 +530,6 @@
         }
       }
     },
-    "home.lifecycle.delete": {
-      "comment": "Todo delete action.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "削除"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "삭제"
-          }
-        }
-      }
-    },
     "home.lifecycle.edit": {
       "comment": "Todo edit action.",
       "localizations": {
@@ -503,29 +549,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "편집"
-          }
-        }
-      }
-    },
-    "home.lifecycle.permanent_delete": {
-      "comment": "Todo permanent delete action.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permanent Delete"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完全に削除"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "영구 삭제"
           }
         }
       }
@@ -1469,6 +1492,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "할 일 보관"
+          }
+        }
+      }
+    },
+    "home.alert.revert_interval.confirm": {
+      "comment": "Button that undoes a completion even though the minimum interval is then broken.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元に戻す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌리기"
+          }
+        }
+      }
+    },
+    "home.alert.revert_interval.message": {
+      "comment": "Message before undoing a completion that would break the minimum interval. %1$@ is the previous todo, %2$@ the todo being undone, %3$@ the minimum interval (for example \"2 weeks\"). The badge name matches todo.interval.violated.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%2$@” must be at least %3$@ after “%1$@”, so undoing breaks the interval. Continue? “%2$@” will show the “Interval conflict” badge."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%2$@」は「%1$@」から%3$@以上空ける必要があるため、元に戻すと間隔不足になります。続けますか？「%2$@」に「間隔不足」のバッジが付きます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%2$@’ 할 일은 ‘%1$@’ 할 일보다 %3$@ 이상 뒤에 있어야 해서, 되돌리면 간격 위반이에요. 계속할까요? ‘%2$@’ 할 일에 ‘간격 부족’ 배지가 붙어요."
+          }
+        }
+      }
+    },
+    "home.alert.revert_interval.title": {
+      "comment": "Title of the confirmation before undoing a completion that would break the minimum interval.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo Completion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了の取り消し"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료 되돌리기"
           }
         }
       }

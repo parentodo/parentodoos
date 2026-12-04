@@ -2,15 +2,142 @@
 # sync = the last commit at which the model was re-run and found true to these files.
 # When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
 # then move the sync line to the new commit.
-sync 5421f22
-parentodo-ios/Parentodo/Sources/Models/ScheduleResolver.swift
-parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift
-parentodo-ios/Parentodo/Sources/Models/ScheduleRule.swift
-parentodo-ios/Parentodo/Sources/Models/IntervalStatus.swift
+# 2026-11-22 (lane formal/resync, round 2): moved from 5421f22 to the merge of dev/build f0e38921 into formal/resync.
+# Every commit after 5421f22 that touched these files was classified (/Volumes/Build/Work/lanes/formal-resync.md),
+# and at this commit check.sh, mutations.sh, check-traces-current.sh, the Node replay and the Swift replay of every
+# tlc/ trace passed.
+# 2026-11-23 (lane fix/ios-chain-target, round 3): moved from 7752f8ab to 2a7951d8, the merge of dev/build a4d0ef25 into the lane.
+# The only covered-file commit after 7752f8ab is a90bb6cb (ScheduleShiftService.swift): shiftWithChain refuses a non-pending
+# target and moves a Custom target alone, pinned (both outside the model, both match Node), and the solo pinned path moved into
+# pinnedMove with the same behavior. At 2a7951d8 check.sh, mutations.sh (27/27), check-traces-current.sh (300 traces), the Node
+# replay (322 tests) and the Swift replay of every tlc/ trace and seed (318) passed.
+# 2026-11-23 (lane fix/server-custom-month): planChainShiftCommit gives a Custom Todo the day-count end, or the whole-month end
+# (SR-075, Q-10, OD-2). Month arithmetic is outside the model (integer days), so no state, action or invariant changes. The FORMAL_SYNC
+# hook needs the sync line moved in the commit that changes lifecycle-shift.js, so it names that commit's parent here; check.sh,
+# mutations.sh, check-traces-current.sh and the Node replay passed on that commit's staged tree. The next sync move names the
+# commit re-checked as a whole.
+# 2026-11-23 (lane fix/server-custom-month): moved to b4ab8294, the lane head after the code, test and doc commits. At b4ab8294 check.sh
+# (core 1,838,906 distinct, selection 1,667), mutations.sh (27/27), check-traces-current.sh (300 traces), the Node replay and parity
+# vectors (323 tests), the full functions suite (735) and the iOS unit phase (ShiftParityVectorTests and every trace replay) passed.
+# 2026-11-23 (lane fix/restore-recompute, round 2): interim move with the DataModelSchedulePolicy delegation (the
+# commit that changes a covered file must move this line). The full re-check is recorded by a later commit.
+# 2026-11-23: interim move with the optimistic restore recompute (restore is not a modelled action).
+# 2026-11-23 (lane fix/restore-recompute, round 2): re-checked at f6103cc8 (covered files equal c1d20cda): check.sh
+# (1,838,906 distinct core states, same as before), mutations.sh (27 of 27), check-traces-current.sh (300 traces), the
+# Node replay (323 tests) and the Swift replay in the iOS unit phase (318 traces) passed. The covered-file changes
+# (shift anchor replay delegates to ScheduleShiftReplay.window; restore/undo delete recompute the window) touch no
+# modelled action: restore and anchors are outside the model (see SKILL.md, "Verified Code & Commit Sync").
+# 2026-11-23 (lane fix/restore-recompute, round 3): moved to dbbcee10, the merge of dev/build f85f8871 into the lane. Both
+# sides had re-synced their own covered-file commits. At dbbcee10 check.sh (core 1,838,906 distinct, selection 1,667),
+# mutations.sh (27/27), check-traces-current.sh (300 traces), functions npm test (763, with the Node replay and parity
+# vectors) and the iOS unit phase (1683 executed, every trace replay and ShiftParityVectorTests) passed.
+# 2026-11-24 (lane fix/restore-recompute, round 4): moved to 12d0a1eb, the merge of dev/build 596ecc73 (formal/state-graph)
+# into the lane. No covered file was edited in the merge. At 12d0a1eb check.sh (core 2,553,456 distinct / 12,468,089
+# generated, selection 8,578), mutations.sh (42/42), check-traces-current.sh (300 traces), check-state-graph-current.sh
+# (2,322,992 edges, 38,876 states), mutations-state-graph.sh node (3/3), functions npm test (765, with the Node trace and
+# state-graph replays) and the iOS unit phase (1685 executed, with the Swift state-graph replay) passed.
+# 2026-11-23 (lane formal/calendar-oracle, merge of dev/build 039a21ce): interim move with the lifecycle-shift.js fix that counts a
+# Custom shift's days from the Date values (a five-digit year made the end "NaN-NaN-NaN"). Calendar years are outside the model
+# (integer days), so no state, action or invariant changes; the Node trace and state-graph replays (324 tests) passed on the
+# fixed tree. The full re-check is recorded by a later commit.
+# 2026-11-24 (lane formal/calendar-oracle): re-checked at addc4160 (the only covered-file change since 6e428b24 is the
+# lifecycle-shift.js day-count fix). check.sh (core 2,553,456 distinct / 12,468,089 generated, selection 8,578), mutations.sh
+# (42/42), check-traces-current.sh (300 traces), check-state-graph-current.sh (2,322,992 edges, 38,876 states),
+# mutations-state-graph.sh node (3/3), functions npm test (784, with the Node trace and state-graph replays) and the iOS unit
+# phase (1706 executed, with the Swift trace and state-graph replays) passed.
+# 2026-11-24 (lane fix/ios-shift-rules): moved to cf406037 after the iOS fixes (solo shift refuses a non-pending
+# target, SR-045; Complete refuses an occurred_on after today, SR-090; Custom whole-month end, SR-075). At cf406037
+# check.sh passed (core 2,553,456 distinct, selection 8,578), mutations.sh caught 42/42, check-traces-current.sh
+# (300 files) and check-state-graph-current.sh (2,322,992 edges) were current, and the Swift trace and state-graph
+# replays passed with no known failures. The model was not changed.
+# 2026-11-25 (lane fix/server-pinned-chain-105, issue #105): chainShiftRequestFields refuses mode "chain" with a pinned
+# chainIntent (invalid_chain_intent, SR-065, Q-05). The model already refused that request (every pinned ShiftChain step in
+# the tlc/ traces and the state graph expects invalid_chain_intent), so no state, action or invariant changes; the Node trace
+# and state-graph replays lose their SR-065 known differences. No covered file changed between 12d0a1eb and 391c23b6, so the
+# sync line names 391c23b6, the parent of the commit that changes chain-shift.js. On that commit's tree check.sh (core 2,553,456
+# distinct, selection 8,578), mutations.sh (42/42), check-traces-current.sh (300 traces) and the Node replays passed (andph, JAVA with -Xmx1100m).
+# Merge note (2026-11-26): e9802110 merged dev/build into this lane, whose sync line had moved to cf406037 (lane
+# fix/ios-shift-rules, above); 391c23b6 and cf406037 are on separate branches, and the merge kept cf406037. At ad0508e4
+# the covered files differ from cf406037 only by the two chain-shift.js lines of c2c2f0a0, the change this entry checked.
+# 2026-11-24 (lane fix/cal-tierb): interim move with the DataModelSchedulePolicy.swift fix that clamps an SR-014 month move
+# itself (Foundation on iOS 26.3.1 and macOS 26.7.3 adds -24 months to Feb 29 as Mar 1). Calendar months are outside the model
+# (integer days), so no state, action or invariant changes. The full re-check is recorded by a later commit.
+# 2026-11-25 (lane formal/calendar-oracle, round 7): moved to 6f23ae49, after the merges of dev/build aeabffbf (073e2e1f;
+# brings fix/ios-shift-rules and ShiftCore.tla from 301f9372) and fix/cal-tierb (456d22b2). No covered file was edited by
+# hand in either merge. At 6f23ae49 the iOS unit phase passed (1752 executed, with the Swift trace replay of 318 traces,
+# the parity vectors and the sample Swift state-graph replay); the Node trace, state-graph and anchor-graph replays passed
+# in the pre-commit hook of e4af8945, and no covered functions file changed after it. check.sh and mutations.sh were not
+# rerun in this lane: the model files are dev/build's as its lane checked them.
+# Merge note (2026-11-26, integ/2026-11-26, merge of formal/calendar-oracle 7435bedf): the two blocks above came from
+# separate branches (sync cf406037 on the integ side, sync 6f23ae49 on calendar-oracle). cf406037 and 391c23b6 are both
+# ancestors of 6f23ae49, and on the merged tree every covered file is byte-identical to 6f23ae49 (git diff 6f23ae49 --
+# <covered files> is empty), so the sync line keeps 6f23ae49. No covered file was edited by hand in the merge.
+# 2026-11-25 (lane fix/app-civil-month-math): interim move with the F-1 fix. DataModelSchedulePolicy.applyingAsSingleTodoOffset
+# now adds years and months through Calendar.civilDate(byAdding:to:) (Models/CivilMonthMath.swift), the server's
+# addCalendarComponents rule. Month arithmetic is outside the model (integer days), and with no year or month the helper
+# adds the same days as before, so no state, action or invariant changes and the model files are unchanged. The lane
+# report of fix/app-civil-month-math names the trace replays run on this change (trace and anchor-graph replays and
+# the state-graph replay passed at 5ee691af).
+# 2026-11-26 (lane fix/app-civil-month-math, round 4): interim move with the ScheduleShiftService.swift inline of
+# normalizedTodoSchedulingOffset (DateComponents().addingTodoSchedulingFields(offset), the same value). No modelled action
+# changes; the model was not re-run for it.
+# Merge note (2026-11-26, integ/2026-11-26, merge of fix/app-civil-month-math b6106ea3): both sides changed
+# DataModelSchedulePolicy.applyingAsSingleTodoOffset(to:). calendar-oracle (93ec4f6b) added years with Foundation and months
+# through a private addingMonthsClampingDay; app-civil adds both through Calendar.civilDate(byAdding:to:) (CivilMonthMath.swift),
+# which moves year * 12 + month in one step from day 1 and clamps the day once. That covers calendar-oracle's Feb 29 case and
+# also F-1, and CIVIL_MONTH_MATH refuses Foundation month arithmetic outside CivilMonthMath.swift, so the merge keeps
+# app-civil's line and drops the now unused private helper. DataModelSchedulePolicy.swift on the merged tree equals b6106ea3.
+# Month arithmetic is outside the model (integer days). The sync line keeps 65e9e8cc for this merge commit; the covered files
+# differ from it by lifecycle-shift.js (5a6f38d6, a Custom shift end's integer day delta, the same value for in-range dates)
+# and ScheduleShiftService.swift (app-civil round 4, noted above). The integ fixup commit moves the sync line (below).
+# 2026-11-26 (integ/2026-11-26 fixup): the sync line moves to 138c2281, the train-2 head before this fixup. The covered files
+# are byte-identical at 6e7928b3 (the app-civil merge, notes above) and 138c2281: the later merges of fix/churn-test-wait and
+# fix/ios-custom-month-shift touch no covered file. No covered file is edited by the fixup.
+# 2026-11-25 (lane fix/server-q03-shift-today): the merge of dev/build ccd663a0 joins the two lines above. Both sides re-synced
+# their own covered-file commits (c2c2f0a0 on this side, cf406037 on the other), so the sync line names cf406037 and
+# c2c2f0a0 counts as a re-sync.
+# 2026-11-25 (lane fix/server-q03-shift-today, Q-03, SR-006): commitChainShift takes the request's civil today through
+# acceptedClientCivilToday: a day within one day of the server UTC date is the past-window floor, a malformed or farther day
+# is refused (invalid_client_today), and a request with none keeps earliestCivilToday (UTC-12). The model already carries the
+# client today and refuses today_out_of_range, so no state, action or invariant changes. The Node trace replay (322) and the
+# state-graph replay lose their SR-006 known differences (57 trace steps, one graph rule) and pass with none left. The sync
+# line names 6cd0634e, the parent of the commit that changes chain-shift.js.
+# 2026-11-25 (lane fix/server-q03-zone, Q-03, SR-006): commitChainShift takes the civil today from the request's time zone
+# at evaluation (shiftCivilToday) instead of a client-stamped today; a request with none keeps earliestCivilToday (UTC-12),
+# and an unreadable zone is refused (invalid_client_time_zone) where invalid_client_today was. The model's request today is
+# that derived day, so no state, action or invariant changes. No real zone is more than a day from the server UTC date, so
+# the Node replays send an unreadable zone for the model's today_out_of_range, and otherwise pick a server clock and zone
+# whose civil date is the trace's today (formal-replay-harness.js clockFor). The trace replay (322) passed with no known
+# difference. The sync line names 448967ff, the parent of the commit that changes chain-shift.js.
+# Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
+# the train-2 block (sync 138c2281) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
+# integ fixup commit compared the covered files: each one at the merge equals the file of one side, and none changed later in the train. The sync line keeps the train-2 value, and check-formal-sync --all passes on the train head.
+# 2026-11-29 (lane fix/mutations-zero-run): the 2026-11-26 fixup pointed four chain mutants at ShiftCore.tla, but this model
+# defines SortsBefore, ChainCandidates and ChainScope itself and never EXTENDS ShiftCore, so TLC read none of those mutations
+# and they could not be killed. They name FuzzyDateScheduler.tla again (bdd2a547); mutations.sh caught 42/42.
+# 2026-12-02 (lane guide-s3b1, S3b-1): the no-past floor moved out of ScheduleEditViewModel+Feasibility and
+# +Execution into Models/ShiftFeasibility and ScheduleShiftService.stepperFeasibility/moveFeasibility, which the
+# Store calls with its anchors, calendar and the sheet's today. The rule, its refusals, their order and the written
+# rows are unchanged; the ViewModel methods keep their names and delegate. With the sync line at parent bd979e00a,
+# the checks passed on bd979e00a's tree: check.sh (core 2,553,456 distinct / 12,468,089 generated, selection 8,578),
+# mutations.sh 42/42, check-traces-current.sh (300 traces) and check-state-graph-current.sh (2,322,992 edges from
+# 38,876 states). This follow-up at e2761982c only adds the shiftPath helper, the pure intent split and the coverage
+# additions, and the Swift replays in the unit phase run the new tree. The new engine files are covered so a later
+# change to the floor trips this check.
+sync e2761982c6c2fa0fb5ba453756235c5d1a2673c9
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
+parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
+parentodo-ios/Parentodo/Sources/Models/ShiftFeasibility.swift
+parentodo-ios/Parentodo/Sources/Models/ScheduleShiftFeasibility.swift
+parentodo-ios/Parentodo/Sources/Models/ShiftRequestBuilder.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreShiftPlan.swift
+parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Selection.swift
 functions/src/lifecycle-shift.js
 functions/src/lifecycle-dates.js
 functions/src/lifecycle.js
 functions/src/chain-shift.js
 functions/src/lifecycle-selection.js
+parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift
+parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Execution.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift

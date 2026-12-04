@@ -1,0 +1,298 @@
+# Mutations for mutations.sh: one block per mutant, blocks separated by a blank line.
+# Each mutant copies this folder to a temp dir, replaces `from` (exactly one match) with `to` in `file`,
+# keeps only `invariant` in that pass's cfg, runs the copy's check.sh, and must exit 1 naming `invariant`.
+# Mutate the behaviour (an action, a resolver branch or an input domain), never the invariant.
+
+invariant: WindowWellFormed
+pass: core
+why: window end left behind by a shift
+file: FuzzyDateScheduler.tla
+from: Moved(w, d) == [start |-> w.start + d, end |-> w.end + d]
+to: Moved(w, d) == [start |-> w.start + d, end |-> w.end]
+
+invariant: PendingHasNoOccurrence
+pass: core
+why: revert keeps occurred_on
+file: FuzzyDateScheduler.tla
+from: [todo EXCEPT ![t].status = "pending", ![t].occ = NoOcc], lostBase)
+to: [todo EXCEPT ![t].status = "pending"], lostBase)
+
+invariant: StatusWriteKeepsSchedule
+pass: core
+why: complete clears the shift intent
+file: FuzzyDateScheduler.tla
+from: [todo EXCEPT ![t].status = "done", ![t].occ = occ], lostBase)
+to: [todo EXCEPT ![t].status = "done", ![t].occ = occ, ![t].intent = NoIntent], lostBase)
+
+invariant: RefusedStepKeepsState
+pass: core
+why: a refused shift still moves the target
+file: FuzzyDateScheduler.tla
+from: Refuse(step, why) == Commit([step EXCEPT !.ok = FALSE, !.error = why], todo, lostBase)
+to: Refuse(step, why) == Commit([step EXCEPT !.ok = FALSE, !.error = why], [todo EXCEPT ![step.target].window = Moved(@, step.delta)], lostBase)
+
+invariant: ShiftKeepsStatus
+pass: core
+why: a solo shift marks the target done
+file: FuzzyDateScheduler.tla
+from: [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w)],
+to: [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w), ![t].status = "done"],
+
+invariant: NoPastWindowAfterShift
+pass: core
+why: chain checks the past floor on the target only
+file: FuzzyDateScheduler.tla
+from: ELSE IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
+to: ELSE IF EndsBeforeToday(Moved(todo[t].window, d))
+
+invariant: NoPastWindowAfterShift
+pass: core
+why: solo never refuses a past window
+file: FuzzyDateScheduler.tla
+from: ELSE IF EndsBeforeToday(w) THEN Refuse(step, "past_window")
+to: ELSE IF FALSE THEN Refuse(step, "past_window")
+
+invariant: RefusalOnlyWhenPast
+pass: core
+why: the floor refuses end = today (<= for <)
+file: FuzzyDateScheduler.tla
+from: EndsBeforeToday(w) == w.end < civilToday
+to: EndsBeforeToday(w) == w.end <= civilToday
+
+invariant: RefusalOnlyWhenPast
+pass: core
+why: the past floor also checks Todos after the target that the chain does not move
+file: FuzzyDateScheduler.tla
+from: ELSE IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
+to: ELSE IF \E c \in Todos : ~SortsBefore(c, t) /\ EndsBeforeToday(Moved(todo[c].window, d))
+
+invariant: ChainMovesExactSuffix
+pass: core
+why: tie-break inverted: a same-start Todo with a lower sort_order joins the chain
+file: FuzzyDateScheduler.tla
+from: THEN SortOrder[a] < SortOrder[b]
+to: THEN SortOrder[a] > SortOrder[b]
+
+invariant: ChainMovesExactSuffix
+pass: core
+why: id tie-break inverted
+file: FuzzyDateScheduler.tla
+from: ELSE IdRank(a) < IdRank(b)
+to: ELSE IdRank(a) > IdRank(b)
+
+invariant: ChainMovesExactSuffix
+pass: core
+why: chain ignores the subscription: another subscription's Todo and custom Todos join the chain
+file: FuzzyDateScheduler.tla
+from: ChainCandidates(t) == {c \in Todos : sub[c] = sub[t] /\ todo[c].status = "pending"}
+to: ChainCandidates(t) == {c \in Todos : todo[c].status = "pending"}
+
+invariant: ChainMovesExactSuffix
+pass: core
+why: chain moves done Todos (the round-1 contract wording)
+file: FuzzyDateScheduler.tla
+from: ChainCandidates(t) == {c \in Todos : sub[c] = sub[t] /\ todo[c].status = "pending"}
+to: ChainCandidates(t) == {c \in Todos : sub[c] = sub[t]}
+
+invariant: SoloMovesOnlyTarget
+pass: core
+why: solo also moves same-start siblings
+file: FuzzyDateScheduler.tla
+from: [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w)],
+to: [c \in Todos |-> IF todo[c].window.start = todo[t].window.start THEN [todo[c] EXCEPT !.window = Moved(@, d), !.intent = SoloIntent(t, d, mode, w)] ELSE todo[c]],
+
+invariant: SoloIntentRule
+pass: core
+why: a custom solo shift in relative mode keeps a relativeOffset instead of pinning
+file: FuzzyDateScheduler.tla
+from: IF Kind[t] = "custom" \/ mode = "pinned" THEN Pinned(w)
+to: IF mode = "pinned" THEN Pinned(w)
+
+invariant: ChainIntentRule
+pass: core
+why: chain relativeOffset replaces instead of adds
+file: FuzzyDateScheduler.tla
+from: [] i.kind = "relative" -> Relative(i.offset + d)
+to: [] i.kind = "relative" -> Relative(d)
+
+invariant: SoloIntentRule
+pass: core
+why: solo relative offset replaces instead of adds (fixed in d0cd4a28)
+file: FuzzyDateScheduler.tla
+from: THEN Relative(todo[t].intent.offset + d)
+to: THEN Relative(d)
+
+invariant: IntentExplainsWindow
+pass: core
+why: chain leaves a pinned intent end behind
+file: FuzzyDateScheduler.tla
+from: -> [i EXCEPT !.start = @ + d, !.end = @ + d]
+to: -> [i EXCEPT !.start = @ + d]
+
+invariant: IntentExplainsWindow
+pass: core
+why: solo relative offset replaces instead of adds (fixed in d0cd4a28)
+file: FuzzyDateScheduler.tla
+from: THEN Relative(todo[t].intent.offset + d)
+to: THEN Relative(d)
+
+invariant: LostBaseOnlyOnPinDrop
+pass: core
+why: every accepted solo shift marks lostBase, so 12 stops checking a relativeOffset it could explain (missed before round 3)
+file: FuzzyDateScheduler.tla
+from: [lostBase EXCEPT ![t] = @ \/ dropsPin])
+to: [lostBase EXCEPT ![t] = TRUE])
+
+invariant: SelectionWindowWellFormed
+pass: selection
+why: tomorrow ends on today
+file: FuzzyDateScheduler.tla
+from: [] kind = "tomorrow" -> [start |-> today + 1, end |-> today + 1]
+to: [] kind = "tomorrow" -> [start |-> today + 1, end |-> today]
+
+invariant: SelectionPrecisionAgrees
+pass: selection
+why: a week selection reports day precision
+file: FuzzyDateScheduler.tla
+from: [] kind \in {"thisWeek", "nextWeek"} -> "week"
+to: [] kind \in {"thisWeek", "nextWeek"} -> "day"
+
+invariant: SelectionWeekLengthSeven
+pass: selection
+why: thisWeek ends one day early
+file: FuzzyDateScheduler.tla
+from: IN  [start |-> ws, end |-> ws + 6]
+to: IN  [start |-> ws, end |-> ws + 5]
+
+invariant: SelectionWeekStartNormalised
+pass: selection
+why: week start ignores the 1-based firstWeekday
+file: FuzzyDateScheduler.tla
+from: today - ((today - (firstWeekday - 1) + 7) % 7)
+to: today - ((today - firstWeekday + 7) % 7)
+
+invariant: SelectionSingleDayAnchored
+pass: selection
+why: today resolves to tomorrow
+file: FuzzyDateScheduler.tla
+from: CASE kind = "today"    -> [start |-> today, end |-> today]
+to: CASE kind = "today"    -> [start |-> today + 1, end |-> today + 1]
+
+invariant: SelectionMonthPortionBoundaries
+pass: selection
+why: early portion ends on day 9
+file: FuzzyDateScheduler.tla
+from: [start |-> monthStart, end |-> monthStart + 9]
+to: [start |-> monthStart, end |-> monthStart + 8]
+
+invariant: SelectionMonthLengthRange
+pass: selection
+why: a 27-day month enters the input domain (SelectionResolver.cfg)
+file: SelectionResolver.cfg
+from: SelMonthLengths = {28, 29, 30, 31}
+to: SelMonthLengths = {27, 28, 29, 30, 31}
+
+invariant: ShiftRefusalReason
+pass: core
+why: a chain shift of a done target moves its pending successors (Swift shiftWithChain today; decision: refuse, SR-045)
+file: FuzzyDateScheduler.tla
+from: ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending") \* chain
+to: ELSE IF FALSE THEN Refuse(step, "not_pending") \* chain
+
+invariant: ShiftRefusalReason
+pass: core
+why: a solo shift of a done target moves it (Swift shiftSolo today; decision: refuse as the server, not_pending)
+file: FuzzyDateScheduler.tla
+from: ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending") \* solo
+to: ELSE IF FALSE THEN Refuse(step, "not_pending") \* solo
+
+invariant: ShiftRefusalReason
+pass: core
+why: the server accepts a pinned chain request and moves the target alone (server before c2c2f0a0, #105; decision: refuse, Q-05, SR-065)
+file: FuzzyDateScheduler.tla
+from:     Refuse(Step("ShiftChain", t, d, "pinned", NoOcc), "invalid_chain_intent")
+to:     IF todo[t].status = "pending" THEN Commit(Step("ShiftChain", t, d, "pinned", NoOcc), [todo EXCEPT ![t].window = Moved(@, d), ![t].intent = Pinned(Moved(todo[t].window, d))], lostBase) ELSE Refuse(Step("ShiftChain", t, d, "pinned", NoOcc), "not_pending")
+
+invariant: ShiftRefusalReason
+pass: core
+why: the floor uses the server date instead of the client today (server before fix/server-q03-shift-today, 2026-11-25; Q-03, SR-006)
+file: FuzzyDateScheduler.tla
+from: EndsBeforeToday(w) == w.end < civilToday
+to: EndsBeforeToday(w) == w.end < serverToday
+
+invariant: ShiftRefusalReason
+pass: core
+why: the server takes a client today of any distance (no +-1 day check; Q-03, SR-006)
+file: FuzzyDateScheduler.tla
+from: TodayInRange == civilToday - serverToday \in {-1, 0, 1}
+to: TodayInRange == TRUE
+
+invariant: ChainMovesExactSuffix
+pass: core
+why: a chain shift of a custom target moves nothing (Swift returns []; decision: pinned move of that Todo, SR-067)
+file: FuzzyDateScheduler.tla
+from: LET scope == IF Kind[t] = "custom" THEN {t} ELSE ChainScope(t)
+to: LET scope == IF Kind[t] = "custom" THEN {} ELSE ChainScope(t)
+
+invariant: ChainIntentRule
+pass: core
+why: a chain shift of a custom target writes a relativeOffset instead of pinning (SR-067, SR-070)
+file: FuzzyDateScheduler.tla
+from: !.intent = IF Kind[c] = "custom" THEN Pinned(Moved(todo[c].window, d)) ELSE ChainIntent(@, d)]
+to: !.intent = ChainIntent(@, d)]
+
+invariant: StatusWriteKeepsSchedule
+pass: core
+why: complete refuses an occurred_on of today (>= for >; Q-06 allows today)
+file: FuzzyDateScheduler.tla
+from: IF occ.has /\ occ.day > civilToday THEN Refuse(step, "future_occurrence")
+to: IF occ.has /\ occ.day >= civilToday THEN Refuse(step, "future_occurrence")
+
+invariant: OccurrenceNotInFuture
+pass: core
+why: complete records an occurred_on after today (firestore.rules today; Q-06, SR-090)
+file: FuzzyDateScheduler.tla
+from: IF occ.has /\ occ.day > civilToday THEN Refuse(step, "future_occurrence")
+to: IF FALSE THEN Refuse(step, "future_occurrence")
+
+invariant: SelectionNoPastWindow
+pass: selection
+why: create does not check the window end (resolveCustomWindow and the form today; Q-01, SR-074)
+file: FuzzyDateScheduler.tla
+from: /\ selAccepted' = ~(w.end < drain)
+to: /\ selAccepted' = TRUE
+
+invariant: SelectionRefusalOnlyWhenPast
+pass: selection
+why: create refuses a window that ends on the day it is checked (<= for <)
+file: FuzzyDateScheduler.tla
+from: /\ selAccepted' = ~(w.end < drain)
+to: /\ selAccepted' = ~(w.end <= drain)
+
+invariant: SelectionWeekStartNormalised
+pass: selection
+why: a late drain recomputes the week from the drain day (Q-08 rejected option 3)
+file: FuzzyDateScheduler.tla
+from:     LET w == SelectionWindow(kind, portion, firstWeekday, today, monthStart, monthLength, day)
+to:     LET w == SelectionWindow(kind, portion, firstWeekday, drain, monthStart, monthLength, day)
+
+invariant: GuideAddSkipsEnded
+pass: selection
+why: Guide add makes every item, ended ones too (TodoRepositoryGuides.swift:211 today; Q-11, SR-029)
+file: FuzzyDateScheduler.tla
+from: /\ guideCreated' = {i \in 1..Len(items) : today <= items[i].end}
+to: /\ guideCreated' = 1..Len(items)
+
+invariant: GuideAddSkipsEnded
+pass: selection
+why: Guide add skips by window_start < today (Q-11 rejected option 3)
+file: FuzzyDateScheduler.tla
+from: /\ guideCreated' = {i \in 1..Len(items) : today <= items[i].end}
+to: /\ guideCreated' = {i \in 1..Len(items) : today <= items[i].start}
+
+invariant: GuideAddCountMatches
+pass: selection
+why: the saved count uses window_start < today (the Guide preview's save path, now GuideService; Q-11)
+file: FuzzyDateScheduler.tla
+from: /\ guideSaved' = Cardinality({i \in 1..Len(items) : ~(items[i].end < today)})
+to: /\ guideSaved' = Cardinality({i \in 1..Len(items) : ~(items[i].start < today)})

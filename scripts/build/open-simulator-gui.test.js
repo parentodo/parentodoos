@@ -24,22 +24,26 @@ const NESTED_MENU = [
 const skipDeviceHub = fs.existsSync("/Volumes/Build/Applications/DeviceHub.app") && "DeviceHub takes precedence on this Mac";
 
 // osascript stub: `osascript - list` prints the menu's top-level titles, `osascript - click <title>...`
-// succeeds only when that path exists in the menu. hang makes every call hang like a stuck System Events (sleep 120, above the
-// 60s prepare allows the script), so only the script's real 5s per-call guard ends each call. A stub that answers gets a guard far above any load delay: under a full
-// `node --test` run on imac the stub's answer came after 5s and the menu read as "nothing".
+// succeeds only when that path exists in the menu. hang makes every call hang like a stuck System Events (sleep 120); the
+// fixture then sets a 5s per-call guard and a 30s window, so only the script's own guard ends each call, long before the
+// test bound. A stub that answers gets a 300s guard, far above any load delay: under a full `node --test` run on imac the
+// stub's answer came after 5s and the menu read as "nothing".
 function fixture(t, { devices, menu, hang = false }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "open-sim-gui-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const file of ["open-simulator-gui.sh", "ui-test-simulator.js", "sim-pool.sh"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(root, file));
   }
+  fs.mkdirSync(path.join(root, "lib"));
+  for (const lib of ["m4-simulator.js", "m4-simulator.sh"]) fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(root, "lib", lib));
+  fs.writeFileSync(path.join(root, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo "${FAKE_LOCAL_HOSTNAME:-Test-Mac}"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(root, "sim-guard.sh"), "#!/bin/bash\nMAX_BOOTED=2\nexit 0\n");
   fs.writeFileSync(path.join(root, "devices.json"), JSON.stringify({ devices }));
   fs.writeFileSync(path.join(root, "menu.tsv"), menu.map((line) => `${line}\n`).join(""));
   const stub = (name, body) => fs.writeFileSync(path.join(root, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
   stub("xcrun", `case "$1" in simctl) /bin/cat "${root}/devices.json" ;; swift) exit 0 ;; *) exit 99 ;; esac`);
   stub("xcode-select", `printf '%s\\n' "${root}/Xcode/Contents/Developer"`);
-  stub("open", "exit 0");
+  stub("open", `printf '%s\\n' "$*" >> "${root}/open.log"`);
   stub("osascript", `${hang ? "exec sleep 120" : ""}
 shift
 mode="$1"; shift
@@ -54,11 +58,14 @@ esac`);
   const env = { ...process.env, PATH: `${root}:${process.env.PATH}` };
   delete env.PARENTODO_SIMULATOR_GUI;
   delete env.PARENTODO_SIMULATOR_MENU_CALL_SECONDS;
-  if (!hang) env.PARENTODO_SIMULATOR_MENU_CALL_SECONDS = "50";
+  Object.assign(env, hang
+    ? { PARENTODO_SIMULATOR_MENU_CALL_SECONDS: "5", PARENTODO_SIMULATOR_WINDOW_SECONDS: "30" }
+    : { PARENTODO_SIMULATOR_MENU_CALL_SECONDS: "300" });
   const clicks = () => (fs.existsSync(path.join(root, "clicks.log")) ? fs.readFileSync(path.join(root, "clicks.log"), "utf8").trim().split("\n") : []);
-  const open = (extraEnv = {}) => spawnSync("bash", [path.join(root, "open-simulator-gui.sh"), udid], { encoding: "utf8", timeout: 60000, env: { ...env, ...extraEnv } });
-  const prepare = () => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), "prepare", udid], { encoding: "utf8", timeout: 90000, env });
-  return { open, prepare, clicks };
+  const open = (extraEnv = {}) => spawnSync("bash", [path.join(root, "open-simulator-gui.sh"), udid], { encoding: "utf8", timeout: 1500000, env: { ...env, ...extraEnv } });
+  const prepare = () => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), "prepare", udid], { encoding: "utf8", timeout: 3000000, env });
+  const opened = () => (fs.existsSync(path.join(root, "open.log")) ? fs.readFileSync(path.join(root, "open.log"), "utf8") : "");
+  return { open, prepare, clicks, opened };
 }
 
 test("with devices in two runtimes, the device is opened from its own runtime's submenu", { skip: skipDeviceHub }, (t) => {
@@ -95,7 +102,7 @@ test("a menu without the device fails with what the menu offered", { skip: skipD
   assert.match(result.stderr, /iOS 26\.3, iOS 26\.5/);
 });
 
-for (const bad of ["abc", "0", "-3", "2.5"]) {
+for (const bad of ["abc", "0", "00", "000", "-3", "2.5"]) {
   test(`PARENTODO_SIMULATOR_MENU_CALL_SECONDS=${bad} is refused with the fix, not read as no guard`, { skip: skipDeviceHub }, (t) => {
     const { open, clicks } = fixture(t, {
       devices: { "com.apple.CoreSimulator.SimRuntime.iOS-17-5": [iphone12(udid, "Pool iPhone 12 A")] },
@@ -114,8 +121,31 @@ test("prepare reports the window failure itself, not its own timeout, when Syste
     menu: NESTED_MENU,
     hang: true,
   });
+  // The fixture shortens the guard and the window; the defaults must still end inside the bound prepare gives the script.
+  const gui = fs.readFileSync(path.join(__dirname, "open-simulator-gui.sh"), "utf8");
+  const defaultOf = (re, what) => { const m = gui.match(re); assert.ok(m, `open-simulator-gui.sh no longer declares ${what} as ${re}`); return Number(m[1]); };
+  const menuCall = defaultOf(/^MENU_CALL_SECONDS="\$\{PARENTODO_SIMULATOR_MENU_CALL_SECONDS:-(\d+)\}"$/m, "the MENU_CALL_SECONDS default");
+  const windowSeconds = defaultOf(/\$\{PARENTODO_SIMULATOR_WINDOW_SECONDS:-(\d+)\}/, "the window default");
+  const bound = fs.readFileSync(path.join(__dirname, "ui-test-simulator.js"), "utf8").match(/"open-simulator-gui\.sh"\), simulator\.udid\], (\d+)\)/);
+  assert.ok(bound, "ui-test-simulator.js no longer bounds open-simulator-gui.sh with a literal");
+  assert.ok((windowSeconds + 2 * menuCall) * 1000 < Number(bound[1]), `the ${windowSeconds}s window plus two ${menuCall}s menu calls does not fit the ${bound[1]} ms prepare gives open-simulator-gui.sh`);
   const result = prepare();
   assert.equal(result.status, 2);
   assert.doesNotMatch(result.stderr, /ETIMEDOUT/);
   assert.match(result.stderr, /could not open the Simulator window for iPhone 12/);
+});
+
+// Review round 2, finding 4: opening Simulator with -CurrentDeviceUDID boots that device, and the script took any UDID.
+test("on the M4, a UDID other than the iPhone Duo is refused before Simulator opens", (t) => {
+  const duo = "DDDDDDDD-0000-4000-8000-00000000D0D0";
+  const root = fixture(t, {
+    devices: { "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [iphone12(udid), { ...iphone12(duo, "iPhone Duo"), deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo" }] },
+    menu: FLAT_MENU,
+  });
+  const result = root.open({ FAKE_LOCAL_HOSTNAME: "Jasons-MacBook-Air" });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, new RegExp(`open-simulator-gui: this Mac is the M4, which builds and tests only on the iPhone Duo simulator, but ${udid} is iPhone 12\\. Fix: pass ${duo} \\(the iPhone Duo\\) as the UDID`));
+  assert.equal(result.stdout, "");
+  assert.deepEqual(root.clicks(), []);
+  assert.equal(root.opened(), "", "Simulator was opened");
 });

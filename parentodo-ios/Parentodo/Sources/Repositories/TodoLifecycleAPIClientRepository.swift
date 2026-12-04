@@ -74,9 +74,17 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
     case invalidRequest(String)
     case network(String)
     case stale
+    /// SR-083: the shift's result ends before today, so the server did not move it.
+    case scheduleInPast
     case activityTooLarge
     case schema(String)
     case permissionDenied
+    /// D7/LC5: a callable refused a parent who left the family or was deactivated (permission-denied with
+    /// details.reason not_family_member or not_active_parent). The one sign on which the device ends a queued op itself.
+    case membershipEnded
+    /// D7 r1: commitChainShift refused a shift whose op doc is already rejected. Final for the op, and silent: the
+    /// rejection had its own report.
+    case operationTerminal
     case notFound
     case server(String)
 
@@ -88,8 +96,10 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
             return ErrorText.lifecycleInvalidRequest(message)
         case .network(let message):
             return ErrorText.lifecycleNetwork(message)
-        case .stale:
+        case .stale, .operationTerminal:
             return ErrorText.lifecycleStale
+        case .scheduleInPast:
+            return ErrorText.lifecycleScheduleInPast
         case .activityTooLarge:
             return AppStrings.guides(
                 "schedule.error.activity_too_large",
@@ -98,7 +108,7 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
             )
         case .schema(let message):
             return ErrorText.lifecycleSchema(message)
-        case .permissionDenied:
+        case .permissionDenied, .membershipEnded:
             return ErrorText.lifecyclePermissionDenied
         case .notFound:
             return ErrorText.lifecycleNotFound
@@ -120,24 +130,28 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
     let bearerTokenProvider: () async throws -> String
     let baseURL: URL
     let databaseID: String
+    let clock: AppClock
 
     init(
         session: URLSession,
         bearerTokenProvider: @escaping () async throws -> String,
         baseURL: URL,
-        databaseID: String
+        databaseID: String,
+        clock: AppClock
     ) {
         self.session = session
         self.bearerTokenProvider = bearerTokenProvider
         self.baseURL = baseURL
         self.databaseID = databaseID
+        self.clock = clock
     }
 
     convenience init(
         session: URLSession = .shared,
         auth: Auth = Auth.auth(),
         projectID: String? = nil,
-        databaseID: String = UserRepository.databaseName
+        databaseID: String = UserRepository.databaseName,
+        clock: AppClock
     ) {
         let resolvedProjectID = projectID ?? FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
         let baseURL = Self.lifecycleBaseURL(
@@ -163,7 +177,8 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
                 }
             },
             baseURL: baseURL,
-            databaseID: databaseID
+            databaseID: databaseID,
+            clock: clock
         )
     }
 

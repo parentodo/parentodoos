@@ -2,8 +2,29 @@
 # sync = the last commit at which the model was re-run and found true to these files.
 # When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
 # then move the sync line to the new commit.
-sync 6c271eb
+# 2026-11-25 (review fsched-pins finding 1): resetSession(signedOut:) has no default now, and the app's sign-outs call
+# userChanged(from:) and leftMainFlow(); each maps to the model's Reset(signedOut) exactly as the app's literals did, so the
+# model is unchanged.
+# 2026-11-25 (owner Q2/Q10, Q9): the app's flow change calls flowChanged(from:to:), which resets as a sign-out when the flow
+# becomes start, login or onboarding (leaving main, or a launch with no valid session). That is the model's Reset(TRUE),
+# already modelled; only the comments changed, and mutant M21 pins the clear.
+# 2026-11-25 (review r3 finding 1): the no-session clear moved from the flow value to RootView's session-check result
+# (launchSessionChecked(.noValidSession), the queue only); flowChanged is a sign-out again only when leaving main. Still the
+# model's Reset(TRUE); comments only.
+# 2026-11-27 (train 5, integ/2026-11-27-t5, merge 9820f6e1): since e52f2a4 two dev/build commits touched
+# RescheduleCoordinator.swift. 06febf6e (fix/account-deletion-ios) made habitStreaksFileURL internal and added
+# eraseHabitStreaksFile (the habit streak file, not in the model). a6a2fc99 widened waitForRescheduleForTesting from
+# 5 s to 60 s (test only). Neither changes a modelled step. The merge adds one caller: DeviceDataEraser's listeners
+# step calls resetSession(signedOut: true) right after the Auth sign-out, the model's Reset(TRUE). Model unchanged.
+# 2026-11-27 (train 5 pre-review attack): DeviceDataEraser.swift is listed, so a change to its Reset argument fails here.
+# 2026-11-27 (train 5, owner decision on refused launches): the listeners step moves into DeviceDataEraser.listenersStep
+# with the same resetSession(signedOut: true), the model's Reset(TRUE); DeviceDataEraserTests pins it. Model unchanged.
+sync 44d538704eea75213558c5ecbdc5fa053b8bb423
+parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift
+parentodo-ios/Parentodo/Sources/App/BackgroundTaskRegistrar.swift
+parentodo-ios/Parentodo/Sources/App/DeviceDataEraser.swift
+parentodo-ios/Parentodo/Sources/Models/NotificationScheduling.swift
 parentodo-ios/Parentodo/Sources/Models/PromotedTodoScheduler.swift
 parentodo-ios/Parentodo/Sources/Models/SlotAllocator.swift

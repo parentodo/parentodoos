@@ -18,4 +18,4 @@
 - stepper delta는 항상 원본 `windowStart` 기준으로 계산한다. 중간 값 누적이 아닌 원본 기반 재계산으로 월 경계 비가역성을 방지한다.
 - `executeShift`는 live store snapshot의 `windowStart`에 delta를 재적용한다. 시트가 열린 동안 Firestore 업데이트가 발생해도 이중 shift를 방지한다.
 - `isGuideTodo`(guideId != nil)일 때만 shiftModeSelect 단계가 표시된다. 커스텀 할일은 바로 `applyCustomShift`가 실행된다.
-- `soloRelative`는 기존 Guide 기준 상대 이동을 유지하고, `soloPinned`은 선택 날짜에 고정하며, `withChain`은 후속 Todo까지 chain shift로 이동한다.
+- 모드별 결과(intent, window, 과거 일정 거부)는 [[policies/domain/schedule-shift-rules]] SR-051~SR-053, SR-063, SR-071, SR-080, SR-081을 따른다.

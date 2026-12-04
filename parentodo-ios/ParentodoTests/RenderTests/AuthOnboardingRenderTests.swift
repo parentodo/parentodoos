@@ -31,9 +31,9 @@ struct LoginViewRenderTests {
     ) -> LoginView {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository())
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         vm.emailFlowState = flowState
-        return LoginView(viewModel: vm, authRepository: auth)
+        return LoginView(viewModel: vm)
     }
 
     @Test("renders idle state")
@@ -61,9 +61,9 @@ struct LoginViewRenderTests {
     @MainActor func loadingRender() {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository())
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         vm.isLoading = true
-        let view = LoginView(viewModel: vm, authRepository: auth)
+        let view = LoginView(viewModel: vm)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .login)
         #expect(image != nil)
     }
@@ -72,22 +72,10 @@ struct LoginViewRenderTests {
     @MainActor func errorRender() {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository())
+        let vm = LoginViewModel(signIn: SignInService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)))
         vm.errorMessage = "テストエラー"
-        let view = LoginView(viewModel: vm, authRepository: auth)
+        let view = LoginView(viewModel: vm)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .login)
-        #expect(image != nil)
-    }
-
-}
-
-@Suite("ATTPromptView Render")
-struct ATTPromptViewRenderTests {
-    @Test("renders default state")
-    @MainActor func defaultRender() {
-        let user = MockUserRepository()
-        let view = ATTPromptView(userRepository: user, uid: "test-uid")
-        let image = RenderTestHelpers.renderWithAppState(view, flow: .att)
         #expect(image != nil)
     }
 
@@ -99,7 +87,14 @@ struct OnboardingFlowViewRenderTests {
     @MainActor func childCountRender() {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
-        let view = OnboardingFlowView(userRepository: user, familyRepository: family, familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()))
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
+        let view = OnboardingFlowView(
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: store
+            )
+        )
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
     }
@@ -112,7 +107,14 @@ struct OnboardingFlowViewStepsRenderTests {
     @MainActor func childProfileRender() {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
-        let view = OnboardingFlowView(userRepository: user, familyRepository: family, familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()))
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
+        let view = OnboardingFlowView(
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: store
+            )
+        )
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
     }
@@ -121,10 +123,13 @@ struct OnboardingFlowViewStepsRenderTests {
     @MainActor func inviteFlowRender() {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
         let view = OnboardingFlowView(
-            userRepository: user,
-            familyRepository: family,
-            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
+            onboardingService: FamilyOnboardingService(
+                familyRepository: family,
+                userRepository: user,
+                store: store
+            ),
             inviteToken: "test-token",
             inviteFamilyId: "test-family"
         )
@@ -192,7 +197,7 @@ struct ChildProfileViewRenderTests {
         let state = OnboardingState()
         state.selectedChildCount = 1
         state.currentChildIndex = 0
-        let view = ChildProfileView(state: state, onBack: {})
+        let view = ChildProfileView(state: state, onBack: {}, onComplete: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -202,7 +207,7 @@ struct ChildProfileViewRenderTests {
         let state = OnboardingState()
         state.selectedChildCount = 2
         state.currentChildIndex = 1
-        let view = ChildProfileView(state: state, onBack: {})
+        let view = ChildProfileView(state: state, onBack: {}, onComplete: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }

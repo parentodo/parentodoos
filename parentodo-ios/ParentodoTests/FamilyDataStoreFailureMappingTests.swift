@@ -67,7 +67,8 @@ struct FamilyDataStoreFailureMappingTests {
                 )
             },
             baseURL: URL(string: "https://example.invalid")!,
-            databaseID: "test-database"
+            databaseID: "test-database",
+            clock: lifecycleTestClock
         )
 
         do {
@@ -90,7 +91,8 @@ struct FamilyDataStoreFailureMappingTests {
         let store = FamilyDataStore(
             todoRepo: repository,
             familyRepo: MockFamilyRepository(),
-            userRepo: MockUserRepository()
+            userRepo: MockUserRepository(),
+            clock: { Date(timeIntervalSince1970: 1780488000) }
         )
         let queued = makeGuideOperation(id: "operation-retry")
         let retrying = queued.withServerState(
@@ -123,7 +125,8 @@ struct FamilyDataStoreFailureMappingTests {
         let store = FamilyDataStore(
             todoRepo: repository,
             familyRepo: MockFamilyRepository(),
-            userRepo: MockUserRepository()
+            userRepo: MockUserRepository(),
+            clock: { Date(timeIntervalSince1970: 1780488000) }
         )
         let terminalCases: [(TodoMutationErrorCode, String)] = [
             (.stale, "The Guide was not added because the family data changed."),

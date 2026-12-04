@@ -40,7 +40,7 @@ struct OnboardingSavingView: View {
                             )
                             : AppStrings.onboarding(
                                 "onboarding.state.creating_message",
-                                defaultValue: "Creating your family and adding the selected Guides..."
+                                defaultValue: "Creating your family and saving your child information..."
                             )
                     )
                     .font(.zenMaru(DSFont.body, relativeTo: .body))
@@ -60,8 +60,6 @@ struct OnboardingSavingView: View {
 }
 
 struct OnboardingCompletionView: View {
-    let childCount: Int
-    let guideCount: Int
     let joinedFamily: Bool
     let onContinue: () -> Void
 
@@ -95,18 +93,6 @@ struct OnboardingCompletionView: View {
                         )
                         .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .foregroundStyle(DSColor.inkSecondary)
-                        .multilineTextAlignment(.center)
-
-                        Text(
-                            AppStrings.format(
-                                "Onboarding", "onboarding.completion.summary",
-                                defaultValue: "%d child profiles · %d Guides",
-                                childCount,
-                                guideCount
-                            )
-                        )
-                        .font(.zenMaru(DSFont.body, relativeTo: .body))
-                        .foregroundStyle(DSColor.fillPrimary)
                         .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)

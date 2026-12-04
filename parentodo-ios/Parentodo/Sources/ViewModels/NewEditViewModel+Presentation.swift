@@ -26,16 +26,6 @@ extension NewEditViewModel {
         )
     }
 
-    struct GuideDisplayItem: Identifiable {
-        let record: GuideRecord
-        let title: String
-        let icon: String
-
-        var id: String {
-            record.id
-        }
-    }
-
     var canSave: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && extendedMemberLabelSaveError == nil
@@ -44,8 +34,7 @@ extension NewEditViewModel {
     }
 
     var canCreateExtendedMember: Bool {
-        lockedSubjectMemberIds == nil
-            && !extendedMemberLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !extendedMemberLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !isCreatingExtendedMember
     }
 
@@ -68,30 +57,8 @@ extension NewEditViewModel {
         }
     }
 
-    var guideDisplayItems: [GuideDisplayItem] {
-        store.activeGuides.compactMap { record in
-            guard let guide = store.availableGuides.first(
-                where: { $0.id == record.sourceGuideId }
-            ) else {
-                return nil
-            }
-            return GuideDisplayItem(
-                record: record,
-                title: guide.displayTitle,
-                icon: guide.icon
-            )
-        }
-    }
-
     var monthChips: [DateChipCategory] {
-        let maxEnd: String? = {
-            guard let guideId = selectedGuide?.id else { return nil }
-            return store.todos
-                .filter { $0.guideId == guideId && $0.status.isActive }
-                .map(\.windowEnd)
-                .max()
-        }()
-        return DateSelection.monthChips(guideMaxWindowEnd: maxEnd, calendar: calendar)
+        DateSelection.monthChips(guideMaxWindowEnd: nil, calendar: calendar)
     }
 
     var resolvedWindow: ResolvedWindow {
@@ -106,7 +73,7 @@ extension NewEditViewModel {
 
     var dateHeaderText: String {
         let window = resolvedWindow
-        guard let start = Date.fromISODateString(window.windowStart) else { return "" }
+        guard let start = window.startDate else { return "" }
         let dayText = headerDayFormatter.string(from: start)
 
         switch window.precision {
@@ -116,13 +83,13 @@ extension NewEditViewModel {
             let showsWeekday = selectedChip == .today || selectedChip == .tomorrow
             return showsWeekday ? "\(dayText) \(shortWeekdaySymbol(for: start))" : dayText
         default:
-            guard let end = Date.fromISODateString(window.windowEnd) else { return dayText }
+            guard let end = window.endDate else { return dayText }
             return "\(dayText) - \(headerDayFormatter.string(from: end))"
         }
     }
 
     private func shortWeekdaySymbol(for date: Date) -> String {
-        let index = calendar.component(.weekday, from: date) - 1
+        let index = CustomDateSelection.weekdayIndex(of: date, calendar: calendar)
         let symbols = calendar.shortWeekdaySymbols
         return symbols.indices.contains(index) ? symbols[index] : ""
     }

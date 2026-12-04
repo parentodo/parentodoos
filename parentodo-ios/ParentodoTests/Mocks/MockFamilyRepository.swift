@@ -5,6 +5,10 @@ import Foundation
 final class MockFamilyRepository: FamilyRepositoryProtocol {
     var createFamilyCalled = false
     var capturedBirthDate: Date??
+    var capturedCreateFamilyUserId: String?
+    var capturedCreateFamilyMemberName: String?
+    var capturedCreateFamilyChildren: [ChildInput] = []
+    var stubbedCreateFamilyError: Error?
     var stubbedFamilyId = "mock-family-id"
     var stubbedChildMemberIds: [String] = ["mock-child-1"]
     var stubbedNullBirthDateMembers: [[String: Any]] = []
@@ -18,6 +22,10 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
     ) async throws -> FamilyCreationResult {
         createFamilyCalled = true
         capturedBirthDate = .some(birthDate)
+        capturedCreateFamilyUserId = userId
+        capturedCreateFamilyMemberName = memberName
+        capturedCreateFamilyChildren = children
+        if let stubbedCreateFamilyError { throw stubbedCreateFamilyError }
         return FamilyCreationResult(familyId: stubbedFamilyId, childMemberIds: stubbedChildMemberIds)
     }
 
@@ -56,19 +64,37 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
         childMemberIds: ["mock-child-1"]
     )
     var stubbedInvite: Invite?
+    var stubbedLookupError: Error?
+    var capturedLookupToken: String?
+    var capturedLookupShortCode: String?
+    var capturedInviteFamilyId: String?
+    var capturedInviteUserId: String?
+    var stubbedCreateInviteError: Error?
 
     func createInvite(familyId: String, userId: String) async throws -> InviteResult {
         createInviteCalled = true
+        capturedInviteFamilyId = familyId
+        capturedInviteUserId = userId
+        if let stubbedCreateInviteError { throw stubbedCreateInviteError }
         return stubbedInviteResult
     }
 
     func lookupInvite(token: String) async throws -> Invite? {
-        stubbedInvite
+        capturedLookupToken = token
+        if let stubbedLookupError { throw stubbedLookupError }
+        return stubbedInvite
     }
 
     func lookupInviteByShortCode(_ code: String) async throws -> Invite? {
-        stubbedInvite
+        capturedLookupShortCode = code
+        if let stubbedLookupError { throw stubbedLookupError }
+        return stubbedInvite
     }
+
+    var capturedJoinFamilyId: String?
+    var capturedJoinUserId: String?
+    var capturedJoinInviteToken: String?
+    var capturedJoinChildren: [ChildInput] = []
 
     func joinFamily(
         familyId: String,
@@ -77,6 +103,10 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
         children: [ChildInput]
     ) async throws -> JoinFamilyResult {
         joinFamilyCalled = true
+        capturedJoinFamilyId = familyId
+        capturedJoinUserId = userId
+        capturedJoinInviteToken = inviteToken
+        capturedJoinChildren = children
         if let stubbedJoinFamilyError { throw stubbedJoinFamilyError }
         return stubbedJoinFamilyResult
     }
@@ -93,6 +123,7 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
     var capturedExpectedMemberRevision: Int?
     var capturedDepartedMemberId: String?
     var capturedDepartedUserId: String?
+    var capturedDepartedFamilyId: String?
 
     func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws {
         archiveMemberCalled = true
@@ -106,15 +137,22 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
         memberId: String,
         restoreTodos: Bool,
         expectedMemberRevision: Int
-    ) async throws {
+    ) async throws -> MemberRestoreReply {
         restoreMemberCalled = true
         capturedRestoredMemberId = memberId
         capturedRestoreTodos = restoreTodos
         capturedExpectedMemberRevision = expectedMemberRevision
+        onRestoreMember?()
+        if let restoreMemberError { throw restoreMemberError }
+        return restoreMemberReply
     }
+    var restoreMemberError: Error?
+    var restoreMemberReply: MemberRestoreReply = .restored
+    var onRestoreMember: (() -> Void)?
 
     func departParent(familyId: String, memberId: String, userId: String) async throws {
         departParentCalled = true
+        capturedDepartedFamilyId = familyId
         if let departParentError { throw departParentError }
         capturedDepartedMemberId = memberId
         capturedDepartedUserId = userId

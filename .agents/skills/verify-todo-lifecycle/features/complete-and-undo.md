@@ -4,7 +4,7 @@ A parent opens a Todo, taps Complete, picks whether to record the day it actuall
 
 ## Sub-features
 
-- **Expand a row** reveals the action row: Archive, Delete, Complete, with a memo and interval status above it (`TodoExpansionPanelView.swift`).
+- **Expand a row** reveals the action row: Edit (custom Todos only), Archive, Complete, with a memo and interval status above it (`TodoExpansionPanelView.swift`).
 - **Complete opens a date sheet** instead of writing immediately. The sheet carries the title, an `omitsDate` toggle and a graphical date picker (`TodoCompletionDateSheet.swift`, `HomeView+Notifications.swift`).
 - **Save or Cancel** closes the sheet. Save writes the completion, recording the picked civil date unless the toggle is on; Cancel writes nothing.
 - **Undo toast** appears after a successful completion and carries the title, Undo and Dismiss. It hides itself after 10 seconds, or 45 with VoiceOver (`HomeCompletionUndoToast.swift`, `HomeView.swift`).
@@ -12,7 +12,8 @@ A parent opens a Todo, taps Complete, picks whether to record the day it actuall
 
 ## How to get to it (user POV)
 
-- Finish onboarding and land on Home with at least one Guide Todo.
+- Finish onboarding and land on the empty Home.
+- Seed two legacy Guide Todos with `UITestEmulator.seedLegacyGuideTodos()`; they appear on Home through the Todo listener.
 - Tap a Todo row to expand it.
 - Tap Complete.
 - Choose a date or switch on the no-date toggle, then Save.
@@ -20,9 +21,9 @@ A parent opens a Todo, taps Complete, picks whether to record the day it actuall
 
 ## Driving it with XCUITest
 
-`UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle` drives the steps up to the row leaving the list. The Undo steps below have no test since 464e54c0; they are the shape of the test to add.
+`UserFlowUITests/testSignupOnboardingThenTodoLifecycle` drives the steps up to the row leaving the list; it completes one of the two seeded legacy Guide Todos. The Undo steps below have no test since 464e54c0; they are the shape of the test to add.
 
-Preconditions. The owned suite is up with functions loaded, Home lists a Todo, and the Todo document reads `pending`.
+Preconditions. The owned suite is up with functions loaded, onboarding has created the family, `UITestEmulator.seedLegacyGuideTodos()` has written the two Todos, Home lists them, and the Todo document reads `pending`.
 
 - **Record the starting document.** Read `family/{familyId}/todos/{todoId}` over the emulator REST API with `Authorization: Bearer owner`. Expect `status == pending`.
 - **Expand.** Tap `todo-row-<todoId>` at `(0.32, 0.05)`. `todo-complete-button` exists.

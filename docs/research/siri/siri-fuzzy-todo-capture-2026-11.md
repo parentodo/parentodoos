@@ -43,9 +43,9 @@
 |---|---|---|
 | App Intents 코드 | 0건. `AppIntent`·`AppShortcutsProvider`·SiriKit 확장 없음 | 소스 grep [측정] |
 | 배포 타깃 | iOS 17.0 | `parentodo-ios/project.yml` |
-| fuzzy 기간 모델 | `TodoDateSelection { kind, year, month, portion, day }` | `Sources/Models/TodoMutationOperation+Persistence.swift:242` |
+| fuzzy 기간 모델 | `TodoDateSelection { kind, year, month, portion, day }` | `Sources/Models/TodoMutationOperation+Persistence.swift:241` |
 | "10월 중순" 표현 | `{kind: .month, year, month: 10, portion: .mid}` → 서버가 11~20일 계산 | `docs/policies/domain/fuzzy-date-algorithm.md` |
-| 생성 진입점 | `FamilyDataStore.createCustomTodos(request:)` | `Sources/Store/FamilyDataStoreCustomTodoCreation.swift:60` |
+| 생성 진입점 | `FamilyDataStore.createCustomTodos(request:)` | `Sources/Store/FamilyDataStoreCustomTodoCreation.swift:104` |
 | `dueAt` 제약 | `precision == .day`일 때만 허용 | `Sources/Models/TodoCreateMutationValidator.swift` |
 | 제목 제약 | 200자 이하, `guideId`는 반드시 nil | 같은 파일 |
 | 언어 | 한국어 UI. 바인딩된 Guide 제목 외에는 문자열 카탈로그 기반 | `LocalizationSupport.swift` |
@@ -174,8 +174,8 @@ L1이 통과한 뒤의 반복 가능한 전면 실패는 그 OS 빌드에 대한
 ### 저장소 근거
 
 - `parentodo-ios/project.yml` (배포 타깃 iOS 17.0)
-- `parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation+Persistence.swift:242` (`TodoDateSelection`)
-- `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreCustomTodoCreation.swift:60` (`createCustomTodos`)
+- `parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation+Persistence.swift:241` (`TodoDateSelection`)
+- `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreCustomTodoCreation.swift:104` (`createCustomTodos`)
 - `parentodo-ios/Parentodo/Sources/Models/TodoCreateMutationValidator.swift`
 - `parentodo-ios/Parentodo/Sources/Models/DataModelPolicy.swift:15` (`SubjectKind`)
 - `docs/policies/domain/fuzzy-date-algorithm.md`

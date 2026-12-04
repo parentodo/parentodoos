@@ -3,7 +3,6 @@ enum AnalyticsScreen: String, CaseIterable, Sendable {
     case start
     case login
     case tutorial
-    case att
     case tabHome = "tab_home"
     case tabContents = "tab_contents"
     case tabStatus = "tab_status"
@@ -24,4 +23,5 @@ enum AnalyticsScreen: String, CaseIterable, Sendable {
     case sheetChildBirthDateEdit = "sheet_child_birth_date_edit"
     case sheetGuideDetail = "sheet_guide_detail"
     case pushSettingsDebug = "push_settings_debug"
+    case pushAccountDeletion = "push_account_deletion"
 }

@@ -4,8 +4,6 @@ struct FilterView: View {
     @Environment(FamilyDataStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var selectedMemberIds: Set<String> = []
-    @State private var selectedGuideIds: Set<String> = []
-    @State private var includesUnguided = false
 
     private static let avatarPictureSize = DSAvatarSize.row.pictureDiameter
 
@@ -20,8 +18,8 @@ struct FilterView: View {
                 Button {
                     store.setHomeFilters(
                         memberIds: selectedMemberIds,
-                        guideIds: selectedGuideIds,
-                        includesUnguided: includesUnguided
+                        guideIds: [],
+                        includesUnguided: false
                     )
                     dismiss()
                 } label: {
@@ -53,36 +51,6 @@ struct FilterView: View {
                         )
                     }
 
-                    // Guides
-                    ForEach(store.availableGuides) { guide in
-                        FilterRow(
-                            icon: {
-                                DSThumbnail(size: .guide) {
-                                    GuideGlyphIcon(guideId: guide.id, size: DSGlyphSize.disclosure)
-                                }
-                            },
-                            title: guide.displayTitle,
-                            isSelected: selectedGuideIds.contains(guide.id),
-                            identifier: "filter-guide-\(guide.id)",
-                            action: { toggleSelection(guide.id, in: &selectedGuideIds) }
-                        )
-                    }
-
-                    // その他
-                    FilterRow(
-                        icon: {
-                            DSThumbnail(size: .guide) {
-                                Image(systemName: "ellipsis.circle.fill")
-                                    .symbolFont(DSGlyphSize.disclosure)
-                                    .foregroundStyle(DSColor.inkSecondary)
-                                    .accessibilityHidden(true)
-                            }
-                        },
-                        title: AppStrings.home("filter.others", defaultValue: "Others"),
-                        isSelected: includesUnguided,
-                        identifier: "filter-others",
-                        action: { includesUnguided.toggle() }
-                    )
                 }
             }
         }
@@ -92,8 +60,6 @@ struct FilterView: View {
         .presentationDragIndicator(.hidden)
         .onAppear {
             selectedMemberIds = store.selectedFilterMemberIds
-            selectedGuideIds = store.selectedFilterGuideIds
-            includesUnguided = store.includesUnguidedFilter
         }
     }
 

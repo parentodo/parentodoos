@@ -14,7 +14,6 @@ final class NewEditViewModel {
 
     var title = ""
     var memo = ""
-    var selectedGuide: GuideRecord?
     var selectedChip: DateChipCategory = .today
     var selectedPortion: MonthPortionSelection?
     var selectedDate: Date?
@@ -66,7 +65,7 @@ final class NewEditViewModel {
         memo = todo.memo ?? ""
         selectedSubjectKind = todo.subjectKind
         selectedChildIds = todo.subjectMemberId.map { Set([$0]) } ?? []
-        if let prefill = Self.prefillDateSelection(for: todo, today: today, calendar: self.calendar) {
+        if let prefill = CustomDateSelection.prefill(for: todo, today: today, calendar: self.calendar) {
             selectedChip = prefill.chip
             selectedPortion = prefill.portion
             selectedDate = prefill.date
@@ -88,11 +87,7 @@ final class NewEditViewModel {
 
     var lockedWindowText: String {
         guard let editingTodo else { return "" }
-        return WindowDisplayFormatter.format(
-            windowStart: editingTodo.windowStart,
-            windowEnd: editingTodo.windowEnd,
-            precision: editingTodo.precision
-        )
+        return editingTodo.windowDisplayText
     }
 }
 

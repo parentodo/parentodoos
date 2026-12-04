@@ -60,7 +60,7 @@ PASS outsider reads a free code -> 404 (expected 404)
 ENUM scanRange=212000..212009 found=[212001,212002] directReads=10
 ```
 
-색인 문서 하나가 `family_id`와 `invite_token`을 그대로 준다. 없는 code는 404, 있는 code는 200이므로 6자리 공간에 대한 오라클이 된다. Rules는 요청 횟수를 셀 수 없으므로 직접 읽기에는 `consumeInviteLookupQuota`의 20회/10분 제한이 적용되지 않는다(`functions/src/invites.js:82-98`). 10개 code를 훑어 2개를 찾은 것이 이번 실행이고, 100만 개 전체 훑기는 같은 방식의 추론이다(실행하지 않았다).
+색인 문서 하나가 `family_id`와 `invite_token`을 그대로 준다. 없는 code는 404, 있는 code는 200이므로 6자리 공간에 대한 오라클이 된다. Rules는 요청 횟수를 셀 수 없으므로 직접 읽기에는 `consumeInviteLookupQuota`의 20회/10분 제한이 적용되지 않는다(`functions/src/invites.js:88-105`). 10개 code를 훑어 2개를 찾은 것이 이번 실행이고, 100만 개 전체 훑기는 같은 방식의 추론이다(실행하지 않았다).
 
 token은 `acceptJoinFamily`의 bearer 자격증명이다. 색인에서 얻은 `family_id`와 `invite_token`만으로 다른 가족에 합류되는지 별도 probe로 확인했다.
 
@@ -326,7 +326,7 @@ RESULT mode=baseline failures=0
 - `lookupFamilyInvite`의 20회/10분 쿼터 자체는 호출해 보지 않았다. 이번 발견은 그 쿼터를 우회하는 색인 직접 읽기다.
 - 9999년 timestamp는 Firestore API가 400으로 거부해 Rules 평가를 보지 못했다. 2100년으로 대체했다.
 - 1라운드 claim의 초대 관련 두 블록을 그대로 썼다. 1라운드 probe의 다른 변경(가이드 버전, 커스텀 Todo receipt)은 초대와 무관해 넣지 않았다. `activeParentMemberWriter` 한 줄도 넣지 않았다. strict는 이번 라운드의 수정안이며 1라운드 코드가 아니다.
-- `scripts/verify/rules-test-invites.js`의 REQ-015는 클라이언트 Invite create/read가 거부된다고 단정한다. 이동하면 이 테스트와 `docs/policies/domain/firestore-data-model-contract.md:18,68`도 함께 바뀌어야 한다. 프로덕션 코드 읽기 전용 규칙 때문에 수정하지 않았다.
+- `scripts/verify/rules-test-invites.js`의 REQ-015는 클라이언트 Invite create/read가 거부된다고 단정한다. 이동하면 이 테스트와 `docs/policies/domain/firestore-data-model-contract.md:18,100`도 함께 바뀌어야 한다. 프로덕션 코드 읽기 전용 규칙 때문에 수정하지 않았다.
 - 예약 공격의 102개는 한 번의 실행이다. 100만 개 채우기의 비용과 시간은 측정하지 않았다.
 
 ## 12. 결론

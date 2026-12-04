@@ -1,0 +1,336 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const {
+  git, commit, commitFiles, forgeSelf, mergeThroughHook, checkRange, outputOf, integrationRepo, sh, receiptDir, hooksPath, copyPath,
+} = require("./review-receipt.fixture.js");
+const { ok, reportFor, link, stack, landsEverywhere, refusedEverywhere } = require("./review-receipt-chain.fixture.js");
+
+test("C1 chain independent + independent + self lands on dev/build, hook and range", (t) => {
+  const { repo } = stack(t);
+  const hook = landsEverywhere(repo, "fix/lane");
+  assert.match(outputOf(hook), /receipt chain of 3 links/);
+});
+
+test("C2 the same chain lands on a train branch", (t) => {
+  const { repo } = stack(t, { train: true });
+  ok(mergeThroughHook(repo, "fix/lane"));
+});
+
+test("C3 fork at a: the chain to c skips a's other child s, and s lands later through its own receipt", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  git(repo, "checkout", "-q", "-b", "side");
+  const s = commitFiles(repo, "S test", { "functions/test/s.test.js": 'test("s", () => {});\n' });
+  ok(link(repo, `${a}..${s}`, { self: true }));
+  git(repo, "checkout", "-q", "fix/lane");
+  const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+  ok(link(repo, `${a}..${b}`));
+  const c = commitFiles(repo, "C code", { "functions/src/c.js": "1\n" });
+  ok(link(repo, `${b}..${c}`));
+  git(repo, "checkout", "-q", "dev/build");
+  commit(repo, "dev/build moved");
+  const before = git(repo, "rev-parse", "HEAD");
+  ok(mergeThroughHook(repo, "fix/lane"));
+  ok(mergeThroughHook(repo, "side"));
+  ok(checkRange(repo, `${before}..HEAD`));
+});
+
+test("C4 four independent links on a train whose first parent lacks the lane's base; a gap there refuses", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/k");
+  commit(repo, "train work");
+  git(repo, "checkout", "-q", "dev/build");
+  const e = commitFiles(repo, "E code landed on dev/build by another train", { "functions/src/e.js": "1\n" });
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${e}..${a}`));
+  const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+  ok(link(repo, `${a}..${b}`));
+  const c = commitFiles(repo, "C code", { "functions/src/c.js": "1\n" });
+  ok(link(repo, `${b}..${c}`));
+  git(repo, "checkout", "-q", "fix/k");
+  const gap = mergeThroughHook(repo, "fix/lane");
+  assert.notEqual(gap.status, 0, "no receipt ends at e yet");
+  assert.match(outputOf(gap), new RegExp(`no receipt ends at ${e.slice(0, 12)}, so the chain has a gap`));
+  sh(repo, "merge", "--abort");
+  ok(link(repo, `${d0}..${e}`));
+  const hook = mergeThroughHook(repo, "fix/lane");
+  ok(hook);
+  assert.match(outputOf(hook), /receipt chain of 4 links/);
+});
+
+test("C5 verify-report in the merge hook checks the report of every link of a chain that ends in a self link", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  const b = commitFiles(repo, "B test", { "functions/test/b.test.js": 'test("b", () => {});\n' });
+  ok(link(repo, `${a}..${b}`, { self: true }));
+  git(repo, "checkout", "-q", "dev/build");
+  commit(repo, "dev/build moved");
+  const hook = landsEverywhere(repo, "fix/lane");
+  for (const head of [a, b]) assert.match(outputOf(hook), new RegExp(`review report \\S+ covers ${head}`));
+});
+
+test("N1 gap: no receipt ends at a2", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  const a2 = commitFiles(repo, "A2 code", { "functions/src/a2.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+  ok(link(repo, `${a2}..${b}`));
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "fix/lane", new RegExp(`no receipt ends at ${a2.slice(0, 12)}, so the chain has a gap`));
+});
+
+test("N2 a forged self link hides a code file", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  const b = commitFiles(repo, "B code under a self link", { "functions/src/b.js": "1\n", "docs/b.md": "# b\n" });
+  forgeSelf(repo, a, b);
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "fix/lane", /chain: independent receipt is required: \S+ changes files that are not docs or tests:\n\s*functions\/src\/b\.js/);
+});
+
+test("N3 a head strictly inside a self last link does not land, though that link's own range is docs", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  const mid = commitFiles(repo, "code", { "functions/src/x.js": "1\n" });
+  const c = commitFiles(repo, "docs + revert", { "functions/src/x.js": null, "docs/b.md": "# b\n" });
+  ok(link(repo, `${a}..${c}`, { self: true }));
+  git(repo, "branch", "-q", "mid", mid);
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "mid", new RegExp(`no receipt ends at ${mid.slice(0, 12)}, so the chain has a gap`));
+});
+
+test("N4 an independent REQUEST_CHANGES at an intermediate head beats the self receipt there", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A docs", { "docs/a.md": "# a\n" });
+  ok(link(repo, `${d0}..${a}`, { self: true }));
+  ok(link(repo, `${d0}..${a}`, { verdict: "REQUEST_CHANGES" }));
+  const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+  ok(link(repo, `${a}..${b}`));
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "fix/lane", new RegExp(`${a}\\.json is not APPROVE`));
+});
+
+test("N5 a link whose base is not below its head (forged, off the merged line)", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fork");
+  const x = commitFiles(repo, "X docs", { "docs/x.md": "# x\n" });
+  ok(link(repo, `${d0}..${x}`, { self: true }));
+  git(repo, "checkout", "-q", "-b", "fix/lane", d0);
+  const b = commitFiles(repo, "B docs", { "docs/b.md": "# b\n", "functions/src/u.js": "1\n" });
+  forgeSelf(repo, x, b);
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "fix/lane", /(is not on the reviewed line|has none that apply\)) \(chain: link \S+: its base is not below its head\)\n/);
+});
+
+test("N6 two links share one review report", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+  const shared = reportFor(repo, a);
+  fs.appendFileSync(shared, `Reviewed head: ${b}\n`);
+  ok(link(repo, `${d0}..${a}`, { report: shared }));
+  ok(link(repo, `${a}..${b}`, { report: shared }));
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "fix/lane", /two links share one review report/);
+});
+
+test("N6b two links whose reports are copies of one file", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+  const one = reportFor(repo, a);
+  fs.appendFileSync(one, `Reviewed head: ${b}\n`);
+  const two = path.join(repo, ".git", "copy.md");
+  fs.copyFileSync(one, two);
+  ok(link(repo, `${d0}..${a}`, { report: one }));
+  ok(link(repo, `${a}..${b}`, { report: two }));
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "fix/lane", /two links share one review report/);
+});
+
+test("N7 stale head: the lane was amended after its middle link was recorded", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+  ok(link(repo, `${a}..${b}`));
+  git(repo, "reset", "-q", "--hard", a);
+  const b2 = commitFiles(repo, "B code v2", { "functions/src/b.js": "2\n" });
+  const c = commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${b2}..${c}`, { self: true }));
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "fix/lane", new RegExp(`no receipt ends at ${b2.slice(0, 12)}, so the chain has a gap`));
+});
+
+test("N8 a self link that merges an unreviewed code branch into the stack", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "side");
+  commitFiles(repo, "X code, never reviewed", { "functions/src/x.js": "1\n" });
+  git(repo, "checkout", "-q", "-b", "fix/lane", d0);
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "-m", "take side", "side");
+  const c = commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+  forgeSelf(repo, a, c);
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "fix/lane", /chain: independent receipt is required: \S+ changes files that are not docs or tests:\n\s*functions\/src\/x\.js/);
+});
+
+test("N9 the merge takes the lane's stale copy of a code file dev/build changed", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  commitFiles(repo, "z", { "functions/src/z.js": "old\n" });
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  const c = commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${a}..${c}`, { self: true }));
+  git(repo, "checkout", "-q", "dev/build");
+  commitFiles(repo, "dev/build fixes z", { "functions/src/z.js": "new\n" });
+  const before = git(repo, "rev-parse", "HEAD");
+  git(repo, "config", "core.hooksPath", hooksPath);
+  ok(sh(repo, "merge", "--no-commit", "--no-ff", "fix/lane"));
+  git(repo, "checkout", "fix/lane", "--", "functions/src/z.js");
+  const hook = sh(repo, "commit", "-m", "merge lane");
+  assert.notEqual(hook.status, 0, outputOf(hook));
+  // The merge-shape rule refuses the pick before any receipt or chain lookup, in the hook and in range mode: a lower
+  // link that changed z must not make this pick (which drops dev/build's fix) look reviewed.
+  const reason = /must keep both sides[^\n]*functions\/src\/z\.js/;
+  assert.match(outputOf(hook), reason);
+  ok(sh(repo, "commit", "--no-verify", "-m", "merge lane"));
+  const range = checkRange(repo, `${before}..HEAD`);
+  assert.notEqual(range.status, 0);
+  assert.match(outputOf(range), reason);
+});
+
+test("N10 a chain longer than the cap", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  let base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  for (let i = 0; i < 9; i += 1) {
+    const head = commitFiles(repo, `link ${i}`, { [`functions/src/l${i}.js`]: "1\n" });
+    ok(link(repo, `${base}..${head}`));
+    base = head;
+  }
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "fix/lane", /chain is longer than 8 links/);
+});
+
+test("N11 the merge hook reads every link's report: a missing middle report refuses", (t) => {
+  const { repo, b } = stack(t);
+  // The report is kept as a store copy; deleting the copy is what removes the evidence a latest reader has.
+  fs.rmSync(copyPath(repo, b));
+  const hook = mergeThroughHook(repo, "fix/lane");
+  assert.notEqual(hook.status, 0, "merge hook must refuse");
+  assert.match(outputOf(hook), /no copy of/);
+});
+
+// D0..a and a..b are independent and the last link ends at the merged head, so a receipt names it. The hook must still
+// read the reports of every link, not only the one that names the head.
+for (const [name, gone, reason] of [
+  ["review report", (repo, a) => copyPath(repo, a), /no copy of/],
+  ["lane report", (repo, a) => copyPath(repo, a, "laneReportSha256"), /no copy of/],
+]) {
+  test(`N13 a missing middle ${name} refuses when the last link names the merged head`, (t) => {
+    const repo = integrationRepo(t, "dev/build");
+    const d0 = git(repo, "rev-parse", "HEAD");
+    git(repo, "checkout", "-q", "-b", "fix/lane");
+    const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+    ok(link(repo, `${d0}..${a}`));
+    const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+    ok(link(repo, `${a}..${b}`));
+    git(repo, "checkout", "-q", "dev/build");
+    commit(repo, "dev/build moved");
+    fs.rmSync(gone(repo, a));
+    const hook = mergeThroughHook(repo, "fix/lane");
+    assert.notEqual(hook.status, 0, "merge hook must refuse");
+    assert.match(outputOf(hook), reason);
+  });
+}
+
+test("N14 an independent REQUEST_CHANGES at the landed head refuses although a self link runs past it", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  const b = commitFiles(repo, "B docs", { "docs/b.md": "# b\n" });
+  ok(link(repo, `${d0}..${b}`, { verdict: "REQUEST_CHANGES" }));
+  commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${a}..HEAD`, { self: true }));
+  git(repo, "branch", "-q", "mid", b);
+  git(repo, "checkout", "-q", "dev/build");
+  commit(repo, "dev/build moved");
+  refusedEverywhere(repo, "mid", new RegExp(`(verdict is REQUEST_CHANGES for|an independent receipt rejects) ${b.slice(0, 12)}`));
+});
+
+test("N12 a link file whose name is not its head", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  const a2 = commitFiles(repo, "A2 code", { "functions/src/a2.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  fs.renameSync(path.join(receiptDir(repo), `${a}.json`), path.join(receiptDir(repo), `${a2}.json`));
+  const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+  ok(link(repo, `${a2}..${b}`));
+  git(repo, "checkout", "-q", "dev/build");
+  refusedEverywhere(repo, "fix/lane", new RegExp(`${a2}\\.json does not end at ${a2.slice(0, 12)}`));
+});
+
+test("R1 record refuses an empty range", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  const r = link(repo, `${d0}..${d0}`);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /range .* is empty/);
+  assert.equal(fs.existsSync(path.join(receiptDir(repo), `${d0}.json`)), false);
+});
+
+test("R3 record --self refuses a head an independent receipt rejected", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  const a = commitFiles(repo, "A docs", { "docs/a.md": "# a\n" });
+  ok(link(repo, `${d0}..${a}`, { verdict: "REQUEST_CHANGES" }));
+  const r = link(repo, `${d0}..${a}`, { self: true });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /independent REQUEST_CHANGES receipt/);
+  assert.equal(fs.existsSync(path.join(receiptDir(repo), `${a}.self.json`)), false);
+});
+
+test("R3b record --self may still record its own REQUEST_CHANGES beside an independent one", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  const a = commitFiles(repo, "A docs", { "docs/a.md": "# a\n" });
+  ok(link(repo, `${d0}..${a}`, { verdict: "REQUEST_CHANGES" }));
+  ok(link(repo, `${d0}..${a}`, { self: true, verdict: "REQUEST_CHANGES" }));
+});

@@ -29,7 +29,9 @@ check_worktree_consistency() {
     record worktree_consistency refuse false false "worktree toplevel missing" none
     return
   fi
-  if ! git worktree list 2>/dev/null | grep -qF "$REPO_TOPLEVEL"; then
+  local worktrees
+  worktrees="$(git worktree list 2>/dev/null || true)"
+  if ! grep -qF -- "$REPO_TOPLEVEL" <<<"$worktrees"; then
     warn "current dir not in 'git worktree list' — detached or orphaned"
     record worktree_consistency warn false false "not registered in git worktree list" none
     return
@@ -49,38 +51,7 @@ check_branch() {
   fi
 }
 
-# 4. Firebase active project
-check_firebase_project() {
-  if ! command -v firebase >/dev/null 2>&1; then
-    warn "firebase CLI not installed"
-    record firebase_project warn false false "firebase CLI missing" manual
-    return
-  fi
-  local active
-  active="$(cd "${REPO_TOPLEVEL:-.}" && firebase use 2>/dev/null | grep -Eo '[a-z0-9-]+ \(' | head -1 | tr -d ' (' || echo "")"
-  if [ -z "$active" ]; then
-    # Fall back to parsing differently
-    active="$(cd "${REPO_TOPLEVEL:-.}" && firebase use 2>/dev/null | tail -1 | awk '{print $NF}' | tr -d '()')"
-  fi
-  if [ "$active" = "$EXPECTED_FIREBASE_PROJECT" ]; then
-    ok "firebase project=$active"
-    record firebase_project refuse true false "firebase project=$active" none
-    return
-  fi
-  if [ "$NO_FIX" = true ]; then
-    err "firebase project='$active' (expected $EXPECTED_FIREBASE_PROJECT) — rerun without --no-fix"
-    record firebase_project refuse false false "firebase project mismatch: $active" manual
-    return
-  fi
-  say "fixing: firebase use $EXPECTED_FIREBASE_PROJECT"
-  if (cd "${REPO_TOPLEVEL:-.}" && firebase use "$EXPECTED_FIREBASE_PROJECT") >/dev/null 2>&1; then
-    ok "firebase project fixed → $EXPECTED_FIREBASE_PROJECT"
-    record firebase_project refuse true true "switched firebase to $EXPECTED_FIREBASE_PROJECT" auto
-  else
-    err "failed to switch firebase project (was '$active')"
-    record firebase_project refuse false false "failed to switch firebase project" manual
-  fi
-}
+# 4. Firebase active project → checks-firebase.sh
 
 # 5. GoogleService-Info-dev.plist present
 check_plist_present() {
@@ -223,7 +194,7 @@ check_split_equivalence() {
     record split_equivalence refuse true false "split equivalent" none
     return
   fi
-  printf '%s\n' "$out" | grep -E 'ERROR' | head -5 | sed 's/^\[split-equivalence\]/[preflight]/'
+  printf '%s\n' "$out" | grep -E 'ERROR' | sed -n '1,5p' | sed 's/^\[split-equivalence\]/[preflight]/'
   warn "a test or suite struct went missing since the merge base; run node scripts/verify/check-split-equivalence.js"
   record split_equivalence refuse false false "split equivalence broken" manual
 }
@@ -252,7 +223,7 @@ check_scheme_declarations() {
     record scheme_declarations refuse true false "schemes declared" none
     return
   fi
-  printf '%s\n' "$out" | grep -E 'ERROR' | head -5 | sed 's/^\[schemes\]/[preflight]/'
+  printf '%s\n' "$out" | grep -E 'ERROR' | sed -n '1,5p' | sed 's/^\[schemes\]/[preflight]/'
   warn "a scheme declaration is missing or misplaced; run node scripts/verify/check-schemes.js"
   record scheme_declarations refuse false false "scheme declaration broken" manual
 }
@@ -262,7 +233,7 @@ check_dd_lock() {
   # Gather active xcodebuild processes (excluding our own pgroup)
   local our_ppid=$$
   local active_count
-  active_count=$(pgrep -fl xcodebuild 2>/dev/null | grep -v "^$our_ppid " | wc -l | tr -d ' ')
+  active_count=$(pgrep -fl xcodebuild 2>/dev/null | grep -v -e "^$our_ppid " | awk 'END { print NR }' | tr -d ' ')
   if [ "$active_count" -eq 0 ]; then
     ok "no concurrent xcodebuild"
     record dd_lock refuse true false "no concurrent xcodebuild" none
@@ -272,7 +243,7 @@ check_dd_lock() {
   local shared
   shared=$(ps -ww -axo command= 2>/dev/null \
     | grep -E '[/ ]xcodebuild([[:space:]]|$)' \
-    | sed -n 's/.*-derivedDataPath \([^ ]*\).*/\1/p' | sort | uniq -d | head -3 | tr '\n' ' ')
+    | sed -n 's/.*-derivedDataPath \([^ ]*\).*/\1/p' | sort | uniq -d | sed -n '1,3p' | tr '\n' ' ')
   if [ -n "$shared" ]; then
     warn "two live xcodebuild share one build.db ($shared) — they block on each other; use scripts/build/xcodebuild-isolated.sh"
     record dd_lock warn false false "shared build.db: $shared" manual
@@ -370,8 +341,9 @@ check_emulator_lock() {
 
 # 11. Long-running build detection (stale launchd / fastlane)
 check_stale_build() {
-  # find fastlane/xcodebuild that has been running > 900s
-  local stale=""
+  # find fastlane/xcodebuild that has been running longer than the unit pass limit (per CPU architecture)
+  local stale="" limit_sec
+  limit_sec=$(unit_pass_timeout_seconds)
   while read -r pid etime cmd; do
     [ -z "$pid" ] && continue
     # etime like "15:02" or "1-02:15:30"
@@ -383,12 +355,12 @@ check_stale_build() {
     else
       total_sec=$(echo "$etime" | awk -F: '{ if(NF==3) print $1*3600+$2*60+$3; else print $1*60+$2 }')
     fi
-    if [ "${total_sec:-0}" -gt 900 ]; then
+    if [ "${total_sec:-0}" -gt "$limit_sec" ]; then
       stale+="pid=$pid age=${total_sec}s cmd=${cmd:0:60}\n"
     fi
   done < <(ps -axo pid=,etime=,command= | grep -E 'fastlane|xcodebuild' | grep -v grep)
   if [ -n "$stale" ]; then
-    warn "long-running build procs (>15 min):"$'\n'"$(printf "$stale")"
+    warn "long-running build procs (>${limit_sec}s, the unit pass limit):"$'\n'"$(printf "$stale")"
     record stale_build warn false false "long-running build procs" manual
   else
     ok "no stale builds"
@@ -426,7 +398,7 @@ check_uncommitted_overlap() {
   fi
   # Check for other active claude/tmux/fastlane sessions touching this repo
   local other_sessions
-  other_sessions=$(pgrep -fl "claude|fastlane|xcodebuild" 2>/dev/null | grep -v grep | grep -v "^$$ " | wc -l | tr -d ' ')
+  other_sessions=$(pgrep -fl "claude|fastlane|xcodebuild" 2>/dev/null | grep -v grep | grep -v -e "^$$ " | awk 'END { print NR }' | tr -d ' ')
   if [ "$other_sessions" -gt 1 ]; then
     warn "$dirty_count uncommitted file(s) AND $other_sessions other dev procs — confirm you're not overwriting a parallel session (\`git status\`)"
     record uncommitted_overlap warn false false "uncommitted + parallel procs" manual
@@ -466,7 +438,7 @@ check_functions_runtime() {
   case "$rc" in
     0) ok "$out"; record functions_runtime refuse true false "runtime matches deploy" none ;;
     2) warn "$out"; record functions_runtime warn false false "no engines.node" manual ;;
-    *) printf '%s\n' "$out" | grep -E 'ERROR' | head -3 | sed 's/^\[functions-runtime\]/[preflight]/'
+    *) printf '%s\n' "$out" | grep -E 'ERROR' | sed -n '1,3p' | sed 's/^\[functions-runtime\]/[preflight]/'
        warn "functions runtime is not deployable; run node scripts/verify/check-functions-runtime.js"
        record functions_runtime refuse false false "functions runtime not deployable" manual ;;
   esac

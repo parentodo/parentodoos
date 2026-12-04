@@ -1,0 +1,7 @@
+const os=require("os");const fs = require("fs");
+const path = require("path");
+const src = fs.readFileSync(path.join(__dirname, "../x.js"), "utf8");
+test("a", () => {
+  const lines = src.split(os.EOL);
+  assert.equal(lines.filter(l => l.includes("foo(")).length, 1);
+});

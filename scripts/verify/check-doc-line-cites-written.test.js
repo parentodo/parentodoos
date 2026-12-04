@@ -1,0 +1,166 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+const { B, STALE, code, env, filler, fn, landed, repo, staleAt } = require("./check-doc-line-cites.fixture.js");
+
+// DOC_LINE_DRIFT in --all for a number the push itself wrote: it is judged against the commit that wrote its doc line.
+// Train 2 (2026-11-26): 8 stale cites in schedule-shift-rules.md passed, because the code moved inside merge 6e7928b3
+// (and in a merge of a lane that wrote its cites on an older tree) while the doc lines stayed as written.
+
+test("--all: a cite the push wrote fails when a merge in the push moves its code, the doc line untouched (train 2, 6e7928b3)", (t) => {
+  for (const inResolution of [false, true]) {
+    const r = repo(t);
+    r.sh("checkout", "-q", "-b", "other");
+    r.put(inResolution ? "notes.txt" : "src/a.js", inResolution ? "other lane\n" : code(10));
+    r.commit(inResolution ? "the other lane" : "the other lane removes the helper");
+    r.sh("checkout", "-q", "-b", "lane", "dev/build");
+    r.put("docs/a.md", "see src/a.js:10\n");
+    r.commit("the lane cites line7 where it is on its tree (line 10)");
+    r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-commit", "--no-ff", "other");
+    if (inResolution) r.put("src/a.js", code(10));
+    r.commit(inResolution ? "merge; the resolution removes the helper" : "merge the other lane");
+    assert.equal(r.sh("rev-list", "--parents", "-n", "1", "HEAD").split(" ").length, 3);
+    const push = r.all();
+    assert.equal(push.status, 1, `${inResolution}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, STALE);
+  }
+});
+
+test("--all: a cite the push wrote fails when a later commit of the push moves its code (not only the tip)", (t) => {
+  const r = repo(t);
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("docs/a.md", "see src/a.js:10\n");
+  r.commit("the cite is right here");
+  r.put("src/a.js", code(10));
+  r.commit("a later commit removes the helper (no pre-commit hook ran)");
+  r.put("notes.txt", "unrelated\n");
+  r.commit("an unrelated tip");
+  const push = r.all();
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  assert.match(push.stdout, STALE);
+});
+
+test("--all: a cite the push wrote passes while its code stays, after a fix in a later commit, and on disk before a commit", (t) => {
+  const r = repo(t);
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("docs/a.md", "see src/a.js:10\n");
+  r.commit("the cite is right here");
+  r.put("notes.txt", "unrelated\n");
+  r.commit("an unrelated tip");
+  const kept = r.all();
+  assert.equal(kept.status, 0, kept.stdout + kept.stderr);
+  r.put("src/a.js", code(10));
+  r.put("docs/a.md", "see src/a.js:7\n");
+  r.commit("the code moves and the cite follows in one commit");
+  const followed = r.all();
+  assert.equal(followed.status, 0, followed.stdout + followed.stderr);
+  r.put("docs/a.md", "see src/a.js:7\nand src/a.js:9\n");
+  const onDisk = r.all();
+  assert.equal(onDisk.status, 0, onDisk.stdout + onDisk.stderr);
+});
+
+// Review of 31f6ca38: git blame named the commit that last touched the doc line, not the one that wrote the number.
+test("--all: a written cite stays red after its doc line moves unedited, short and long lines (review finding 1)", (t) => {
+  for (const [label, sentence] of [["short", "see src/a.js:10"], ["long", "the shift handler that this paragraph describes lives at src/a.js:10 in detail"]]) {
+    const r = repo(t);
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("docs/a.md", `${sentence}\n${filler}\n`);
+    r.commit("the cite is right here");
+    r.put("src/a.js", code(10));
+    r.commit("the code moves");
+    r.put("docs/a.md", `${filler}\n${sentence}\n`);
+    r.commit("the doc line moves, unedited");
+    const push = r.all();
+    assert.equal(push.status, 1, `${label}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, staleAt(21), label);
+  }
+});
+
+test("--all: a written suffix cite to a file a later commit renames is judged at its old path (review finding 2)", (t) => {
+  for (const apart of [false, true]) {
+    const r = repo(t);
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("docs/a.md", "see a.js:10\n");
+    r.commit("the cite is right here");
+    r.sh("mv", "src/a.js", "lib.js");
+    r.put("lib/a.js", fs.readFileSync(path.join(r.dir, "lib.js"), "utf8"));
+    fs.rmSync(path.join(r.dir, "lib.js"));
+    if (apart) r.commit("rename only");
+    r.put("lib/a.js", code(10));
+    r.commit(apart ? "then move the code" : "rename and move the code");
+    r.put("notes.txt", "unrelated\n");
+    r.commit("an unrelated tip");
+    const push = r.all();
+    assert.equal(push.status, 1, `${apart}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, staleAt(1, "a.js", "lib/a.js"));
+  }
+});
+
+test("--all: a written cite in a shallow clone fails closed (review finding 3)", (t) => {
+  const r = repo(t);
+  for (const n of [1, 2]) { r.put("notes.txt", `history ${n}\n`); r.commit(`older history ${n}`); }
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("docs/a.md", "see src/a.js:10\n");
+  r.commit("the cite is right here");
+  r.put("src/a.js", code(10));
+  r.commit("the code moves");
+  const clone = fs.mkdtempSync(path.join(os.tmpdir(), "doc-line-shallow-"));
+  t.after(() => fs.rmSync(clone, { recursive: true, force: true }));
+  const cloned = spawnSync("git", ["clone", "-q", "--depth", "3", "--no-single-branch", `file://${r.dir}`, clone], { encoding: "utf8", env });
+  assert.equal(cloned.status, 0, cloned.stderr);
+  const push = spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: clone, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  assert.match(push.stdout, /this clone is shallow, so the check cannot find the commit that wrote it/);
+});
+
+test("--all: a merge resolution that rewords a written cite line and keeps its number stays red (review finding 4)", (t) => {
+  const r = repo(t);
+  r.sh("checkout", "-q", "-b", "other");
+  r.put("src/a.js", code(10));
+  r.commit("the other lane removes the helper");
+  r.sh("checkout", "-q", "-b", "lane", "dev/build");
+  r.put("docs/a.md", "see src/a.js:10\n");
+  r.commit("the lane cites line7 where it is on its tree (line 10)");
+  r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-commit", "--no-ff", "other");
+  r.put("docs/a.md", "in the merge: see src/a.js:10\n");
+  r.commit("merge; the resolution rewords the line");
+  const push = r.all();
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  assert.match(push.stdout, staleAt(1));
+});
+
+// Train 3 B1 (review-train3.md): 13 cites right at 99c89a97 and wrong at 34e2cd3c passed, each only a terminal note:
+// the cited text was gone (a function rewritten or grown, a line inserted inside) or now in several places.
+test("--all: an old cite whose text left its line with no one new place fails (train 3 B1)", (t) => {
+  for (const [label, after, cite, why] of [
+    ["a range rewritten and moved", ["// head", "// new", ...fn("quota", ["  const a = 2;", "  return a;"]), ...fn("other", ["  return 2;"])], "src/b.js:2-5", /changed in this change; its first line is now line 3/],
+    ["a line inserted inside, first line moved", ["// head", "// new", ...fn("quota", ["  const a = 1;", "  const b = 0;", "  return a;"]), ...fn("other", ["  return 2;"])], "src/b.js:2-5", /changed in this change; its first line is now line 3/],
+    ["a line now in two places", ["// head", "// new", ...fn("quota", ["  const a = 1;", "  return a;"]), ...fn("other", ["  return 2;"]), "  return a;"], "src/b.js:4", /is now in 2 places \(lines 5, 10\)/],
+    ["a line gone", ["// head", ...fn("quota", ["  const a = 1;"]), ...fn("other", ["  return 2;"])], "src/b.js:4", /is gone from src\/b\.js in this change/],
+  ]) {
+    const r = landed(t, B, `see ${cite}\n`);
+    r.put("src/b.js", after.join("\n") + "\n");
+    r.commit(label);
+    const push = r.all();
+    assert.equal(push.status, 1, `${label}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, why, label);
+    assert.match(push.stdout, /No safe automatic fix: read the cite/, label);
+  }
+});
+
+test("--all: an edit inside a cited range whose first line stays passes", (t) => {
+  const r = landed(t, B, "see src/b.js:2-5\n");
+  r.put("src/b.js", ["// head", ...fn("quota", ["  const a = 3;", "  const b = 4;", "  return a + b;"]), ...fn("other", ["  return 2;"])].join("\n") + "\n");
+  r.commit("the function body changes, its start stays");
+  const push = r.all();
+  assert.equal(push.status, 0, push.stdout + push.stderr);
+  const one = landed(t, B, "see src/b.js:3\n");
+  one.put("src/b.js", B.replace("  const a = 1;", "  const a = 10;"));
+  one.commit("the cited line is edited in place");
+  const inPlace = one.all();
+  assert.equal(inPlace.status, 0, inPlace.stdout + inPlace.stderr);
+});

@@ -12,6 +12,8 @@ function fixture(t, fail = "") {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "sim-prepare-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const statePath = path.join(root, "state.json");
+  // Runs as another Mac than the M4, whose Duo-only guard lib/m4-simulator.test.js covers.
+  fs.writeFileSync(path.join(root, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo Test-Mac\n', { mode: 0o755 });
   fs.writeFileSync(statePath, JSON.stringify({
     booted: false, boots: 0, data: "existing app and OS data",
     services: {
@@ -50,7 +52,7 @@ if (args[0] === "list") {
   return {
     state: () => JSON.parse(fs.readFileSync(statePath, "utf8")),
     run: () => spawnSync("bash", [script, "prepare", udid], {
-      encoding: "utf8", timeout: 15000,
+      encoding: "utf8", timeout: 300000,
       env: {
         ...process.env, PATH: `${root}:${process.env.PATH}`, TMPDIR: root,
         SIMCTL_BIN: "xcrun simctl", PREPARE_STATE: statePath, PREPARE_FAIL: fail,

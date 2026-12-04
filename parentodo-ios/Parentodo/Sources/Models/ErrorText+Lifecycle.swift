@@ -156,6 +156,14 @@ extension ErrorText {
             table: "ScheduleEdit"
         )
     }
+
+    static var shiftTargetNotPending: String {
+        String(
+            localized: "schedule.shift.error.target_not_pending",
+            defaultValue: "Only a Todo that is still to do can be moved. Nothing was moved.",
+            table: "ScheduleEdit"
+        )
+    }
 }
 
 // MARK: - Lifecycle API
@@ -190,6 +198,23 @@ extension ErrorText {
             localized: "todo.lifecycle_api.error.stale",
             defaultValue: "The lifecycle data changed before this request completed.",
             table: "Todos"
+        )
+    }
+
+    static var lifecycleScheduleInPast: String {
+        String(
+            localized: "todo.lifecycle_api.error.schedule_in_past",
+            defaultValue: "The Todo was not moved because its new dates are already in the past.",
+            table: "Todos"
+        )
+    }
+
+    /// N-4: a create was never moved, so a refusal for an ended window says it was not added.
+    static var customTodoCreateScheduleInPast: String {
+        String(
+            localized: "store.custom_todo.error.schedule_in_past",
+            defaultValue: "The Todo was not added because its dates have already passed.",
+            table: "Family"
         )
     }
 
@@ -234,6 +259,16 @@ extension ErrorText {
             localized: "store.custom_todo.error.still_saving",
             defaultValue: "This Todo is still saving. Please wait until it has been saved.",
             table: "Family"
+        )
+    }
+}
+
+extension ErrorText {
+    static var memberNotRestored: String {
+        String(
+            localized: "settings.member.restore_failed",
+            defaultValue: "Failed to restore member.",
+            table: "Settings"
         )
     }
 }

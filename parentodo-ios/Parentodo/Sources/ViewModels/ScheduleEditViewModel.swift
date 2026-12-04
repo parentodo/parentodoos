@@ -43,7 +43,7 @@ final class ScheduleEditViewModel {
 
     let todo: Todo
     let store: FamilyDataStore
-    var calendar: Calendar { ScheduleResolver.gregorianCalendar }
+    var calendar: Calendar { Calendar.gregorian(matching: store.calendar()) }
     let now: () -> Date
 
     var mutationReadiness: TodoMutationReadiness { store.mutationReadiness(for: todo.id) }
@@ -64,4 +64,14 @@ final class ScheduleEditViewModel {
 
 extension Int {
     var nilIfZero: Int? { self == 0 ? nil : self }
+}
+
+extension ScheduleEditViewModel.ShiftMode {
+    var todoShiftMode: TodoShiftMode {
+        switch self {
+        case .soloRelative: return .soloRelative
+        case .soloPinned: return .soloPinned
+        case .withChain: return .chain
+        }
+    }
 }

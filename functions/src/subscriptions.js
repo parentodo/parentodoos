@@ -1,6 +1,7 @@
 const { guideAnchorCivilDate, resolveWindow } = require("./lifecycle");
 const { civilNoon } = require("./lifecycle-dates");
 const { requireOperationId } = require("./chain-shift");
+const { releasedStageFields } = require("./guide-upgrade-finalize");
 const {
   dbFor,
   assertTransactionAuthority,
@@ -87,6 +88,7 @@ async function unsubscribeGuide(
     const pendingOperationSnap = pendingOperationRef
       ? await transaction.get(pendingOperationRef)
       : null;
+    const todoSnap = await transaction.get(familyRef.collection("todos").where("subscription_id", "==", id));
     const currentRevision = Number(current.revision || 0);
     const revision = currentRevision + 1;
     transaction.update(ref, {
@@ -99,6 +101,13 @@ async function unsubscribeGuide(
       updated_at: now,
       revision,
     });
+    for (const todo of todoSnap.docs) {
+      const data = todo.data() || {};
+      if (data.pending_generation == null) continue;
+      const hiddenStagedAdd = data.status == null;
+      if (hiddenStagedAdd) transaction.delete(todo.ref);
+      else transaction.update(todo.ref, { ...releasedStageFields(data), updated_at: now });
+    }
     if (pendingOperationRef && pendingOperationSnap?.exists
       && !["completed", "superseded", "failedPermanent"].includes(pendingOperationSnap.data()?.state)) {
       transaction.update(pendingOperationRef, {

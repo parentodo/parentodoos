@@ -31,35 +31,30 @@ extension ScheduleEditViewModel {
     func canApply(_ mode: ShiftMode) -> Bool {
         let live = liveTodo
         guard let targetDate = resolvedTargetDate,
-              let offset = try? liveShiftOffset(live: live, targetDate: targetDate),
-              let rows = try? shiftedRows(target: live, offset: offset, mode: mode) else {
+              let offset = try? liveShiftOffset(live: live, targetDate: targetDate) else {
             return false
         }
-        return rows.allSatisfy { $0.windowEnd >= today }
+        return store.moveFeasibility(
+            todo: live,
+            offset: offset,
+            mode: mode.todoShiftMode,
+            today: today
+        ) == .applicable
     }
 
     func shiftedRows(target: Todo, offset: DateComponents, mode: ShiftMode) throws -> [Todo] {
-        let anchorDates = store.scheduleAnchorDates(for: store.todos)
-        switch mode {
-        case .withChain:
-            return try ScheduleShiftService.shiftWithChain(
-                target: target, allTodos: store.todos, offset: offset, anchorDates: anchorDates, today: today
-            )
-        case .soloRelative, .soloPinned:
-            return try ScheduleShiftService.shiftSolo(
-                target: target, allTodos: store.todos, offset: offset,
-                intent: mode == .soloPinned ? .pinned : .relative, anchorDates: anchorDates, today: today
-            )
-        }
+        try store.plannedShiftRows(
+            target: target,
+            offset: offset,
+            mode: mode.todoShiftMode,
+            today: today
+        )
     }
 
-    /// Custom Todos move by whole days, so their written end is exactly this end.
-    func customWindowEndsOnOrAfterToday(live: Todo, targetStart: Date) -> Bool {
-        guard let duration = try? ScheduleShiftService.daysBetween(live.windowStart, live.windowEnd),
-              let targetEnd = try? ScheduleShiftService.addDays(duration, to: targetStart.isoDateString) else {
-            return false
-        }
-        return targetEnd >= today
+    /// Reads the end the Custom move writes (a whole month can stay a whole month, SR-075). Throws the move's own
+    /// refusal, such as a Todo that is no longer pending (SR-045), so it is reported before the floor.
+    func customWindowEndsOnOrAfterToday(live: Todo, targetStart: Date) throws -> Bool {
+        try store.customShiftEndsOnOrAfterToday(todo: live, targetStart: targetStart, today: today)
     }
 
     var today: String {
@@ -72,21 +67,12 @@ extension ScheduleEditViewModel {
     /// The stepper's Confirm checks a Guide Todo as "move only this Todo"; the mode step then
     /// checks each mode on its own.
     private func stepperOffsetIsApplicable(_ offset: DateComponents) -> Bool {
-        let live = liveTodo
-        guard isGuideTodo else {
-            guard let start = Date.fromISODateString(live.windowStart),
-                  let targetStart = offset.applyingAsSingleTodoOffset(to: start, calendar: calendar) else {
-                return false
-            }
-            return customWindowEndsOnOrAfterToday(live: live, targetStart: targetStart)
-        }
-        guard let rows = try? shiftedRows(target: live, offset: offset, mode: .soloRelative) else { return false }
-        return rows.allSatisfy { $0.windowEnd >= today }
+        store.stepperMoveIsApplicable(todo: liveTodo, offset: offset, today: today)
     }
 
     private func isCurrentWindow(after offset: DateComponents) -> Bool {
         guard let start = currentStartDate else { return false }
-        return offset.applyingAsSingleTodoOffset(to: start, calendar: calendar) == start
+        return ShiftRequestBuilder.applying(offset, to: start, calendar: calendar) == start
     }
 }
 

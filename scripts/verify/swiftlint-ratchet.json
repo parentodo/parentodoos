@@ -6,17 +6,9 @@
         "count": 1,
         "reason": "Top inset 72 at default text sizes; DSSpacing has no token above space36 and the Figma node is not linked."
       },
-      "Views/Contents/GuideChildSelectionView.swift": {
-        "count": 1,
-        "reason": "Height 150 of the wheel date picker; no Figma node gives this size."
-      },
       "Views/Shared/FeltDollViews.swift": {
         "count": 1,
         "reason": "Book base 160x24 under the felt family illustration; illustration geometry, not a UI size."
-      },
-      "Views/Shared/GuideTodoTitlePreview.swift": {
-        "count": 1,
-        "reason": "Guide header photo height 255 from Figma; tokens.json has no name for it yet."
       }
     },
     "view_raw_color": {
@@ -51,7 +43,7 @@
         "reason": "Provider button label in .system(size:); the Apple and Google sign-in brand rules set this type, not a DSTextRole."
       },
       "Views/Onboarding/OnboardingCompletionComponents.swift": {
-        "count": 5,
+        "count": 4,
         "reason": "Uses .font(.zenMaru(DSFont.*)) from before .dsText existed; .dsText adds the Figma line height, so the move changes layout and needs a render test and a Figma check."
       },
       "Views/Onboarding/OnboardingComponents.swift": {
@@ -63,7 +55,7 @@
         "reason": "DebugNotificationsView is a DEBUG-only diagnostics screen that parents never see; it uses system styles on purpose."
       },
       "Views/Shared/SharedComponents.swift": {
-        "count": 3,
+        "count": 2,
         "reason": "Two .font(.zenMaru(DSFont.*)) text sites from before .dsText and one .font(.system(size:)) that sizes an SF Symbol glyph, not text."
       },
       "Views/Splash/StartView.swift": {
@@ -83,10 +75,6 @@
       "Views/Shared/FeltDollViews.swift": {
         "count": 2,
         "reason": "Felt doll cheek tint at 20%; illustration palette, not a UI opacity."
-      },
-      "Views/Shared/GuideTodoTitlePreview.swift": {
-        "count": 2,
-        "reason": "Gradient over the Guide header photo at 35% and 90%; DSOpacity has no names for these Figma values yet."
       },
       "Views/Shared/SharedComponents.swift": {
         "count": 1,

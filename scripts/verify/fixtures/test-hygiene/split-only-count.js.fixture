@@ -1,0 +1,10 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const policyPath = path.join(__dirname, "agent-command-policy.js");
+
+test("the policy is over its line budget", () => {
+  const pastPolicy = fs.readFileSync(policyPath, "utf8");
+  const lines = pastPolicy.split("\n");
+  assert.match(`${lines.slice(0, 601).join("\n")}\n`, /line/);
+  assert.equal(lines.length, 736);
+});

@@ -18,7 +18,7 @@ SKILL_DIR="$(dirname "$SCRIPT_DIR")"
 REPO_DIR="$(cd "$SKILL_DIR/../../.." && pwd)"
 IOS_DIR="$REPO_DIR/parentodo-ios"
 LOG_PREFIX="[verify-onboarding]"
-DEFAULT_TEST="UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle"
+DEFAULT_TEST="UserFlowUITests/testSignupOnboardingThenTodoLifecycle"
 PROJECT_ID="parentodo-4e4c6"
 MIN_FREE_GB=8
 KEEP_EMULATORS=false
@@ -40,10 +40,15 @@ fi
 # shellcheck source=../../../scripts/dev/emulator-lib.sh
 source "$REPO_DIR/scripts/dev/emulator-lib.sh"
 source "$REPO_DIR/scripts/build/lib/ui-test-lock.sh"
+source "$REPO_DIR/scripts/build/lib/functions-deps.sh"
+source "$REPO_DIR/scripts/build/lib/m4-simulator.sh"
 EMU_PORT_OFFSET="${EMU_PORT_OFFSET:-0}"
 
 resolve_simulator() {
-  node "$REPO_DIR/scripts/build/ui-test-simulator.js" select "${PARENTODO_SIMULATOR_ID:-}"
+  local requested
+  # On the M4 an unset PARENTODO_SIMULATOR_ID becomes the iPhone Duo; elsewhere select picks "iPhone 12".
+  requested="$(m4_simulator verify-onboarding "${PARENTODO_SIMULATOR_ID:-}")" || return 2
+  node "$REPO_DIR/scripts/build/ui-test-simulator.js" select "$requested"
 }
 
 derived_data_path() {
@@ -53,13 +58,13 @@ derived_data_path() {
 dd_holder() {
   local dd="$1" canonical
   canonical="$(cd "$dd" 2>/dev/null && pwd -P || printf '%s' "$dd")"
-  ps -ww -axo pid=,command= | awk -v a="$dd" -v b="$canonical" '
+  ps -ww -axo pid=,command= | a="$dd" b="$canonical" awk 'BEGIN { a = ENVIRON["a"]; b = ENVIRON["b"] }
     $0 ~ /(^|[[:space:]\/])xcodebuild([[:space:]]|$)/ {
       for (i = 1; i < NF; i++) {
         if ($i == "-derivedDataPath") {
           v = $(i + 1)
           gsub(/"/, "", v)
-          if (v == a || v == b) { print $1; exit }
+          if (!found && (v == a || v == b)) { print $1; found = 1 }
         }
       }
     }'
@@ -100,10 +105,10 @@ doctor() {
     warn "Xcode project not generated; run runs xcodegen"
   fi
 
-  if [ -d "$REPO_DIR/functions/node_modules" ] || [ -L "$REPO_DIR/functions/node_modules" ]; then
-    ok "functions/node_modules present"
+  if functions_deps_installed "$REPO_DIR/functions/node_modules"; then
+    ok "$FUNCTIONS_DEPS_OK"
   else
-    warn "functions/node_modules absent; the start path links the main checkout copy when one exists"
+    warn "$FUNCTIONS_DEPS_MISSING"
   fi
 
   local port holder
@@ -115,7 +120,7 @@ doctor() {
   else
     local held=false
     for port in 9099 8080 5001; do
-      holder=$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -1 || true)
+      holder=$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | sed -n 1p || true)
       if [ -n "$holder" ]; then
         held=true
         refuse "port $port held by pid $holder, a suite this worktree does not own; stop it first"
@@ -126,7 +131,7 @@ doctor() {
 
   local dd holder_pid
   dd="$(derived_data_path)"
-  holder_pid="$(dd_holder "$dd" | head -1)"
+  holder_pid="$(dd_holder "$dd" | sed -n 1p)"
   if [ -n "$holder_pid" ]; then
     refuse "a live xcodebuild (pid $holder_pid) already holds $dd"
   else

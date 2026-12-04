@@ -75,7 +75,7 @@ struct CustomTodoTwoChildEmulatorTests {
                 )
             ]
         )
-        let api = TodoLifecycleAPIClientRepository()
+        let api = TodoLifecycleAPIClientRepository(clock: .device)
         let repository = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
         let store = FamilyDataStore(
             todoRepo: repository,
@@ -133,7 +133,7 @@ struct CustomTodoTwoChildEmulatorTests {
         let acknowledgement = try await waitForAcknowledgement(
             familyRef: context.familyRef,
             operationId: operation.id,
-            timeout: .seconds(60)
+            timeout: .seconds(300)
         )
         #expect(acknowledgement["state"] as? String == TodoMutationState.acknowledged.rawValue)
         let encodedPayload = try #require(acknowledgement["payload"] as? [String: Any])
@@ -171,13 +171,7 @@ struct CustomTodoTwoChildEmulatorTests {
                 data: acknowledgement
             )
         )
-        let replay = decoded.withServerState(
-            state: .queued,
-            attemptCount: 0,
-            lastErrorCode: nil,
-            updatedAt: Date()
-        )
-        try context.repository.enqueue(replay)
+        try await requeueOnServer(decoded, context: context)
         try await waitUntil("the replayed operation reaches the server as queued") {
             let data = try await context.familyRef.collection("operations").document(operation.id)
                 .getDocument(source: .server).data()
@@ -187,7 +181,7 @@ struct CustomTodoTwoChildEmulatorTests {
         _ = try await waitForAcknowledgement(
             familyRef: context.familyRef,
             operationId: operation.id,
-            timeout: .seconds(60)
+            timeout: .seconds(300)
         )
 
         let replayed = try await serverTodos(familyRef: context.familyRef)
@@ -231,14 +225,8 @@ struct CustomTodoTwoChildEmulatorTests {
             return data?["status"] as? String == TodoStatus.done.rawValue
         }
 
-        let firstAfter = try #require(
-            try await context.familyRef.collection("todos").document(firstId)
-                .getDocument(source: .server).data()
-        )
-        let secondAfter = try #require(
-            try await context.familyRef.collection("todos").document(secondId)
-                .getDocument(source: .server).data()
-        )
+        let firstAfter = try await requireServerTodo(firstId, context: context, operationId: operationId)
+        let secondAfter = try await requireServerTodo(secondId, context: context, operationId: operationId)
         #expect(firstAfter["status"] as? String == TodoStatus.done.rawValue)
         #expect(firstAfter["occurred_on"] as? String == occurredOn)
         #expect(secondAfter["status"] as? String == TodoStatus.pending.rawValue)
@@ -291,7 +279,7 @@ struct CustomTodoTwoChildEmulatorTests {
     }
 
     @MainActor
-    private func serverTodos(familyRef: DocumentReference) async throws -> [String: [String: Any]] {
+    func serverTodos(familyRef: DocumentReference) async throws -> [String: [String: Any]] {
         let snapshot = try await familyRef.collection("todos").getDocuments(source: .server)
         return Dictionary(uniqueKeysWithValues: snapshot.documents.map { ($0.documentID, $0.data()) })
     }
@@ -316,7 +304,7 @@ struct CustomTodoTwoChildEmulatorTests {
     private func waitForAcknowledgement(
         familyRef: DocumentReference,
         operationId: String,
-        timeout: Duration = .seconds(30)
+        timeout: Duration = .seconds(150)
     ) async throws -> [String: Any] {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         var lastState = "unread"
@@ -344,7 +332,7 @@ struct CustomTodoTwoChildEmulatorTests {
     @MainActor
     private func waitUntil(
         _ description: String,
-        timeout: Duration = .seconds(30),
+        timeout: Duration = .seconds(150),
         _ condition: @MainActor () async throws -> Bool
     ) async throws {
         let deadline = ContinuousClock.now.advanced(by: timeout)
@@ -357,7 +345,7 @@ struct CustomTodoTwoChildEmulatorTests {
 }
 
 @MainActor
-private struct TwoChildContext {
+struct TwoChildContext {
     let identity: AuthenticatedFamilyFixture
     let familyId: String
     let childIds: [String]

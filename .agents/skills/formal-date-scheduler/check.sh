@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Formal verification of fuzzy date resolution invariants.
+# Formal verification of the schedule shift rules and custom selection resolution.
 #
 # One TLA+ module, two passes:
-#   core      - Todo resolve/complete/revert/shift and the read-time predicate
+#   core      - complete, revert, solo and chain shift with the no-past-window refusal
 #   selection - custom selection resolution (lifecycle-selection.js)
+# mutations.sh proves each invariant can fail; export-traces.sh writes the TLC traces the replay tests read.
 #
-# Self-contained: runs TLC directly from tla2tools.jar. Exit codes:
+# Self-contained: runs TLC directly from tla2tools.jar. TLC_WORKERS caps the TLC workers (default auto), for a Mac other
+# lanes share. Each pass gets its own java.io.tmpdir, so a concurrent TLC run cannot delete the standard modules this
+# one extracted (review formal-sg-r2, nit 1). Exit codes:
 #   0 all invariants hold in both passes
 #   1 an invariant is violated (report.md names the failing pass and trace)
 #   2 toolchain missing (report as blocked, do not claim verification)
@@ -19,15 +22,20 @@ OUT_DIR="${1:-/tmp/formal-date-scheduler-out}"
 REPORT="${OUT_DIR}/report.md"
 COMBINED_LOG="${OUT_DIR}/tlc.log"
 
-TLA2TOOLS="${TLA2TOOLS:-/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar}"
-JAVA="${JAVA:-/opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java}"
+# The pinned jar and the Java and jar lookup: scripts/verify/lib/tla-toolchain.sh (TLA_TOOLCHAIN when run from a copy).
+TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-${SCRIPT_DIR}/../../../scripts/verify/lib/tla-toolchain.sh}"
+[[ -f "$TLA_TOOLCHAIN" ]] || { echo "ERROR: the TLA+ toolchain file is missing at $TLA_TOOLCHAIN (set TLA_TOOLCHAIN)" >&2; exit 2; }
+# shellcheck source=../../../scripts/verify/lib/tla-toolchain.sh
+source "$TLA_TOOLCHAIN"
+find_jar
+find_java
 
 if [[ ! -f "$TLA2TOOLS" ]]; then
   echo "ERROR: tla2tools.jar not found at $TLA2TOOLS" >&2
   exit 2
 fi
-if [[ ! -x "$JAVA" ]]; then
-  echo "ERROR: Java not found at $JAVA" >&2
+if [[ -z "$JAVA" || ! -x "$JAVA" ]] || ! "$JAVA" -version >/dev/null 2>&1; then
+  echo "ERROR: no working Java (set JAVA); tried ${JAVA:-java on PATH, ~/.local/bin/java and the Homebrew openjdk@17 path}" >&2
   exit 2
 fi
 
@@ -39,15 +47,15 @@ run_pass() {
   local name="$1" cfg="$2"
   local dir="${OUT_DIR}/${name}"
   local log="${dir}/tlc.log"
-  mkdir -p "${dir}/meta"
+  mkdir -p "${dir}/meta" "${dir}/tmp"
   echo "Running TLC ${name} pass..."
   echo "  spec:   $SPEC"
   echo "  config: $cfg"
   set +e
-  "$JAVA" -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC \
+  "$JAVA" -XX:+UseParallelGC -Djava.io.tmpdir="${dir}/tmp" -cp "$TLA2TOOLS" tlc2.TLC \
     -config "$cfg" \
     -metadir "${dir}/meta" \
-    -workers auto \
+    -workers "${TLC_WORKERS:-auto}" \
     "$SPEC" > "$log" 2>&1
   set -e
   {
@@ -118,15 +126,15 @@ fi
     echo "Shortest counterexample trace (the last state before the violation is the root cause):"
     echo '```'
     if grep -q 'Error: Invariant .* is violated' "$FAILING_LOG"; then
-      sed -n '/Error: Invariant .* is violated/,$p' "$FAILING_LOG" | head -80
+      sed -n '/Error: Invariant .* is violated/,$p' "$FAILING_LOG" | sed -n '1,80p'
     else
       tail -40 "$FAILING_LOG"
     fi
     echo '```'
     echo
   elif [[ "$STATUS" == PASS ]]; then
-    echo "All invariants hold across every explored interleaving of resolve, complete,"
-    echo "revert, solo shift, chain shift, and every selection input."
+    echo "All invariants hold across every explored interleaving of complete, revert,"
+    echo "solo shift and chain shift (refusals included), and every selection input."
     echo
   fi
   echo "Combined TLC pass summaries: \`${COMBINED_LOG}\` (per pass: \`${CORE_LOG}\`, \`${SELECTION_LOG}\`)"

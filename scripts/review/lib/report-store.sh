@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# Always refs/heads/dev/build, never dev/build: git reads refs/tags/<name> before refs/heads/<name> (gitrevisions).
+
+REPORT_SHA='^[0-9a-f]{64}$'
+HEAD_RECEIPT='^[0-9a-f]{40}(\.self)?\.json$'
+receipt_named() { local name="${1##*/}"; [[ "$name" =~ $HEAD_RECEIPT ]] && [ "${name%%.*}" = "$2" ]; }
+
+store_report() {
+  local tmp
+  mkdir -p "$RECEIPTS_DIR/reports"
+  tmp="$RECEIPTS_DIR/reports/.in.$$"
+  cat < "$1" > "$tmp"
+  STORED_SHA="$(sha256_of "$tmp")"
+  [[ "$STORED_SHA" =~ $REPORT_SHA ]] || { rm -f "$tmp"; fail "cannot hash $1"; }
+  mv "$tmp" "$RECEIPTS_DIR/reports/$STORED_SHA.md"
+}
+
+stored_report() {
+  local receipt="$1" key="$2" path="$3" label="$4" kind="$5" sum head copy
+  STORED_FILE=""
+  sum="$(field "$key" "$receipt")"
+  if [ -z "$sum" ]; then
+    head="$(field headSha "$receipt")"
+    if [ -z "$(field reportSha256 "$receipt")" ] && [ -n "$head" ] && landed_before_copies "$head"; then
+      STORED_FILE="$path"
+      [ -f "$path" ] && return 0
+      RULE_REASON="the receipt names $label$path but that file does not exist; the $kind evidence is gone"
+      return 1
+    fi
+    RULE_REASON="REPORT-COPY: $receipt has no $key, so nothing shows that $label$path is what was reviewed, and its head ${head:0:12} $(legacy_cutoff_reason), at $receipt:1. Fix: record the receipt again with dev/build's review-receipt.sh, which keeps a copy of each report in the receipt store."
+    return 1
+  fi
+  if ! [[ "$sum" =~ $REPORT_SHA ]]; then
+    RULE_REASON="REPORT-COPY: $receipt names $key \"${sum:0:80}\", which is not a sha256, at $receipt:1. Fix: record the receipt again."
+    return 1
+  fi
+  copy="$RECEIPTS_DIR/reports/$sum.md"
+  if [ ! -f "$copy" ]; then
+    RULE_REASON="REPORT-COPY: the receipt store has no copy of $label$path ($copy), so nothing shows what was reviewed, at $receipt:1. Fix: on the clone that recorded it run review-receipt.sh export <base>..<head> --out <file>, then review-receipt.sh import <file> here; or record the receipt again."
+    return 1
+  fi
+  if [ "$(sha256_of "$copy")" != "$sum" ]; then
+    RULE_REASON="REPORT-COPY: the store copy $copy of $label$path no longer has sha256 $sum, so it changed after the review, at $receipt:1. Fix: record the receipt again from the review's own report."
+    return 1
+  fi
+  STORED_FILE="$copy"
+}
+
+tool_tree_lines() { git ls-tree --full-tree -r "$1:scripts/review" 2>/dev/null | LC_ALL=C awk -F'\t' '{ split($1, m, " "); print $2 " " m[3] }' | LC_ALL=C sort; }
+tool_dir_lines() {
+  local names
+  names="$(cd "$SCRIPT_DIR" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)"
+  paste -d' ' <(printf '%s\n' "$names") \
+    <(printf '%s\n' "$names" | while IFS= read -r name; do printf '%s/%s\n' "$SCRIPT_DIR" "$name"; done | git hash-object --no-filters --stdin-paths)
+}
+
+tool_current_rule() {
+  local integ ref mine base
+  integ="$(git rev-parse --verify --quiet 'refs/heads/dev/build^{commit}')" || return 0
+  ref="$(tool_tree_lines "$integ")"
+  [ -n "$ref" ] || return 0
+  mine="$(tool_dir_lines)"
+  [ "$mine" != "$ref" ] || return 0
+  base="$(git merge-base HEAD "$integ" 2>/dev/null || true)"
+  if [ -n "$base" ] && [ "$mine" = "$(tool_tree_lines HEAD)" ] && [ "$(git rev-parse --verify --quiet "$base:scripts/review")" = "$(git rev-parse --verify --quiet "$integ:scripts/review")" ]; then return 0; fi
+  RULE_REASON="TOOL-STALE: $SCRIPT_DIR is not local dev/build's scripts/review (${integ:0:12}), and dev/build changed scripts/review after this HEAD${base:+ branched at ${base:0:12}}, so this copy may miss a rule dev/build has, at $SCRIPT_DIR/review-receipt.sh:1. Fix: merge dev/build into the lane, or run dev/build's copy from here: d=\$(mktemp -d); git -C \"\$(git rev-parse --show-toplevel)\" archive refs/heads/dev/build scripts | tar -x -C \"\$d\"; /bin/bash -p \"\$d/scripts/review/review-receipt.sh\" <same arguments>."
+  return 1
+}
+
+cmd_export() {
+  local range="" out="" base head heads file name sum key tmp count=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --out) [ $# -ge 2 ] || fail "--out needs a value"; out="$2"; shift 2 ;;
+      -*) fail "unknown argument: $1" ;;
+      *) range="$1"; shift ;;
+    esac
+  done
+  case "$range" in *...*|"") fail "export needs <base>..<head>" ;; *..*) ;; *) fail "export needs <base>..<head>" ;; esac
+  [ -n "$out" ] || fail "export needs --out <file>"
+  base="$(resolve_commit "${range%%..*}")"
+  head="$(resolve_commit "${range#*..}")"
+  heads="$(git rev-list "$base..$head")"
+  tmp="$(mktemp -d)"
+  mkdir "$tmp/reports"
+  for file in "$RECEIPTS_DIR"/*.json; do
+    [ -f "$file" ] || continue
+    name="${file##*/}"
+    grep -qxF -- "$(field headSha "$file")" <<<"$heads" || continue
+    for key in reportSha256 laneReportSha256; do
+      sum="$(field "$key" "$file")"
+      if [ -z "$sum" ]; then
+        [ "$key" = laneReportSha256 ] && [ -z "$(field laneReportPath "$file")" ] && continue
+        rm -rf "$tmp"; fail "EXPORT: $file has no $key, so another clone could not check its report. Fix: record the receipt again with dev/build's review-receipt.sh."
+      fi
+      stored_report "$file" "$key" "$(field reportPath "$file")" "" review || { rm -rf "$tmp"; fail "$RULE_REASON"; }
+      cp "$STORED_FILE" "$tmp/reports/$sum.md"
+    done
+    cp "$file" "$tmp/$name"
+    count=$((count + 1))
+  done
+  [ "$count" -gt 0 ] || { rm -rf "$tmp"; fail "EXPORT: no receipt in $RECEIPTS_DIR names a commit in $range"; }
+  # No extended attributes: macOS tags files (com.apple.provenance) and bsdtar would carry the tags as pax headers.
+  (cd "$tmp" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - -- *.json reports) > "$out"
+  rm -rf "$tmp"
+  printf '%s: exported %s receipts for %s to %s\n' "$PROG" "$count" "$range" "$out"
+}
+
+import_rule() {
+  local receipt="$1" dir="$2" name="${1##*/}" head verdict kind reviewer sum key file review_copy="" lane_copy=""
+  head="$(field headSha "$receipt")"
+  kind="$(field kind "$receipt")"
+  verdict="$(field verdict "$receipt")"
+  reviewer="$(field reviewer "$receipt")"
+  RULE_REASON="IMPORT: $name names head \"${head:0:40}\" and kind \"$kind\", which do not match its file name"
+  case "$name" in "$head.json") [ "$kind" = independent ] || return 1 ;; "$head.self.json") [ "$kind" = self ] || return 1 ;; *) return 1 ;; esac
+  [[ "$(field baseSha "$receipt")" =~ $FULL_SHA ]] || { RULE_REASON="IMPORT: $name has no baseSha"; return 1; }
+  case "$verdict" in APPROVE|REQUEST_CHANGES) ;; *) RULE_REASON="IMPORT: $name has verdict \"$verdict\""; return 1 ;; esac
+  receipt_scope "$receipt" || { RULE_REASON="$SCOPE_REASON"; return 1; }
+  if [ "$RECEIPT_SCOPE" = merge ] && [ "$kind" != independent ]; then RULE_REASON="MERGE-ONLY: $name is a self receipt with scope \"merge\", which record never writes"; return 1; fi
+  for key in reportSha256 laneReportSha256; do
+    sum="$(field "$key" "$receipt")"
+    if [ -z "$sum" ]; then
+      [ "$key" = laneReportSha256 ] && { [ "$kind" = self ] || [ "$verdict" != APPROVE ]; } && [ -z "$(field laneReportPath "$receipt")" ] && continue
+      RULE_REASON="IMPORT: $name has no $key, so its report cannot be checked here. Fix: record it again with dev/build's review-receipt.sh on the clone that has the report, then export again."
+      return 1
+    fi
+    [[ "$sum" =~ $REPORT_SHA ]] || { RULE_REASON="IMPORT: $name names $key \"${sum:0:80}\", which is not a sha256"; return 1; }
+    file="$dir/reports/$sum.md"
+    [ -f "$file" ] || file="$RECEIPTS_DIR/reports/$sum.md"
+    [ -f "$file" ] && [ "$(sha256_of "$file")" = "$sum" ] || { RULE_REASON="IMPORT: $name names $key $sum, and neither the bundle nor this store has that copy"; return 1; }
+    if [ "$key" = reportSha256 ]; then review_copy="$file"; else lane_copy="$file"; fi
+  done
+  if [ "$kind" = self ]; then
+    report_rule "$review_copy" "$head" "$verdict" || return 1
+    return 0
+  fi
+  identity_rule "$reviewer" "$(field author "$receipt")" || return 1
+  case "$reviewer" in human:*)
+    if recorder_is_agent; then
+      RULE_REASON="REVIEWER-ID: an agent session cannot record a review by a person ($reviewer), and import is no way around that. Fix: the person runs this import in their own terminal."
+      return 1
+    fi ;;
+  esac
+  report_rule "$review_copy" "$head" "$verdict" "$reviewer" || return 1
+  [ "$verdict" = APPROVE ] || return 0
+  lane_status_line_rule "$lane_copy" "$head" || return 1
+  [ "$(field laneStatus "$receipt")" = "Lane-Status: DONE-VERIFIED head=$head executed=$LANE_EXECUTED" ] \
+    || { RULE_REASON="IMPORT: $name has a laneStatus that its lane report copy does not end with"; return 1; }
+}
+
+cmd_import() {
+  local bundle="" replace=0 tmp name file target bad="" added=0 same=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --replace) replace=1; shift ;;
+      -*) fail "unknown argument: $1" ;;
+      *) bundle="$1"; shift ;;
+    esac
+  done
+  [ -n "$bundle" ] && [ -f "$bundle" ] || fail "import needs the file review-receipt.sh export wrote"
+  tool_current_rule || fail "$RULE_REASON"
+  bad="$(tar -tvf - < "$bundle" 2>/dev/null | cut -c1 | grep -v '^[-d]$' | sed -n 1p || true)"
+  [ -z "$bad" ] || fail "IMPORT: $bundle holds a link or special file; an export holds regular files only"
+  tar -tf - < "$bundle" > /dev/null 2>&1 || fail "IMPORT: $bundle is not a tar file"
+  while IFS= read -r name; do
+    name="${name#./}"
+    case "$name" in ""|reports|reports/) continue ;; esac
+    [[ "$name" =~ $HEAD_RECEIPT ]] || [[ "$name" =~ ^reports/[0-9a-f]{64}\.md$ ]] || fail "IMPORT: $bundle holds \"${name:0:120}\", which is no receipt or report copy name; nothing was imported"
+  done < <(tar -tf - < "$bundle")
+  mkdir -p "$RECEIPTS_DIR"
+  tmp="$(mktemp -d "$RECEIPTS_DIR/.import.XXXXXX")"
+  (cd "$tmp" && tar -xf -) < "$bundle" || { rm -rf "$tmp"; fail "IMPORT: cannot unpack $bundle"; }
+  bad="$(find "$tmp" -mindepth 1 ! -type f ! -type d | sed -n 1p)"
+  [ -z "$bad" ] || { rm -rf "$tmp"; fail "IMPORT: $bundle unpacked a link or special file; nothing was imported"; }
+  for file in "$tmp"/reports/*.md; do
+    [ -f "$file" ] || continue
+    name="${file##*/}"
+    [ "$(sha256_of "$file")" = "${name%.md}" ] || { rm -rf "$tmp"; fail "IMPORT: the copy reports/$name does not have that sha256; nothing was imported"; }
+  done
+  for file in "$tmp"/*.json; do
+    [ -f "$file" ] || continue
+    import_rule "$file" "$tmp" || { rm -rf "$tmp"; fail "$RULE_REASON; nothing was imported"; }
+    target="$RECEIPTS_DIR/${file##*/}"
+    if [ -f "$target" ] && ! cmp -s "$file" "$target" && [ "$replace" -eq 0 ]; then
+      rm -rf "$tmp"; fail "IMPORT: $target already holds a different receipt; nothing was imported. Fix: compare the two, and pass --replace to take the imported one."
+    fi
+  done
+  mkdir -p "$RECEIPTS_DIR/reports"
+  for file in "$tmp"/reports/*.md; do
+    [ -f "$file" ] || continue
+    target="$RECEIPTS_DIR/reports/${file##*/}"
+    [ -f "$target" ] || { cp "$file" "$target.tmp.$$" && mv "$target.tmp.$$" "$target"; }
+  done
+  for file in "$tmp"/*.json; do
+    [ -f "$file" ] || continue
+    target="$RECEIPTS_DIR/${file##*/}"
+    if cmp -s "$file" "$target" 2>/dev/null; then same=$((same + 1)); continue; fi
+    cp "$file" "$target.tmp.$$" && mv "$target.tmp.$$" "$target"
+    added=$((added + 1))
+  done
+  rm -rf "$tmp"
+  printf '%s: imported %s receipts into %s (%s already there)\n' "$PROG" "$added" "$RECEIPTS_DIR" "$same"
+}

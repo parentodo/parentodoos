@@ -12,8 +12,9 @@ doctor-check:
 
 ## Run once after cloning: checks the tools, arms the git hooks, warms the slow caches (scripts/setup.sh).
 ## make setup INSTALL=1 also runs brew install for each missing brew tool. Safe to run again.
+## make setup FULL_GATE=1 also requires Java 17+ and the pinned tla2tools.jar (sha256 checked), for a Mac that runs the full merge gate.
 setup:
-	@./scripts/setup.sh $(if $(filter 1,$(INSTALL)),--install)
+	@./scripts/setup.sh $(if $(filter 1,$(INSTALL)),--install) $(if $(filter 1,$(FULL_GATE)),--full-gate)
 
 ## Optional, for release work and VSCode only: Fastlane Ruby dependencies and xcode-build-server
 setup-ios-extras:

@@ -1871,6 +1871,30 @@
         }
       }
     },
+    "todo.error.occurred_on_in_future": {
+      "comment": "Error shown when a Todo is completed with a completion date after today.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The completion date can be today at the latest."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了日は今日までの日付を選んでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료 날짜는 오늘까지만 고를 수 있습니다."
+          }
+        }
+      }
+    },
     "todo.error.completed_by_required": {
       "comment": "Error shown when saving a Todo is refused.",
       "extractionState": "manual",
@@ -2227,6 +2251,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "서버 응답이 올바르지 않습니다: %@"
+          }
+        }
+      }
+    },
+    "todo.lifecycle_api.error.schedule_in_past": {
+      "comment": "Error shown when the server does not move a Todo because its new dates are already in the past.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Todo was not moved because its new dates are already in the past."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい日程がすでに過ぎているため、Todoを移動しませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 일정이 이미 지나서 할 일을 옮기지 않았습니다."
           }
         }
       }

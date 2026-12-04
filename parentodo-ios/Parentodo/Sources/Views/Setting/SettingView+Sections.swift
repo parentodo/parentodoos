@@ -29,22 +29,13 @@ extension SettingView {
                     }
                 )
                 .opacity(otherSectionOpacity)
-                SettingActiveGuidesSection(
-                    rows: activeGuideRows,
-                    onUpgrade: { record in
-                        Task { await approveGuideUpgrade(record) }
-                    },
-                    onRemove: { record in
-                        Task { await unsubscribeGuide(record) }
-                    }
-                )
-                .opacity(otherSectionOpacity)
                 periodDisplaySection
                 VStack(spacing: DSSpacing.space12) {
                     premiumPlanSection
                     backupSection
                     debugSection
                     logoutSection
+                    deleteAccountSection
                 }
                 .opacity(otherSectionOpacity)
             }
@@ -57,14 +48,6 @@ extension SettingView {
     /// Spec §6.4: while the period order is edited, the other sections drop to 30% (Figma 1:4632).
     private var otherSectionOpacity: Double {
         isEditingPeriodOrder ? DSOpacity.disabled : 1
-    }
-
-    private var activeGuideRows: [SettingViewModel.GuidePresentationRow] {
-        viewModel?.guidePresentationRows(
-            records: store.activeGuides,
-            availableGuides: store.availableGuides,
-            membersById: store.membersById
-        ) ?? []
     }
 
     private var premiumPlanSection: some View {
@@ -116,6 +99,22 @@ extension SettingView {
             .buttonStyle(.plain)
             .accessibilityIdentifier("setting-logout")
             .disabled(vm.isLoggingOut)
+        }
+    }
+
+    @ViewBuilder
+    private var deleteAccountSection: some View {
+        if accountDeletionViewModel != nil {
+            Button {
+                showAccountDeletion = true
+            } label: {
+                SettingFooterLabel(
+                    title: AppStrings.settings("settings.delete_account.title", defaultValue: "Delete Account"),
+                    ink: .accent
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("setting-delete-account")
         }
     }
 

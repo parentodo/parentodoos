@@ -7,10 +7,9 @@ struct TodoLifecycleViewModelTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private var purgeAt: Date { now.addingTimeInterval(30 * 24 * 60 * 60) }
 
-    @Test("exposes archive restore undo and permanent delete states")
+    @Test("exposes archive restore and undo states")
     @MainActor func exposesLifecycleStates() {
         let viewModel = makeViewModel()
-        let store = makeStore(repo: MockTodoRepository())
 
         #expect(viewModel.canArchive(makeTodo(status: .pending)))
         #expect(!viewModel.canArchive(makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .pending)))
@@ -18,36 +17,6 @@ struct TodoLifecycleViewModelTests {
         #expect(!viewModel.canRestore(makeTodo(status: .archived, pendingPurgeAt: purgeAt)))
         #expect(viewModel.canUndoDelete(makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .skipped)))
         #expect(!viewModel.canUndoDelete(makeTodo(status: .archived, previousStatus: .skipped)))
-
-        let waiting = makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .pending)
-        #expect(viewModel.permanentDeleteState(for: waiting, store: store) == .requiresUndoWindow(purgeAt))
-        let eligible = makeTodo(status: .archived, pendingPurgeAt: now, previousStatus: .pending)
-        #expect(viewModel.permanentDeleteState(for: eligible, store: store) == .requiresConfirmation)
-    }
-
-    @Test("soft delete confirmation archives with pending purge deadline")
-    @MainActor func confirmSoftDeleteArchivesTodo() async throws {
-        let repo = MockTodoRepository()
-        let store = makeStore(repo: repo)
-        store.todos = [makeTodo(status: .pending)]
-        let viewModel = makeViewModel()
-
-        viewModel.requestSoftDeleteConfirmation(for: store.todos[0])
-        #expect(viewModel.isSoftDeleteConfirmationPresented)
-        viewModel.confirmSoftDelete(store: store)
-
-        #expect(!viewModel.isSoftDeleteConfirmationPresented)
-        #expect(viewModel.errorMessage == nil)
-        #expect(store.todos[0].status == .archived)
-        #expect(store.todos[0].previousStatus == .pending)
-        let softDeletePurgeAt = try #require(store.todos[0].pendingPurgeAt)
-        #expect(softDeletePurgeAt.timeIntervalSinceNow > (29 * 24 * 60 * 60))
-        #expect(softDeletePurgeAt.timeIntervalSinceNow <= (30 * 24 * 60 * 60))
-
-        try await waitForRepositoryTask()
-        #expect(repo.softDeleteCalled)
-        #expect(repo.capturedLifecycleTodoId == "todo-1")
-        #expect(repo.capturedActorMemberId == "parent-1")
     }
 
     @Test("archive restore and undo route through validated store actions")
@@ -63,76 +32,20 @@ struct TodoLifecycleViewModelTests {
         let archivePurgeAt = try #require(store.todos[0].pendingPurgeAt)
         #expect(archivePurgeAt.timeIntervalSinceNow > (29 * 24 * 60 * 60))
         #expect(archivePurgeAt.timeIntervalSinceNow <= (30 * 24 * 60 * 60))
-        try await waitForRepositoryTask()
+        try await waitForWrite(store, "archive") { repo.archiveCalled }
         #expect(repo.archiveCalled)
 
         store.todos = [makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .skipped)]
         viewModel.restore(store.todos[0], store: store)
         #expect(store.todos[0].status == .skipped)
-        try await waitForRepositoryTask()
+        try await waitForWrite(store, "restore") { repo.restoreCalled }
         #expect(repo.restoreCalled)
 
         store.todos = [makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .pending)]
         viewModel.undoDelete(store.todos[0], store: store)
         #expect(store.todos[0].status == .pending)
-        try await waitForRepositoryTask()
+        try await waitForWrite(store, "undo delete") { repo.undoDeleteCalled }
         #expect(repo.undoDeleteCalled)
-    }
-
-    @Test("permanent delete removes eligible archived todo")
-    @MainActor func eligiblePermanentDeleteWritesRepository() async throws {
-        let repo = MockTodoRepository()
-        let store = makeStore(repo: repo)
-        store.todos = [makeTodo(status: .archived, pendingPurgeAt: now, previousStatus: .pending)]
-        let viewModel = makeViewModel()
-
-        #expect(viewModel.canRequestPermanentDelete(store.todos[0], store: store))
-        viewModel.requestPermanentDeleteConfirmation(for: store.todos[0], store: store)
-        viewModel.confirmPermanentDelete(store: store)
-        try await waitForRepositoryTask()
-
-        #expect(!viewModel.isPermanentDeleteConfirmationPresented)
-        #expect(viewModel.errorMessage == nil)
-        #expect(store.todos.isEmpty)
-        #expect(repo.permanentDeleteCalled)
-        #expect(repo.capturedLifecycleTodoId == "todo-1")
-        #expect(repo.capturedActorMemberId == "parent-1")
-    }
-
-    @Test("permanent delete blocks early purge and protected archived member")
-    @MainActor func permanentDeleteBlocksEarlyAndProtected() async throws {
-        let repo = MockTodoRepository()
-        let store = makeStore(repo: repo)
-        let viewModel = makeViewModel()
-
-        store.todos = [makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .pending)]
-        viewModel.requestPermanentDeleteConfirmation(for: store.todos[0], store: store)
-        #expect(!viewModel.isPermanentDeleteConfirmationPresented)
-        #expect(viewModel.errorMessage == "Permanent delete is available after the undo window ends.")
-
-        store.members.append(FamilyMemberInfo(
-            id: "child-1",
-            name: "Child",
-            role: MemberRole.child.rawValue,
-            gender: "Girl",
-            isBorn: true,
-            birthDate: nil,
-            archivedAt: now,
-            archivedBy: "parent-1"
-        ))
-        let protected = makeTodo(
-            status: .archived,
-            subjectMemberId: "child-1",
-            pendingPurgeAt: now,
-            previousStatus: .pending
-        )
-        #expect(viewModel.permanentDeleteState(
-            for: protected,
-            store: store
-        ) == .unavailable("This Todo must be retained while its archived member history is protected."))
-
-        try await waitForRepositoryTask()
-        #expect(!repo.permanentDeleteCalled)
     }
 
     @MainActor
@@ -187,7 +100,19 @@ struct TodoLifecycleViewModelTests {
         )
     }
 
-    private func waitForRepositoryTask() async throws {
-        try await Task.sleep(for: .milliseconds(20))
+    /// Waits until the mock repository saw the write and the store has no write in flight, bounded at 120 s (a wide bound: a loaded Mac must not fail it).
+    @MainActor
+    private func waitForWrite(_ store: FamilyDataStore, _ name: String, seen: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(120))
+        while !(seen() && store.todoMutationOwners.isEmpty && store.permanentDeleteOwners.isEmpty) {
+            guard ContinuousClock.now < deadline else {
+                let inFlight = store.todoMutationOwners.keys.sorted() + store.permanentDeleteOwners.keys.sorted()
+                Issue.record("\(name) not finished in 120 s: repository saw it \(seen()), writes in flight \(inFlight)")
+                throw WriteWaitTimeout()
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
     }
+
+    private struct WriteWaitTimeout: Error {}
 }

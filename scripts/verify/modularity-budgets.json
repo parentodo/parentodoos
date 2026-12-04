@@ -69,10 +69,6 @@
       "lines": 794,
       "reason": "single checker script; its header lists the failure conditions it covers (catalog keys, sourceLanguage, en/ja/ko values, .strings tables, format arguments, USER_TEXT_FILES literals, VoiceOver image labels). It was never budgeted: the scripts-js glob matched no file after ab0e2bdd and was fixed in this change, which is when the 794 lines were first measured. Not split here."
     },
-    "scripts/verify/preflight-doctor.test.js": {
-      "lines": 765,
-      "reason": "32 tests in one file, all driven by the makeFixture and runPreflight helpers at its top; a split needs the harness in every file. First measured when the scripts-js glob was fixed (it matched no file after ab0e2bdd). Not split here."
-    },
     "scripts/verify/rules-test-lifecycle-operations.js": {
       "lines": 616,
       "reason": "one exported run(ctx) that walks the operation types with the shared ctx (owner, outsider, familyUser). First measured when the scripts-js glob was fixed (it matched no file after ab0e2bdd). Not split here."

@@ -5,25 +5,43 @@ final class UserFlowUITests: LoginUITestBase {
     static let editedTodoTitle = "Shifted week todo"
     static let editedTodoMemo = "Moved a day, a week and a month in one confirm"
 
-    func testSignupOnboardingGuideThenTodoLifecycle() throws {
+    func testSignupOnboardingThenTodoLifecycle() throws {
         try completeOnboardingToHome()
-        assertGuideTodosVisibleOnHome()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["home-empty-state"].waitForExistence(timeout: 150),
+            "A new v1 family must land on the empty Home state"
+        )
         assertOnlySelectedTab("tab-home")
 
-        let row = try firstEnabledRow()
-        let resting = settledFrame(of: row)
-        assertRowReachesSideBar(row)
-        capture("width-home")
+        let seed = try UITestEmulator.seedLegacyGuideTodos()
+        let startRow = homeRow(withRowIdentifier: "todo-row-\(seed.startTodoId)")
+        XCTAssertTrue(
+            startRow.waitForExistence(timeout: 300),
+            "The seeded legacy Guide Todo \(seed.startTodoId) must appear on Home"
+        )
+        let midRow = homeRow(withRowIdentifier: "todo-row-\(seed.midTodoId)")
+        XCTAssertTrue(
+            midRow.waitForExistence(timeout: 300),
+            "The seeded legacy Guide Todo \(seed.midTodoId) must appear on Home"
+        )
+        let guideRow = firstGuideGeneratedRow()
+        XCTAssertTrue(
+            guideRow.waitForExistence(timeout: 60),
+            "A seeded Guide Todo row must be addressable by its todo-row identifier"
+        )
+        XCTAssertEqual(
+            todoIdentifier(of: guideRow).components(separatedBy: "__").count, 3,
+            "A seeded Guide Todo id must be <guideId>__<memberId>__<itemId>, got: \(todoIdentifier(of: guideRow))"
+        )
 
-        row.tap()
+        let resting = settledFrame(of: startRow)
+        assertRowReachesSideBar(startRow)
+        capture("width-home")
+        startRow.tap()
 
         let complete = require(app.buttons["todo-complete-button"], id: "todo-complete-button")
-        let completeReady = expectation(
-            for: NSPredicate(format: "isEnabled == true"),
-            evaluatedWith: complete
-        )
-        wait(for: [completeReady], timeout: 60)
-        let expanded = settledFrame(of: row)
+        waitUntilEnabled(complete)
+        let expanded = settledFrame(of: startRow)
         XCTAssertEqual(expanded.minY, resting.minY, accuracy: 2, "Expanding must not move the row")
 
         assertActionRowClearsTabBar(complete)
@@ -36,22 +54,38 @@ final class UserFlowUITests: LoginUITestBase {
         let save = require(
             app.buttons["todo-completion-date-save"],
             id: "todo-completion-date-save",
-            timeout: 10
+            timeout: 60
         )
         save.tap()
         XCTAssertTrue(
-            complete.waitForNonExistence(timeout: 30),
+            startRow.waitForNonExistence(timeout: 150),
             "Completing must remove the row from the pending list and close the action panel"
         )
 
         assertStatusAfterCompletion()
         require(app.buttons["tab-home"], id: "tab-home").tap()
 
+        let midTitle = midRow.label
+        let midDateBefore = dateText(of: seed.midTodoId).label
+        shiftGuideTodoByOneWeek(todoId: seed.midTodoId, row: midRow)
+
+        let shiftedMidRow = homeRow(withRowIdentifier: "todo-row-\(seed.midTodoId)")
+        XCTAssertTrue(
+            shiftedMidRow.waitForExistence(timeout: 300),
+            "The shifted Guide Todo must stay on Home"
+        )
+        XCTAssertEqual(
+            shiftedMidRow.label, midTitle,
+            "The shifted Guide Todo must keep its title, got: \(shiftedMidRow.label)"
+        )
+        assertDateTextChanged(of: seed.midTodoId, from: midDateBefore, stage: "guide")
+        capture("flow-guide-todo-shifted")
+
         // Stage A: a custom Todo dated next week.
         createNextWeekTodo(title: Self.customTodoTitle)
         let createdRow = homeRow(containingTitle: Self.customTodoTitle)
         XCTAssertTrue(
-            createdRow.waitForExistence(timeout: 60),
+            createdRow.waitForExistence(timeout: 300),
             "The custom Todo must appear in the Home pending list"
         )
         capture("flow-custom-todo-created")
@@ -62,7 +96,7 @@ final class UserFlowUITests: LoginUITestBase {
         // Stage B: edit that Todo, then push its date by a day, a week and a month at once.
         editCustomTodo(createdRow, storedTitle: Self.customTodoTitle, newTitle: Self.editedTodoTitle)
         let editedRow = homeRow(containingTitle: Self.editedTodoTitle)
-        XCTAssertTrue(editedRow.waitForExistence(timeout: 60), "The edited title must be visible on Home")
+        XCTAssertTrue(editedRow.waitForExistence(timeout: 300), "The edited title must be visible on Home")
         XCTAssertFalse(
             editedRow.label.contains(Self.customTodoTitle),
             "The row must show only the new title, got: \(editedRow.label)"
@@ -83,51 +117,21 @@ final class UserFlowUITests: LoginUITestBase {
         )
         capture("flow-custom-todo-shifted")
 
-        returnToHomeIfNeeded()
-        let guideRow = firstGuideGeneratedRow()
-        XCTAssertTrue(
-            guideRow.waitForExistence(timeout: 10),
-            "A guide-generated Todo row must be addressable by its todo-row identifier"
-        )
-        let guideTodoId = todoIdentifier(of: guideRow)
-        XCTAssertEqual(
-            guideTodoId.components(separatedBy: "__").count, 3,
-            "A guide Todo id must be <guideId>__<memberId>__<itemId>, got: \(guideTodoId)"
-        )
-        let guideTitle = guideRow.label
-        let guideDateBefore = dateText(of: guideTodoId).label
-        shiftGuideTodoByOneWeek(todoId: guideTodoId, row: guideRow)
-
-        let shiftedGuideRow = homeRow(withRowIdentifier: "todo-row-\(guideTodoId)")
-        XCTAssertTrue(
-            shiftedGuideRow.waitForExistence(timeout: 60),
-            "The shifted guide Todo must stay on Home"
-        )
-        XCTAssertEqual(
-            shiftedGuideRow.label, guideTitle,
-            "The shifted guide Todo must keep its title, got: \(shiftedGuideRow.label)"
-        )
-        assertDateTextChanged(of: guideTodoId, from: guideDateBefore, stage: "guide")
-        capture("flow-guide-todo-shifted")
-
-        try verifyContentsGuidePreviewBoundary()
-        closeContentsGuideAssignment()
-
-        let guideCreatesBeforeSave = try guideCreateCount()
-        let savedGuide = saveBackToSchoolGuide()
-        assertBackToSchoolTodoOnHome(savedGuide, previousTodoIds: [todoId, guideTodoId])
         relaunchOnSameFamily()
-        assertSingleBackToSchoolTodoAfterRelaunch(
-            savedGuide,
-            previousTodoIds: [todoId, guideTodoId],
-            guideCreatesBeforeSave: guideCreatesBeforeSave
-        )
-
-        unsubscribeBackToSchoolGuide(savedGuide)
-        try assertBackToSchoolTodoSurvivesUnsubscribe(savedGuide)
-        let guideCreatesBeforeResubscribe = try guideCreateCount()
-        resubscribeBackToSchoolGuide(savedGuide)
-        try assertNoDuplicateBackToSchoolTodos(savedGuide, guideCreatesBeforeResubscribe: guideCreatesBeforeResubscribe)
+        for surviving in [todoId, seed.midTodoId] {
+            let rowId = "todo-row-\(surviving)"
+            let row = homeRow(withRowIdentifier: rowId)
+            XCTAssertTrue(
+                row.waitForExistence(timeout: 300),
+                "The remaining Todo \(surviving) must survive the relaunch"
+            )
+            XCTAssertEqual(
+                app.descendants(matching: .any).matching(identifier: rowId).count,
+                1,
+                "Relaunch must show one copy of \(surviving)"
+            )
+        }
+        capture("flow-relaunched")
 
         let overdueSeed = try UITestEmulator.seedOverdueTodos()
         assertRescheduleHandlesOverdueTodo(overdueSeed)

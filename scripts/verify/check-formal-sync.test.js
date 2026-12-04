@@ -219,6 +219,25 @@ test("staged: a covered file without a moved sync line fails; following the Fix 
   assert.deepEqual(checkStaged(root, ["README.md"]), []);
 });
 
+test("staged: deleting a covered file without a moved sync line fails, as an edit does", (t) => {
+  const { root } = fixture();
+  const said = t.mock.method(console, "error", () => {});
+  g(root, "rm", "-q", "src/planner.js");
+  assert.equal(main(["--staged"], root), 1, "a staged deletion of a covered file passed with no finding");
+  assert.match(said.mock.calls[0].arguments[0], /^FORMAL_SYNC: src\/planner\.js is covered by the formal-demo formal model but the model was not re-synced in this commit \(1 covered file\(s\) staged, 1 of them deleted\) at \.agents\/skills\/formal-demo\/coverage\.txt:1\. Fix: /);
+});
+
+test("staged: deleting coverage.txt and keeping the skill fails, where the skill read as one with nothing to check", (t) => {
+  const { root } = fixture();
+  fs.writeFileSync(path.join(root, ".agents/skills/formal-demo/SKILL.md"), "# demo\n");
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "skill text");
+  const said = t.mock.method(console, "error", () => {});
+  g(root, "rm", "-q", ".agents/skills/formal-demo/coverage.txt");
+  assert.equal(main(["--staged"], root), 1, "a staged deletion of coverage.txt passed with no finding");
+  assert.match(said.mock.calls[0].arguments[0], /^FORMAL_SYNC: formal-demo loses its coverage\.txt in this commit, so nothing says which files its model covers at \.agents\/skills\/formal-demo\/coverage\.txt:1\. Fix: /);
+});
+
 // Past mistake: after 5421f22 the shift planner and selection code changed in 35 commits and the model was never re-run.
 // The first of them is 79d5d85a (docs: fix the two stale pointers the final review found).
 const HAS_HISTORY = (() => {
@@ -232,8 +251,9 @@ const HAS_HISTORY = (() => {
 })();
 
 test("real history: the drift that went unnoticed is detected", { skip: !HAS_HISTORY && "full git history needed" }, () => {
-  const { sync, files } = parseCoverage(fs.readFileSync(path.join(REPO, ".agents/skills/formal-date-scheduler/coverage.txt"), "utf8"));
-  const drift = driftCommits(REPO, sync, files);
+  // Pinned to the historical sync sha: the live coverage.txt moves on each re-sync, and this test is about the old lag.
+  const { files } = parseCoverage(fs.readFileSync(path.join(REPO, ".agents/skills/formal-date-scheduler/coverage.txt"), "utf8"));
+  const drift = driftCommits(REPO, "5421f22", files);
   assert.ok(drift.some((l) => l.startsWith("79d5d85a")), "79d5d85a must count as drift after 5421f22");
   assert.ok(!guardedCommits(REPO, drift).some((l) => l.startsWith("79d5d85a")), "79d5d85a predates the check");
 });

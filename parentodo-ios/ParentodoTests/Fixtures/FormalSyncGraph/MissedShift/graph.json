@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "model": "SyncScheduler",
+  "graph": "SyncGraph.tla",
+  "cfg": "landed/MissedShift.cfg",
+  "scenario": "MissedShift",
+  "constants": {
+    "budgets": {
+      "ackFail": 1,
+      "day": 0,
+      "deact": 0,
+      "loss": 0,
+      "offline": 0,
+      "otherDenial": 0,
+      "restart": 0,
+      "rewrite": 0
+    },
+    "devices": {
+      "d1": "u1",
+      "d2": "u2"
+    },
+    "fix": [
+      "Q09",
+      "LC5",
+      "LC5e",
+      "OT"
+    ],
+    "initStart": {
+      "t1": -1,
+      "t2": 5
+    },
+    "initStatus": {
+      "t1": "pending",
+      "t2": "done"
+    },
+    "scenario": "MissedShift",
+    "script": {
+      "d1": [
+        {
+          "delta": 1,
+          "kind": "chain",
+          "todo": "t1"
+        }
+      ],
+      "d2": [
+        {
+          "delta": 0,
+          "kind": "revert",
+          "todo": "t2"
+        }
+      ]
+    },
+    "today0": 0,
+    "todos": {
+      "t1": 1,
+      "t2": 2
+    }
+  },
+  "initialState": 145,
+  "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "counts": {
+    "states": 74851,
+    "edges": 319616,
+    "maxDepth": 23,
+    "actions": {
+      "Ack": 17953,
+      "DeliverOps": 85212,
+      "DeliverTodos": 96397,
+      "DrainFail": 6793,
+      "DrainPick": 34813,
+      "DrainStart": 3167,
+      "RetryFires": 5157,
+      "Send": 9833,
+      "StoreResult": 31578,
+      "SyncOpWrite": 28150,
+      "UserShift": 193,
+      "UserToggle": 370
+    },
+    "outcomes": {
+      "200 ok": 357,
+      "400 failed-precondition stale_updated_at": 1342,
+      "400 invalid-argument incomplete_chain_scope": 2788,
+      "txn ok": 3167,
+      "txn stale": 2179
+    }
+  },
+  "sha256": {
+    "states": "cdd103f06c14b136567d9f19e43180b1cfa74359509393e1287c303a13b2ae28",
+    "edges": "16678684a3c2243f57445b5fe1584d747892c597e927a52d8dead5c60e0e0758",
+    "witness": "22c0f4ee590c4354b759a075d2db3b8c43fea6bf5afa4e5a58fad14cee690db6"
+  }
+}

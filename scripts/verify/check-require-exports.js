@@ -9,8 +9,8 @@
 
 const fs = require("fs");
 const path = require("path");
-const { execFileSync } = require("child_process");
-const { tokenize, matchingClose } = require("../../functions/tools/js-tokens");
+const { tokenize, matchingClose } = require("../../functions/tools/js-tokens.js");
+const { changedPaths } = require("./lib/changed-paths");
 
 const SCAN_DIRS = ["functions", "scripts"];
 const SKIP_SEGMENTS = new Set(["node_modules", "fixtures", ".git"]);
@@ -242,8 +242,7 @@ function applyBaseline(violations, baseline) {
 }
 
 function stagedJs(root) {
-  const out = execFileSync("git", ["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMRD"], { cwd: root, encoding: "utf8" });
-  return out.split("\0").filter((f) => f.endsWith(".js"));
+  return changedPaths({ root, staged: true }).filter((f) => f.endsWith(".js"));
 }
 
 function main(argv) {

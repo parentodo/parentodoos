@@ -11,8 +11,8 @@
 |---|---|---|
 | "파서가 발화를 못 읽음" 실패 분류 | 발화 해석은 온디바이스 Foundation Models가 한다. 문자열 파서 경로가 없다 | `parentodo-ios/Parentodo/Sources/App/FuzzyTodoModelReader.swift:44` |
 | 고정 기대 날짜 `2026-12-11 ~ 2026-12-20` | 실행일 기준으로 계산해야 한다. 표를 쓴 날의 다음 달이 아니다 | `parentodo-ios/Parentodo/Sources/Models/FuzzyTodoCaptureSpec.swift:79` |
-| "스킬이 발화를 해석한다"는 기대 | 스킬은 도구 선택과 값 수집·대화 상태를 맡는다. 발화 해석은 앱의 온디바이스 모델이 한다. 스킬 번들은 현행 코드에 있다 | `parentodo-ios/Parentodo/Resources/Skills.skillsbundle/Skills/fuzzy-period-capture/SKILL.md:14-32`, `parentodo-ios/project.yml:35` |
-| "저장 인텐트도 `openAppWhenRun = true`" | 지금은 `false`다. 앱이 열리는 것을 성공 신호로 쓰지 않는다 | `parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:264` |
+| "스킬이 발화를 해석한다"는 기대 | 스킬은 도구 선택과 값 수집·대화 상태를 맡는다. 발화 해석은 앱의 온디바이스 모델이 한다. 스킬 번들은 현행 코드에 있다 | `parentodo-ios/Parentodo/Resources/Skills.skillsbundle/Skills/fuzzy-period-capture/SKILL.md:14-32`, `parentodo-ios/project.yml:38` |
+| "저장 인텐트도 `openAppWhenRun = true`" | 지금은 `false`다. 앱이 열리는 것을 성공 신호로 쓰지 않는다 | `parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:233` |
 | "앱만 열리고 질문이 없음"을 목표 증상으로 둠 | 앱을 열지 않으므로 이 증상 자체가 재현되지 않는다. 판정은 로그와 저장 문서로 한다 | 같은 줄 |
 
 ## 2. 현재 경로
@@ -34,8 +34,8 @@ FamilyDataStore.createCustomTodos     operations 큐
 서버 receipt + Todo                   Home 행
 ```
 
-인텐트 진입은 `CaptureFuzzyTodoIntent.swift:259`(고정 문구)와 `:291`(`.tool`)이다.
-실행 본문은 `:280`과 `:313`에서 같은 `FuzzyTodoCaptureFlow.run`을 호출한다.
+인텐트 진입은 `CaptureFuzzyTodoIntent.swift:228`(고정 문구)와 `:261`(`.tool`)이다.
+실행 본문은 `:249`와 `:283`에서 같은 `FuzzyTodoCaptureFlow.run`을 호출한다.
 모델 리더는 iOS 26.0 이상에서만 동작하고, 모델이 없으면 `nil`을 돌려준다
 (`FuzzyTodoModelReader.swift:44-45`).
 
@@ -46,7 +46,7 @@ short question ... call the tool once"와 "The conversation holds the state"가 
 그래서 두 턴 행은 스킬 계약이 실제로 지켜지는지를 본다.
 
 앱 수준의 질문은 두 곳에서 나온다. 모델이 `question`을 채우면 그 문장을 그대로 쓴다
-(`CaptureFuzzyTodoIntent.swift:143-146`). 모델이 빈 질문을 주면 `missingValue`가 값을 가리고
+(`CaptureFuzzyTodoIntent.swift:112-115`). 모델이 빈 질문을 주면 `missingValue`가 값을 가리고
 (`:164-168`), `dialog(for:)`의 고정 문구가 나온다 (`:184-199`). 앱이 대화를 잇는 경로는
 연도 하나뿐이다 (`:282-284`). 제목이나 기간을 되묻는 앱 다이얼로그는 인텐트를 끝낸다.
 두 턴으로 나눈 발화가 실제로 완성되는지는 이 표가 기기에서 관찰할 항목이다.
@@ -81,7 +81,7 @@ short question ... call the tool once"와 "The conversation holds the state"가 
 
 | 토큰 | 의미 | 출처 |
 |---|---|---|
-| `model=primary title=...` | 모델이 제목과 기간을 모두 냈다 | `CaptureFuzzyTodoIntent.swift:140` |
+| `model=primary title=...` | 모델이 제목과 기간을 모두 냈다 | `CaptureFuzzyTodoIntent.swift:109` |
 | `model=question <문장>` | 모델이 질문을 냈다. 저장하지 않는다 | `:145` |
 | `model=unsupported-action` | 모델이 이 동작을 지원하지 않는다고 판정했다 | `:132` |
 | `model=unsupported reason=...` | Apple Intelligence가 준비되지 않았다 | `:80` |

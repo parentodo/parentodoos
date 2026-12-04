@@ -92,9 +92,12 @@ struct DesignCaptureRenderTests {
     @Test("Setting")
     func setting() throws {
         let view = SettingView(
-            authRepository: MockAuthRepository(),
-            familyRepository: MockFamilyRepository(),
-            userRepository: MockUserRepository()
+            session: MockSession(),
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: MockAuthRepository(),
+                userRepository: MockUserRepository(),
+                session: MockSession()
+            )
         )
         try capture(view, name: "setting")
     }

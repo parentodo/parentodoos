@@ -11,7 +11,10 @@ const hasXcodegen = spawnSync("xcodegen", ["--version"], { encoding: "utf8" }).s
 function generateFreshCheckout(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-project-yml-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const dir of ["Parentodo/Sources", "Parentodo/Resources/Skills.skillsbundle", "ParentodoTests", "ParentodoUITests"]) {
+  // A fresh clone has every tracked directory and none of the generated files.
+  const tracked = spawnSync("git", ["ls-files"], { cwd: path.dirname(spec), encoding: "utf8" });
+  assert.equal(tracked.status, 0, tracked.stderr);
+  for (const dir of new Set(tracked.stdout.split("\n").filter(Boolean).map(path.dirname))) {
     fs.mkdirSync(path.join(root, dir), { recursive: true });
   }
   fs.writeFileSync(path.join(root, "Parentodo.xctestplan"), "{}\n");

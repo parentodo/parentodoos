@@ -9,38 +9,35 @@ enum SettingViewLayout {
 struct SettingView: View {
     @Environment(AppState.self) var appState
     @Environment(FamilyDataStore.self) var store
-    let authRepository: AuthRepositoryProtocol
-    let familyRepository: FamilyRepositoryProtocol
-    let userRepository: UserRepositoryProtocol
+    let session: SessionSigningOut
+    let accountDeletionServiceFactory: AccountDeletionServiceFactory
 
     @State var viewModel: SettingViewModel?
+    @State var accountDeletionViewModel: AccountDeletionViewModel?
+    @State var showAccountDeletion = false
     @State var showBackupAlert = false
     @State var lifecycleError: String?
     @State var isEditingPeriodOrder = false
     @State var periodOrder: [TimeCategory] = []
 
     init(
-        authRepository: AuthRepositoryProtocol,
-        familyRepository: FamilyRepositoryProtocol,
-        userRepository: UserRepositoryProtocol
+        session: SessionSigningOut,
+        accountDeletionServiceFactory: AccountDeletionServiceFactory
     ) {
         self.init(
-            authRepository: authRepository,
-            familyRepository: familyRepository,
-            userRepository: userRepository,
+            session: session,
+            accountDeletionServiceFactory: accountDeletionServiceFactory,
             previewViewModel: nil
         )
     }
 
     init(
-        authRepository: AuthRepositoryProtocol,
-        familyRepository: FamilyRepositoryProtocol,
-        userRepository: UserRepositoryProtocol,
+        session: SessionSigningOut,
+        accountDeletionServiceFactory: AccountDeletionServiceFactory,
         previewViewModel: SettingViewModel?
     ) {
-        self.authRepository = authRepository
-        self.familyRepository = familyRepository
-        self.userRepository = userRepository
+        self.session = session
+        self.accountDeletionServiceFactory = accountDeletionServiceFactory
         self._viewModel = State(initialValue: previewViewModel)
     }
 

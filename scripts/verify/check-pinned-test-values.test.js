@@ -134,9 +134,73 @@ test("a range git cannot read fails closed with a plain fix", (t) => {
   const bad = run(dir, ["--range", "nosuchref..HEAD"]);
   assert.equal(bad.code, 1);
   assert.match(bad.lines[0], /^TEST_PINNED_VALUE: cannot compute the commit range .* Fix: run 'git fetch origin dev\/build'/);
-  const none = run(dir, ["--all"]); // the temp repo has main but HEAD is on main: base = HEAD, fine
-  assert.equal(none.code, 0);
+  // The temp repo has only main and HEAD is its tip. Since review r3 of split-equivalence-early a ref never vouches
+  // for HEAD itself, so there is no base and the check fails closed.
+  const none = run(dir, ["--all"]);
+  assert.equal(none.code, 1);
+  assert.match(none.lines[0], /cannot compute the commit range \(HEAD is the tip of main and no remote side of the push is known\)/);
 });
+
+// Review r2 of split-equivalence-early: origin/dev/build won over a newer local dev/build, so --all also judged
+// commits that had already landed. Only the lane's own commits are in the range.
+test("--all starts at the newer of dev/build and origin/dev/build", (t) => {
+  const { dir, g, full } = repo(t);
+  g("update-ref", "refs/remotes/origin/dev/build", "HEAD");
+  fs.writeFileSync(full, "let width: CGFloat = 390\n");
+  g("commit", "-qam", "landed without a node");
+  g("update-ref", "refs/heads/dev/build", "HEAD");
+  fs.writeFileSync(path.join(dir, "README.md"), "lane\n");
+  g("add", ".");
+  g("commit", "-qm", "lane");
+  const r = run(dir, ["--all"]);
+  assert.equal(r.code, 0, r.lines.join("\n"));
+  g("update-ref", "-d", "refs/heads/dev/build");
+  g("update-ref", "refs/heads/dev/build", "HEAD~2");
+  g("update-ref", "refs/remotes/origin/dev/build", "HEAD~1");
+  assert.equal(run(dir, ["--all"]).code, 0, "a newer origin/dev/build wins over a stale local one");
+});
+
+// Review r3 of split-equivalence-early: a push of dev/build compared HEAD with itself, so a pinned change with no
+// Figma node passed (the origin-first checker before this branch refused it).
+test("--all on a push of dev/build judges the commits the remote side lacks", (t) => {
+  const { dir, g, full } = repo(t);
+  const remote = g("rev-parse", "HEAD").trim();
+  g("update-ref", "refs/remotes/origin/dev/build", remote);
+  g("checkout", "-q", "-b", "dev/build");
+  fs.writeFileSync(full, "let width: CGFloat = 390\n");
+  g("commit", "-qam", "a local merge without a node");
+  const pushed = run(dir, ["--all"], { PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: remote });
+  assert.equal(pushed.code, 1, pushed.lines.join("\n"));
+  assert.match(pushed.lines[0], /^TEST_PINNED_VALUE: /);
+  assert.doesNotMatch(pushed.lines[0], /cannot compute/);
+  const plain = run(dir, ["--all"]);
+  assert.equal(plain.code, 1, plain.lines.join("\n"));
+  assert.doesNotMatch(plain.lines[0], /cannot compute/);
+});
+
+// 2026-11-27: a lane push whose head was the local dev/build tip was judged from a stale origin/dev/build, so commits
+// that had already landed were judged again. Pre-push sets PARENTODO_PUSH_REF to the lane ref and PARENTODO_PUSH_BASE
+// to "".
+const LANE_PUSH = { PARENTODO_PUSH_REF: "refs/heads/integ/train", PARENTODO_PUSH_BASE: "" };
+for (const landed of [true, false]) {
+  test(`--all on a lane push ${landed ? "whose head is the local dev/build tip judges no landed commit" : "of a head that has not landed judges its commits"}`, (t) => {
+    const { dir, g, full } = repo(t);
+    const stale = g("rev-parse", "HEAD").trim();
+    g("update-ref", "refs/remotes/origin/dev/build", stale);
+    fs.writeFileSync(full, "let width: CGFloat = 390\n");
+    g("commit", "-qam", "a pinned change without a node");
+    g("update-ref", "refs/heads/dev/build", landed ? "HEAD" : stale);
+    const pushed = run(dir, ["--all"], LANE_PUSH);
+    if (landed) {
+      assert.equal(pushed.code, 0, pushed.lines.join("\n"));
+      assert.deepEqual(pushed.lines, []);
+    } else {
+      assert.equal(pushed.code, 1, pushed.lines.join("\n"));
+      assert.match(pushed.lines[0], /^TEST_PINNED_VALUE: /);
+      assert.doesNotMatch(pushed.lines[0], /cannot compute/);
+    }
+  });
+}
 
 test("--all with no dev/build or main to compare with fails closed", (t) => {
   const { dir, g } = repo(t);
@@ -165,7 +229,7 @@ test("a changed tolerance literal does not hide a changed pinned value", () => {
 test("a name that merely contains timeout is still a design value", () => {
   const diff = ["diff --git a/" + PINNED + " b/" + PINNED, "+++ b/" + PINNED, "@@ -1 +1 @@", "-let timeoutPadding: CGFloat = 16", "+let timeoutPadding: CGFloat = 24"].join("\n");
   assert.equal(pinnedChanges(diff).length, 1);
-  const real = ["diff --git a/" + PINNED + " b/" + PINNED, "+++ b/" + PINNED, "@@ -1 +1 @@", "-wait(timeout: 5)", "+wait(timeout: 9)"].join("\n");
+  const real = ["diff --git a/" + PINNED + " b/" + PINNED, "+++ b/" + PINNED, "@@ -1 +1 @@", "-wait(timeout: 5)", "+wait(timeout: 9)"].join("\n"); // bound-ok: fixture diff text
   assert.deepEqual(pinnedChanges(real), []);
 });
 
@@ -181,4 +245,102 @@ test("backstop: a staged env var does not hide a commit that lacks a Figma-Node 
 
 test("--all on today's tree passes", () => {
   assert.equal(main(["--all"], {}, () => {}), 0);
+});
+
+const STAGED_CONFIG = {
+  "diff.external": () => [["diff.external", "true"]],
+  "diff.noprefix": () => [["diff.noprefix", "true"]],
+  "diff.dstPrefix": () => [["diff.dstPrefix", "new/"]],
+  "core.attributesFile with -diff": (dir) => [["core.attributesFile", attributesFile(dir, "*.swift -diff")]],
+  "a textconv driver": (dir) => [["core.attributesFile", attributesFile(dir, "*.swift diff=blank")], ["diff.blank.textconv", "true"]],
+};
+
+function attributesFile(dir, line) {
+  const file = path.join(dir, ".git", "test-attributes");
+  fs.writeFileSync(file, line + "\n");
+  return file;
+}
+
+for (const [key, entries] of Object.entries(STAGED_CONFIG)) {
+  for (const source of ["repo", "global"]) {
+    test(`git config (${source}): ${key} hides no staged pinned value`, (t) => {
+      const { dir, g, full } = repo(t);
+      fs.writeFileSync(full, "let width: CGFloat = 390\n");
+      g("add", ".");
+      const config = entries(dir);
+      const global = path.join(dir, ".git", "test-global-config");
+      for (const [k, v] of config) g("config", ...(source === "repo" ? [] : ["--file", global]), k, v);
+      const old = process.env.GIT_CONFIG_GLOBAL;
+      if (source === "global") process.env.GIT_CONFIG_GLOBAL = global;
+      t.after(() => {
+        if (old === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+        else process.env.GIT_CONFIG_GLOBAL = old;
+      });
+      const blocked = run(dir, ["--staged"]);
+      assert.equal(blocked.code, 1, blocked.lines.join("\n"));
+      assert.match(blocked.lines[0], /402 -> 390/);
+    });
+  }
+}
+
+test("a pure rename of a pinned test file changes no pinned value, staged or committed", (t) => {
+  const { dir, g, full } = repo(t);
+  g("checkout", "-q", "-b", "lane");
+  g("mv", PINNED, PINNED.replace("BottomSheet", "Sheet"));
+  for (const renames of ["true", "false"]) {
+    g("config", "diff.renames", renames);
+    assert.equal(run(dir, ["--staged"]).code, 0, "diff.renames=" + renames);
+  }
+  g("commit", "-q", "-m", "test: rename");
+  assert.deepEqual(run(dir, ["--range", "main..lane", "--count"]).lines, ["0"]);
+  assert.equal(run(dir, ["--range", "main..lane"]).code, 0);
+  assert.ok(!fs.existsSync(full));
+});
+
+for (const name of ["Home RenderTests.swift", "HömeRenderTests.swift", 'Quote"RenderTests.swift']) {
+  test(`--staged and --count list a pinned value change in "${name}"`, (t) => {
+    const { dir, g } = repo(t);
+    const odd = path.join(dir, "parentodo-ios/ParentodoTests/RenderTests", name);
+    fs.mkdirSync(path.dirname(odd), { recursive: true });
+    fs.writeFileSync(odd, "let width: CGFloat = 402\n");
+    g("add", ".");
+    g("commit", "-q", "-m", "add");
+    g("checkout", "-q", "-b", "lane");
+    fs.writeFileSync(odd, "let width: CGFloat = 390\n");
+    g("add", ".");
+    const blocked = run(dir, ["--staged"]);
+    assert.equal(blocked.code, 1, blocked.lines.join("\n"));
+    assert.ok(blocked.lines[0].includes(name), blocked.lines[0]);
+    g("commit", "-q", "-m", "test: 390");
+    assert.deepEqual(run(dir, ["--range", "main..lane", "--count"]).lines, ["1"]);
+  });
+}
+
+test("--count counts a pinned value a merge commit changes", (t) => {
+  const { dir, g, full } = repo(t);
+  g("checkout", "-q", "-b", "side");
+  fs.writeFileSync(path.join(dir, "side.md"), "x\n");
+  g("add", ".");
+  g("commit", "-q", "-m", "side");
+  g("checkout", "-q", "-b", "lane", "main");
+  fs.writeFileSync(path.join(dir, "lane.md"), "y\n");
+  g("add", ".");
+  g("commit", "-q", "-m", "lane");
+  g("merge", "-q", "--no-ff", "--no-commit", "side");
+  fs.writeFileSync(full, "let width: CGFloat = 390\n");
+  g("add", ".");
+  g("commit", "-q", "-m", "merge side");
+  assert.deepEqual(run(dir, ["--range", "main..lane", "--count"]).lines, ["1"]);
+});
+
+test("an added line that starts with ++ in a pinned file hides no later change of that file", (t) => {
+  const { dir, g, full } = repo(t);
+  fs.writeFileSync(full, "/*\nnote\n*/\nlet width: CGFloat = 402\n");
+  g("commit", "-q", "-am", "comment");
+  g("checkout", "-q", "-b", "lane");
+  fs.writeFileSync(full, "/*\n++ note\n*/\nlet width: CGFloat = 390\n");
+  g("add", ".");
+  assert.equal(run(dir, ["--staged"]).code, 1);
+  g("commit", "-q", "-m", "test: 390");
+  assert.deepEqual(run(dir, ["--range", "main..lane", "--count"]).lines, ["1"]);
 });

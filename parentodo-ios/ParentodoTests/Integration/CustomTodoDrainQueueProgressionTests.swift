@@ -21,7 +21,8 @@ struct CustomTodoDrainQueueProgressionTests {
         let fixture = try ProjectionFixtureSupport(familyId: familyId)
         try await fixture.patch("todos", "todo-1", pendingTodoFields())
 
-        let repo = TodoRepository()
+        // A late week drain is sent as the picked week (SR-073); the emulated server refuses it as past.
+        let repo = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository(clock: .device))
         repo.operationActorUIDProvider = { family.uid }
 
         let weekPayload = TodoCustomTodoCreatePayload(
@@ -75,6 +76,47 @@ struct CustomTodoDrainQueueProgressionTests {
         let todo = try await familyRef.collection("todos").document("todo-1")
             .getDocument(source: .server).data()
         #expect(todo?["status"] as? String == TodoStatus.archived.rawValue)
+    }
+
+    @Test("a custom todo whose picked week already ended is rejected as past, not as an invalid request")
+    @MainActor func endedPickedWeekIsRejectedAsPast() async throws {
+        let family = try await AuthenticatedFamilyFixture.make(prefix: "integ-custom-past-week")
+        defer { family.signOut() }
+        let repo = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository(clock: .device))
+        repo.operationActorUIDProvider = { family.uid }
+        // 2026-07-05 is a Sunday and firstWeekday 1 is Sunday, so the server accepts the week's
+        // shape and refuses it only because it ended before the drain day.
+        let weekPayload = TodoCustomTodoCreatePayload(
+            title: "Ended week",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: "2026-07-05",
+            windowEnd: "2026-07-11",
+            precision: .week,
+            dueAt: nil,
+            actorMemberId: family.parentMemberId,
+            selection: TodoDateSelection(kind: .thisWeek),
+            today: "2026-07-05",
+            firstWeekday: 1
+        )
+        let operation = TodoMutationOperation(
+            id: "operation-ended-week",
+            familyId: family.familyId,
+            actorUID: family.uid,
+            payload: .customTodoCreate(weekPayload),
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        let familyRef = UserRepository.firestoreDB.collection("family").document(family.familyId)
+        try await familyRef.collection("operations").document(operation.id)
+            .setData(TodoRepository.operationDocumentData(operation))
+
+        await repo.drainOperations(familyId: family.familyId)
+
+        let data = try await familyRef.collection("operations").document(operation.id)
+            .getDocument(source: .server).data()
+        #expect(data?["state"] as? String == TodoMutationState.rejected.rawValue)
+        #expect(data?["last_error_code"] as? String == TodoMutationErrorCode.scheduleInPast.rawValue)
     }
 
     @Test("a queued custom todo with a usable receipt writes its window without the resolver")

@@ -1,0 +1,7 @@
+# sha256 of every file scripts/verify/lib/shell-ast.js loads from the installed sh-syntax 0.8.7 (paths under node_modules/sh-syntax).
+# The lint checks each before it loads the parser; a missing or different file is refused.
+0e015f45976e309b602e5f70368978361de7411008ac7050894b7c7201415840  package.json
+a6fdf3c0c60db9517728c45c47b7c651bc4d651f24671c8cb9fd3d5408ee73e7  lib/sync/index.cjs
+3bf797da7784795dedcb6a394ee5c17757705b8946d2282f5cd8f2612d704218  lib/internal-XxXM9y_8.cjs
+0c949f4996f9a89698e4b5c586de32249c3b69b7baadb64d220073cc04acba14  vendors/wasm_exec.cjs
+5f746c7d6f4be3e326b69de572c9b38613ed7e1b5f4f76db0bd3be089866550b  main.wasm

@@ -9,6 +9,7 @@
 #   record-proof.sh reap
 set -euo pipefail
 
+source "$(cd "$(dirname "$0")" && pwd)/../build/lib/m4-simulator.sh"
 ROOT="${PARENTODO_RECORD_ROOT:-/tmp/parentodo-record}"
 mkdir -p "$ROOT"
 
@@ -43,6 +44,8 @@ cmd_start() {
   done
   [ -n "$slot" ] || die "start needs --slot"
   [ -n "$label" ] || die "start needs --label"
+  # On the M4 only the iPhone Duo is recorded, named or not; elsewhere --udid, else the first booted simulator.
+  udid="$(m4_simulator record-proof "$udid" "pass --udid {udid} (the iPhone Duo), or leave --udid out so the Duo is picked")" || exit 2
   udid="${udid:-$(default_udid)}"
 
   local lock dir pid
@@ -71,7 +74,8 @@ cmd_start() {
   rm -f "$mov"
 
   xcrun simctl terminate "$udid" com.2pac.parentodo.dev >/dev/null 2>&1 || true
-  xcrun simctl io "$udid" recordVideo --codec h264 --force "$mov" > "$dir/recorder.log" 2>&1 &
+  # The Duo exposes two screens (folded and unfolded), so recordVideo needs the primary one.
+  xcrun simctl io "$udid" recordVideo --codec h264 --display=primary --force "$mov" > "$dir/recorder.log" 2>&1 &
   pid=$!
   printf '%s\n' "$pid" > "$lock"
   printf '%s\n' "$pid" > "$udid_lock"
@@ -117,7 +121,7 @@ cmd_stop() {
 
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
     kill -INT "$pid" 2>/dev/null || true
-    for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    for _ in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
     kill -9 "$pid" 2>/dev/null || true
   fi
   rm -f "$lock"

@@ -21,8 +21,8 @@ settings:
     FUSE_BUILD_SCRIPT_PHASES: YES
 
 targetTemplates:
-  # Shared by the Parentodo and ParentodoDev app targets. Per-target settings below only
-  # set the bundle ID, the Google client ID and signing.
+  # Shared app target settings. The Parentodo target below only sets the bundle ID, the Google
+  # client ID and signing.
   ParentodoApp:
     type: application
     platform: iOS
@@ -59,7 +59,6 @@ targetTemplates:
         product: GoogleSignIn
       - package: GoogleSignIn
         product: GoogleSignInSwift
-      - sdk: AppTrackingTransparency.framework
     preBuildScripts:
       - name: "[Hooks] Arm git hooks"
         script: |
@@ -138,8 +137,11 @@ targetTemplates:
             exit 1
           fi
           cd "${SRCROOT}"
+          # The SwiftLint cache is keyed on path and mtime, so the merge gate lints every file again.
+          no_cache=
+          [ "${MERGE_GATE:-false}" != true ] || no_cache=--no-cache
           scripts/gate-stamp.sh run swiftlint Parentodo/Sources .swiftlint.yml -- \
-            swiftlint lint --strict --config .swiftlint.yml
+            swiftlint lint --strict --config .swiftlint.yml $no_cache
         # Runs every build; gate-stamp skips the lint when no input changed since the last pass.
         basedOnDependencyAnalysis: false
 
@@ -194,28 +196,19 @@ targets:
           CODE_SIGN_IDENTITY: "Apple Distribution"
           PROVISIONING_PROFILE_SPECIFIER: "match AppStore com.2pac.parentodo.prod"
 
-  # The dev app (com.2pac.parentodo.dev) in every configuration. Its own bundle ID gives it its
-  # own Xcode Cloud product, linked to the "Parentodo dev" app. Archived by the Parentodo-Dev scheme.
-  ParentodoDev:
-    templates: [ParentodoApp]
-    settings:
-      configs:
-        Debug:
-          PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
-          REVERSED_CLIENT_ID: "com.googleusercontent.apps.756974051800-sp2j5j2526sm7m5b5ugc1fv45obctr7g"
-          CODE_SIGN_IDENTITY: "Apple Development"
-          PROVISIONING_PROFILE_SPECIFIER: "match Development com.2pac.parentodo.dev"
-        Release:
-          PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
-          REVERSED_CLIENT_ID: "com.googleusercontent.apps.756974051800-sp2j5j2526sm7m5b5ugc1fv45obctr7g"
-          CODE_SIGN_IDENTITY: "Apple Distribution"
-          PROVISIONING_PROFILE_SPECIFIER: "match AppStore com.2pac.parentodo.dev"
-
   ParentodoTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - ParentodoTests
+      - path: ParentodoTests
+        excludes:
+          - Fixtures
+      # A folder reference keeps the Fixtures tree (FormalTraces/tlc, FormalTraces/seed, FormalStateGraph, FormalSyncGraph,
+      # ShiftParity) intact.
+      - path: ParentodoTests/Fixtures
+        type: folder
+        buildPhase: resources
+        optional: true
     dependencies:
       - target: Parentodo
     settings:
@@ -257,20 +250,6 @@ schemes:
       config: Debug
     archive:
       config: Release
-  # Archives the ParentodoDev target (com.2pac.parentodo.dev) in Debug, like the fastlane dev lane.
-  # The Xcode Cloud workflow for "Parentodo dev" uses this scheme.
-  Parentodo-Dev:
-    build:
-      targets:
-        ParentodoDev: all
-    run:
-      config: Debug
-    profile:
-      config: Debug
-    analyze:
-      config: Debug
-    archive:
-      config: Debug
   ParentodoUITests:
     build:
       targets:

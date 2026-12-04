@@ -1,5 +1,6 @@
-const { earliestCivilToday, planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode, anchorConflictTodoIds } = require("./lifecycle-shift");
+const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode, anchorConflictTodoIds } = require("./lifecycle-shift");
 const { guideAnchorDatesForTodos, todoAnchorOwner } = require("./lifecycle-dates");
+const { shiftCivilToday } = require("./client-civil-today");
 const {
   dbFor,
   dataWithId,
@@ -48,6 +49,8 @@ function chainShiftRequestFields(targetTodoId, chainIntent, revisions, mode = "c
   }
   validateChainIntent(chainIntent);
   validateShiftMode(mode);
+  // SR-065 (Q-05): a pinned Todo is not moved together with the Todos after it.
+  if (mode === "chain" && chainIntent.kind === "pinned") throw new Error("invalid_chain_intent");
   const intentKeys = chainIntent.kind === "pinned" ? ["kind", "window_start", "window_end"] : ["kind", "offset"];
   if (Object.keys(chainIntent).some((key) => !intentKeys.includes(key))
     || (chainIntent.kind === "relativeOffset" && (Array.isArray(chainIntent.offset)
@@ -117,6 +120,7 @@ async function commitChainShift(
   operationId,
   mode = "chain",
   now = new Date(),
+  timeZone = undefined,
 ) {
   const db = dbFor(databaseId);
   requireOperationId(operationId);
@@ -141,9 +145,16 @@ async function commitChainShift(
     }
 
     const requestFields = chainShiftRequestFields(targetTodoId, chainIntent, expectedUpdatedAtByTodoId, mode);
+    const today = shiftCivilToday(timeZone, now);
 
     const operationSnap = await transaction.get(scopedFamilyRef.collection("operations").doc(operationId));
-    if (operationSnap.exists) assertChainShiftRegistration(operationSnap.data(), uid, memberId, requestFields);
+    if (operationSnap.exists) {
+      assertChainShiftRegistration(operationSnap.data(), uid, memberId, requestFields);
+      // D7 r1: a rejected op is final. The read is in this transaction, so a rejection committed after it aborts this
+      // commit (the transaction retries and then refuses). An acknowledged op has no recorded outcome to replay (no
+      // receipts until QA), so it is evaluated again, never refused here.
+      if (operationSnap.data().state === "rejected") throw new Error("operation_terminal");
+    }
 
     const targetRef = scopedFamilyRef.collection("todos").doc(targetTodoId);
     const targetSnapshot = await transaction.get(targetRef);
@@ -197,7 +208,7 @@ async function commitChainShift(
       mode,
       anchorDates,
       now,
-      today: earliestCivilToday(now),
+      today,
     });
     if (!result.ok) {
       return result;

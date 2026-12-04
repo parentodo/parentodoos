@@ -10,7 +10,7 @@ struct OnboardingStateAdditionalTests {
     @MainActor func allSteps() {
         let state = OnboardingState()
         let steps: [OnboardingState.OnboardingStep] = [
-            .invitePrompt, .inviteCodeEntry, .childCount, .childProfile, .guideSelection
+            .invitePrompt, .inviteCodeEntry, .childCount, .childProfile
         ]
         for step in steps {
             state.step = step
@@ -70,29 +70,6 @@ struct OnboardingStateAdditionalTests {
         #expect(state.children.count == 2)
     }
 
-    // MARK: - selectedGuides operations
-
-    @Test("selectedGuides can be added and removed")
-    @MainActor func guideManipulation() {
-        let state = OnboardingState()
-        state.selectedGuides.insert("Birth Prep")
-        state.selectedGuides.insert("Vaccinations")
-        #expect(state.selectedGuides.count == 2)
-        state.selectedGuides.remove("Birth Prep")
-        #expect(state.selectedGuides.count == 1)
-        #expect(state.selectedGuides.contains("Vaccinations"))
-    }
-
-    @Test("keepOnlyGuides removes selections that no longer apply")
-    @MainActor func keepOnlyApplicableGuides() {
-        let state = OnboardingState()
-        state.selectedGuides = ["born-guide", "expecting-guide"]
-
-        state.keepOnlyGuides(withIDs: ["born-guide"])
-
-        #expect(state.selectedGuides == Set(["born-guide"]))
-    }
-
     @Test("child count selection is explicit and prepares draft slots")
     @MainActor func childCountSelectionPreparesDrafts() {
         let state = OnboardingState()
@@ -131,15 +108,14 @@ struct OnboardingStateAdditionalTests {
 
     // MARK: - reset from different states
 
-    @Test("reset from guideSelection returns to invitePrompt")
-    @MainActor func resetFromTodoSelection() {
+    @Test("reset from childProfile returns to invitePrompt")
+    @MainActor func resetFromChildProfile() {
         let state = OnboardingState()
-        state.step = .guideSelection
+        state.step = .childProfile
         state.selectedChildCount = 2
         state.isTwins = true
         state.children.append(Child(name: "A", birthday: "2024/01/01", gender: .male, avatarStyle: .baby))
         state.currentChildIndex = 1
-        state.selectedGuides = ["Set A"]
 
         state.reset()
 
@@ -148,7 +124,6 @@ struct OnboardingStateAdditionalTests {
         #expect(state.isTwins == false)
         #expect(state.children.isEmpty)
         #expect(state.currentChildIndex == 0)
-        #expect(state.selectedGuides.isEmpty)
     }
 
     @Test("reset from inviteCodeEntry")

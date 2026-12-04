@@ -36,7 +36,7 @@ extension FamilyDataStore {
         Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0) })
     }
 
-    /// Locale-filtered guides for discovery/browsing (ContentsView only).
+    /// Locale-filtered guides for discovery and browsing.
     /// Cross-region guides already activated by the family are excluded here
     /// to prevent duplicate activation. Use `availableGuides` for lookups.
     var browsableGuides: [Guide] {
@@ -144,6 +144,25 @@ extension FamilyDataStore {
     func intervalStatus(for todo: Todo) -> IntervalStatus {
         ScheduleIntervalEvaluator.status(for: todo, in: todos)
     }
+    /// SR-097 (Q-12): the interval a done Todo would break after a done → pending revert, or
+    /// nil when the revert keeps it. Home asks for confirmation before such a revert.
+    func intervalViolationAfterRevert(of todo: Todo) -> IntervalViolation? {
+        var reverted = todo
+        reverted.status = .pending
+        reverted.occurredOn = nil
+        return ScheduleIntervalEvaluator.violation(for: reverted, in: todos)
+    }
+
+    /// SR-097: the copy for that confirmation, naming both Todos and the interval.
+    func revertIntervalPrompt(for todo: Todo) -> RevertIntervalPrompt? {
+        guard let violation = intervalViolationAfterRevert(of: todo) else { return nil }
+        return RevertIntervalPrompt(
+            todoId: todo.id,
+            todoTitle: displayTitle(for: todo),
+            previousTitle: displayTitle(for: violation.previous),
+            interval: MinimumIntervalText.format(violation.minimumInterval, calendar: calendar())
+        )
+    }
     /// Read-time window projection. Callers provide the current anchor because
     /// cached Todo windows remain the safe presentation fallback when it is absent.
     func windowResolution(for todo: Todo, anchor: Date?) -> WindowResolution {
@@ -177,6 +196,16 @@ extension FamilyDataStore {
                 || (includesUnguidedFilter && todo.guideId == nil)
             return memberMatch && guideMatch
         }
+    }
+
+    /// The todos a notification names, with Guide titles resolved by the Store, never by the App (U28).
+    func notificationTitledTodos() -> [Todo] {
+        TodoTitleResolver.displayTitled(todos, guides: availableGuides)
+    }
+
+    /// What a notification title depends on: the Guide ids (U28).
+    func notificationGuideIDs() -> [String] {
+        availableGuides.map(\.id)
     }
 
     func detectGuideUpgradeNotice(oldTodos: [Todo], newTodos: [Todo]) {

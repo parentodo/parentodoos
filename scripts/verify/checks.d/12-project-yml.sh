@@ -1,17 +1,33 @@
 #!/usr/bin/env bash
+# run-checks: tree
+# run-checks: toolchain yq --version || ruby --version
+# run-checks: track A
 # XcodeGen config sanity for parentodo-ios/project.yml.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 yml=parentodo-ios/project.yml
 case "${1:-}" in
-  --staged) git diff --cached --quiet -- "$yml" && exit 0 ;;
+  --staged) source scripts/verify/lib/select.sh; select_staged PROJECT-YML -- "$yml" ;;
   --all) ;;
   *) echo "usage: 12-project-yml.sh --staged|--all" >&2; exit 2 ;;
 esac
 
+# The number of the first line of the file that matches, or nothing. grep exit 1 is "no match"; 2 or more means grep
+# could not read the file, which must not read as "no match".
+first_line() {
+  local out rc=0
+  out="$(grep -n -- "$1" "$yml")" || rc=$?
+  if [ "$rc" -gt 1 ]; then
+    echo "PROJECT-YML: the file could not be searched (grep ended with exit $rc), so nothing in it was judged, at $yml:1. Fix: run grep -n '$1' $yml in Terminal and repair the error it prints (a missing or unreadable file)." >&2
+    return 1
+  fi
+  out="${out%%$'\n'*}"
+  printf '%s' "${out%%:*}"
+}
+
 status=0
-line="$(grep -n 'bundleIdPrefix' "$yml" | head -n 1 | cut -d: -f1 || true)"
+line="$(first_line 'bundleIdPrefix')" || exit 1
 if [ -n "$line" ]; then
   echo "PROJECT-YML: bundleIdPrefix makes the bundle id depend on a default that tools strip silently at $yml:$line. Fix: delete that line and keep the explicit PRODUCT_BUNDLE_IDENTIFIER in the base settings."
   status=1
@@ -29,8 +45,8 @@ else
   exit 1
 fi
 if ! error="$("${parse[@]}" 2>&1 >/dev/null)"; then
-  line="$(printf '%s' "$error" | grep -oE 'line [0-9]+' | head -n 1 | cut -d' ' -f2 || true)"
-  echo "PROJECT-YML: the file is not valid YAML ($(printf '%s' "$error" | head -n 1)) at $yml:${line:-1}. Fix: repair the indentation or quoting on that line."
+  line="$(printf '%s' "$error" | grep -oE 'line [0-9]+' | sed -n 1p | cut -d' ' -f2 || true)"  # green-ok: only the line number for the finding below, which is printed with or without it
+  echo "PROJECT-YML: the file is not valid YAML ($(printf '%s' "$error" | sed -n 1p)) at $yml:${line:-1}. Fix: repair the indentation or quoting on that line."
   exit 1
 fi
 
@@ -54,7 +70,7 @@ if ! arm="$("${json[@]}" | node -e '
   echo "PROJECT-YML: the build phase \"[Hooks] Arm git hooks\" could not be read, because ${json[0]} (YAML to JSON) or node failed with the error above, at $yml:1. Fix: run \"${json[0]} --version\" and \"node --version\" in Terminal and reinstall the one that fails (brew reinstall ${json[0]} or brew reinstall node)."
   exit 1
 fi
-line="$(grep -n 'name: "\[Hooks\] Arm git hooks"' "$yml" | head -n 1 | cut -d: -f1 || true)"
+line="$(first_line 'name: "\[Hooks\] Arm git hooks"')" || exit 1
 case "$arm" in
   ok) ;;
   missing)

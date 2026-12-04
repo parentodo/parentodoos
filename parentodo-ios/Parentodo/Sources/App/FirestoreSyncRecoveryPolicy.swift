@@ -28,10 +28,7 @@ enum FirestoreSyncRecoveryPolicy {
 
     @MainActor
     static func activeDatabases() -> [Firestore] {
-        if UserRepository.useEmulators {
-            return [Firestore.firestore(), Firestore.firestore(database: "(default)")]
-        }
-        return [Firestore.firestore(), Firestore.firestore(database: UserRepository.databaseName)]
+        [UserRepository.firestoreDB]
     }
 }
 

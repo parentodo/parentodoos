@@ -6,7 +6,7 @@
 # Rules: docs/policies/operations/simulator-operating-rules.md
 #
 # Exit codes:
-#   0 ok            2 usage              4 boot refused: 2 already booted
+#   0 ok            2 usage              4 boot refused: 3 already booted
 #   5 booted <90s   6 build running      7 device not booted
 #   1 simctl failure
 #
@@ -23,10 +23,12 @@
 set -euo pipefail
 
 SIMCTL_BIN="${SIMCTL_BIN:-xcrun simctl}"
+source "$(cd "$(dirname "$0")" && pwd)/lib/m4-simulator.sh"
+source "$(cd "$(dirname "$0")" && pwd)/lib/proc-start.sh"
 STATE_DIR="${TMPDIR:-/tmp}/parentodo-sim-guard"
 BOOT_DIR="$STATE_DIR/boots"
 SLOT_STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
-MAX_BOOTED=2
+MAX_BOOTED=3
 MIN_BOOT_AGE=90
 
 log() { echo "[sim-guard] $*" >&2; }
@@ -61,16 +63,14 @@ stamp_path() { printf '%s/%s.stamp\n' "$BOOT_DIR" "$1"; }
 stamp_field() {
   local file="$1" key="$2"
   [ -f "$file" ] || return 0
-  sed -n "s/^$key=//p" "$file" | head -1
+  sed -n "s/^$key=//p" "$file" | sed -n 1p
 }
 
-proc_start() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
-
+# owner_start_utc is the owner's proc_start; owner_start, in this shell's own locale and zone, is kept for older copies.
 write_stamp() {
-  local pid="$PPID" start
-  start="$(proc_start "$pid")"
+  local pid="$PPID"
   mkdir -p "$BOOT_DIR"
-  printf 'booted_at=%s\nowner_pid=%s\nowner_start=%s\n' "$(date +%s)" "$pid" "$start" > "$(stamp_path "$1")"
+  printf 'booted_at=%s\nowner_pid=%s\nowner_start=%s\nowner_start_utc=%s\n' "$(date +%s)" "$pid" "$(proc_start_local "$pid")" "$(proc_start "$pid")" > "$(stamp_path "$1")"
 }
 
 stamp_age() {
@@ -81,14 +81,16 @@ stamp_age() {
 }
 
 stamp_owned() {
-  local pid start
+  local pid start start_utc
   pid="$(stamp_field "$(stamp_path "$1")" owner_pid)"
   case "$pid" in '' | *[!0-9]*) return 1 ;; esac
   start="$(stamp_field "$(stamp_path "$1")" owner_start)"
+  start_utc="$(stamp_field "$(stamp_path "$1")" owner_start_utc)"
   # A recycled pid keeps the number but not the start time; no incarnation, no ownership.
-  [ -n "$start" ] || return 1
+  [ -n "$start$start_utc" ] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
-  [ "$(proc_start "$pid")" = "$start" ]
+  # An unreadable start keeps the owner: the sweep then leaves a simulator booted rather than shut one a build uses.
+  proc_same_start "$pid" "$start_utc" "$start"
 }
 
 resolve_udid() {
@@ -96,12 +98,12 @@ resolve_udid() {
   case "$target" in
     [0-9A-Fa-f]*-[0-9A-Fa-f]*-*) printf '%s\n' "$target"; return 0 ;;
   esac
-  simctl list devices 2>/dev/null | awk -v name="$target" '
-    index($0, name " (") && /\(Booted\)/ {
+  simctl list devices 2>/dev/null | name="$target" awk 'BEGIN { name = ENVIRON["name"] }
+    !found && index($0, name " (") && /\(Booted\)/ {
       rest = substr($0, index($0, name " (") + length(name) + 2)
       sub(/\).*$/, "", rest)
       print rest
-      exit
+      found = 1
     }' || true
 }
 
@@ -142,6 +144,7 @@ guard_use() {
 cmd_boot() {
   local target="${1:-}" count udid
   [ -n "$target" ] || usage
+  m4_simulator sim-guard "$target" "name {udid} (the iPhone Duo) in place of $target" >/dev/null || exit 2
   udid="$(resolve_udid "$target")"
   # local-build boots on every run; re-booting a live device is a no-op. Never re-stamp over a live
   # owner, or a second boot would strip the protection that keeps the sweep off a running build.
@@ -183,6 +186,7 @@ cmd_prepare() {
 cmd_capture() {
   local udid="${1:-}" out="${2:-}"
   [ -n "$udid" ] && [ -n "$out" ] || usage
+  m4_simulator sim-guard "$udid" "name {udid} (the iPhone Duo) in place of $udid" >/dev/null || exit 2
   guard_use "$udid"
   simctl io "$udid" screenshot "$out"
 }
@@ -229,6 +233,7 @@ cmd_status() {
   local count line udid name age held stamp
   count="$(booted_count)" || die 1 "cannot list simulators"
   echo "booted=$count"
+  echo "max_booted=$MAX_BOOTED"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     udid="$(printf '%s' "$line" | sed -n 's/^.*(\([0-9A-F-]\{36\}\)) (Booted).*$/\1/p')"
@@ -239,7 +244,7 @@ cmd_status() {
     [ -f "$(stamp_path "$udid")" ] && stamp=yes
     if [ -z "$age" ]; then
       local pid
-      pid="$(ps -eo pid=,command= 2>/dev/null | awk -v u="$udid" 'index($0, "launchd_sim") && index($0, u) { print $1; exit }' || true)"
+      pid="$(ps -eo pid=,command= 2>/dev/null | u="$udid" awk 'BEGIN { u = ENVIRON["u"] } /[l]aunchd_sim/ && index($0, u) && !found { print $1; found = 1 }' || true)"
       if [ -n "$pid" ]; then
         age="$(ps -o etime= -p "$pid" 2>/dev/null | tr -d ' ' | awk -F'[-:]' '
           NF == 4 { print $1 * 86400 + $2 * 3600 + $3 * 60 + $4; next }

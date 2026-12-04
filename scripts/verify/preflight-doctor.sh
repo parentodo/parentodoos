@@ -20,6 +20,7 @@
 #   --no-fix      report only; skip auto-remediation
 #   --strict      treat warnings as refusals
 #   --quiet       suppress info lines (still show warn/refuse)
+#   --script-tests run only the script-test check (the harness gate row; PARENTODO_HARNESS_GATE=1 skips no stamp)
 #   -h|--help     usage
 #
 # Design notes:
@@ -35,16 +36,18 @@ JSON_ONLY=false
 NO_FIX=false
 STRICT=false
 QUIET=false
+SCRIPT_TESTS_ONLY=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --json)      EMIT_JSON=true; shift ;;
-    --json-only) EMIT_JSON=true; JSON_ONLY=true; QUIET=true; shift ;;
-    --no-fix)    NO_FIX=true; shift ;;
-    --strict)    STRICT=true; shift ;;
-    --quiet)     QUIET=true; shift ;;
+    --json)         EMIT_JSON=true; shift ;;
+    --json-only)    EMIT_JSON=true; JSON_ONLY=true; QUIET=true; shift ;;
+    --no-fix)       NO_FIX=true; shift ;;
+    --strict)       STRICT=true; shift ;;
+    --quiet)        QUIET=true; shift ;;
+    --script-tests) SCRIPT_TESTS_ONLY=true; shift ;;
     -h|--help)
-      sed -n '2,22p' "$0"
+      sed -n '2,24p' "$0"
       exit 0 ;;
     *)
       echo "[preflight] ERROR: unknown flag '$1'" >&2
@@ -155,50 +158,59 @@ IOS_DIR="${REPO_TOPLEVEL:-.}/$IOS_SUBDIR"
 # ═══════════════════════════════════════════════════════════════════════════
 
 source "$SCRIPT_DIR/../build/build-paths.sh"
+source "$SCRIPT_DIR/../build/lib/unit-timeout.sh"
 source "$SCRIPT_DIR/preflight/checks.sh"
+source "$SCRIPT_DIR/preflight/checks-firebase.sh"
 source "$SCRIPT_DIR/preflight/checks-review.sh"
 source "$SCRIPT_DIR/preflight/checks-scripts.sh"
 source "$SCRIPT_DIR/preflight/checks-telemetry.sh"
 source "$SCRIPT_DIR/preflight/checks-firestore.sh"
 source "$SCRIPT_DIR/preflight/checks-siri.sh"
 source "$SCRIPT_DIR/preflight/checks-guards.sh"
+source "$SCRIPT_DIR/preflight/checks-privacy.sh"
 
-check_repo_identity
-# If repo identity failed, skip the rest — every other check depends on it
-if [ ${#REFUSALS[@]} -gt 0 ]; then
-  :
-else
-  check_worktree_consistency
-  check_branch
-  check_firebase_project
-  check_firestore_index_parity
-  check_plist_present
-  check_xcodegen_fresh
-  check_xcodegen_sources
-  check_functions_dependencies
-  check_tokens_fresh
-  check_localization_tables
-  check_siri_dialogs
-  check_modularity_budgets
+if [ "$SCRIPT_TESTS_ONLY" = true ]; then
+  # The harness gate row: the one check that runs the whole script-test set, with no claim about the rest of the tree.
   check_script_tests
-  check_split_equivalence
-  check_scheme_declarations
-  check_review_gate
-  check_script_references
-  check_merge_receipts
-  check_dd_lock
-  check_dd_usage
-  check_spm_resolve
-  check_emulator_lock
-  check_stale_build
-  check_simulator_guard
-  [ -x "$SCRIPT_DIR/check-recorder-hygiene.sh" ] && check_recorder_hygiene
-  check_keychain_hint
-  check_dsym_config
-  check_uncommitted_overlap
-  check_tls_trust
-  check_functions_runtime
-  check_functions_telemetry
+else
+  check_repo_identity
+  # If repo identity failed, skip the rest — every other check depends on it
+  if [ ${#REFUSALS[@]} -gt 0 ]; then
+    :
+  else
+    check_worktree_consistency
+    check_branch
+    check_firebase_project
+    check_firestore_index_parity
+    check_plist_present
+    check_xcodegen_fresh
+    check_xcodegen_sources
+    check_functions_dependencies
+    check_tokens_fresh
+    check_localization_tables
+    check_siri_dialogs
+    check_modularity_budgets
+    check_script_tests
+    check_privacy_code
+    check_split_equivalence
+    check_scheme_declarations
+    check_review_gate
+    check_script_references
+    check_merge_receipts
+    check_dd_lock
+    check_dd_usage
+    check_spm_resolve
+    check_emulator_lock
+    check_stale_build
+    check_simulator_guard
+    [ -x "$SCRIPT_DIR/check-recorder-hygiene.sh" ] && check_recorder_hygiene
+    check_keychain_hint
+    check_dsym_config
+    check_uncommitted_overlap
+    check_tls_trust
+    check_functions_runtime
+    check_functions_telemetry
+  fi
 fi
 
 # ── Determine status ────────────────────────────────────────────────────────

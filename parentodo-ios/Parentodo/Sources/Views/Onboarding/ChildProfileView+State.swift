@@ -63,7 +63,7 @@ extension ChildProfileView {
                 attemptedSubmit = false
                 isNameFocused = true
             } else {
-                state.step = .guideSelection
+                onComplete()
             }
             return
         }

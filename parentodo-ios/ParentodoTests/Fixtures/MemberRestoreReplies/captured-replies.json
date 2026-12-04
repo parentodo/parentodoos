@@ -1,0 +1,75 @@
+{
+  "source": "restoreMember onCall replies captured from the Functions emulator with the #123 server fix (attack round 3, captured-bodies-123.json): fresh restores, same-revision replays, and a stale revision refused with HTTP 400.",
+  "replies": [
+    {
+      "label": "only:restore1",
+      "request": {
+        "memberId": "child",
+        "restoreTodos": false,
+        "expectedMemberRevision": 1
+      },
+      "status": 200,
+      "body": "{\"result\":{\"ok\":true,\"operationId\":\"member-restore:a126c-only-family-72e48feb-02b5-4de6-b8da-3da576f3b9d4:child:1:member\",\"memberId\":\"child\",\"restoreTodos\":false,\"revision\":2,\"state\":\"completed\",\"replayed\":false}}"
+    },
+    {
+      "label": "only:replay1",
+      "request": {
+        "memberId": "child",
+        "restoreTodos": false,
+        "expectedMemberRevision": 1
+      },
+      "status": 200,
+      "body": "{\"result\":{\"ok\":true,\"operationId\":\"member-restore:a126c-only-family-72e48feb-02b5-4de6-b8da-3da576f3b9d4:child:1:member\",\"memberId\":\"child\",\"restoreTodos\":false,\"revision\":2,\"state\":\"completed\",\"replayed\":true}}"
+    },
+    {
+      "label": "only:restore2",
+      "request": {
+        "memberId": "child",
+        "restoreTodos": false,
+        "expectedMemberRevision": 3
+      },
+      "status": 200,
+      "body": "{\"result\":{\"ok\":true,\"operationId\":\"member-restore:a126c-only-family-72e48feb-02b5-4de6-b8da-3da576f3b9d4:child:3:member\",\"memberId\":\"child\",\"restoreTodos\":false,\"revision\":4,\"state\":\"completed\",\"replayed\":false}}"
+    },
+    {
+      "label": "only:stale",
+      "request": {
+        "memberId": "child",
+        "restoreTodos": false,
+        "expectedMemberRevision": 0
+      },
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"stale_member_revision\",\"status\":\"FAILED_PRECONDITION\"}}"
+    },
+    {
+      "label": "cascade:restore1",
+      "request": {
+        "memberId": "child",
+        "restoreTodos": true,
+        "expectedMemberRevision": 1
+      },
+      "status": 200,
+      "body": "{\"result\":{\"ok\":true,\"operationId\":\"operation-736dd8306e8cbfa843ac5bdf887abec322b6000ba734a22f4a8b40cc05f0cfba\",\"memberId\":\"child\",\"restoreTodos\":true,\"restoredTodoIds\":[\"a126c-todo-72e48feb-02b5-4de6-b8da-3da576f3b9d4\"],\"revision\":2,\"state\":\"completed\",\"replayed\":false}}"
+    },
+    {
+      "label": "cascade:replay1",
+      "request": {
+        "memberId": "child",
+        "restoreTodos": true,
+        "expectedMemberRevision": 1
+      },
+      "status": 200,
+      "body": "{\"result\":{\"ok\":true,\"operationId\":\"operation-736dd8306e8cbfa843ac5bdf887abec322b6000ba734a22f4a8b40cc05f0cfba\",\"memberId\":\"child\",\"restoreTodos\":true,\"restoredTodoIds\":[],\"revision\":2,\"state\":\"completed\",\"replayed\":true}}"
+    },
+    {
+      "label": "cascade:restore2",
+      "request": {
+        "memberId": "child",
+        "restoreTodos": true,
+        "expectedMemberRevision": 3
+      },
+      "status": 200,
+      "body": "{\"result\":{\"ok\":true,\"operationId\":\"operation-9eec99a2dd72d92ba817c451e2afd5139c5a1122456a7b2a2fbc7a8c04d66ae5\",\"memberId\":\"child\",\"restoreTodos\":true,\"restoredTodoIds\":[\"a126c-todo-72e48feb-02b5-4de6-b8da-3da576f3b9d4\"],\"revision\":4,\"state\":\"completed\",\"replayed\":false}}"
+    }
+  ]
+}

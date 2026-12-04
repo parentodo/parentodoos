@@ -23,7 +23,7 @@
    - **실 validator 보강** (읽기 전용, 부트 없음): 실제 `node scripts/build/ui-test-simulator.js destination …` → 유효 UDID rc=0 / name 전용 rc=2 / 외래 UDID rc=2 (실기기 `01B3A6E4-…7254` 기준).
    - **(c) 락**: 살아있는 pid(`sleep 60 &`)로 선점 → **rc=2, `another UI run owns <udid> (pid N)`**; 죽은 pid → **rc=0 회수 성공**; 정상 실행 후 **락 디렉터리 부재 확인**(trap 반납). 세 가지 모두 실측.
    - 락 선점 시 xcodebuild 미기동(BUILD_STARTED 없음)도 확인.
-6. **local-build 조건 판독 (실빌드 미실행)**: `local-build.sh:86` `if [ "$CLEAN_ONLY" = false ] && { [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; }` → `--clean-only`는 select를 건너뛰고, `--skip-tests` / `--device` 기존 동작은 불변. 내부 unit pass(`lib/test-passes.sh:157`)는 애초 `platform=iOS Simulator,id=$SIMULATOR_ID`를 쓰므로 id 기반 unit 런의 `sim-guard prepare` 유지는 레인 설계와 정합.
+6. **local-build 조건 판독 (실빌드 미실행)**: `scripts/build/local-build.sh:96` `if [ "$CLEAN_ONLY" = false ] && { [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; }` → `--clean-only`는 select를 건너뛰고, `--skip-tests` / `--device` 기존 동작은 불변. 내부 unit pass(`lib/test-passes.sh:158`)는 애초 `platform=iOS Simulator,id=$SIMULATOR_ID`를 쓰므로 id 기반 unit 런의 `sim-guard prepare` 유지는 레인 설계와 정합.
 7. 시뮬레이터를 부팅/삭제/최소화/숨기지 않았음. 저장소 파일을 수정하거나 커밋하지 않았음.
 
 ## 이전 리뷰 관측 정정 (정직성)
@@ -46,11 +46,11 @@
 ### MEDIUM — 둘 다 닫힘 (독립 확인)
 
 1. **MEDIUM-1(직접 동시 UI 실행 상호 배제) — 닫힘.** `xcodebuild-test.sh:104-117`: 원자적 `mkdir` 락 `${TMPDIR:-/tmp}/parentodo-ui-test-<udid>`, 살아있는 보유자면 rc=2, 죽은 pid면 회수, `trap … EXIT`로 반납. 실측 (c) 3건 + 신규 테스트 2개로 독립 확인. 잔여 한계는 LOW 수준(아래 LOW-2).
-2. **MEDIUM-2(비UI 분기 범위 확장 회귀) — 닫힘.** name 기반 destination이 다시 xcodebuild에 도달하고(실측 (a)), prepare는 `id=` 필드가 있을 때만 실행. dev/build 기준선 대비 id 기반 unit 런에 prepare가 남지만, 내부 유일 호출자(`lib/test-passes.sh:157`)가 id 기반으로 호출하는 레인 설계상 의도된 동작이고 문서화되어 있어 회귀가 아님. 회귀 성격의 절반(name 거부)이 제거되어 MEDIUM 요건 소멸.
+2. **MEDIUM-2(비UI 분기 범위 확장 회귀) — 닫힘.** name 기반 destination이 다시 xcodebuild에 도달하고(실측 (a)), prepare는 `id=` 필드가 있을 때만 실행. dev/build 기준선 대비 id 기반 unit 런에 prepare가 남지만, 내부 유일 호출자(`lib/test-passes.sh:158`)가 id 기반으로 호출하는 레인 설계상 의도된 동작이고 문서화되어 있어 회귀가 아님. 회귀 성격의 절반(name 거부)이 제거되어 MEDIUM 요건 소멸.
 
 ### LOW
 
-1. `local-build.sh:86`의 `--clean-only` select-건너뛰기(구 LOW-3 수정)에 대응하는 테스트 케이스가 없음(`local-build.test.js`에 clean-only 케이스 부재 — grep으로 확인). 조건 판독으로는 정확함. 후속 테스트 1개 추가 권장.
+1. `scripts/build/local-build.sh:96`의 `--clean-only` select-건너뛰기(구 LOW-3 수정)에 대응하는 테스트 케이스가 없음(`local-build.test.js`에 clean-only 케이스 부재 — grep으로 확인). 조건 판독으로는 정확함. 후속 테스트 1개 추가 권장.
 2. `xcodebuild-test.sh:107-110` 락 회수가 판독 불가/비숫자 pid를 "죽음"으로 취급(fail-open). pid 재사용 창은 반대 방향(살아있는 재사용 pid → 오탈 거부, fail-closed)이라 안전 쪽으로 치우침. mkdir 원자성 덕분에 회수 경쟁에서도 단일 승자만 보장됨.
 3. UI 직렬화 락 획득이 `prepare` **이후**에 이루어져, 경쟁하는 두 직접 실행이 락 대결 전에 각각 prepare(멱등, 테스트로 검증됨)를 1회씩 실행할 수 있음. 기능 문제 없음.
 4. 선행 리뷰의 LOW-4(화면 녹화 권한 없을 때 kCGWindowName 공백 → fail-closed), LOW-5(prepare 타임아웃 120초 상한), LOW-6(`parentodo-ios/scripts/test.sh` 구 `coverage` 인자 무시)는 이번 델타에서 다루지 않음 — 여전히 유효한 저위험 참고사항.

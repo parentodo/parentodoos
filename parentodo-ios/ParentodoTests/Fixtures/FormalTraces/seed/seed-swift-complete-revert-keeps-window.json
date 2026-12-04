@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "model": "FuzzyDateScheduler",
+  "source": "seed",
+  "epoch": "2031-01-06",
+  "today": 0,
+  "todos": [
+    {
+      "id": "t1",
+      "sortOrder": 1,
+      "kind": "guide",
+      "window": {
+        "start": 0,
+        "end": 6
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": {
+        "kind": "relativeOffset",
+        "days": 2
+      }
+    },
+    {
+      "id": "t2",
+      "sortOrder": 2,
+      "kind": "guide",
+      "window": {
+        "start": 7,
+        "end": 13
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    }
+  ],
+  "steps": [
+    {
+      "action": "Complete",
+      "target": "t1",
+      "occurredOn": -3,
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 0,
+              "end": 6
+            },
+            "status": "done",
+            "occurredOn": -3,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 2
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 7,
+              "end": 13
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          }
+        ]
+      }
+    },
+    {
+      "action": "Revert",
+      "target": "t1",
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 0,
+              "end": 6
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 2
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 7,
+              "end": 13
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          }
+        ]
+      }
+    },
+    {
+      "action": "Complete",
+      "target": "t2",
+      "occurredOn": null,
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 0,
+              "end": 6
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 2
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 7,
+              "end": 13
+            },
+            "status": "done",
+            "occurredOn": null,
+            "intent": null
+          }
+        ]
+      }
+    }
+  ]
+}

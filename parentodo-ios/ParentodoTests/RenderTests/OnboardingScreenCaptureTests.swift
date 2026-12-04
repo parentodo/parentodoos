@@ -41,7 +41,7 @@ struct OnboardingScreenCaptureTests {
     }
 
     private func captureProfile(_ state: OnboardingState, name: String) throws {
-        try capture(ChildProfileView(state: state, onBack: {}), name: name)
+        try capture(ChildProfileView(state: state, onBack: {}, onComplete: {}), name: name)
     }
 
     @Test("child count: first open, twins, three or more, invited with a name")
@@ -65,20 +65,27 @@ struct OnboardingScreenCaptureTests {
         let filled = ChildProfileDraft(name: "ハル", birthDate: Self.birthDate, gender: .male, isBorn: true)
         try captureProfile(profile(children: 1, index: 0, draft: filled), name: "04_child_profile_filled")
 
-        var invalid = ChildProfileView(state: profile(children: 1, index: 0), onBack: {})
+        var invalid = ChildProfileView(state: profile(children: 1, index: 0), onBack: {}, onComplete: {})
         invalid.attemptedSubmit = true
         try capture(invalid, name: "04_child_profile_error")
 
-        var sheet = ChildProfileView(state: profile(children: 1, index: 0, draft: filled), onBack: {})
+        var sheet = ChildProfileView(
+            state: profile(children: 1, index: 0, draft: filled), onBack: {}, onComplete: {}
+        )
         sheet.datePickerValue = Self.birthDate
         try capture(sheet.datePickerSheet, name: "x_child_date_sheet")
     }
 
     @Test("invite prompt and code entry")
-    func inviteScreens() throws {
+    @MainActor func inviteScreens() throws {
         try capture(InvitePromptView(onYes: {}, onNo: {}), name: "x_invite_prompt")
+        let service = FamilyOnboardingService(
+            familyRepository: MockFamilyRepository(),
+            userRepository: MockUserRepository(),
+            store: FamilyDataStore(todoRepo: MockTodoRepository())
+        )
         try capture(
-            InviteCodeEntryView(familyRepository: MockFamilyRepository(), onResolved: { _ in }, onBack: {}),
+            InviteCodeEntryView(service: service, onResolved: { _ in }, onBack: {}),
             name: "x_invite_code"
         )
     }

@@ -3,6 +3,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$SCRIPT_DIR/lib/ui-test-lock.sh"
+source "$SCRIPT_DIR/lib/m4-simulator.sh"
 REPO_TOPLEVEL="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)"
 if [ -z "$REPO_TOPLEVEL" ]; then REPO_TOPLEVEL="$(cd "$SCRIPT_DIR/../.." && pwd)"; fi
 TESTS_DIR="$REPO_TOPLEVEL/parentodo-ios/ParentodoTests"
@@ -27,7 +28,7 @@ the selectors (no build, destination or simulator); run it before a wrapper that
 as one word (whitespace inside a selector) exits 4 with an array example.
 
 The legacy form (no mode word) builds and tests in one xcodebuild test call. Every mode validates -only-testing suites against the
-real test type names, and fails the run when the log reports zero executed tests. Exit 2 usage, 3 DerivedData in use by a build,
+real test type names, and fails the run when the log reports zero executed tests. Exit 2 usage, 3 DerivedData in use by a build or a merge gate holds this Mac (GATE-HOLD),
 4 selector matched no type, 5 zero tests ran, 6 no usable build (missing, stale, or changed during the run).
 EOF
 }
@@ -101,7 +102,7 @@ validate_selectors() {
       echo "  Selectors take a struct/class name, not a file name." >&2
       case_insensitive="$(grep -ix "$suite" <<<"$type_names" || true)"
       [ -n "$case_insensitive" ] && echo "  Did you mean: $case_insensitive" >&2
-      close="$(grep -i "$(sed 's/Tests$//' <<<"$suite" | cut -c1-6)" <<<"$type_names" | head -5 | tr '\n' ' ')"
+      close="$(grep -i "$(sed 's/Tests$//' <<<"$suite" | cut -c1-6)" <<<"$type_names" | sed -n '1,5p' | tr '\n' ' ')"
       [ -n "$close" ] && echo "  Near misses: $close" >&2
       missing=1
     fi
@@ -122,13 +123,14 @@ if [ "$mode" = check ]; then
   echo "SELECTORS=ok COUNT=${#selectors[@]}"
   exit 0
 fi
-
+[ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || bash "$SCRIPT_DIR/lib"/gate-hold-check.sh || exit $?
 dd_path=""
 has_project=0
 has_scheme=0
 scheme_arg=""
 destination=""
 destination_count=0
+destinations=()
 for ((i = 0; i < ${#xcode_args[@]}; i++)); do
   [ "${xcode_args[$i]}" = "-derivedDataPath" ] && dd_path="${xcode_args[$((i + 1))]:-}"
   [ "${xcode_args[$i]}" = "-project" ] && has_project=1
@@ -136,7 +138,11 @@ for ((i = 0; i < ${#xcode_args[@]}; i++)); do
   if [ "${xcode_args[$i]}" = "-destination" ]; then
     destination="${xcode_args[$((i + 1))]:-}"
     destination_count=$((destination_count + 1))
+    destinations+=("$destination")
   fi
+done
+for d in ${destinations[@]+"${destinations[@]}"}; do
+  m4_destination xcodebuild-test "$d" || exit 2
 done
 scheme="$scheme_arg"
 [ -n "$scheme" ] || scheme="$([ "$ui_run" = true ] && echo ParentodoUITests || echo Parentodo)"
@@ -148,11 +154,13 @@ fi
 
 # True when a live xcodebuild runs on $1. $2=1 ignores test-without-building runs, which only read the products.
 dd_is_busy() {
-  ps -axww -o command= | awk -v dd="$1" -v skip="$2" '
+  local busy
+  busy="$(ps -axww -o command= | dd="$1" skip="$2" awk 'BEGIN { dd = ENVIRON["dd"]; skip = ENVIRON["skip"] }
     $1 !~ /(^|\/)xcodebuild$/ { next }
     skip == "1" && / test-without-building( |$)/ { next }
     { for (i = 2; i < NF; i++) if ($i == "-derivedDataPath" && $(i + 1) == dd) found = 1 }
-    END { exit found ? 0 : 1 }'
+    END { print found + 0 }')"
+  [ "$busy" = 1 ]
 }
 
 cleanup_files=()
@@ -194,7 +202,7 @@ finish_run() {
   local status="$1" executed
   executed=$(( $(count_of 'Executed [0-9]+ tests?') + $(count_of 'Test run with [0-9]+ tests?') ))
   if [ "$executed" -eq 0 ]; then
-    if ! grep -qaE 'Executed [0-9]+ tests?|Test run with [0-9]+ tests?' "$log"; then
+    if ! grep -aE 'Executed [0-9]+ tests?|Test run with [0-9]+ tests?' "$log" >/dev/null; then
       echo "xcodebuild-test: the log reports no executed-test count, so this run proves nothing (xcodebuild exit $status)" >&2
     else
       echo "xcodebuild-test: 0 tests executed; the selector matched nothing. xcodebuild exit $status" >&2
@@ -233,13 +241,13 @@ build_args_digest() {
 
 record_dir="$dd_path/build-once"
 record="$record_dir/$scheme.record"
-rec() { sed -n "s/^$1=//p" "$record" 2>/dev/null | head -1; }
+rec() { sed -n "s/^$1=//p" "$record" 2>/dev/null | sed -n 1p; }
 
 if [ "$mode" = legacy ]; then
   [ "$has_project" -eq 1 ] || xcode_args=(-project "$REPO_TOPLEVEL/parentodo-ios/Parentodo.xcodeproj" "${xcode_args[@]}")
   [ "$has_scheme" -eq 1 ] || xcode_args=(-scheme "$scheme" "${xcode_args[@]}")
   if [ -n "$dd_path" ] && [ -d "$dd_path/Build/Intermediates.noindex/XCBuildData" ]; then
-    holder="$(pgrep -f -- "derivedDataPath $dd_path" | head -1)"
+    holder="$(pgrep -f -- "derivedDataPath $dd_path" | sed -n 1p)"
     if [ -n "$holder" ]; then
       echo "xcodebuild-test: $dd_path is in use by pid $holder; a second build on one DerivedData locks build.db" >&2
       exit 3
@@ -281,7 +289,7 @@ if [ "$mode" = build ]; then
   xcodebuild build-for-testing "${xcode_args[@]}" 2>&1 | tee "$log"
   status=${PIPESTATUS[0]}
   [ "$status" -eq 0 ] || exit "$status"
-  xctestrun="$(find "$products" -maxdepth 1 -name "${scheme}_*.xctestrun" -newer "$run_dir/marker" -exec ls -t {} + 2>/dev/null | head -1)"
+  xctestrun="$(find "$products" -maxdepth 1 -name "${scheme}_*.xctestrun" -newer "$run_dir/marker" -exec ls -t {} + 2>/dev/null | sed -n 1p)"
   [ -n "$xctestrun" ] || { echo "xcodebuild-test: build produced no $scheme xctestrun under $products" >&2; exit 6; }
   if [ "$(git -C "$REPO_TOPLEVEL" rev-parse HEAD)" != "$head" ] || [ "$(snapshot_tree)" != "$tree" ]; then
     echo "xcodebuild-test: the tree changed during the build; not recorded" >&2

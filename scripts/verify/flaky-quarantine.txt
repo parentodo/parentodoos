@@ -1,0 +1,4 @@
+# Flaky quarantine: one entry per line, four tab-separated fields:
+#   <repo-relative scripts/**/*.test.js or parentodo-ios/scripts/**/*.test.js path><TAB><owner><TAB><YYYY-MM-DD><TAB><reason>
+# An entry is active through its expiry date; the day after, the test runs normally. A malformed line refuses the run.
+# Only an owner edit changes this file, and landing one is a harness change that needs an independent receipt.

@@ -112,6 +112,8 @@ final class PermissionStatusDouble: NotificationScheduling, @unchecked Sendable 
     var addedIdentifiers: [String] = []
     var addHistory: [String] = []
     var removedIdentifiers: [String] = []
+    /// How many times the delivered notifications (the tray) were cleared.
+    var deliveredClears = 0
 
     var holdFirstAdd = false
     private var releasedFirstAdd = false
@@ -156,7 +158,9 @@ final class PermissionStatusDouble: NotificationScheduling, @unchecked Sendable 
         addedIdentifiers.removeAll()
     }
 
-    func removeAllDeliveredNotifications() {}
+    func removeAllDeliveredNotifications() {
+        deliveredClears += 1
+    }
 
     func pendingNotificationCount() async -> Int {
         addedIdentifiers.count

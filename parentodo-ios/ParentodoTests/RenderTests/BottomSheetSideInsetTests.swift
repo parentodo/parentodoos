@@ -62,17 +62,10 @@ struct BottomSheetSideInsetTests {
     static var sheets: [Sheet] {
         [
             Sheet(name: "birth date", height: 600) { AnyView(birthDateSheet()) },
-            Sheet(name: "Guide preview", height: 852) {
-                let guide = GuideLoader.loadAll()[0]
-                return AnyView(DSBottomSheet {
-                    GuideTodoTitlePreview(
-                        guide: guide, primaryTitle: "Add", primaryIdentifier: "measure-add",
-                        closeTitle: "Cancel", closeIdentifier: "measure-close", onPrimary: {}, onClose: {}
-                    )
-                })
-            },
             Sheet(name: "completion date", height: 852) {
-                AnyView(TodoCompletionDateSheet(todoTitle: "Book a checkup", onCancel: {}, onSave: { _ in }))
+                AnyView(TodoCompletionDateSheet(
+                    todoTitle: "Book a checkup", store: FamilyDataStore(), onCancel: {}, onSave: { _ in }
+                ))
             },
             Sheet(name: "Edit Schedule", height: 600) { AnyView(ScheduleEditSheet(viewModel: makeVM())) },
             Sheet(name: "Calendar & Time", height: 852) {

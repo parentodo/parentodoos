@@ -1,0 +1,460 @@
+{
+  "Deactivate" : {
+    "chain d1 t1 1 ids=t1,t2 exp=t1:0,t2:0" : {
+      "registration" : {
+        "actor_member_id" : "member-u1",
+        "actor_uid" : "u1",
+        "attempt_count" : 0,
+        "last_error_code" : null,
+        "payload" : {
+          "actor_member_id" : "member-u1",
+          "affected_todo_ids" : [
+            "t1",
+            "t2"
+          ],
+          "expected_updated_at_by_todo_id" : {
+            "t1" : "2030-12-20T12:26:40.000Z",
+            "t2" : "2030-12-20T12:26:40.000Z"
+          },
+          "mode" : "chain",
+          "offset" : {
+            "day" : 1
+          },
+          "target_todo_id" : "t1"
+        },
+        "schema_version" : 1,
+        "state" : "queued",
+        "type" : "scheduleShift",
+        "updated_at" : "serverTimestamp"
+      },
+      "request" : {
+        "chainIntent" : {
+          "kind" : "relativeOffset",
+          "offset" : {
+            "day" : 1,
+            "month" : 0,
+            "week_of_year" : 0,
+            "year" : 0
+          }
+        },
+        "databaseId" : "parentodo-dev",
+        "expectedUpdatedAtByTodoId" : {
+          "t1" : "2030-12-20T12:26:40.000Z",
+          "t2" : "2030-12-20T12:26:40.000Z"
+        },
+        "mode" : "chain",
+        "targetTodoId" : "t1"
+      }
+    }
+  },
+  "MissedShift" : {
+    "chain d1 t1 1 ids=t1 exp=t1:0" : {
+      "registration" : {
+        "actor_member_id" : "member-u1",
+        "actor_uid" : "u1",
+        "attempt_count" : 0,
+        "last_error_code" : null,
+        "payload" : {
+          "actor_member_id" : "member-u1",
+          "affected_todo_ids" : [
+            "t1"
+          ],
+          "expected_updated_at_by_todo_id" : {
+            "t1" : "2030-12-20T12:26:40.000Z"
+          },
+          "mode" : "chain",
+          "offset" : {
+            "day" : 1
+          },
+          "target_todo_id" : "t1"
+        },
+        "schema_version" : 1,
+        "state" : "queued",
+        "type" : "scheduleShift",
+        "updated_at" : "serverTimestamp"
+      },
+      "request" : {
+        "chainIntent" : {
+          "kind" : "relativeOffset",
+          "offset" : {
+            "day" : 1,
+            "month" : 0,
+            "week_of_year" : 0,
+            "year" : 0
+          }
+        },
+        "databaseId" : "parentodo-dev",
+        "expectedUpdatedAtByTodoId" : {
+          "t1" : "2030-12-20T12:26:40.000Z"
+        },
+        "mode" : "chain",
+        "targetTodoId" : "t1"
+      }
+    },
+    "chain d1 t1 1 ids=t1,t2 exp=t1:0,t2:1" : {
+      "registration" : {
+        "actor_member_id" : "member-u1",
+        "actor_uid" : "u1",
+        "attempt_count" : 0,
+        "last_error_code" : null,
+        "payload" : {
+          "actor_member_id" : "member-u1",
+          "affected_todo_ids" : [
+            "t1",
+            "t2"
+          ],
+          "expected_updated_at_by_todo_id" : {
+            "t1" : "2030-12-20T12:26:40.000Z",
+            "t2" : "2030-12-20T12:26:41.000Z"
+          },
+          "mode" : "chain",
+          "offset" : {
+            "day" : 1
+          },
+          "target_todo_id" : "t1"
+        },
+        "schema_version" : 1,
+        "state" : "queued",
+        "type" : "scheduleShift",
+        "updated_at" : "serverTimestamp"
+      },
+      "request" : {
+        "chainIntent" : {
+          "kind" : "relativeOffset",
+          "offset" : {
+            "day" : 1,
+            "month" : 0,
+            "week_of_year" : 0,
+            "year" : 0
+          }
+        },
+        "databaseId" : "parentodo-dev",
+        "expectedUpdatedAtByTodoId" : {
+          "t1" : "2030-12-20T12:26:40.000Z",
+          "t2" : "2030-12-20T12:26:41.000Z"
+        },
+        "mode" : "chain",
+        "targetTodoId" : "t1"
+      }
+    }
+  },
+  "Reorder" : {
+    "chain d1 t1 1 ids=t1 exp=t1:0" : {
+      "registration" : {
+        "actor_member_id" : "member-u1",
+        "actor_uid" : "u1",
+        "attempt_count" : 0,
+        "last_error_code" : null,
+        "payload" : {
+          "actor_member_id" : "member-u1",
+          "affected_todo_ids" : [
+            "t1"
+          ],
+          "expected_updated_at_by_todo_id" : {
+            "t1" : "2030-12-20T12:26:40.000Z"
+          },
+          "mode" : "chain",
+          "offset" : {
+            "day" : 1
+          },
+          "target_todo_id" : "t1"
+        },
+        "schema_version" : 1,
+        "state" : "queued",
+        "type" : "scheduleShift",
+        "updated_at" : "serverTimestamp"
+      },
+      "request" : {
+        "chainIntent" : {
+          "kind" : "relativeOffset",
+          "offset" : {
+            "day" : 1,
+            "month" : 0,
+            "week_of_year" : 0,
+            "year" : 0
+          }
+        },
+        "databaseId" : "parentodo-dev",
+        "expectedUpdatedAtByTodoId" : {
+          "t1" : "2030-12-20T12:26:40.000Z"
+        },
+        "mode" : "chain",
+        "targetTodoId" : "t1"
+      }
+    },
+    "chain d1 t1 1 ids=t1,t2 exp=t1:0,t2:0" : {
+      "registration" : {
+        "actor_member_id" : "member-u1",
+        "actor_uid" : "u1",
+        "attempt_count" : 0,
+        "last_error_code" : null,
+        "payload" : {
+          "actor_member_id" : "member-u1",
+          "affected_todo_ids" : [
+            "t1",
+            "t2"
+          ],
+          "expected_updated_at_by_todo_id" : {
+            "t1" : "2030-12-20T12:26:40.000Z",
+            "t2" : "2030-12-20T12:26:40.000Z"
+          },
+          "mode" : "chain",
+          "offset" : {
+            "day" : 1
+          },
+          "target_todo_id" : "t1"
+        },
+        "schema_version" : 1,
+        "state" : "queued",
+        "type" : "scheduleShift",
+        "updated_at" : "serverTimestamp"
+      },
+      "request" : {
+        "chainIntent" : {
+          "kind" : "relativeOffset",
+          "offset" : {
+            "day" : 1,
+            "month" : 0,
+            "week_of_year" : 0,
+            "year" : 0
+          }
+        },
+        "databaseId" : "parentodo-dev",
+        "expectedUpdatedAtByTodoId" : {
+          "t1" : "2030-12-20T12:26:40.000Z",
+          "t2" : "2030-12-20T12:26:40.000Z"
+        },
+        "mode" : "chain",
+        "targetTodoId" : "t1"
+      }
+    },
+    "chain d2 t2 -1 ids=t2 exp=t2:0" : {
+      "registration" : {
+        "actor_member_id" : "member-u2",
+        "actor_uid" : "u2",
+        "attempt_count" : 0,
+        "last_error_code" : null,
+        "payload" : {
+          "actor_member_id" : "member-u2",
+          "affected_todo_ids" : [
+            "t2"
+          ],
+          "expected_updated_at_by_todo_id" : {
+            "t2" : "2030-12-20T12:26:40.000Z"
+          },
+          "mode" : "chain",
+          "offset" : {
+            "day" : -1
+          },
+          "target_todo_id" : "t2"
+        },
+        "schema_version" : 1,
+        "state" : "queued",
+        "type" : "scheduleShift",
+        "updated_at" : "serverTimestamp"
+      },
+      "request" : {
+        "chainIntent" : {
+          "kind" : "relativeOffset",
+          "offset" : {
+            "day" : -1,
+            "month" : 0,
+            "week_of_year" : 0,
+            "year" : 0
+          }
+        },
+        "databaseId" : "parentodo-dev",
+        "expectedUpdatedAtByTodoId" : {
+          "t2" : "2030-12-20T12:26:40.000Z"
+        },
+        "mode" : "chain",
+        "targetTodoId" : "t2"
+      }
+    },
+    "chain d2 t2 -1 ids=t2 exp=t2:1" : {
+      "registration" : {
+        "actor_member_id" : "member-u2",
+        "actor_uid" : "u2",
+        "attempt_count" : 0,
+        "last_error_code" : null,
+        "payload" : {
+          "actor_member_id" : "member-u2",
+          "affected_todo_ids" : [
+            "t2"
+          ],
+          "expected_updated_at_by_todo_id" : {
+            "t2" : "2030-12-20T12:26:41.000Z"
+          },
+          "mode" : "chain",
+          "offset" : {
+            "day" : -1
+          },
+          "target_todo_id" : "t2"
+        },
+        "schema_version" : 1,
+        "state" : "queued",
+        "type" : "scheduleShift",
+        "updated_at" : "serverTimestamp"
+      },
+      "request" : {
+        "chainIntent" : {
+          "kind" : "relativeOffset",
+          "offset" : {
+            "day" : -1,
+            "month" : 0,
+            "week_of_year" : 0,
+            "year" : 0
+          }
+        },
+        "databaseId" : "parentodo-dev",
+        "expectedUpdatedAtByTodoId" : {
+          "t2" : "2030-12-20T12:26:41.000Z"
+        },
+        "mode" : "chain",
+        "targetTodoId" : "t2"
+      }
+    }
+  },
+  "ScopeChange" : {
+    "chain d1 t1 1 ids=t1 exp=t1:0" : {
+      "registration" : {
+        "actor_member_id" : "member-u1",
+        "actor_uid" : "u1",
+        "attempt_count" : 0,
+        "last_error_code" : null,
+        "payload" : {
+          "actor_member_id" : "member-u1",
+          "affected_todo_ids" : [
+            "t1"
+          ],
+          "expected_updated_at_by_todo_id" : {
+            "t1" : "2030-12-20T12:26:40.000Z"
+          },
+          "mode" : "chain",
+          "offset" : {
+            "day" : 1
+          },
+          "target_todo_id" : "t1"
+        },
+        "schema_version" : 1,
+        "state" : "queued",
+        "type" : "scheduleShift",
+        "updated_at" : "serverTimestamp"
+      },
+      "request" : {
+        "chainIntent" : {
+          "kind" : "relativeOffset",
+          "offset" : {
+            "day" : 1,
+            "month" : 0,
+            "week_of_year" : 0,
+            "year" : 0
+          }
+        },
+        "databaseId" : "parentodo-dev",
+        "expectedUpdatedAtByTodoId" : {
+          "t1" : "2030-12-20T12:26:40.000Z"
+        },
+        "mode" : "chain",
+        "targetTodoId" : "t1"
+      }
+    },
+    "chain d1 t1 1 ids=t1,t2 exp=t1:0,t2:0" : {
+      "registration" : {
+        "actor_member_id" : "member-u1",
+        "actor_uid" : "u1",
+        "attempt_count" : 0,
+        "last_error_code" : null,
+        "payload" : {
+          "actor_member_id" : "member-u1",
+          "affected_todo_ids" : [
+            "t1",
+            "t2"
+          ],
+          "expected_updated_at_by_todo_id" : {
+            "t1" : "2030-12-20T12:26:40.000Z",
+            "t2" : "2030-12-20T12:26:40.000Z"
+          },
+          "mode" : "chain",
+          "offset" : {
+            "day" : 1
+          },
+          "target_todo_id" : "t1"
+        },
+        "schema_version" : 1,
+        "state" : "queued",
+        "type" : "scheduleShift",
+        "updated_at" : "serverTimestamp"
+      },
+      "request" : {
+        "chainIntent" : {
+          "kind" : "relativeOffset",
+          "offset" : {
+            "day" : 1,
+            "month" : 0,
+            "week_of_year" : 0,
+            "year" : 0
+          }
+        },
+        "databaseId" : "parentodo-dev",
+        "expectedUpdatedAtByTodoId" : {
+          "t1" : "2030-12-20T12:26:40.000Z",
+          "t2" : "2030-12-20T12:26:40.000Z"
+        },
+        "mode" : "chain",
+        "targetTodoId" : "t1"
+      }
+    }
+  },
+  "ShiftOnly" : {
+    "chain d1 t1 1 ids=t1,t2 exp=t1:0,t2:0" : {
+      "registration" : {
+        "actor_member_id" : "member-u1",
+        "actor_uid" : "u1",
+        "attempt_count" : 0,
+        "last_error_code" : null,
+        "payload" : {
+          "actor_member_id" : "member-u1",
+          "affected_todo_ids" : [
+            "t1",
+            "t2"
+          ],
+          "expected_updated_at_by_todo_id" : {
+            "t1" : "2030-12-20T12:26:40.000Z",
+            "t2" : "2030-12-20T12:26:40.000Z"
+          },
+          "mode" : "chain",
+          "offset" : {
+            "day" : 1
+          },
+          "target_todo_id" : "t1"
+        },
+        "schema_version" : 1,
+        "state" : "queued",
+        "type" : "scheduleShift",
+        "updated_at" : "serverTimestamp"
+      },
+      "request" : {
+        "chainIntent" : {
+          "kind" : "relativeOffset",
+          "offset" : {
+            "day" : 1,
+            "month" : 0,
+            "week_of_year" : 0,
+            "year" : 0
+          }
+        },
+        "databaseId" : "parentodo-dev",
+        "expectedUpdatedAtByTodoId" : {
+          "t1" : "2030-12-20T12:26:40.000Z",
+          "t2" : "2030-12-20T12:26:40.000Z"
+        },
+        "mode" : "chain",
+        "targetTodoId" : "t1"
+      }
+    }
+  },
+  "ToggleOnly" : {
+
+  }
+}

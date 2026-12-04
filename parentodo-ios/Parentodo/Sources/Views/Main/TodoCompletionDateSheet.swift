@@ -2,11 +2,25 @@ import SwiftUI
 
 struct TodoCompletionDateSheet: View {
     let todoTitle: String
+    let store: FamilyDataStore
     let onCancel: @MainActor () -> Void
     let onSave: (String?) -> Void
 
-    @State private var selectedDate = Date()
+    @State private var selectedDate: Date
     @State private var omitsDate = false
+
+    init(
+        todoTitle: String,
+        store: FamilyDataStore,
+        onCancel: @escaping @MainActor () -> Void,
+        onSave: @escaping (String?) -> Void
+    ) {
+        self.todoTitle = todoTitle
+        self.store = store
+        self.onCancel = onCancel
+        self.onSave = onSave
+        _selectedDate = State(initialValue: store.completionDateCeiling())
+    }
 
     var body: some View {
         DSBottomSheet(actions: [
@@ -39,7 +53,7 @@ struct TodoCompletionDateSheet: View {
                         DatePicker(
                             AppStrings.common("todo.completion_date.label", defaultValue: "Actual completion date"),
                             selection: $selectedDate,
-                            in: ...Date(),
+                            in: ...store.completionDateCeiling(),
                             displayedComponents: .date
                         )
                         .datePickerStyle(.graphical)
@@ -61,14 +75,6 @@ struct TodoCompletionDateSheet: View {
     }
 
     private var selectedCivilDate: String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
-        let components = calendar.dateComponents([.year, .month, .day], from: selectedDate)
-        return String(
-            format: "%04d-%02d-%02d",
-            components.year ?? 0,
-            components.month ?? 0,
-            components.day ?? 0
-        )
+        store.completionCivilDate(for: selectedDate)
     }
 }

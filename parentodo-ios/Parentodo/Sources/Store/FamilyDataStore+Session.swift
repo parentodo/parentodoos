@@ -19,6 +19,7 @@ extension FamilyDataStore {
         reportedTerminalOperationIDs = []
         todos = []
         members = []
+        membersWithUnreadRevision = []
         activeGuides = []
         clearHomeFilters()
         guideUpgradeNotice = nil

@@ -1,0 +1,324 @@
+# Mutations for mutations.sh: one block per mutant, blocks separated by a blank line.
+# Keys: invariant (the invariant or property that must catch it), cfg (the decided cfg that kills it), why,
+# file, then one or more from/to pairs applied in order (each "from" must match exactly once; <NL> is a newline).
+# mutations.sh copies this folder, applies the pairs, keeps only that check in that cfg, runs check.sh on
+# that cfg, and requires exit 1 naming the check. Mutate the behaviour (an action or an input), never an
+# invariant, Table or a calendar primitive (ActionMatchesTable would refuse the copy at parse time).
+
+invariant: AnchorFromCivilOnly
+cfg: recalc.cfg
+why: the birth read falls back to the Timestamp when the civil date is unknown
+file: AnchorReplay.tla
+from:     ELSE IF AnchorKind[t] = "birth" THEN CivilDay(mem.civil)
+to:     ELSE IF AnchorKind[t] = "birth" THEN CivilDay(IF mem.civil = "none" THEN (IF mem.ts = "T1" THEN "B1" ELSE "B2") ELSE mem.civil)
+
+invariant: AnchorFromCivilOnly
+cfg: shapes.cfg
+why: the school read ignores anchor_backfill conflict
+file: AnchorReplay.tla
+from:     ELSE IF backfill[Sub[t]] = "conflict" THEN NoDay<NL>    ELSE sa[Sub[t]]
+to:     ELSE sa[Sub[t]]
+
+invariant: NonAnchorWritesKeepSchedule
+cfg: recalc.cfg
+why: WriteAnchorsRow re-resolves the Todos from the anchors[] row
+file: AnchorReplay.tla
+from:     MemberWrite([member EXCEPT !.row = IF @ = "R1" THEN "R2" ELSE "R1"], "gen1",<NL>                Step("WriteAnchorsRow", "t1", Off0, "none"), onGrid)
+to:     Commit(Step("WriteAnchorsRow", "t1", Off0, "none"), [t \in Todos |-> IF Eligible(todo, member, subAnchor, t) THEN [todo[t] EXCEPT !.window = Resolve(CivilDay(IF member.row = "R1" THEN "B2" ELSE "B1"), RuleOf[t], OffsetOf(todo[t].intent))] ELSE todo[t]], [member EXCEPT !.row = IF @ = "R1" THEN "R2" ELSE "R1"], subAnchor, ops, onGrid, 1, 0)
+
+invariant: ReplayGate
+cfg: shift.cfg
+why: no replay gate: every anchored relative shift replays (a legacy off-grid start too)
+file: AnchorReplay.tla
+from:                 replays == a # NoDay /\ (i.kind = "pinned" \/ Resolve(a, r, OffsetOf(i)).start = w.start)
+to:                 replays == a # NoDay
+
+invariant: ReplayGate
+cfg: shift.cfg
+why: the gate compares the end instead of the start
+file: AnchorReplay.tla
+from: Resolve(a, r, OffsetOf(i)).start = w.start)
+to: Resolve(a, r, OffsetOf(i)).end = w.end)
+
+invariant: ReplayGate
+cfg: shift.cfg
+why: a pinned stored intent does not replay
+file: AnchorReplay.tla
+from: replays == a # NoDay /\ (i.kind = "pinned" \/ Resolve(
+to: replays == a # NoDay /\ (Resolve(
+
+invariant: BridgeOffset
+cfg: shift.cfg
+why: the pinned bridge measures from the current start, not the baseline
+file: AnchorReplay.tla
+from: nextOff == IF bridge THEN [m |-> 0, d |-> s - Resolve(a, r, Off0).start] ELSE acc
+to: nextOff == IF bridge THEN [m |-> 0, d |-> s - w.start] ELSE acc
+
+invariant: BridgeOffset
+cfg: shift.cfg
+why: the pinned bridge keeps the month component of the shift
+file: AnchorReplay.tla
+from: nextOff == IF bridge THEN [m |-> 0, d |-> s - Resolve(a, r, Off0).start] ELSE acc
+to: nextOff == IF bridge THEN [m |-> off.m, d |-> AddOffset(w.start, [m |-> 0, d |-> off.d]) - Resolve(a, r, Off0).start] ELSE acc
+
+invariant: QuiescentAnchorConsistency
+cfg: recalc.cfg
+why: Recalc skips Todos with a relativeOffset intent
+file: AnchorReplay.tla
+from:     LET hit(t) == t \in o.manifest /\ Eligible(todo, member, subAnchor, t)
+to:     LET hit(t) == t \in o.manifest /\ Eligible(todo, member, subAnchor, t) /\ todo[t].intent.kind = "none"
+
+invariant: QuiescentAnchorConsistency
+cfg: recalc.cfg
+why: SuccessorOnSupersede off (F1: a Timestamp-only write strands the Todos)
+file: AnchorReplay.tla
+from:     IN  IF SuccessorOnSupersede /\ ~member.archived
+to:     IN  IF FALSE
+
+invariant: QuiescentAnchorConsistency
+cfg: recalc.cfg
+why: a civil edit on a terminal member skips the subscription anchor update (S2 b)
+file: AnchorReplay.tla
+from:         nSub == IF runs \/ (member.archived /\ RecalcOnRestore /\ GateRuns(member, after))
+to:         nSub == IF runs
+
+invariant: QuiescentAnchorConsistency
+cfg: recalc.cfg
+why: ReanchorOnReactivate off (F2: complete, edit, revert keeps the old window)
+file: AnchorReplay.tla
+from:     LET on == IF todo[t].due = "create" THEN ReanchorOnCreate ELSE ReanchorOnReactivate
+to:     LET on == IF todo[t].due = "create" THEN ReanchorOnCreate ELSE FALSE
+
+invariant: QuiescentAnchorConsistency
+cfg: recalc.cfg
+why: ReanchorOnCreate off (O8: a stale device creates a Todo from the old birth date)
+file: AnchorReplay.tla
+from:     LET on == IF todo[t].due = "create" THEN ReanchorOnCreate ELSE ReanchorOnReactivate
+to:     LET on == IF todo[t].due = "create" THEN FALSE ELSE ReanchorOnReactivate
+
+invariant: QuiescentAnchorConsistency
+cfg: recalc.cfg
+why: the recompute skips a window that would end before today (AR-06 says write it, overdue)
+file: AnchorReplay.tla
+from:     LET hit(t) == t \in o.manifest /\ Eligible(todo, member, subAnchor, t)
+to:     LET hit(t) == t \in o.manifest /\ Eligible(todo, member, subAnchor, t) /\ Recomputed(todo, member, subAnchor, t).end >= today
+
+invariant: CompletionAgrees
+cfg: recalc.cfg
+why: the apply skips a manifest Todo that has a queued trigger
+file: AnchorReplay.tla
+from:     LET hit(t) == t \in o.manifest /\ Eligible(todo, member, subAnchor, t)
+to:     LET hit(t) == t \in o.manifest /\ Eligible(todo, member, subAnchor, t) /\ todo[t].due = "none"
+
+invariant: CompletionAgrees
+cfg: recalc.cfg
+why: the apply writes the plan captured at generation (the offsets of that time)
+file: AnchorReplay.tla
+from:      manifest |-> IF phase = "gen1" THEN Present(st) ELSE {}]
+to:      manifest |-> IF phase = "gen1" THEN Present(st) ELSE {}, offs |-> [t \in Todos |-> OffsetOf(st[t].intent)]]
+from: !.manifest = Present(todo)]
+to: !.manifest = Present(todo), !.offs = [t \in Todos |-> OffsetOf(todo[t].intent)]]
+from: THEN [todo[t] EXCEPT !.window = Recomputed(todo, member, subAnchor, t)]
+to: THEN [todo[t] EXCEPT !.window = Resolve(Anchor(t, member, subAnchor), RuleOf[t], o.offs[t])]
+
+invariant: RecalcKeepsUserOffset
+cfg: recalc.cfg
+why: Recalc uses the offset captured at generation, not at apply time (F6)
+file: AnchorReplay.tla
+from:      manifest |-> IF phase = "gen1" THEN Present(st) ELSE {}]
+to:      manifest |-> IF phase = "gen1" THEN Present(st) ELSE {}, offs |-> [t \in Todos |-> OffsetOf(st[t].intent)]]
+from: !.manifest = Present(todo)]
+to: !.manifest = Present(todo), !.offs = [t \in Todos |-> OffsetOf(todo[t].intent)]]
+from: THEN [todo[t] EXCEPT !.window = Recomputed(todo, member, subAnchor, t)]
+to: THEN [todo[t] EXCEPT !.window = Resolve(Anchor(t, member, subAnchor), RuleOf[t], o.offs[t])]
+
+invariant: RecalcKeepsUserOffset
+cfg: recalc.cfg
+why: Recalc resets the intent to none
+file: AnchorReplay.tla
+from: THEN [todo[t] EXCEPT !.window = Recomputed(todo, member, subAnchor, t)]
+to: THEN [todo[t] EXCEPT !.window = Recomputed(todo, member, subAnchor, t), !.intent = NoIntent]
+
+invariant: RecalcKeepsUserOffset
+cfg: recalc.cfg
+why: Recalc touches done Todos
+file: AnchorReplay.tla
+from:     LET hit(t) == t \in o.manifest /\ Eligible(todo, member, subAnchor, t)
+to:     LET hit(t) == t \in o.manifest /\ (Eligible(todo, member, subAnchor, t) \/ (todo[t].status = "done" /\ Anchor(t, member, subAnchor) # NoDay))
+
+invariant: RecalcKeepsUserOffset
+cfg: shapes.cfg
+why: Recalc touches pinned Todos
+file: AnchorReplay.tla
+from:     LET hit(t) == t \in o.manifest /\ Eligible(todo, member, subAnchor, t)
+to:     LET hit(t) == t \in o.manifest /\ (Eligible(todo, member, subAnchor, t) \/ (todo[t].intent.kind = "pinned" /\ todo[t].status = "pending" /\ Anchor(t, member, subAnchor) # NoDay))
+
+invariant: GateExact
+cfg: recalc.cfg
+why: the gate runs on a Timestamp-only change
+file: AnchorReplay.tla
+from:     /\ before.civil # after.civil
+to:     /\ (before.civil # after.civil \/ before.ts # after.ts)
+
+invariant: GateExact
+cfg: recalc.cfg
+why: the gate runs on the civil backfill
+file: AnchorReplay.tla
+from:     /\ ~(before.civil = "none" /\ before.ts = after.ts)
+to:     /\ TRUE
+
+invariant: GateExact
+cfg: recalc.cfg
+why: RecalcOnRestore off (N1a/N1b: the member restore starts no op)
+file: AnchorReplay.tla
+from:         runs == RecalcOnRestore /\ member.civil # "none"
+to:         runs == FALSE /\ member.civil # "none"
+
+invariant: ConflictFreezes
+cfg: shift.cfg
+why: the conflict check is skipped in soloPinned mode
+file: AnchorReplay.tla
+from:         conflict == \E c \in scope : backfill[Sub[c]] = "conflict" /\ (ConflictScopeAll \/ hasRule[c])
+to:         conflict == mode # "pinned" /\ \E c \in scope : backfill[Sub[c]] = "conflict" /\ (ConflictScopeAll \/ hasRule[c])
+
+invariant: ConflictFreezes
+cfg: shift.cfg
+why: the conflict check covers rule-based scope Todos only (Node today, F7)
+file: AnchorReplay.tla
+from: backfill[Sub[c]] = "conflict" /\ (ConflictScopeAll \/ hasRule[c])
+to: backfill[Sub[c]] = "conflict" /\ hasRule[c]
+
+invariant: ConflictFreezes
+cfg: shapes.cfg
+why: Recalc moves a Todo of a conflict subscription
+file: AnchorReplay.tla
+from:     LET hit(t) == t \in o.manifest /\ Eligible(todo, member, subAnchor, t)
+to:     LET hit(t) == t \in o.manifest /\ (Eligible(todo, member, subAnchor, t) \/ backfill[Sub[t]] = "conflict")
+from: THEN [todo[t] EXCEPT !.window = Recomputed(todo, member, subAnchor, t)]
+to: THEN [todo[t] EXCEPT !.window = IF backfill[Sub[t]] = "conflict" THEN Resolve(subAnchor[Sub[t]], RuleOf[t], OffsetOf(todo[t].intent)) ELSE Recomputed(todo, member, subAnchor, t)]
+
+invariant: NoPastWindowAfterShift
+cfg: shift.cfg
+why: the floor checks the stored window + offset, not the replayed window it writes (F5)
+file: AnchorReplay.tla
+from:         past == \E c \in scope : res[c].window.end < today
+to:         past == \E c \in scope : ShiftInclusiveEnd(todo[c].window.end, off, AddOffset(todo[c].window.start, off)) < today
+
+invariant: RefusalOnlyWhenPastOrConflict
+cfg: shift.cfg
+why: a conflict anywhere in the family refuses a shift whose scope has none
+file: AnchorReplay.tla
+from:         conflict == \E c \in scope : backfill[Sub[c]] = "conflict" /\ (ConflictScopeAll \/ hasRule[c])
+to:         conflict == \E c \in Todos : backfill[Sub[c]] = "conflict" /\ (ConflictScopeAll \/ hasRule[c])
+
+invariant: RefusalOnlyWhenPastOrConflict
+cfg: shift.cfg
+why: VIEW proof: a relative-mode conflict refusal says past_window; its target state is always the one the pinned-mode refusal reached first, so only a check on every transition sees it
+file: AnchorReplay.tla
+from:         /\ IF conflict THEN Refuse(step, "guide_anchor_conflict")
+to:         /\ IF conflict THEN Refuse(step, IF mode = "relative" THEN "past_window" ELSE "guide_anchor_conflict")
+
+invariant: RefusalOnlyWhenPastOrConflict
+cfg: shift.cfg
+why: VIEW proof, mirror of the previous mutant: only the pinned-mode conflict refusal says past_window, so one of the two always enters a seen state, whatever order TLC tries the modes in
+file: AnchorReplay.tla
+from:         /\ IF conflict THEN Refuse(step, "guide_anchor_conflict")
+to:         /\ IF conflict THEN Refuse(step, IF mode = "pinned" THEN "past_window" ELSE "guide_anchor_conflict")
+
+invariant: OnGridWritesEarned
+cfg: shift.cfg
+why: every accepted relative shift sets onGrid, the stored path too
+file: AnchorReplay.tla
+from:                                   THEN res[c].replayed ELSE onGrid[c]]
+to:                                   THEN TRUE ELSE onGrid[c]]
+
+invariant: OnGridWritesEarned
+cfg: recalc.cfg
+why: BackfillCivil sets onGrid without comparing the window to the Table
+file: AnchorReplay.tla
+from: [t \in Todos |-> onGrid[t] \/<NL>
+to: [t \in Todos |-> TRUE \/<NL>
+
+invariant: DoneRestoreKeepsWindow
+cfg: recalc.cfg
+why: a restore to done queues the reanchor trigger
+file: AnchorReplay.tla
+from:                                  ![t].due = IF todo[t].prev = "pending" /\ @ # "create" THEN "reactivate" ELSE @]
+to:                                  ![t].due = IF @ # "create" THEN "reactivate" ELSE @]
+
+invariant: EventuallyConsistent
+cfg: liveness.cfg
+why: SuccessorOnSupersede off: the family never settles after a Timestamp-only write
+file: AnchorReplay.tla
+from:     IN  IF SuccessorOnSupersede /\ ~member.archived
+to:     IN  IF FALSE
+
+invariant: WindowWellFormed
+cfg: shift.cfg
+why: a stored-path shift leaves the end behind
+file: AnchorReplay.tla
+from:         e == ShiftInclusiveEnd(w.end, off, s)<NL>    IN  IF mode = "pinned" THEN [window |-> W(s, e), intent |-> Pinned(s, e), replayed
+to:         e == w.end<NL>    IN  IF mode = "pinned" THEN [window |-> W(s, e), intent |-> Pinned(s, e), replayed
+
+invariant: StatusWriteKeepsSchedule
+cfg: shift.cfg
+why: complete clears the shift intent
+file: AnchorReplay.tla
+from:     /\ Commit(Step("Complete", t, Off0, "none"), [todo EXCEPT ![t].status = "done"],
+to:     /\ Commit(Step("Complete", t, Off0, "none"), [todo EXCEPT ![t].status = "done", ![t].intent = NoIntent],
+
+invariant: RefusedStepKeepsState
+cfg: shift.cfg
+why: a refused shift still moves the target
+file: AnchorReplay.tla
+from:     Commit([step EXCEPT !.ok = FALSE, !.err = err], todo, member, subAnchor, ops, onGrid, 0, 1)
+to:     Commit([step EXCEPT !.ok = FALSE, !.err = err], [todo EXCEPT ![step.target].window = Plus(@, 1)], member, subAnchor, ops, onGrid, 0, 1)
+
+invariant: ShiftKeepsStatus
+cfg: shift.cfg
+why: an accepted shift marks the scope done
+file: AnchorReplay.tla
+from:                                   THEN [todo[c] EXCEPT !.window = res[c].window, !.intent = res[c].intent]
+to:                                   THEN [todo[c] EXCEPT !.window = res[c].window, !.intent = res[c].intent, !.status = "done"]
+
+invariant: PendingRestoreRecomputes
+cfg: recalc.cfg
+why: restoreMember keeps the stored window of a Todo it brings back to pending
+file: AnchorReplay.tla
+from:         hit(t) == back(t) /\ Eligible(restored, member, subAnchor, t)
+to:         hit(t) == FALSE
+
+invariant: PendingRestoreRecomputes
+cfg: recalc.cfg
+why: restoreMember recomputes without the user shift offset
+file: AnchorReplay.tla
+from: THEN [restored[t] EXCEPT !.window = Recomputed(restored, member, subAnchor, t)]
+to: THEN [restored[t] EXCEPT !.window = Resolve(Anchor(t, member, subAnchor), RuleOf[t], Off0)]
+
+invariant: PendingRestoreRecomputes
+cfg: recalc.cfg
+why: restoreMember keeps the stored window when the recomputed one has ended
+file: AnchorReplay.tla
+from:         hit(t) == back(t) /\ Eligible(restored, member, subAnchor, t)
+to:         hit(t) == back(t) /\ Eligible(restored, member, subAnchor, t) /\ Recomputed(restored, member, subAnchor, t).end >= today
+
+invariant: PendingRestoreRecomputes
+cfg: shapes.cfg
+why: restoreMember recomputes a pinned Todo too
+file: AnchorReplay.tla
+from:         hit(t) == back(t) /\ Eligible(restored, member, subAnchor, t)
+to:         hit(t) == back(t) /\ restored[t].status = "pending" /\ Anchor(t, member, subAnchor) # NoDay
+
+invariant: PendingRestoreRecomputes
+cfg: recalc.cfg
+why: restoreTodo keeps the stored window of a Todo it brings back to pending (the Reanchor trigger recomputes it later)
+file: AnchorReplay.tla
+from:         hit == Eligible(restored, member, subAnchor, t)
+to:         hit == FALSE
+
+invariant: PendingRestoreRecomputes
+cfg: recalc.cfg
+why: restoreTodo recomputes without the user shift offset
+file: AnchorReplay.tla
+from:                   IF hit THEN [restored EXCEPT ![t].window = Recomputed(restored, member, subAnchor, t)] ELSE restored,
+to:                   IF hit THEN [restored EXCEPT ![t].window = Resolve(Anchor(t, member, subAnchor), RuleOf[t], Off0)] ELSE restored,

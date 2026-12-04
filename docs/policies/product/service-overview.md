@@ -2,6 +2,8 @@
 
 [이전 문서](../../archive/superseded/2026-11-02/policies/product/service-overview.md)는 역사 자료다. 아래 Figma 요약은 자녀 수 정정을 제외하고 현행 구현을 검증한 문서가 아니다.
 
+> **v1 보류 (2026-12-03):** Guide는 v1에서 보류(parked) 상태다. Guide 선택과 구독, Contents의 Guide 브라우징, Settings의 Guide 섹션은 v1 화면에 없다. Guide 엔진, 번들 JSON, 서버, Firestore 스키마와 Rules는 그대로 유지된다. v1 온보딩은 아이 프로필에서 끝나고 새 가족의 Home은 빈 목록으로 시작한다. 결정 기록은 [[figma-sync/decisions/D-37-guide-parked-v1]]에 있다.
+
 > Figma 디자인 분석 기반 서비스 요약
 > 소스: https://www.figma.com/design/kl944gKRmxe30KATkLOQKy/2pac?node-id=1-3873
 
@@ -33,6 +35,8 @@
 | 3 | `onboarding03` | **Guide 선택** — 자녀 상태에 적용 가능한 Guide를 하나 이상 선택하고, Todo 제목 미리보기 후 완료 전에 추가 범위와 대상 자녀를 확인한다. |
 
 ### 2. Guide (육아 일정 가이드)
+
+> v1에서는 이 기능의 화면과 진입점을 제공하지 않는다. 번들 Guide와 엔진은 legacy Guide Todo를 위해 바이너리에 남는다.
 
 자주 필요한 육아 Todo를 묶어서 제공하는 Guide는 `GuideLoader`가 기기 지역에 맞는 번들 JSON만 로드한다. 현재 `GuideLoader`의 등록 대상은 20개이며, 한국 2개·일본 2개·미국 16개로 구성된다. `Resources/guides/us_ca_grade_8.json`도 로더 목록에 등록되어 있다.
 

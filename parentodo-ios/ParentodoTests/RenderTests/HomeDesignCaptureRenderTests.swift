@@ -113,9 +113,12 @@ struct HomeDesignCaptureRenderTests {
 
     private func mainTab() -> MainTabView {
         MainTabView(
-            authRepository: MockAuthRepository(),
-            familyRepository: MockFamilyRepository(),
-            userRepository: MockUserRepository()
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: MockAuthRepository(),
+                userRepository: MockUserRepository(),
+                session: MockSession()
+            ),
+            session: MockSession()
         )
     }
 
@@ -241,7 +244,9 @@ struct HomeDesignCaptureRenderTests {
 
     @Test("home-completion-date")
     func completionDate() throws {
-        let sheet = TodoCompletionDateSheet(todoTitle: Self.vaccine.title, onCancel: {}, onSave: { _ in })
+        let sheet = TodoCompletionDateSheet(
+            todoTitle: Self.vaccine.title, store: store(), onCancel: {}, onSave: { _ in }
+        )
         try capture(sheet, name: "home-completion-date", store: store())
     }
 

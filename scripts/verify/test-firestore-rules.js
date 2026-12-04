@@ -50,19 +50,29 @@ const {
 const families = require("./rules-test-families");
 const todos = require("./rules-test-todos");
 const todoLifecycle = require("./rules-test-todo-lifecycle");
+const restoreWindow = require("./rules-test-restore-window");
 const customTodos = require("./rules-test-custom-todos");
+const userPrivacyFields = require("./rules-test-user-privacy-fields");
 const lifecycleOperations = require("./rules-test-lifecycle-operations");
 const invites = require("./rules-test-invites");
 const legacyDeparture = require("./rules-test-legacy-departure");
+const operationDrains = require("./rules-test-operation-drains");
+const accountDeletion = require("./rules-test-account-deletion");
+const departedOperations = require("./rules-test-departed-operations");
 
 async function main() {
   const ctx = await families.run();
   await todos.run(ctx);
   await todoLifecycle.runLifecycleUpdateMatrix(ctx);
+  await restoreWindow.run(ctx);
   await customTodos.run(ctx);
+  await userPrivacyFields.run(ctx);
   await lifecycleOperations.run(ctx);
+  await operationDrains.run(ctx);
+  await departedOperations.run(ctx);
   await invites.run(ctx);
   await legacyDeparture.run(ctx);
+  await accountDeletion.run();
 
   console.log(`Firestore rules tests passed: ${getPassed()}`);
 }

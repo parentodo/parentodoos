@@ -2,11 +2,11 @@ import Foundation
 
 extension ScheduleEditViewModel {
     var currentStartDate: Date? {
-        Date.fromISODateString(todo.windowStart)
+        todo.windowStartDate
     }
 
     var currentEndDate: Date? {
-        Date.fromISODateString(todo.windowEnd)
+        todo.windowEndDate
     }
 
     var shiftedStartDate: Date? {
@@ -15,42 +15,36 @@ extension ScheduleEditViewModel {
 
     var shiftedEndDate: Date? {
         guard let currentEndDate, let shiftedStartDate else { return nil }
-        guard isGuideTodo else {
-            return calendar.date(byAdding: .day, value: totalDeltaDays, to: currentEndDate)
+        switch todo.shiftPath {
+        case .directCustomMove:
+            let end = ShiftRequestBuilder.customWindowEnd(start: todo, newStart: shiftedStartDate)
+            return end.flatMap(Date.fromISODateString)
+        case .chooseIntent:
+            return ShiftRequestBuilder.shiftedWindowEnd(
+                stepperShiftOffset,
+                currentEnd: currentEndDate,
+                shiftedStart: shiftedStartDate,
+                calendar: calendar
+            )
         }
-        return stepperShiftOffset.applyingAsSingleTodoOffset(
-            toWindowEnd: currentEndDate,
-            shiftedStart: shiftedStartDate,
-            calendar: calendar
-        )
     }
 
     var totalDeltaDays: Int {
         guard let currentStartDate, let shiftedStartDate else { return 0 }
-        return calendar.dateComponents(
-            [.day],
+        return ShiftRequestBuilder.totalDays(
             from: currentStartDate,
-            to: shiftedStartDate
-        ).day ?? 0
+            to: shiftedStartDate,
+            calendar: calendar
+        )
     }
 
     var hasStepperChanges: Bool {
         totalDeltaDays != 0
     }
 
-    var isGuideTodo: Bool {
-        todo.guideId != nil
-    }
+    var isGuideTodo: Bool { todo.isGuideTodo }
 
-    var guideName: String? {
-        guard let guideId = todo.guideId else { return nil }
-        guard let guideRecord = store.activeGuides.first(where: { $0.id == guideId }) else {
-            return nil
-        }
-        return store.availableGuides.first(
-            where: { $0.id == guideRecord.sourceGuideId }
-        )?.displayTitle
-    }
+    var guideName: String? { store.guideName(for: todo) }
 
     var resolvedTargetDate: Date? {
         if let selectedDate {
@@ -64,10 +58,7 @@ extension ScheduleEditViewModel {
 
     var deltaDays: Int? {
         guard let targetDate = resolvedTargetDate else { return nil }
-        return try? ScheduleShiftService.daysBetween(
-            todo.windowStart,
-            targetDate.isoDateString
-        )
+        return try? ShiftRequestBuilder.dayCount(windowStartOf: todo, targetDate: targetDate)
     }
 
     var formattedCurrentStart: String {
@@ -119,10 +110,7 @@ extension ScheduleEditViewModel {
 
     func applyStepperDelta(to base: Date?) -> Date? {
         guard let base else { return nil }
-        return stepperShiftOffset.applyingAsSingleTodoOffset(
-            to: base,
-            calendar: calendar
-        )
+        return ShiftRequestBuilder.applying(stepperShiftOffset, to: base, calendar: calendar)
     }
 
     var stepperShiftOffset: DateComponents {

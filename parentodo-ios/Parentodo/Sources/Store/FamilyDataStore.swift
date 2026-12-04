@@ -80,6 +80,11 @@ final class FamilyDataStore {
     @ObservationIgnored var clock: () -> Date
     /// Device calendar with its time zone, injected so a test can simulate a flight.
     @ObservationIgnored var calendar: () -> Calendar
+    /// The signed-in uid for a Siri capture that arrives before the store has loaded. Injected from Session
+    /// so the Store never imports Firebase.
+    let authUid: @MainActor () -> String?
+    /// The one Guide switch. Read only by the `guides` getter; the engine never reads it.
+    let guideAvailability: GuideAvailability
 
     // Raw data
     var authoritativeTodos: [Todo] = []
@@ -105,12 +110,19 @@ final class FamilyDataStore {
 
     // Callbacks removed — ParentodoApp uses .onChange(of: todosRevision) instead
     var members: [FamilyMemberInfo] = []
+    /// Members whose re-read after an archive or restore failed, so their revision may be stale.
+    @ObservationIgnored
+    var membersWithUnreadRevision: Set<String> = []
     var activeGuides: [GuideRecord] = []
     var availableGuides: [Guide] = []
     var selectedFilterMemberIds: Set<String> = []
     var selectedFilterGuideIds: Set<String> = []
     var includesUnguidedFilter = false
     var guideUpgradeNotice: String?
+    /// S-6: where Guide adds that created nothing are kept until Home shows them.
+    @ObservationIgnored
+    var guideEndedNotices = GuideEndedNoticeLog.shared
+    var locallyEndedOperations = LocallyEndedOperationLog.shared
 
     // Computed stats
     private(set) var groupedTodos: [TimeCategory: [Todo]] = [:]
@@ -160,13 +172,17 @@ final class FamilyDataStore {
         familyRepo: FamilyRepositoryProtocol? = nil,
         userRepo: UserRepositoryProtocol? = nil,
         clock: @escaping () -> Date = Date.init,
-        calendar: @escaping () -> Calendar = { .current }
+        calendar: @escaping () -> Calendar = { .current },
+        authUid: @escaping @MainActor () -> String? = { nil },
+        guideAvailability: GuideAvailability = .offered
     ) {
         self.todoRepo = todoRepo ?? TodoRepository()
         self.familyRepo = familyRepo ?? FamilyRepository()
         self.userRepo = userRepo ?? UserRepository()
         self.clock = clock
         self.calendar = calendar
+        self.authUid = authUid
+        self.guideAvailability = guideAvailability
         self.availableGuides = GuideLoader.loadAll()
         self.hiddenHomeCategories = Self.loadHiddenHomeCategories()
         observeTimeEnvironmentChanges()

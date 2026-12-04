@@ -15,8 +15,8 @@ struct TodoRepositoryChainShiftTransactionTests {
         let api = RecordingChainLifecycleAPI()
         let repo = TodoRepository(lifecycleAPI: api)
         repo.operationActorUIDProvider = { "test-uid" }
-        repo.operationEnqueueOverride = { _ in }
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorageProbe.onWriteOperation = { _ in }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
         let revision = Date(timeIntervalSince1970: 1_700_000_000)
         let offset = DateComponents(day: 2)
 
@@ -48,8 +48,8 @@ struct TodoRepositoryChainShiftTransactionTests {
         let repo = TodoRepository(lifecycleAPI: api)
         repo.operationActorUIDProvider = { "test-uid" }
         var queued: TodoMutationOperation?
-        repo.operationEnqueueOverride = { queued = $0 }
-        repo.operationAcknowledgementOverride = { _ in
+        repo.syncStorageProbe.onWriteOperation = { queued = $0 }
+        repo.syncStorageProbe.onAcknowledgement = { _ in
             throw TodoLifecycleAPIError.network("acknowledgement interrupted")
         }
         let revision = Date(timeIntervalSince1970: 1_700_000_000)
@@ -65,7 +65,7 @@ struct TodoRepositoryChainShiftTransactionTests {
         #expect(committed.map(\.id) == ["todo-1"])
         let operation = try #require(queued)
         #expect(operation.state == .queued)
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
         let replayed = try await repo.replay(operation)
 
         #expect(replayed.todos == committed)
@@ -81,7 +81,7 @@ struct TodoRepositoryChainShiftTransactionTests {
         let repo = TodoRepository(lifecycleAPI: api)
         let ack = DeferredAcknowledgement()
         let retry = DeferredAcknowledgement()
-        repo.operationAcknowledgementOverride = { _ in try await ack.suspend() }
+        repo.syncStorageProbe.onAcknowledgement = { _ in try await ack.suspend() }
         repo.operationDrainRetryWait = { _ in try await retry.suspend() }
         func operation(_ id: String) -> TodoMutationOperation {
             TodoMutationOperation(
@@ -109,7 +109,7 @@ struct TodoRepositoryChainShiftTransactionTests {
         #expect(api.operationIDs == [first.id])
         #expect(repo.operationDrainFamilies.contains(repo.pendingOperationDrainKey(familyId: fixture.familyId)))
         let recovery = try #require(repo.operationDrainRetries[fixture.familyId])
-        repo.operationAcknowledgementOverride = nil
+        repo.syncStorageProbe.onAcknowledgement = nil
         retry.finish()
         await recovery.value
         #expect(api.operationIDs == [first.id, first.id, second.id])
@@ -132,7 +132,7 @@ struct TodoRepositoryChainShiftTransactionTests {
             delays.append(delay)
             try await retry.suspend()
         }
-        repo.operationAcknowledgementOverride = { _ in throw TodoLifecycleAPIError.network("offline ACK") }
+        repo.syncStorageProbe.onAcknowledgement = { _ in throw TodoLifecycleAPIError.network("offline ACK") }
         try await seedShiftTargets(fixture, ["target"])
         let operation = TodoMutationOperation(
             familyId: fixture.familyId, actorUID: fixture.uid, payload: .scheduleShift(TodoScheduleShiftPayload(
@@ -150,7 +150,7 @@ struct TodoRepositoryChainShiftTransactionTests {
             await retry.waitUntilStarted()
             #expect(api.operationIDs.count == attempt)
             let task = try #require(repo.operationDrainRetries[fixture.familyId])
-            if attempt == 6 { repo.operationAcknowledgementOverride = nil }
+            if attempt == 6 { repo.syncStorageProbe.onAcknowledgement = nil }
             retry.finish()
             await task.value
         }
@@ -169,7 +169,7 @@ struct TodoRepositoryChainShiftTransactionTests {
         api.error = TodoLifecycleAPIError.activityTooLarge
         let repo = TodoRepository(lifecycleAPI: api)
         var acknowledged = false
-        repo.operationAcknowledgementOverride = { _ in acknowledged = true }
+        repo.syncStorageProbe.onAcknowledgement = { _ in acknowledged = true }
         try await seedShiftTargets(fixture, ["target"])
         let operation = TodoMutationOperation(
             familyId: fixture.familyId, actorUID: fixture.uid,
@@ -215,7 +215,7 @@ struct TodoRepositoryChainShiftTransactionTests {
             "precision": Precision.monthPortion.rawValue
         ])
 
-        let api = TodoLifecycleAPIClientRepository()
+        let api = TodoLifecycleAPIClientRepository(clock: .device)
         let repo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
         let store = FamilyDataStore(
             todoRepo: repo,
@@ -263,7 +263,7 @@ struct TodoRepositoryChainShiftTransactionTests {
             "window_start": "\(futureYear)-04-13", "window_end": "\(futureYear)-04-13"
         ])
 
-        let api = TodoLifecycleAPIClientRepository()
+        let api = TodoLifecycleAPIClientRepository(clock: .device)
         let repo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
         let committed = try await repo.shiftTodosWithChainCommitted(
             familyId: fixture.familyId,
@@ -303,8 +303,8 @@ struct TodoRepositoryChainShiftTransactionTests {
         api.error = TodoLifecycleAPIError.stale
         let repo = TodoRepository(lifecycleAPI: api)
         repo.operationActorUIDProvider = { "test-uid" }
-        repo.operationEnqueueOverride = { _ in }
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorageProbe.onWriteOperation = { _ in }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
 
         await #expect(throws: TodoLifecycleAPIError.stale) {
             _ = try await repo.shiftTodosWithChainCommitted(

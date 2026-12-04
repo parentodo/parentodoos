@@ -1,6 +1,4 @@
 const {
-  deterministicOperationId,
-  digest,
   MAX_WRITES,
 } = require("./lifecycle-operations");
 const { planCriticalGuideUpgrade } = require("./lifecycle");
@@ -24,13 +22,13 @@ const {
   normalizeDate,
 } = require("./adapter-core");
 
-const { applyCriticalGuideUpgrade } = require("./guide-upgrade-apply");
+const { applyCriticalGuideUpgrade, resolveGuideUpgradeOperation } = require("./guide-upgrade-apply");
 
 async function upgradeGuide(
   databaseId,
   {
     uid, familyId, actorMemberId, operationId, guideId, subjectMemberId, toVersion,
-    expectedSubscriptionUpdatedAt,
+    expectedSubscriptionUpdatedAt, today,
   },
   now = new Date(),
 ) {
@@ -57,22 +55,11 @@ async function upgradeGuide(
     if (Number(toVersion) !== approved.version || !approved.hash) throw new Error("guide_version_not_approved");
     const expected = normalizeDate(expectedSubscriptionUpdatedAt);
     const actual = normalizeDate(subscription.updated_at);
-    const payloadHash = digest({
-      guideId,
-      toVersion: Number(toVersion),
-      publicationHash: approved.hash,
-      clientOperationId: operationId,
-    });
-    const resumableOperationId = deterministicOperationId(
-      `guide-upgrade-${guideId}-${Number(toVersion)}`,
-      familyId,
-      guideId,
-      Number(toVersion),
-      approved.hash,
-      payloadHash
-    );
-    const operationSnap = await transaction.get(
-      db.collection("family").doc(familyId).collection("lifecycleOperations").doc(resumableOperationId)
+    const { operationId: resumableOperationId, snapshot: operationSnap } = await resolveGuideUpgradeOperation(
+      (candidateId) => transaction.get(
+        db.collection("family").doc(familyId).collection("lifecycleOperations").doc(candidateId)
+      ),
+      { familyId, guideId, toVersion: Number(toVersion), publicationHash: approved.hash, clientOperationId: operationId },
     );
     if (subscription.guide_id !== guideId || subscription.subject_member_id !== subjectMemberId) {
       throw new Error("subscription_scope_mismatch");
@@ -123,7 +110,7 @@ async function upgradeGuide(
     checked.guide,
     Number(toVersion),
     now,
-    { familyId, subjectMemberId, operationId },
+    { familyId, subjectMemberId, operationId, today },
   );
 }
 

@@ -706,6 +706,133 @@ test("solo pinned shift of a custom Todo writes a null anchor_offset", () => {
   assert.equal(result.todoUpdates[0].fields.anchor_offset, null);
 });
 
+function customMonthShift(mode, extra = {}, offset = { month: 1 }) {
+  return planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "t1",
+    mode,
+    chainIntent: { kind: "relativeOffset", offset },
+    beforeTodos: [{
+      id: "t1",
+      status: "pending",
+      sort_order: 1,
+      updated_at: "2026-11-12T08:39:36.000Z",
+      window_start: "2026-07-31",
+      window_end: "2026-08-30",
+      precision: "day",
+      shift_intent: null,
+      ...extra,
+    }],
+    expectedUpdatedAtByTodoId: { t1: "2026-11-12T08:39:36.000Z" },
+  });
+}
+
+for (const mode of ["soloRelative", "soloPinned"]) {
+  test(`${mode} month shift of a custom Todo moves the start by the month rule and keeps the length in days`, () => {
+    const result = customMonthShift(mode);
+    assert.equal(result.ok, true);
+    const fields = result.todoUpdates[0].fields;
+    assert.equal(fields.window_start, "2026-08-31");
+    assert.equal(fields.window_end, "2026-09-30");
+    assert.deepEqual(fields.shift_intent, { kind: "pinned", start: "2026-08-31", end: "2026-09-30", precision: "day" });
+  });
+}
+
+function customShift(offset, windowStart, windowEnd) {
+  return planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "t1",
+    mode: "soloPinned",
+    chainIntent: { kind: "relativeOffset", offset },
+    beforeTodos: [{
+      id: "t1", status: "pending", sort_order: 1, updated_at: "2026-11-12T08:39:36.000Z",
+      window_start: windowStart, window_end: windowEnd, precision: "day", shift_intent: null,
+    }],
+    expectedUpdatedAtByTodoId: { t1: "2026-11-12T08:39:36.000Z" },
+  }).todoUpdates[0].fields;
+}
+
+test("a whole-month custom Todo shifted back by a month into February stays a whole month", () => {
+  const fields = customShift({ month: -1 }, "2027-03-01", "2027-03-31");
+  assert.equal(fields.window_start, "2027-02-01");
+  assert.equal(fields.window_end, "2027-02-28");
+});
+
+test("a whole-month custom Todo shifted by a year stays a whole month", () => {
+  const fields = customShift({ year: 1 }, "2028-02-01", "2028-02-29");
+  assert.equal(fields.window_start, "2029-02-01");
+  assert.equal(fields.window_end, "2029-02-28");
+});
+
+test("a custom Todo window that is not a whole month keeps its length in days on a month shift", () => {
+  const fields = customShift({ month: 1 }, "2027-02-01", "2027-02-27");
+  assert.equal(fields.window_start, "2027-03-01");
+  assert.equal(fields.window_end, "2027-03-27");
+});
+
+test("a whole-month custom Todo shifted by a month and a day keeps its length in days", () => {
+  const fields = customShift({ month: 1, day: 1 }, "2027-02-01", "2027-02-28");
+  assert.equal(fields.window_start, "2027-03-02");
+  assert.equal(fields.window_end, "2027-03-29");
+});
+
+// Calendar oracle goldens G18-G22e (design-calendar-v2.md section 7) and OD-2: a whole-calendar-month Custom Todo
+// whose new start is a 1st keeps a whole month, whatever the offset form (stepper, date picker, year, or the day
+// offset iOS sends on the wire); every other Custom move keeps its day count.
+for (const [name, from, to, offset, expected] of [
+  ["G18", "2027-01-29", "2027-01-31", { month: 1 }, "2027-02-28..2027-03-02"],
+  ["G18 wire", "2027-01-29", "2027-01-31", { day: 30 }, "2027-02-28..2027-03-02"],
+  ["G19", "2027-02-01", "2027-02-28", { month: 1 }, "2027-03-01..2027-03-31"],
+  ["G19 wire", "2027-02-01", "2027-02-28", { day: 28 }, "2027-03-01..2027-03-31"],
+  ["G20", "2028-03-01", "2028-03-31", { month: -1 }, "2028-02-01..2028-02-29"],
+  ["G20 wire", "2028-03-01", "2028-03-31", { day: -29 }, "2028-02-01..2028-02-29"],
+  ["G21", "2028-02-01", "2028-02-29", { month: 12 }, "2029-02-01..2029-02-28"],
+  ["G21 year", "2028-02-01", "2028-02-29", { year: 1 }, "2029-02-01..2029-02-28"],
+  ["G21 wire", "2028-02-01", "2028-02-29", { day: 366 }, "2029-02-01..2029-02-28"],
+  ["G22", "2027-02-21", "2027-02-28", { month: 1 }, "2027-03-21..2027-03-28"],
+  ["G22 wire", "2027-02-21", "2027-02-28", { day: 28 }, "2027-03-21..2027-03-28"],
+  ["G22a date picker wire", "2027-02-01", "2027-02-28", { day: 89 }, "2027-05-01..2027-05-31"],
+  ["G22b", "2027-02-01", "2027-02-28", { month: 1, day: 1 }, "2027-03-02..2027-03-29"],
+  ["G22c", "2027-02-01", "2027-02-27", { month: 1 }, "2027-03-01..2027-03-27"],
+  ["G22d date picker wire", "2027-01-01", "2027-01-31", { day: 45 }, "2027-02-15..2027-03-17"],
+  ["G22e", "2027-01-01", "2027-02-28", { month: 1 }, "2027-02-01..2027-03-31"],
+  ["OD-2 whole month by weeks to a 1st", "2027-02-01", "2027-02-28", { week_of_year: 4 }, "2027-03-01..2027-03-31"],
+  ["OD-2 whole month to a 1st of an earlier month", "2027-03-01", "2027-03-31", { day: -59 }, "2027-01-01..2027-01-31"],
+  ["OD-2 whole month to a non-1st keeps its days", "2027-02-01", "2027-02-28", { day: 14 }, "2027-02-15..2027-03-14"],
+]) {
+  test(`${name}: custom ${from}..${to} + ${JSON.stringify(offset)} -> ${expected}`, () => {
+    const fields = customShift(offset, from, to);
+    assert.equal(`${fields.window_start}..${fields.window_end}`, expected);
+    const [start, end] = expected.split("..");
+    assert.deepEqual(fields.shift_intent, { kind: "pinned", start, end, precision: "day" });
+  });
+}
+
+test("G22b as two moves: +1 month keeps the whole month, then +1 day keeps its day count", () => {
+  const first = customShift({ month: 1 }, "2027-02-01", "2027-02-28");
+  assert.equal(`${first.window_start}..${first.window_end}`, "2027-03-01..2027-03-31");
+  const second = customShift({ day: 1 }, first.window_start, first.window_end);
+  assert.equal(`${second.window_start}..${second.window_end}`, "2027-03-02..2027-04-01");
+});
+
+test("a guide Todo with a whole-month window moved to a 1st by days keeps the guide end rule, not the whole-month rule", () => {
+  const result = customMonthShift("soloRelative", {
+    guide_id: "guide-1", subscription_id: "sub-1", window_start: "2027-02-01", window_end: "2027-02-28",
+  }, { day: 28 });
+  assert.equal(result.ok, true);
+  assert.equal(result.todoUpdates[0].fields.window_start, "2027-03-01");
+  assert.equal(result.todoUpdates[0].fields.window_end, "2027-03-28");
+});
+
+test("a month shift of a guide Todo still applies the month rule to the end", () => {
+  const result = customMonthShift("soloRelative", { guide_id: "guide-1", subscription_id: "sub-1" });
+  assert.equal(result.ok, true);
+  assert.equal(result.todoUpdates[0].fields.window_start, "2026-08-31");
+  assert.equal(result.todoUpdates[0].fields.window_end, "2026-09-29");
+});
+
 test("solo pinned shift drops an existing empty anchor_offset instead of re-committing it", () => {
   const result = planChainShiftCommit({
     actorMemberId: "parent-1",

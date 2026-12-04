@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("./lib/test-env");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
@@ -51,8 +52,10 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     "",
   ].join("\n"));
   fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(buildDir, "build-paths.sh"));
+  fs.copyFileSync(path.join(__dirname, "replay-suites.txt"), path.join(buildDir, "replay-suites.txt"));
   fs.writeFileSync(path.join(toolsDir, "validate-siri-artifact.js"),
     'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
+  for (const name of ["privacy-code-scan.js", "privacy-files.js"]) fs.copyFileSync(path.join(__dirname, "..", "verify", name), path.join(verifyDir, name));
   if (fs.existsSync(testPassesPath)) {
     fs.cpSync(path.join(__dirname, "lib"), path.join(buildDir, "lib"), { recursive: true });
   }
@@ -71,8 +74,8 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     ].join("\n"),
   );
   writeExecutable(
-    path.join(binDir, "npm"),
-    "#!/bin/bash\nexit \"${PARENTODO_FUNCTIONS_TEST_STUB_RC:-0}\"\n",
+    path.join(verifyDir, "run-checks.sh"),
+    '#!/bin/bash\n[ "$*" = "--all --only 50-functions-tests" ] || { echo "unexpected run-checks.sh $*"; exit 2; }\nexit "${PARENTODO_FUNCTIONS_TEST_STUB_RC:-0}"\n',
   );
   writeExecutable(
     path.join(verifyDir, "run-rules-suite.sh"),
@@ -137,7 +140,7 @@ while [ "$#" -gt 0 ]; do
     *) shift ;;
   esac
 done
-if [ "$mode" = test ]; then
+if [ "$mode" = test ] || [ "$mode" = test-without-building ]; then
   case "\${SKIP_XCRESULT_LABEL:-}" in
     unit) if [[ "$result_bundle" == *Parentodo-unit.xcresult ]]; then exit 0; fi ;;
     integration) if [[ "$result_bundle" == *Parentodo-integration.xcresult ]]; then exit 0; fi ;;
@@ -145,7 +148,10 @@ if [ "$mode" = test ]; then
   mkdir -p "$result_bundle"
   printf 'test-pass:%s\\n' "$result_bundle"
   printf 'Executed 1 test, with 0 failures (0 unexpected)\\n'
+  [ -z "$derived_data" ] || mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app/PlugIns/Injected.xctest"
+elif [ "$mode" = build-for-testing ]; then
   mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app/PlugIns/Injected.xctest"
+  : > "$derived_data/Build/Products/Parentodo_Parentodo_iphonesimulator26.1-arm64.xctestrun"
 else
   printf 'final-app-build\\n'
   mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app"
@@ -192,6 +198,8 @@ fi
 exit 0
 `,
   );
+  // The M4 is recognised by its LocalHostName (lib/m4-simulator.sh); these cases run as another Mac.
+  writeExecutable(path.join(binDir, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo Test-Mac\n');
   writeExecutable(
     path.join(binDir, "open"),
     '#!/bin/bash\nexit "${FAIL_SIMULATOR_GUI:-0}"\n',
@@ -234,8 +242,7 @@ exit 0
 }
 
 function runLocalBuild(fixture, options = {}) {
-  const environment = {
-    ...process.env,
+  const environment = sealedEnv({
     PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
     PARENTODO_BUILD_NO_SLOT: "1",
     PARENTODO_BUILD_LOG: fixture.buildLog,
@@ -243,13 +250,14 @@ function runLocalBuild(fixture, options = {}) {
     XCRUN_LOG: fixture.xcrunLog,
     XCODEGEN_LOG: fixture.xcodegenLog,
     FAKE_CURL_STATE: fixture.curlState,
-    TEST_TIMEOUT: "30",
+    TEST_TIMEOUT: "300",
     TMPDIR: fixture.tmpDir,
-    PARENTODO_UI_TEST_WAIT_SECONDS: "10",
+    PARENTODO_UI_TEST_WAIT_SECONDS: "300",
     DEVELOPMENT_TEAM: "TESTTEAM",
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
+    PARENTODO_REPLAY_SIMULATOR_IDS: "",
     ...options.environment,
-  };
+  });
   if (options.callerPath === undefined) {
     delete environment.XCODEBUILD_DERIVED_DATA_PATH;
   } else {
@@ -286,12 +294,14 @@ test("the UI pass runs on its own scheme at a non-zero emulator offset", (t) => 
   const result = runLocalBuild(fixture, { args: ["--skip-preflight"], environment: { EMU_PORT_OFFSET: "80" } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = xcodebuildCalls(fixture);
-  assert.equal(calls.length, 4);
-  assert.match(calls[2], /-scheme ParentodoUITests/);
-  assert.doesNotMatch(calls[2], /-testPlan Parentodo/);
-  assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=80/);
-  assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
-  assert.match(calls[1], /-scheme Parentodo -testPlan Parentodo/);
+  // build-for-testing, the unit and integration passes, one pass per replay-suites.txt row (FormalStateGraphReplayTests,
+  // FormalSyncGraphReplayTests), the UI pass, and the app build.
+  assert.equal(calls.length, 7, calls.join("\n"));
+  assert.match(calls[5], /-scheme ParentodoUITests/);
+  assert.doesNotMatch(calls[5], /-testPlan Parentodo/);
+  assert.match(calls[5], /PARENTODO_EMULATOR_PORT_OFFSET=80/);
+  assert.match(calls[0], /^build-for-testing .*-scheme Parentodo -testPlan Parentodo/);
+  assert.match(calls[0], /PARENTODO_EMULATOR_PORT_OFFSET=80/, "the test passes run products built for another offset");
 });
 
 function firestoreWipeAttempts(fixture) {
@@ -310,7 +320,7 @@ test("a Firestore wipe that the emulator cancels once is retried before the UI p
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(firestoreWipeAttempts(fixture), 2);
   assert.match(result.stdout, /Emulator wiped/);
-  assert.match(xcodebuildCalls(fixture)[2], /-scheme ParentodoUITests/);
+  assert.match(xcodebuildCalls(fixture)[5], /-scheme ParentodoUITests/);
 });
 
 test("a Firestore wipe that the emulator keeps cancelling stops the build before the UI pass", (t) => {
@@ -322,7 +332,9 @@ test("a Firestore wipe that the emulator keeps cancelling stops the build before
   assert.notEqual(result.status, 0);
   assert.equal(firestoreWipeAttempts(fixture), 3);
   assert.match(result.stdout, /Failed to wipe Firestore emulator/);
-  assert.equal(xcodebuildCalls(fixture).length, 2);
+  assert.ok(xcodebuildCalls(fixture).every((call) => !call.includes("-scheme ParentodoUITests")), "the UI pass ran after a failed wipe");
+  // build-for-testing, the unit and integration passes and the two replay-suites.txt rows; no UI pass, no app build.
+  assert.equal(xcodebuildCalls(fixture).length, 5);
 });
 
 test("a Firestore wipe that fails with another status is not retried", (t) => {
@@ -334,13 +346,22 @@ test("a Firestore wipe that fails with another status is not retried", (t) => {
   assert.notEqual(result.status, 0);
   assert.equal(firestoreWipeAttempts(fixture), 1);
   assert.match(result.stdout, /Failed to wipe Firestore emulator/);
-  assert.equal(xcodebuildCalls(fixture).length, 2);
+  // build-for-testing, the unit and integration passes and the two replay-suites.txt rows; no UI pass, no app build.
+  assert.equal(xcodebuildCalls(fixture).length, 5);
 });
 
 function runEmulatorLib(t, { mode = "reuse", runningOffset = 0, desiredOffset = 0, environment = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-reuse-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const repo = path.join(root, "repo");
+  // emulator-lib.sh keeps its state in /tmp/parentodo-emulators-<repo dir name>, so a fixed name let two concurrent
+  // runs of this file (two lanes' preflights) overwrite each other's pid and offset files.
+  const repoName = `repo-${path.basename(root)}`;
+  t.after(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+    for (const name of fs.readdirSync("/tmp")) {
+      if (name.startsWith(`parentodo-emulators-${repoName}`)) fs.rmSync(path.join("/tmp", name), { recursive: true, force: true });
+    }
+  });
+  const repo = path.join(root, repoName);
   const binDir = path.join(root, "bin");
   fs.mkdirSync(repo);
   fs.mkdirSync(binDir);
@@ -361,6 +382,21 @@ fi
 EMU_PORT_OFFSET="$DESIRED_OFFSET"
 _emu_apply_ports
 mkdir -p "$EMU_STATE_DIR"
+if [ "$MODE" = "start" ]; then
+  # A fresh start: the fake firebase writes the env it got, and that file is the "running" signal.
+  emulators_running() { [ -s "$FAKE_FIREBASE_ENV_OUT" ]; }
+  emulator_pid_is_owned() { return 0; }
+  emulator_rules_enforced() { return 0; }
+  clean_stale_emulator_state() { :; }
+  _emu_write_config() { return 0; }
+  _emu_ensure_function_deps() { :; }
+  acquire_emulator_lock() { return 0; }
+  release_emulator_lock() { :; }
+  _emu_config_identity() { printf 'test-config'; }
+  start_or_reuse_emulators "$REPO"
+  kill "$(cat "$EMU_PID_FILE")" 2>/dev/null || true
+  exit 0
+fi
 if [ "$MODE" = "partial" ]; then
   emulators_running() { return 1; }
   stop_emulator_pid() { printf 'STOP %s\n' "$1"; }
@@ -379,15 +415,50 @@ printf '%s\\n' "$REPO" > "$EMU_REPO_FILE"
 _emu_config_identity > "$EMU_CONFIG_FILE"
 start_or_reuse_emulators "$REPO"
 `, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}`, ...environment };
+  const env = sealedEnv();
   delete env.PARENTODO_EMULATOR_PORT_OFFSET;
-  Object.assign(env, environment);
+  Object.assign(env, environment, { PARENTODO_EMULATOR_LEASE_DIR: root });
+  // The lsof stub goes first on any caller PATH: without it the start runs the real lsof, and a suite another worktree
+  // runs on the default ports fails the start ("Refusing to terminate unverified emulator port holders").
+  env.PATH = `${binDir}${path.delimiter}${env.PATH}`;
   return spawnSync(
     "bash",
     [harness, path.join(__dirname, "..", "dev", "emulator-lib.sh"), repo, mode, String(runningOffset), String(desiredOffset)],
     { encoding: "utf8", env },
   );
 }
+
+function startedEmulatorEnv(t, environment) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-env-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const out = path.join(root, "firebase-env");
+  const binDir = path.join(root, "bin");
+  fs.mkdirSync(binDir);
+  writeExecutable(path.join(binDir, "firebase"), [
+    "#!/bin/bash",
+    'printf "FUNCTIONS_DISCOVERY_TIMEOUT=%s\\n" "${FUNCTIONS_DISCOVERY_TIMEOUT-unset}" > "$FAKE_FIREBASE_ENV_OUT.tmp"',
+    'mv "$FAKE_FIREBASE_ENV_OUT.tmp" "$FAKE_FIREBASE_ENV_OUT"',
+    "while :; do /bin/sleep 1; done",
+    "",
+  ].join("\n"));
+  const result = runEmulatorLib(t, {
+    mode: "start",
+    environment: { ...environment, FAKE_FIREBASE_ENV_OUT: out, PATH: `${binDir}${path.delimiter}${process.env.PATH}` },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  return fs.readFileSync(out, "utf8").trim();
+}
+
+// firebase-tools gives a new function worker FUNCTIONS_DISCOVERY_TIMEOUT s (default 30) to load and then leaves the
+// request with no response; train 1 and the iOS integration pass hung on "Failed to load function." under load.
+test("every emulator start gives a cold function worker 450 s to load", (t) => {
+  assert.equal(startedEmulatorEnv(t, {}), "FUNCTIONS_DISCOVERY_TIMEOUT=450");
+  assert.equal(startedEmulatorEnv(t, { FUNCTIONS_DISCOVERY_TIMEOUT: "100" }), "FUNCTIONS_DISCOVERY_TIMEOUT=450");
+});
+
+test("a caller's larger function load limit reaches the emulator unchanged", (t) => {
+  assert.equal(startedEmulatorEnv(t, { FUNCTIONS_DISCOVERY_TIMEOUT: "900" }), "FUNCTIONS_DISCOVERY_TIMEOUT=900");
+});
 
 test("emulator reuse accepts a running suite at the run's port offset", (t) => {
   const result = runEmulatorLib(t, { runningOffset: 10, desiredOffset: 10 });
@@ -449,10 +520,10 @@ test("the UI pass keeps its own scheme and the default ports at offset zero", (t
   const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = xcodebuildCalls(fixture);
-  assert.equal(calls.length, 4);
-  assert.match(calls[2], /-scheme ParentodoUITests/);
-  assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=0/);
-  assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
+  assert.equal(calls.length, 7, calls.join("\n"));
+  assert.match(calls[5], /-scheme ParentodoUITests/);
+  assert.match(calls[5], /PARENTODO_EMULATOR_PORT_OFFSET=0/);
+  assert.match(calls[0], /^build-for-testing .*-scheme Parentodo -testPlan Parentodo/);
 });
 
 for (const device of [false, true]) {

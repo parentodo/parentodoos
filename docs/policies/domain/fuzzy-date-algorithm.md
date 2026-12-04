@@ -10,20 +10,7 @@ Parentodo의 일정 계산 결과는 `ResolvedWindow`다. `windowStart`와 `wind
 
 ## 사용자 날짜 선택
 
-`DateSelection.resolve`는 Today, Tomorrow, This Week, Next Week 또는 특정 연월과 월 구간 선택을 받는다.
-
-| 선택 | 계산되는 기간 | 정밀도 |
-|---|---|---|
-| 특정 날짜 | 해당 날짜부터 같은 날짜 | day |
-| 이번 주·다음 주 | 달력의 주 시작부터 6일 뒤 | week |
-| 월 전체 | 1일부터 실제 월말 | month |
-| 상순 | 1~10일 | monthPortion |
-| 중순 | 11~20일 | monthPortion |
-| 하순 | 21일부터 실제 월말 | monthPortion |
-
-특정 날짜 선택에 날짜 값이 없으면 월 전체로 처리된다. 월말은 다음 달 1일에서 하루를 빼서 계산한다. 월 칩은 기본적으로 현재 달부터 11개월 뒤까지 12개를 생성한다. Guide의 최대 `windowEnd`가 현재 달이거나 그 이후이면 그 달을 마지막 칩으로 사용한다. 최대 `windowEnd`가 현재 달보다 이전이면 Guide 범위를 쓰지 않고 기본 12개월 범위로 돌아간다.
-
-사용자 주 선택은 전달된 달력의 주 규칙을 사용한다. 브리핑은 월요일·일요일을 별도로 지정하므로 두 경로의 주 시작이 언제나 같다고 가정하지 않는다. 날짜 직렬화의 로컬 시간대와 달력 차이는 경계 테스트 대상이다.
+선택 종류별 기간·정밀도, 주 시작(`firstWeekday`), 월 칩 범위는 [[policies/domain/schedule-shift-rules]] SR-030, SR-031, SR-032를 따른다. 월말은 다음 달 1일에서 하루를 빼서 계산한다. 날짜 직렬화의 로컬 시간대와 달력 차이는 경계 테스트 대상이다.
 
 소스는 `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift`, `DateSelection+MonthResolution.swift`다.
 
@@ -38,28 +25,9 @@ Custom Todo의 확정 window는 인증된 `resolveCustomTodoWindow` callable이 
 3. 서버는 활성 Parent와 대상 Member를 검증하고 window를 계산한 뒤, 행위자·대상·window·만료 시각을 묶은 영수증을 쓴다. 이 새 경로에서 resolver는 Todo 문서를 직접 쓰지 않는다.
 4. 클라이언트 트랜잭션은 영수증과 일치하는 window로 Todo 문서를 Rules 아래에서 생성한다. 영수증이 없거나 만료되면 서버 재계산을 요청한다.
 
-구형 클라이언트 호환을 위해 `createCustomTodos` callable은 계속 배포되어 있으며, 이 경로는 서버가 Todo 문서를 직접 생성한다. 현재 iOS는 이 callable을 사용하지 않는다. selection 없이 전달된 예전 고정 window payload도 구형 callable에서만 호환되며, 이 legacy window의 precision은 `day | week | month`다. 현재 클라이언트가 `selection` 없이 큐에 남은 예전 Custom Todo 생성 작업을 배출하면 `resolveCustomTodoWindow`는 `invalid_selection`으로 거부한다(`functions/test/custom-todos.test.js`). 이 오류는 재시도하지 않으므로 작업은 거부 상태가 되고 홈 오류 알림으로 보고되며, Todo는 만들어지지 않는다. 이런 작업은 `selection` 도입 이전(2026-11-06 이전)의 `dev/build` TestFlight 빌드에서만 생길 수 있다. 서버가 window를 소유한다는 계약을 지키기 위해 클라이언트 window로 selection을 추정하지 않는다.
+현재 클라이언트가 `selection` 없이 큐에 남은 예전 Custom Todo 생성 작업을 배출하면 `resolveCustomTodoWindow`는 `invalid_selection`으로 거부한다(`functions/test/custom-todos.test.js`). 이 오류는 재시도하지 않으므로 작업은 거부 상태가 되고 홈 오류 알림으로 보고되며, Todo는 만들어지지 않는다. 이런 작업은 `selection` 도입 이전(2026-11-06 이전)의 `dev/build` TestFlight 빌드에서만 생길 수 있다. 서버가 window를 소유한다는 계약을 지키기 위해 클라이언트 window로 selection을 추정하지 않는다. 예외로, 늦게 배출된 This Week·Next Week 생성은 selection 없이 고른 주의 window(`week`, 7일)와 today를 보내고, 서버는 그 주가 끝나지 않았으면 pinned window로 받는다(SR-073, Q-08).
 
-`selection`은 `{ kind: today | tomorrow | thisWeek | nextWeek | month, year?, month?, portion?: all | early | mid | late | date, day? }`다. 서버는 입력을 검증한 뒤 다음 값을 도출한다.
-
-| selection | 계산되는 기간 | precision |
-|---|---|---|
-| today | 같은 날 | day |
-| tomorrow | +1일 | day |
-| thisWeek | 주 시작부터 +6일 | week |
-| nextWeek | +7일부터 +13일 | week |
-| month all | 1일부터 월말 | month |
-| month early | 1~10일 | monthPortion |
-| month mid | 11~20일 | monthPortion |
-| month late | 21일부터 월말 | monthPortion |
-| month date | 해당 날짜 | day |
-
-검증 규칙은 다음과 같다.
-
-- `today`는 strict civil date이며 서버 UTC 날짜 기준 ±2일 이내여야 한다. 아니면 `invalid_today`를 반환한다.
-- `firstWeekday`가 1~7 범위의 정수가 아니면 `invalid_first_weekday`를 반환한다.
-- `selection`과 클라이언트 미리보기 `windowStart`/`windowEnd`/`precision`을 함께 보내면 서버 계산 결과와 일치해야 한다. 아니면 `invalid_selection_window`를 반환한다.
-- `dueAt`은 day 정밀도에서만 허용된다.
+`selection` 형식, 선택별 기간, 검증 규칙(`invalid_today`, `invalid_first_weekday`, `invalid_selection_window`, `dueAt`)은 [[policies/domain/schedule-shift-rules]] SR-030, SR-033, SR-034를 따른다.
 
 소스는 `functions/src/lifecycle-selection.js`, `functions/src/custom-todos.js`, `functions/src/index-todos.js`, `functions/test/custom-todos.test.js`, iOS 배출 경로 `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift`, callable 계약 `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIClientRepository.swift`, payload 경로 `parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation+Persistence.swift`다. `DateSelection.resolve`는 입력 화면과 Siri 캡처의 미리보기에만 사용된다. 작업 큐 배출 경로는 이를 호출하지 않는다.
 
@@ -74,23 +42,15 @@ Custom Todo의 확정 window는 인증된 `resolveCustomTodoWindow` callable이 
 5. 추가 `deltaDays`를 양끝에 적용한다.
 6. 기간과 정밀도를 `ResolvedWindow`로 반환한다.
 
-이 구조는 생일·출산예정일·학교 입학 같은 기준일과 상대 기간을 같은 표현으로 다룬다. 달력의 월 더하기는 말일 보정을 포함할 수 있으므로, 한 달 더하고 한 달 빼면 반드시 원래 날짜가 된다는 역함수 성질은 계약이 아니다.
+duration과 precision, target 정렬, 월 덧셈의 말일 보정 규칙은 [[policies/domain/schedule-shift-rules]] SR-012, SR-013, SR-014를 따른다.
 
 소스는 `ScheduleResolver.swift`, `ScheduleResolver+Resolution.swift`, `ScheduleRule.swift`다.
 
 ## 사용자 변경과 수행 기록
 
-`resolveWindow(todo:anchor:)`는 규칙과 anchor가 있으면 일정을 다시 계산하고 `ShiftIntent`를 적용한다.
+intent별 결과(`unchanged`·`relativeOffset`·`pinned`), `occurredOn`이 일정 계산의 입력이 아니라는 점, 표시용 window의 fallback은 [[policies/domain/schedule-shift-rules]] SR-093, SR-096을 따른다.
 
-- `unchanged`는 계산 결과를 유지한다.
-- `relativeOffset`은 계산 결과의 양끝을 상대적으로 이동한다.
-- `pinned`는 유효한 사용자 지정 날짜와 정밀도를 유지한다.
-
-`occurredOn`은 수행 이력이며 일정 계산의 입력이 아니다. 수행일을 바꿨다고 이후 계획이 자동으로 밀리지 않는다. 연쇄 이동은 `ScheduleShiftService`의 구독·Member·상태·선택 범위를 따르는 별도 동작이다. 최소 간격 경고와 실제 쓰기 허용 여부는 최신 데이터 계약을 따른다.
-
-규칙이나 anchor가 없으면 canonical 캐시 기간으로 복구하면서 진단을 반환한다. 캐시도 손상됐으면 `1970-01-01`과 `malformedCachedWindow` 진단을 반환한다. 이 fallback은 정상적인 일정이나 정확한 예측이 아니라 오류 상태를 표현하는 복구 수단이다.
-
-소스는 `DataModelSchedulePolicy.swift`, `ScheduleResolver.swift`, `ScheduleShiftService.swift`다. 상세 계약은 [[policies/domain/data-model-round5-review-summary]]와 [[policies/domain/data-model-round5-user-scenarios]]를 참조한다.
+소스는 `DataModelSchedulePolicy.swift`, `ScheduleResolver.swift`, `ScheduleShiftService.swift`다.
 
 ## 사용자 가치와 보장 범위
 

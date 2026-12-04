@@ -13,7 +13,8 @@ struct GuideFailureCopy {
         case .permissionDenied: ("\(keyPrefix).permission_denied", permissionDenied)
         case .notFound: ("\(keyPrefix).not_found", notFound)
         case .unauthenticated: ("\(keyPrefix).unauthenticated", unauthenticated)
-        case .invalidRequest, .schema, .network, .server, .none: ("\(keyPrefix).invalid_request", invalidRequest)
+        case .invalidRequest, .schema, .scheduleInPast, .network, .server, .none:
+            ("\(keyPrefix).invalid_request", invalidRequest)
         }
     }
 

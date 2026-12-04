@@ -5,8 +5,7 @@ import SwiftUI
 enum OnboardingStage: Int, CaseIterable {
     case family = 1
     case children
-    case guides
-    case completion
+    case completion = 3
 
     static let totalCount = allCases.count
 
@@ -16,8 +15,6 @@ enum OnboardingStage: Int, CaseIterable {
             return AppStrings.onboarding("onboarding.progress.family", defaultValue: "Family participation")
         case .children:
             return AppStrings.onboarding("onboarding.progress.children", defaultValue: "Child information")
-        case .guides:
-            return AppStrings.onboarding("onboarding.progress.guides", defaultValue: "Choose Guides")
         case .completion:
             return AppStrings.onboarding("onboarding.progress.completion", defaultValue: "Ready to go")
         }

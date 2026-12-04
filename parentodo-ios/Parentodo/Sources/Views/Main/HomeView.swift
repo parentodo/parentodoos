@@ -18,6 +18,7 @@ struct HomeView: View {
     @State var todoEditTodo: Todo?
     @State private var completionUndoPrompt: CompletionUndoPrompt?
     @State var pendingCompletionTodo: Todo?
+    @State var revertIntervalPrompt: RevertIntervalPrompt?
     @State var showArchivedTodos = false
     @State var isSelectionMode = false
     @State var selectedTodoIds: Set<String> = []
@@ -67,7 +68,7 @@ private extension HomeView {
             }
     }
     private var homeContent: some View {
-        guideUpdateAlert(todoEditSheet(completionDateSheet(scheduleEditSheet(lifecycleAlerts(homeList)))))
+        todoEditSheet(completionDateSheet(scheduleEditSheet(lifecycleAlerts(homeList))))
             .sheet(isPresented: $showArchivedTodos) {
                 ArchivedTodosView()
                     .analyticsScreen(.sheetArchived)
@@ -174,10 +175,15 @@ extension HomeView {
     }
 
     func completeTodo(_ todo: Todo) {
-        if todo.status == .pending {
+        switch store.completionIntent(for: todo.id) {
+        case .some(.recordDate):
             pendingCompletionTodo = todo
-        } else {
-            store.toggleTodo(todo.id, occurredOn: nil)
+        case .some(.confirmRevert(let prompt)):
+            revertIntervalPrompt = prompt
+        case .some(.revert):
+            store.performRevert(todoId: todo.id)
+        case .none:
+            break
         }
     }
 
@@ -197,11 +203,14 @@ extension HomeView {
     }
 
     private func undoCompletedTodo(_ prompt: CompletionUndoPrompt) {
-        guard store.todos.first(where: { $0.id == prompt.todoId })?.status == .done else {
-            completionUndoPrompt = nil
-            return
+        switch store.completionIntent(for: prompt.todoId) {
+        case .some(.revert):
+            store.performRevert(todoId: prompt.todoId)
+        case .some(.confirmRevert(let intervalPrompt)):
+            revertIntervalPrompt = intervalPrompt
+        case .some(.recordDate), .none:
+            break
         }
-        store.toggleTodo(prompt.todoId)
         withAnimation(.spring()) {
             completionUndoPrompt = nil
         }

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import FirebaseFirestore
+import os
 @testable import Parentodo
 
 private final class RecordingURLProtocol: URLProtocol, @unchecked Sendable {
@@ -83,7 +84,8 @@ struct TodoLifecycleErrorContractTests {
             session: session,
             bearerTokenProvider: { "test-bearer-token" },
             baseURL: baseURL,
-            databaseID: databaseID
+            databaseID: databaseID,
+            clock: lifecycleTestClock
         )
         return (client, session)
     }
@@ -163,6 +165,64 @@ struct TodoLifecycleErrorContractTests {
             #expect(error == .schema("Malformed response"))
         } catch {
             Issue.record("Unexpected error: \(error)")
+        }
+    }
+    @Test("a shift whose send waits past local midnight carries the zone, and the server's past refusal reads as not moved (SR-006, SR-083)")
+    @MainActor
+    func shiftSentAfterMidnightCarriesZone() async throws {
+        let requestBox = LockedRequestBox()
+        let refusal = Data(#"{"error":{"status":"FAILED_PRECONDITION","message":"window_end_before_today"}}"#.utf8)
+        RecordingURLProtocol.handler = { request in
+            requestBox.append(request)
+            return (HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!, refusal)
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RecordingURLProtocol.self]
+        // 2026-11-24 23:59 in Seoul. The token wait stands in for a suspended app and ends at 00:01 on 2026-11-25.
+        let instant = OSAllocatedUnfairLock(initialState: Date(timeIntervalSince1970: 1_795_532_340))
+        let client = TodoLifecycleAPIClientRepository(
+            session: URLSession(configuration: configuration),
+            bearerTokenProvider: {
+                instant.withLock { $0 = $0.addingTimeInterval(120) }
+                return "token"
+            },
+            baseURL: baseURL,
+            databaseID: databaseID,
+            clock: AppClock(now: { instant.withLock { $0 } }, calendar: lifecycleTestClock.calendar)
+        )
+        let expected = Date(timeIntervalSince1970: 1_752_000_000)
+        let shift = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", payload: .scheduleShift(.init(offset: DateComponents(day: 1), affectedTodoIds: ["todo-1"], actorMemberId: "member-1", expectedUpdatedAtByTodoId: ["todo-1": expected])), expectedUpdatedAt: expected)
+        do {
+            _ = try await client.apply(shift)
+            Issue.record("Expected the server's past refusal")
+        } catch let error as TodoLifecycleAPIError {
+            #expect(error == .scheduleInPast)
+            #expect(error.errorDescription == ErrorText.lifecycleScheduleInPast)
+            let code = TodoRepository.operationErrorCode(for: error)
+            #expect(TodoMutationTerminalMapper.map(code) == .reject(.scheduleInPast), "a past refusal is not retried")
+            let rejected = shift.withServerState(state: .rejected, attemptCount: 1, lastErrorCode: code, updatedAt: expected)
+            #expect(FamilyDataStore.terminalOperationMessage(for: rejected) == ErrorText.lifecycleScheduleInPast)
+        }
+        let body = try #require(requestBox.requests.first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["data"] as? [String: Any])
+        #expect(instant.withLock { $0 } == Date(timeIntervalSince1970: 1_795_532_460), "the request left after local midnight")
+        #expect(body["time_zone"] as? String == "Asia/Seoul", "the server derives today from the zone when it evaluates")
+        #expect(body["today"] == nil, "no day stamped before the wait reaches the server")
+    }
+    @Test("a shift refused with invalid_client_time_zone is a terminal invalid request with the generic copy (SR-006)")
+    @MainActor
+    func invalidClientTimeZoneIsTerminal() async throws {
+        let (client, _) = try makeClient(responseStatus: 400, responseBody: ["error": ["status": "INVALID_ARGUMENT", "message": "invalid_client_time_zone"]])
+        let expected = Date(timeIntervalSince1970: 1_752_000_000)
+        let shift = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", payload: .scheduleShift(.init(offset: DateComponents(day: 1), affectedTodoIds: ["todo-1"], actorMemberId: "member-1", expectedUpdatedAtByTodoId: ["todo-1": expected])), expectedUpdatedAt: expected)
+        do {
+            _ = try await client.apply(shift)
+            Issue.record("Expected invalid_client_time_zone to fail the shift")
+        } catch let error as TodoLifecycleAPIError {
+            #expect(error == .invalidRequest("invalid_client_time_zone"))
+            let code = TodoRepository.operationErrorCode(for: error)
+            #expect(TodoMutationTerminalMapper.map(code) == .reject(.invalidRequest), "a refused zone is not retried")
+            let rejected = shift.withServerState(state: .rejected, attemptCount: 1, lastErrorCode: code, updatedAt: expected)
+            #expect(FamilyDataStore.terminalOperationMessage(for: rejected) == AppStrings.family("store.todo.error.invalid_request", defaultValue: "The Todo could not be saved."))
         }
     }
 }

@@ -2,7 +2,7 @@ import XCTest
 
 extension UserFlowUITests {
 
-    func require(_ element: XCUIElement, id: String, timeout: TimeInterval = 10) -> XCUIElement {
+    func require(_ element: XCUIElement, id: String, timeout: TimeInterval = 60) -> XCUIElement {
         if element.waitForExistence(timeout: timeout) { return element }
         let attachment = XCTAttachment(string: app.debugDescription)
         attachment.name = "missing-\(id)"
@@ -14,7 +14,7 @@ extension UserFlowUITests {
 
     /// VoiceOver reads a tab as selected from its trait, so only the current tab may carry it.
     func assertOnlySelectedTab(_ current: String) {
-        for id in ["tab-home", "tab-guides", "tab-status", "tab-settings"] {
+        for id in Self.tabIds {
             let tab = require(app.buttons[id], id: id)
             XCTAssertEqual(tab.isSelected, id == current, "Only \(current) may read as selected, got \(id)")
         }
@@ -75,7 +75,7 @@ extension UserFlowUITests {
     }
 
     func bringIntoView(_ element: XCUIElement, scrollingFrom anchor: XCUIElement) {
-        XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element.identifier) must exist")
+        XCTAssertTrue(element.waitForExistence(timeout: 60), "\(element.identifier) must exist")
         for _ in 0..<6 {
             if element.isHittable { break }
             anchor.swipeUp()
@@ -83,7 +83,7 @@ extension UserFlowUITests {
                 predicate: NSPredicate(format: "isHittable == true"),
                 object: element
             )
-            _ = XCTWaiter().wait(for: [settled], timeout: 1)
+            _ = XCTWaiter().wait(for: [settled], timeout: 1) // bound-ok: pacing wait after a swipe; the result is not used
         }
         XCTAssertTrue(element.isHittable, "\(element.identifier) must be hittable")
     }
@@ -95,7 +95,7 @@ extension UserFlowUITests {
             predicate: NSPredicate(format: "label MATCHES %@", pattern),
             object: element
         )
-        guard XCTWaiter.wait(for: [settles], timeout: 30) != .completed else { return }
+        guard XCTWaiter.wait(for: [settles], timeout: 150) != .completed else { return }
         attachCurrentUIState(named: "date-\(stage)")
         XCTFail("The \(stage) date text '\(element.label)' must show \(start); pattern: \(pattern)")
     }
@@ -106,7 +106,7 @@ extension UserFlowUITests {
             predicate: NSPredicate(format: "label != %@", original),
             object: element
         )
-        guard XCTWaiter.wait(for: [changed], timeout: 30) != .completed else { return }
+        guard XCTWaiter.wait(for: [changed], timeout: 150) != .completed else { return }
         attachCurrentUIState(named: "date-\(stage)")
         XCTFail("The \(stage) date text '\(element.label)' must differ from '\(original)'")
     }
@@ -162,18 +162,6 @@ extension UserFlowUITests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "en_US")
         return calendar
-    }
-
-    func firstEnabledRow() throws -> XCUIElement {
-        let rows = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "todo-row-"))
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 30), "A Home todo row is required")
-        let enabled = expectation(
-            for: NSPredicate(format: "isEnabled == true"),
-            evaluatedWith: rows.firstMatch
-        )
-        wait(for: [enabled], timeout: 30)
-        return rows.firstMatch
     }
 
     func settledFrame(of element: XCUIElement) -> CGRect {

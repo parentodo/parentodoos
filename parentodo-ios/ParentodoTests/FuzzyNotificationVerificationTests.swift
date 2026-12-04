@@ -42,7 +42,6 @@ private func fuzzyVerificationTodo(
 struct FuzzyNotificationVerificationTests {
     private func resetCoordinatorState() {
         RescheduleCoordinator.scheduledIdentifiers = []
-        RescheduleCoordinator.scheduledSignatures = [:]
         RescheduleCoordinator.processLaunchCleanupDone = false
     }
 

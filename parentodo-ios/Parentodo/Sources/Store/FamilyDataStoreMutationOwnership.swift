@@ -97,7 +97,8 @@ extension FamilyDataStore {
     func failTodoMutation(_ token: TodoRollbackToken, error: Error) {
         let ownsResult = ownsTodoMutationResult(token)
         rollbackTodoMutation(token)
-        if ownsResult { publishMutationFailure(error) }
+        // D7 r1: operation_terminal means the op was already rejected, and that rejection had its own report.
+        if ownsResult, (error as? TodoLifecycleAPIError) != .operationTerminal { publishMutationFailure(error) }
         if ownsTodoMutationResult(token) { todoMutationResultOwners.removeValue(forKey: token.todoId) }
     }
 

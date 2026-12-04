@@ -49,9 +49,12 @@ struct HomeDialogCaptureRenderTests {
 
     private var tabs: MainTabView {
         MainTabView(
-            authRepository: MockAuthRepository(),
-            familyRepository: MockFamilyRepository(),
-            userRepository: MockUserRepository()
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: MockAuthRepository(),
+                userRepository: MockUserRepository(),
+                session: MockSession()
+            ),
+            session: MockSession()
         )
     }
 
@@ -69,11 +72,10 @@ struct HomeDialogCaptureRenderTests {
         return store
     }
 
-    @Test("Archive confirm, permanent delete confirm and lifecycle error over the tab bar")
+    @Test("Archive confirm and lifecycle error over the tab bar")
     func lifecycleDialogs() throws {
         let dialogs: [(String, HomeDialog)] = [
             ("home-archive-confirm", .archive),
-            ("home-permanent-delete-confirm", .permanentDelete),
             (
                 "home-lifecycle-error",
                 .lifecycleError(
@@ -84,13 +86,6 @@ struct HomeDialogCaptureRenderTests {
         for (name, dialog) in dialogs {
             try render(tabs.dsModal(dialog.modal(dismiss: {}, confirm: {})), store: Self.loadedStore(), name: name)
         }
-    }
-
-    @Test("Guide update notice through the root dialog host")
-    func guideUpdate() throws {
-        let store = Self.loadedStore()
-        store.guideUpgradeNotice = AppStrings.home("home.alert.guide_update.title", defaultValue: "Guide Update")
-        try render(tabs, store: store, name: "home-guide-update-notice")
     }
 
     @Test("Empty Home")

@@ -42,6 +42,50 @@ struct CustomTodoCreationRequest: Sendable {
     }
 }
 
+extension CustomTodoCreationRequest {
+    /// A Custom Todo has no Guide, so a form-built request never claims one.
+    init(
+        title: String,
+        memberIds: [String],
+        subjectKind: SubjectKind,
+        window: ResolvedWindow,
+        selection: TodoDateSelection?,
+        today: String?,
+        firstWeekday: Int?
+    ) {
+        self.init(
+            title: title,
+            memberIds: memberIds,
+            subjectKind: subjectKind,
+            guideId: nil,
+            windowStart: window.windowStart,
+            windowEnd: window.windowEnd,
+            precision: window.precision,
+            dueAt: window.dueAt,
+            selection: selection,
+            today: today,
+            firstWeekday: firstWeekday
+        )
+    }
+
+    /// The exact-day Siri capture's request, built from the resolver's outcome.
+    init(title: String, capture: ExactCaptureResolver.ResolvedCapture) {
+        self.init(
+            title: title,
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: capture.window.windowStart,
+            windowEnd: capture.window.windowEnd,
+            precision: capture.window.precision,
+            dueAt: nil,
+            selection: capture.selection,
+            today: capture.today,
+            firstWeekday: capture.firstWeekday
+        )
+    }
+}
+
 extension FamilyDataStore {
 
     func createExtendedMember(label: String) async throws -> FamilyMemberInfo {

@@ -14,7 +14,7 @@
 제품 출처는 [[policies/product/service-overview]]다. 이 문서 자체도 Figma 기반 요약의 일부가
 현행 구현 검증을 거치지 않았다고 명시한다. 화면 예시를 그대로 새 기능 요구로 바꾸지 않는다.
 데이터 계약은 [[policies/domain/firestore-data-model-contract]],
-일정 계약은 [[policies/domain/fuzzy-date-algorithm]]을 먼저 확인한다.
+일정 계약은 [[policies/domain/schedule-shift-rules]]을 먼저 확인한다.
 
 | ID | 흐름 | 현재 확인한 공백 | 우선순위 |
 |---|---|---|---|
@@ -38,7 +38,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
 
 기존 근거:
 
-- `parentodo-ios/ParentodoUITests/LoginUITestBase.swift:227`
+- `parentodo-ios/ParentodoUITests/LoginUITestBase.swift`
   `verifyContentsGuidePreviewBoundary`: 미리보기 열기·취소·다시 열기·확인 후
   `contents-guide-assignment-save`와 닫기 버튼의 존재까지만 단언한다. Save를 누르지 않는다.
 - `parentodo-ios/ParentodoTests/Integration/TodoRepositoryGuideCreationIntegrationTests.swift:149`
@@ -46,7 +46,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
   실제 Repository 생성, 인증된 가족, 서버 문서와 Store의 authoritative Todo 반영,
   같은 구독 재시도 시 구독 1개·항목 수 유지와 필드 보존을 단언한다.
   동일 파일 앞쪽 `TodoRepositoryGuideCreationIntegrationTests`는 이름과 달리 구독 해제 Mock 테스트다.
-- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:205`:
+- `Views/Contents/GuideDetailView.swift` (S5에서 삭제):
   `saveGuide()`가 `store.createFromGuide`를 호출하고 성공 수·오류 상태를 표시한다.
 
 **더할 것:**
@@ -63,6 +63,8 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
 하위 테스트의 멱등성·문서 필드 단언은 유지한다. UI에는 선택→저장→표시 연결만 추가한다.
 저장 오류·재시도 메시지는 `GuideSaveState`를 사용하는 기존 테스트를 먼저 확인해 중복을 피한다.
 
+v1(S5) 폐기: 위 1-5는 온보딩 Guide 단계와 Contents 화면이 삭제되어 지금은 해당 없음. Guide 재부착 때 다시 연다.
+
 ## 3. V1 — 모호한 날짜 음성 입력
 
 **사용자 결과:** 실제 발화의 제목·기간이 손실 없이 Todo로 저장되고 Home에 나타난다.
@@ -78,7 +80,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
   서버 receipt와 Todo의 다음 달 중순 기간·제목·family 대상을 단언한다. Home 렌더링은 다루지 않는다.
 - `parentodo-ios/ParentodoTests/FuzzyCaptureDialogTests.swift:40`:
   queued/saved/failed의 결과와 문구 차이를 검증한다. 이 역시 resolver와 capture 대역을 사용한다.
-- `parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:71`:
+- `parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift`:
   실제 경로는 `resolvePlan` → `FuzzyTodoModelReader.read` → plan 변환 → 제출이다.
 - [[research/siri/siri-capture-eval-2026-11-09]]: 발화 표가 있으나 실행 기록은 미실행이다.
   과거 빌드·고정 날짜·파서라는 표현을 현재 모델 경로와 구분해야 한다.
@@ -101,7 +103,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
 ## 4. S1 — Guide 일정 밀기·당기기
 
 **이전 조사에서 바뀐 점:** “일정 편집 UI를 열지 않는다”는 판정은 이제 낡았다.
-`parentodo-ios/ParentodoUITests/UserFlowUITests.swift:98,198`은 Guide Todo의 날짜를 눌러
+`parentodo-ios/ParentodoUITests/UserFlowUITests.swift` at 670d041a, lines 98,198은 Guide Todo의 날짜를 눌러
 주 +1 → `soloRelative` 선택 → 확인 후 같은 ID·제목 유지와 날짜 문자열 변화를 단언한다.
 Custom Todo는 같은 파일에서 +1일·+1주·+1개월의 합산 기간도 확인한다.
 
@@ -112,7 +114,7 @@ Custom Todo는 같은 파일에서 +1일·+1주·+1개월의 합산 기간도 �
 - `parentodo-ios/ParentodoTests/ScheduleEditShiftExecutionTests.swift:202,257`:
   Mock Repository를 통한 coordinator 연결 예와 soloPinned의 optimistic 기간·pinned intent가 있다.
   따라서 “고정 모드 클라이언트 테스트 없음”이라는 과거 판정도 그대로 쓰면 안 된다.
-- `parentodo-ios/ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift:196,267`:
+- `parentodo-ios/ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift:199,245`:
   실제 lifecycle 경계로 Custom Todo 한 달 이동, Guide 단일 상대 이동 누적·서버 필드·재디코딩을 검증한다.
 - `parentodo-ios/ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift:29`:
   E2E라는 이름이지만 이동 쓰기는 Mock 응답과 `fixture.merge`로 구성한다.
@@ -123,7 +125,7 @@ Custom Todo는 같은 파일에서 +1일·+1주·+1개월의 합산 기간도 �
 **더할 것:**
 
 1. 기존 통합 테스트를 확장해 한 가족에 target·같은 연쇄의 successor·다른 Member·다른 Guide·
-   pinned·done Todo를 만든다. 대상 집합은 현행 일정 계약으로 먼저 확정한다.
+   pinned·done Todo를 만든다. 대상 집합은 현행 일정 계약(SR-045, SR-060~SR-064)으로 먼저 확정한다.
 2. 실제 Repository의 soloRelative/soloPinned/chain 이동을 각각 앞·뒤 방향으로 실행한다.
    정확한 기간과 intent 누적, 대상 외 행의 모든 일정 필드 불변, done·pinned 처리 계약을 단언한다.
    기존 저수준 케이스와 중복이면 새 순수 계산 테스트를 추가하지 않는다.
@@ -142,12 +144,12 @@ Custom Todo는 같은 파일에서 +1일·+1주·+1개월의 합산 기간도 �
 
 기존 근거:
 
-- `parentodo-ios/ParentodoTests/NewEditPersistenceTests.swift:64`
+- `parentodo-ios/ParentodoTests/NewEditPersistenceTests.swift:41`
   `saveBatchesMultipleChildren`: 자녀 2명의 ID를 직접 선택 상태에 넣고 Mock 호출 인자를 단언한다.
   실제 선택 컨트롤, 두 문서 저장, listener, Home은 거치지 않는다.
 - `parentodo-ios/ParentodoTests/CustomTodoCreationSubjectPersistenceTests.swift:7`:
   Member/가족 대상 필드 전달을 Mock으로 확인한다.
-- `parentodo-ios/ParentodoUITests/UserFlowUITests.swift:63,133`:
+- `parentodo-ios/ParentodoUITests/UserFlowUITests.swift:97,137`:
   Custom Todo 생성·편집·이동은 있지만 두 아이를 선택하지 않는다.
 - `functions/test/custom-todos.test.js:24,43`:
   대상별 결정적 ID와 단일 대상·중복 대상 거부를 검증한다.
@@ -175,22 +177,22 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 기존 근거:
 
 - `parentodo-ios/ParentodoTests/TodoRepositoryOverdueQueryTests.swift:9,25,46`:
-  `pending && window_end < today`, 종료일이 오늘인 경우 제외, 종료일순 정렬과 인덱스 조회 모양.
-- `parentodo-ios/ParentodoTests/Integration/TodoRepositoryIntegrationTests.swift:103`:
+  `pending && window_end < today`, 종료일이 오늘인 경우 제외(SR-015), 종료일순 정렬과 인덱스 조회 모양.
+- `parentodo-ios/ParentodoTests/Integration/TodoRepositoryIntegrationTests.swift:98`:
   서버 조회가 직접 시드한 overdue pending만 반환하는지 확인한다.
-- `parentodo-ios/ParentodoTests/RenderTests/HomeViewExtendedRenderTests.swift:115`:
+- `parentodo-ios/ParentodoTests/RenderTests/HomeViewExtendedRenderTests.swift`:
   overdue 데이터로 렌더한 이미지가 nil이 아닌지만 확인한다.
   섹션 텍스트·건수·행 위치·탭 동작의 단언은 아니다.
-- `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycle.swift:252,286`:
+- `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycle.swift:246,285`:
   현재 날짜의 overdue 조회와 Home 필터를 적용한다.
 - `parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Sections.swift:73`:
   접이식 Reschedule 섹션에 완료·일정 편집 동작을 연결한다.
-  헤더 ID는 `HomeViewComponents.swift:166`의 `home-reschedule-header`다.
+  헤더 ID는 `HomeViewComponents.swift:172`의 `home-reschedule-header`다.
 
 **더할 것:**
 
 1. 실행일 기준 어제 종료 pending 1개, 오늘 종료 pending 1개, 과거 done/archived 각 1개를 시드한다.
-   과거 Todo는 기존 데이터 fixture로 넣는다. 새 일정의 과거 입력 제한을 해제하지 않는다.
+   과거 Todo는 기존 데이터 fixture로 넣는다. 새 일정의 과거 입력 제한(SR-080, Custom Todo는 소유자 결정 Q-01)을 해제하지 않는다.
 2. 기존 UI 흐름에서 헤더 건수 1과 정확한 overdue ID를 확인하고,
    필요하면 헤더를 펴서 완료 → 수행일 저장 → 해당 섹션에서 제거를 확인한다.
 3. Undo 뒤 같은 ID가 Reschedule로 돌아오고 건수가 복원돼야 한다.
@@ -210,10 +212,10 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 - `parentodo-ios/ParentodoTests/StatusPeriodPastWindowCompletionTests.swift:53`:
   과거 창 Todo를 오늘 완료하면 Reschedule에서 빠지고, 이번 주 전체·Member·Guide 통계가
   1/1·100%가 되는 것을 Mock 저장 경로로 검증한다. 수행일 생략 시 원래 창 기준도 다룬다.
-- `parentodo-ios/Parentodo/Sources/Views/Status/StatusView.swift:5,57,93,110`:
+- `parentodo-ios/Parentodo/Sources/Views/Status/StatusView.swift` (S5에서 Guide 통계 제거):
   기본 이번 달, Store의 퍼센트·Member 통계·전체 availableGuides의 Guide 통계를 직접 사용한다.
   별도 StatusViewModel 테스트를 이 화면 연결의 증거로 세지 않는다.
-- `parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift:143`:
+- `parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift:142`:
   Status 화면의 이미지 생성 테스트이며 실제 수치·칩 조작 검증과 구분한다.
 
 **더할 것:**
@@ -251,7 +253,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
   실제 생성 후 `ProjectionFixtureSupport.patch`로 해제 상태를 직접 만들고 재생성한다.
   구독 1개, 누락 Todo 보충, v2 버전 유지의 단언이 있다.
   앱 해제 operation의 실제 실행은 이 테스트가 증명하지 않는다.
-- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:45`:
+- `Views/Contents/GuideDetailView.swift` (S5에서 삭제):
   활성 구독이 없는 자녀를 다시 선택하는 화면 경계다.
 
 **더할 것:**
@@ -287,7 +289,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 - `functions/test/dmv2-emulator.integration.test.js`:
   서버 적용·재실행·제거 항목·재도입·청크 finalization의 기존 테스트가 있다.
   다음 세션은 이 파일의 관련 테스트를 재사용하고 앱 연결만 별도로 보강한다.
-- `functions/src/index-notifications.js:135`:
+- `functions/src/index-notifications.js:150`:
   `guideUpdatedHandler`는 critical이고 버전이 증가할 때만 적용 함수를 호출한다.
   dev/prod 등록은 있지만, 같은 파일의 에뮬레이터 전용 등록에는 Member 트리거만 있다.
   적용 함수를 직접 호출한 테스트는 이 이벤트 경로를 증명하지 않는다.

@@ -75,8 +75,8 @@ test("lowering the language mode fails, in a setting, a flag, another project fi
   assert.match(swift5.stderr, /CONFIG:SWIFT6_REQUIRED: SWIFT_VERSION is 5\.0 at parentodo-ios\/project\.yml:3\. Fix: set SWIFT_VERSION: "6\.0"/);
   const flag = run(["--all"], { PROJECT_CONFIG_ROOT: tree('settings:\n  base:\n    SWIFT_VERSION: "6.0"\n    OTHER_SWIFT_FLAGS: "-swift-version 5"') });
   assert.match(flag.stderr, /CONFIG:SWIFT6_REQUIRED: a compiler flag sets the Swift language mode at parentodo-ios\/project\.yml:4\./);
-  const ci = run(["--all"], { PROJECT_CONFIG_ROOT: tree('settings:\n  base:\n    SWIFT_VERSION: "6.0"', { "project.xcode-cloud.yml": "targets:\n  Parentodo:\n    settings:\n      base:\n        SWIFT_VERSION: 5" }) });
-  assert.match(ci.stderr, /SWIFT_VERSION is 5 at parentodo-ios\/project\.xcode-cloud\.yml:5\./);
+  const ci = run(["--all"], { PROJECT_CONFIG_ROOT: tree('settings:\n  base:\n    SWIFT_VERSION: "6.0"', { "project.extra.yml": "targets:\n  Parentodo:\n    settings:\n      base:\n        SWIFT_VERSION: 5" }) });
+  assert.match(ci.stderr, /SWIFT_VERSION is 5 at parentodo-ios\/project\.extra\.yml:5\./);
   const missing = run(["--all"], { PROJECT_CONFIG_ROOT: tree("settings:\n  base:\n    FUSE_BUILD_SCRIPT_PHASES: YES") });
   assert.match(missing.stderr, /no SWIFT_VERSION at parentodo-ios\/project\.yml:1\. Fix: add SWIFT_VERSION: "6\.0"/);
 });

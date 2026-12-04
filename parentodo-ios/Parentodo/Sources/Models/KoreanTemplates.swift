@@ -61,6 +61,11 @@ struct Guide: Identifiable, Codable, Sendable {
         LocalizedTextResolver.resolve(localizedSubtitle, fallback: subtitle, locale: locale)
     }
 
+    /// The order every Guide surface lists the items in.
+    var orderedItems: [GuideItem] {
+        items.sorted { $0.sortOrder < $1.sortOrder }
+    }
+
     func isApplicable(to child: Child) -> Bool {
         switch anchorType {
         case .dueDate:
@@ -147,54 +152,39 @@ enum GuideLoader {
         Locale.current.region?.identifier ?? "US"
     }
 
+    /// The bundled guides, decoded once per process: the bundle cannot change while the app runs, and every
+    /// FamilyDataStore init and session reset asks for them. A file that is missing or does not decode is absent.
+    private static let bundledGuides: [String: Guide] = {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        var guides: [String: Guide] = [:]
+        for name in templateFileNames {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "json") else { continue }
+            do {
+                guides[name] = try decoder.decode(Guide.self, from: Data(contentsOf: url))
+            } catch {
+                CrashLogger.debugLog("[GuideLoader] Failed to decode \(url.lastPathComponent): \(error)")
+            }
+        }
+        return guides
+    }()
+
     /// Load all guides from bundled JSON files, filtered by device locale.
     static func loadAll(region: String = currentRegion) -> [Guide] {
         let filtered = templateFileNames.filter { name in
             guard let prefix = name.split(separator: "_").first.map(String.init) else { return false }
             return prefixToRegion[prefix] == region
         }
-
-        let files = filtered.compactMap { name in
-            Bundle.main.url(forResource: name, withExtension: "json")
-        }
-
-        if files.isEmpty {
+        let guides = filtered.compactMap { bundledGuides[$0] }
+        if guides.isEmpty {
             CrashLogger.debugLog("[GuideLoader] No guides for region \(region)")
-            return []
         }
-
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-
-        return files.compactMap { url in
-            do {
-                let data = try Data(contentsOf: url)
-                return try decoder.decode(Guide.self, from: data)
-            } catch {
-                CrashLogger.debugLog("[GuideLoader] Failed to decode \(url.lastPathComponent): \(error)")
-                return nil
-            }
-        }.sorted { $0.id < $1.id }
+        return guides.sorted { $0.id < $1.id }
     }
 
     /// Load ALL guides regardless of locale (for testing/validation).
     static func loadAllUnfiltered() -> [Guide] {
-        let files = templateFileNames.compactMap { name in
-            Bundle.main.url(forResource: name, withExtension: "json")
-        }
-
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-
-        return files.compactMap { url in
-            do {
-                let data = try Data(contentsOf: url)
-                return try decoder.decode(Guide.self, from: data)
-            } catch {
-                CrashLogger.debugLog("[GuideLoader] Failed to decode \(url.lastPathComponent): \(error)")
-                return nil
-            }
-        }.sorted { $0.id < $1.id }
+        bundledGuides.values.sorted { $0.id < $1.id }
     }
 
     /// Load a specific template by ID (ignores locale filter)

@@ -1,7 +1,7 @@
 # 소프트웨어 아키텍처
 
 > iOS 앱의 기술 아키텍처, 데이터 접근 패턴, 인프라 제약사항.
-> 데이터 모델은 현재 소스·테스트와 [`현행 데이터 계약`](../domain/data-model-decisions.integration-test-v2.md), [`Firestore 구현 참조`](../domain/firestore-data-model-contract.md)를 함께 확인한다. [`data-model-decisions.md`](../../data-model-decisions.md)는 호환용 원본 결정 로그이며 현행 계약보다 우선하지 않는다. [`parentodo-master-document.md`](../../archive/data-model/legacy/parentodo-master-document.md)는 역사 기록이다.
+> 데이터 모델은 현재 소스·테스트와 [`일정 규칙 카탈로그`](../domain/schedule-shift-rules.md), [`Firestore 구현 참조`](../domain/firestore-data-model-contract.md)를 함께 확인한다. [`data-model-decisions.md`](../../data-model-decisions.md)는 호환용 원본 결정 로그이며 현행 계약보다 우선하지 않는다. [`parentodo-master-document.md`](../../archive/data-model/legacy/parentodo-master-document.md)는 역사 기록이다.
 > 2026-11-02에는 문서 권위 표현만 정정했다. 나머지 아키텍처 전체를 실행 검증한 것은 아니다. [이전 원문](../../archive/superseded/2026-11-02/policies/architecture/software-architecture.md)을 보존한다.
 
 ## Firestore 접근 패턴
@@ -81,7 +81,7 @@ Apple Sign-In nonce를 `@State`에 저장하면 안 됨. `onRequest` 콜백에�
 
 ## 초대 플로우 타이밍
 
-현재 초대 토큰 전달은 Universal Link / 커스텀 URL과 6자리 코드 fallback만 사용한다. `UIPasteboard`/클립보드 기반 deferred deep link는 App Store Required Reasons API 리스크 때문에 금지되어 있으며, `ForbiddenAPIsTests.noPasteboardReferencesInSources`가 `Sources/` 내 재도입을 차단한다.
+현재 초대 토큰 전달은 Universal Link / 커스텀 URL과 6자리 코드 fallback만 사용한다. `UIPasteboard`/클립보드 기반 deferred deep link는 App Store Required Reasons API 리스크 때문에 금지되어 있으며, 커밋 훅 검사 `scripts/verify/check-ios-source-scans.js`의 `PASTEBOARD` 규칙이 `Sources/` 내 재도입을 차단한다.
 
 주의:
 

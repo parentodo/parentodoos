@@ -5,9 +5,8 @@ extension HomeView {
         !isActive || notificationInbox.hasActivePresentation || showNewTodo || showFilter
             || scheduleEditTodo != nil || pendingCompletionTodo != nil || showArchivedTodos
             || notificationViewModel.sheetIsPresented
-            || lifecycleViewModel.isPermanentDeleteConfirmationPresented
             || lifecycleViewModel.isArchiveConfirmationPresented
-            || lifecycleViewModel.errorMessage != nil || store.guideUpgradeNotice != nil
+            || lifecycleViewModel.errorMessage != nil
     }
 
     var notificationDeliveryKey: HomeNotificationDeliveryKey {
@@ -77,11 +76,11 @@ extension HomeView {
         content.sheet(item: $pendingCompletionTodo, onDismiss: retryNotificationDelivery) { todo in
             TodoCompletionDateSheet(
                 todoTitle: store.displayTitle(for: todo),
+                store: store,
                 onCancel: { pendingCompletionTodo = nil },
                 onSave: { occurredOn in
                     pendingCompletionTodo = nil
-                    if store.todos.first(where: { $0.id == todo.id })?.status == .pending {
-                        store.toggleTodo(todo.id, occurredOn: occurredOn)
+                    if store.completePendingTodo(todoId: todo.id, occurredOn: occurredOn) {
                         showCompletionUndo(for: todo)
                     }
                 }

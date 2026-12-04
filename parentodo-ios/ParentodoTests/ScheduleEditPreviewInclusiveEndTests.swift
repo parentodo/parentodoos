@@ -24,7 +24,8 @@ struct ScheduleEditPreviewInclusiveEndTests {
     @Test(
         "a Custom Todo moved by a month previews the end it saves, its day span kept",
         arguments: [
-            ("2027-02-01", "2027-02-28", "2027-03-28"),
+            ("2027-02-01", "2027-02-28", "2027-03-31"),
+            ("2027-02-01", "2027-02-27", "2027-03-27"),
             ("2027-01-30", "2027-01-31", "2027-03-01")
         ]
     )

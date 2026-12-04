@@ -9,9 +9,14 @@ struct OnboardingFlowViewExtendedRenderTests {
 
     @MainActor
     private func makeView() -> some View {
-        let user = MockUserRepository()
-        let family = MockFamilyRepository()
-        return OnboardingFlowView(userRepository: user, familyRepository: family, familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()))
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
+        return OnboardingFlowView(
+            onboardingService: FamilyOnboardingService(
+                familyRepository: MockFamilyRepository(),
+                userRepository: MockUserRepository(),
+                store: store
+            )
+        )
     }
 
     @Test("renders default onboarding")
@@ -22,10 +27,13 @@ struct OnboardingFlowViewExtendedRenderTests {
 
     @Test("renders with invite token")
     @MainActor func renderWithInvite() {
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
         let view = OnboardingFlowView(
-            userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository(),
-            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
+            onboardingService: FamilyOnboardingService(
+                familyRepository: MockFamilyRepository(),
+                userRepository: MockUserRepository(),
+                store: store
+            ),
             inviteToken: "test-token",
             inviteFamilyId: "test-fam"
         )
@@ -54,34 +62,13 @@ struct OnboardingScreenRenderTests {
     @MainActor func renderChildProfileValidation() {
         let state = OnboardingState()
         state.selectChildCount(1, isTwins: false)
-        var view = ChildProfileView(state: state, onBack: {})
+        var view = ChildProfileView(state: state, onBack: {}, onComplete: {})
         view.attemptedSubmit = true
 
         let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
-    @Test("renders guide selection screen")
-    @MainActor func renderGuideSelection() {
-        let state = OnboardingState()
-        state.selectChildCount(1, isTwins: false)
-        state.children = [
-            Child(
-                name: "Avery",
-                birthday: "2024/01/15",
-                gender: .unknown,
-                avatarStyle: .baby
-            )
-        ]
-
-        let view = GuideSelectionView(
-            state: state,
-            onBack: {},
-            onComplete: {}
-        )
-        let image = RenderTestHelpers.renderHierarchy(view)
-        #expect(image != nil)
-    }
 }
 
 // MARK: - NewEditView Extended Render Tests

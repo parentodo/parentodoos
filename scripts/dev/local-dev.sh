@@ -22,6 +22,7 @@ log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
 
 # shellcheck source=scripts/dev/emulator-lib.sh
 source "$SCRIPT_DIR/emulator-lib.sh"
+source "$REPO_DIR/scripts/build/lib/m4-simulator.sh"
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
@@ -36,6 +37,13 @@ while [[ $# -gt 0 ]]; do
     *) echo "$LOG_PREFIX Unknown option '$1'" >&2; exit 1 ;;
   esac
 done
+
+# The M4 runs only on the iPhone Duo (lib/m4-simulator.sh); elsewhere PARENTODO_SIMULATOR_ID, else an iPhone 17 Pro.
+# Resolved before the emulators start, so a refused simulator starts nothing.
+SIM_ID=""
+if [ "$EMULATORS_ONLY" = false ]; then
+  SIM_ID="$(m4_simulator local-dev "${PARENTODO_SIMULATOR_ID:-}")" || exit 2
+fi
 
 trap cleanup_emulators EXIT SIGINT SIGTERM
 
@@ -70,6 +78,11 @@ if [ "$EMULATORS_ONLY" = true ]; then
 fi
 
 # ── Step 4: Build iOS app ────────────────────────────────────────────────────
+if [ -n "$SIM_ID" ]; then
+  SIM_DESTINATION="platform=iOS Simulator,id=$SIM_ID"
+else
+  SIM_DESTINATION="platform=iOS Simulator,name=iPhone 17 Pro"
+fi
 if [ "$SKIP_BUILD" = false ]; then
   log "Regenerating Xcode project..."
   (cd "$IOS_DIR" && xcodegen generate 2>&1)
@@ -80,7 +93,7 @@ if [ "$SKIP_BUILD" = false ]; then
     -project "$IOS_DIR/Parentodo.xcodeproj" \
     -scheme Parentodo \
     -sdk iphonesimulator \
-    -destination "platform=iOS Simulator,name=iPhone 17 Pro" \
+    -destination "$SIM_DESTINATION" \
     -configuration Debug \
     CODE_SIGN_IDENTITY=- \
     -quiet \
@@ -92,15 +105,15 @@ fi
 
 # ── Step 5: Install and launch with --useEmulators flag ──────────────────────
 # Pick the most recently modified .app to avoid stale DerivedData copies
-APP_PATH=$(ls -td ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app 2>/dev/null | head -1)
+APP_PATH=$(ls -td ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app 2>/dev/null | sed -n 1p)
 
 if [ -z "$APP_PATH" ]; then
   log "ERROR: Could not find Parentodo.app in DerivedData"
   exit 1
 fi
 
-log "Booting iPhone 17 Pro simulator..."
-xcrun simctl boot "iPhone 17 Pro" 2>/dev/null || true
+log "Booting simulator ${SIM_ID:-iPhone 17 Pro}..."
+xcrun simctl boot "${SIM_ID:-iPhone 17 Pro}" 2>/dev/null || true
 open_simulator_gui() {
   bash "$SCRIPT_DIR/../build/open-simulator-gui.sh" >/dev/null && return 0
   log "WARN: no DeviceHub.app or Simulator.app; the app is still running headless-safe via simctl"
@@ -110,11 +123,11 @@ open_simulator_gui() {
 open_simulator_gui
 
 log "Installing app..."
-xcrun simctl terminate booted com.2pac.parentodo.dev 2>/dev/null || true
-xcrun simctl install booted "$APP_PATH"
+xcrun simctl terminate "${SIM_ID:-booted}" com.2pac.parentodo.dev 2>/dev/null || true
+xcrun simctl install "${SIM_ID:-booted}" "$APP_PATH"
 
 log "Launching app with --useEmulators..."
-xcrun simctl launch booted com.2pac.parentodo.dev --useEmulators
+xcrun simctl launch "${SIM_ID:-booted}" com.2pac.parentodo.dev --useEmulators
 
 log "App running with Firebase Emulators."
 log "  Auth emulator:      http://127.0.0.1:$EMU_AUTH_PORT"

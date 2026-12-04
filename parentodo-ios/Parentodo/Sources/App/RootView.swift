@@ -1,15 +1,14 @@
 import SwiftUI
-import AppTrackingTransparency
 
 struct RootView: View {
     @Environment(AppState.self) private var appState
     @Environment(FamilyDataStore.self) private var familyDataStore
+    @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
 
-    let authRepository: AuthRepositoryProtocol
-    let userRepository: UserRepositoryProtocol
-    let familyRepository: FamilyRepositoryProtocol
-    let geoRepository: GeoRepositoryProtocol
-    @State private var loginViewModel: LoginViewModel?
+    let accountDeletionServiceFactory: AccountDeletionServiceFactory
+    let loginViewModel: LoginViewModel
+    let familyOnboardingService: FamilyOnboardingService
+    let session: SessionSigningOut
     @State private var hasCheckedSession = false
     @State private var resolvedInvite: Invite?
     @State private var joinInviteError: String?
@@ -28,32 +27,21 @@ struct RootView: View {
                 StartView()
                     .analyticsScreen(.start)
             case .login:
-                if let vm = loginViewModel {
-                    LoginView(viewModel: vm, authRepository: authRepository)
-                        .analyticsScreen(.login)
-                }
+                LoginView(viewModel: loginViewModel)
+                    .analyticsScreen(.login)
             case .onboarding:
                 OnboardingFlowView(
-                    userRepository: userRepository,
-                    familyRepository: familyRepository,
-                    familyDataStore: familyDataStore,
+                    onboardingService: familyOnboardingService,
                     inviteToken: resolvedInvite?.token,
                     inviteFamilyId: resolvedInvite?.familyId
                 )
             case .tutorial:
                 TutorialView()
                     .analyticsScreen(.tutorial)
-            case .att:
-                ATTPromptView(
-                    userRepository: userRepository,
-                    uid: appState.currentUserUID ?? ""
-                )
-                .analyticsScreen(.att)
             case .main:
                 MainTabView(
-                    authRepository: authRepository,
-                    familyRepository: familyRepository,
-                    userRepository: userRepository
+                    accountDeletionServiceFactory: accountDeletionServiceFactory,
+                    session: session
                 )
             }
         }
@@ -62,13 +50,8 @@ struct RootView: View {
             value: appState.currentFlow
         )
         .onChange(of: appState.currentFlow) { old, new in
-            // Only reset on logout (from .main to .login)
+            // Only reset on logout (from .main to .login). The sign-out already replaced the login view model.
             if old == .main && new == .login {
-                loginViewModel = LoginViewModel(
-                    authRepository: authRepository,
-                    userRepository: userRepository,
-                    geoRepository: geoRepository
-                )
                 resolvedInvite = nil
                 hasCheckedSession = true
             }
@@ -93,21 +76,15 @@ struct RootView: View {
             guard !hasCheckedSession else { return }
             hasCheckedSession = true
 
-            let vm = LoginViewModel(
-                authRepository: authRepository,
-                userRepository: userRepository,
-                geoRepository: geoRepository
-            )
-            loginViewModel = vm
-
-            if let result = await vm.checkExistingSession() {
+            if let result = await loginViewModel.checkExistingSession() {
+                rescheduleCoordinator.launchSessionChecked(.validSession)
                 guard !Task.isCancelled else { return }
                 appState.currentUserUID = result.uid
 
                 // Resolve pending invite if present
                 await resolveInviteIfNeeded()
 
-                let onboarded = await userRepository.checkOnboarded(uid: result.uid)
+                let onboarded = await loginViewModel.signIn.isOnboarded(uid: result.uid)
                 guard !Task.isCancelled else { return }
                 if onboarded {
                     if resolvedInvite != nil {
@@ -118,22 +95,25 @@ struct RootView: View {
                             defaultValue: "You are already in a family."
                         )
                     }
-                    if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
-                        appState.currentFlow = .att
-                    } else {
-                        appState.currentFlow = .main
-                    }
+                    appState.currentFlow = .main
                 } else {
                     appState.currentFlow = .onboarding
                 }
+            } else {
+                // Owner Q2/Q10: the explicit "no valid session" result, not the start screen, clears the queue.
+                rescheduleCoordinator.launchSessionChecked(.noValidSession)
             }
         }
         .onChange(of: appState.pendingInviteToken) {
             Task { await resolveInviteIfNeeded() }
         }
         .onChange(of: appState.pendingMagicLinkURL) { _, url in
-            guard url != nil, appState.currentFlow == .main else { return }
+            guard let url, appState.currentFlow == .main else { return }
             appState.pendingMagicLinkURL = nil
+            if PreferenceStore.accountDeletionReauthPending() {
+                appState.accountDeletionReauthLink = url
+                return
+            }
             inviteNotice = AppStrings.common(
                 "app.magic_link.already_signed_in",
                 defaultValue: "You are already signed in on this device."
@@ -141,6 +121,24 @@ struct RootView: View {
         }
         .dsModal(presentedInviteErrorModal)
         .dsModal(presentedInviteNoticeModal)
+        .dsModal(presentedAccountDeletionNoticeModal)
+        .dsModal(presentedSignInNoticeModal)
+    }
+
+    private var presentedSignInNoticeModal: DSModal<EmptyView>? {
+        appState.signInNotice.map { message in
+            Self.modal(
+                title: AppStrings.auth("auth.sign_in.notice.title", defaultValue: "Couldn't sign in"),
+                message: message,
+                identifier: "root-sign-in-notice-ok"
+            ) { appState.signInNotice = nil }
+        }
+    }
+
+    private var presentedAccountDeletionNoticeModal: DSModal<EmptyView>? {
+        appState.accountDeletionNotice.map { notice in
+            Self.accountDeletionNoticeModal(message: notice.message) { appState.accountDeletionNotice = nil }
+        }
     }
 
     private var presentedInviteErrorModal: DSModal<EmptyView>? {
@@ -164,7 +162,7 @@ struct RootView: View {
         guard resolvedInvite == nil else { return }
         CrashLogger.debugLog("[Invite] resolving token=\(token)")
         do {
-            let invite = try await familyRepository.lookupInvite(token: token)
+            let invite = try await familyOnboardingService.lookupInvite(token: token)
             guard appState.pendingInviteToken == token else { return }
             if let invite {
                 CrashLogger.debugLog("[Invite] resolved familyId=\(invite.familyId)")
@@ -208,6 +206,18 @@ extension RootView {
             title: AppStrings.common("app.invite.notice.title", defaultValue: "Invite"),
             message: message,
             identifier: "root-invite-notice-ok",
+            dismiss: dismiss
+        )
+    }
+
+    static func accountDeletionNoticeModal(
+        message: String,
+        dismiss: @escaping @MainActor () -> Void
+    ) -> DSModal<EmptyView> {
+        modal(
+            title: AppStrings.settings("settings.account_deletion.notice.title", defaultValue: "Account deletion"),
+            message: message,
+            identifier: "root-account-deletion-notice-ok",
             dismiss: dismiss
         )
     }

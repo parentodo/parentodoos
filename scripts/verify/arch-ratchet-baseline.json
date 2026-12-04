@@ -164,33 +164,13 @@
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
-      "ViewModels/NewEditViewModel+DateSelection.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
       "ViewModels/NewEditViewModel.swift": {
         "count": 2,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "ViewModels/OnboardingFlowViewModel.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "Views/Contents/GuideChildSelectionView.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "Views/Contents/GuideDetailView.swift": {
-        "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
       }
     },
     "NO_NOW_FALLBACK": {
       "Models/ScheduleResolver+Resolution.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). The nil case falls back to today; handle nil or take today from an injected AppClock, then lower this count."
-      },
-      "ViewModels/OnboardingFlowViewModel.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). The nil case falls back to today; handle nil or take today from an injected AppClock, then lower this count."
       },
@@ -205,7 +185,7 @@
     },
     "NO_RAW_ERROR_TEXT": {
       "ViewModels/LoginViewModel.swift": {
-        "count": 7,
+        "count": 4,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
       "ViewModels/NewEditViewModel+Saving.swift": {
@@ -217,7 +197,7 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
       "ViewModels/ScheduleEditViewModel+Execution.swift": {
-        "count": 3,
+        "count": 2,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
       "ViewModels/ScheduleEditViewModel+Selection.swift": {
@@ -225,10 +205,6 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
       "ViewModels/SettingViewModel.swift": {
-        "count": 3,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
-      },
-      "ViewModels/TodoLifecycleViewModel+PermanentDelete.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
@@ -236,16 +212,8 @@
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
-      "ViewModels/TodoLifecycleViewModel.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
-      },
       "Views/Auth/LoginView.swift": {
         "count": 2,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
-      },
-      "Views/Contents/GuideDetailView.swift": {
-        "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       }
     },
@@ -254,15 +222,7 @@
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
-      "App/CaptureExactTodoToolIntent.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
       "App/CaptureFuzzyTodoIntent.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "App/RescheduleCoordinator+Scheduling.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
@@ -298,10 +258,6 @@
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
-      "Repositories/TodoRepositoryOperationTransactions.swift": {
-        "count": 2,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
       "Store/FamilyDataStore+TodoToggle.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
@@ -311,7 +267,7 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
       "Store/FamilyDataStoreActor.swift": {
-        "count": 2,
+        "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
       "Store/FamilyDataStoreLifecycle.swift": {
@@ -320,14 +276,6 @@
       },
       "Store/FamilyDataStoreLifecycleGuideMember.swift": {
         "count": 6,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "Store/FamilyDataStoreScheduleShift.swift": {
-        "count": 2,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "ViewModels/NewEditViewModel+DateSelection.swift": {
-        "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
       "ViewModels/NewEditViewModel.swift": {
@@ -342,20 +290,8 @@
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
-      "Views/Contents/GuideChildSelectionView.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "Views/Contents/GuideDetailView.swift": {
-        "count": 2,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
       "Views/Main/ScheduleEditComponents.swift": {
         "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
-      "Views/Main/TodoCompletionDateSheet.swift": {
-        "count": 2,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
       "Views/NewEdit/NewEditView.swift": {
@@ -430,10 +366,6 @@
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
       },
-      "App/CaptureExactTodoToolIntent.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
-      },
       "App/CaptureFuzzyTodoIntent.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
@@ -461,17 +393,8 @@
       "Repositories/FamilyDeletionLifecycle+Feature.swift": {
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
-      },
-      "Views/Main/TodoCompletionDateSheet.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
       }
     },
-    "VIEW_NO_SWALLOWED_ASYNC_ERROR": {
-      "Views/Auth/ATTPromptView.swift": {
-        "count": 1,
-        "reason": "ATT status upload is best effort: the flow must move on to main whether the write lands or not. Move it into a ViewModel that records the failure, then delete this entry."
-      }
-    }
+    "VIEW_NO_SWALLOWED_ASYNC_ERROR": {}
   }
 }

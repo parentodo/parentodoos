@@ -7,6 +7,21 @@ struct TodoDetailsWindow: Sendable, Equatable {
     let precision: Precision
     /// Kept for a day window so the document cannot keep a due time on another day.
     let dueAt: Date?
+    /// The civil today the form checked this window against (SR-074).
+    let today: String
+}
+
+extension TodoDetailsWindow {
+    /// The edit's window from the resolved chip selection, so the form never reads the window fields.
+    init(window: ResolvedWindow, today: String) {
+        self.init(
+            start: window.windowStart,
+            end: window.windowEnd,
+            precision: window.precision,
+            dueAt: window.dueAt,
+            today: today
+        )
+    }
 }
 
 struct TodoDetailsSubject: Sendable, Equatable {
@@ -129,14 +144,32 @@ extension TodoRepository {
         return fields
     }
 
+    /// SR-072/SR-074 (Q-01): the stored document decides what counts as a change, so an edit from
+    /// a stale form is checked against the window it would replace (`DateSelection.refusesWindow`).
+    nonisolated static func refusesPastWindow(_ window: TodoDetailsWindow?, stored: [String: Any]) -> Bool {
+        guard let window else { return false }
+        return DateSelection.refusesWindow(
+            DateSelection.WindowKey(start: window.start, end: window.end, precision: window.precision.rawValue),
+            stored: DateSelection.WindowKey(
+                start: stored["window_start"] as? String,
+                end: stored["window_end"] as? String,
+                precision: stored["precision"] as? String
+            ),
+            today: window.today
+        )
+    }
+
     nonisolated static func makeTodoDetailsTransactionBlock(
         todoRef: DocumentReference,
         edit: TodoDetailsEdit
     ) -> (Transaction, NSErrorPointer) -> sending Any? {
         { [todoRef, edit] transaction, errorPointer in
             do {
-                guard try transaction.getDocument(todoRef).data() != nil else {
+                guard let stored = try transaction.getDocument(todoRef).data() else {
                     throw TodoClientLifecycleTransactionError.notFound
+                }
+                if refusesPastWindow(edit.window, stored: stored) {
+                    throw TodoClientLifecycleTransactionError.windowEndsBeforeToday
                 }
                 transaction.updateData(
                     todoDetailsFields(

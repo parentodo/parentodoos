@@ -13,6 +13,14 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-ports.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-rules.sh"
 # shellcheck source=scripts/dev/emulator-probe.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-probe.sh"
+# shellcheck source=emulator-discovery-timeout.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-discovery-timeout.sh"
+# shellcheck source=scripts/dev/emulator-lock.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-lock.sh"
+# shellcheck source=scripts/build/lib/functions-deps.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/../build/lib/functions-deps.sh"
+# shellcheck source=scripts/verify/lib/emulator-lease.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/../verify/lib/emulator-lease.sh"
 EMU_SLUG=""
 EMU_PORT_OFFSET=0
 EMU_STATE_DIR=""
@@ -28,6 +36,10 @@ EMU_AUTH_PORT=9099
 EMU_FIRESTORE_PORT=8080
 EMU_FUNCTIONS_PORT=5001
 OLD_PID_FILE="/tmp/parentodo-emulators.pid"  # legacy cleanup
+# Stall check instead of a wall-clock bound (owner order 2026-11-26): a start is waited for as long as the
+# last line of the suite's log keeps changing, and fails only after this many seconds with no new last line. A 60 s bound failed the
+# merge gate at load 35 while the functions emulator was still loading (a normal start takes about 54 s).
+EMU_STALL_SECONDS="${PARENTODO_EMULATOR_STALL_SECONDS:-600}"
 
 _EMU_I_STARTED=false
 _EMU_SCOPE_READY=false
@@ -152,33 +164,6 @@ emulators_running() {
   return 0
 }
 
-acquire_emulator_lock() {
-  local i holder
-  for i in $(seq 1 90); do
-    if mkdir "$EMU_LOCK_DIR" 2>/dev/null; then
-      echo "$$" > "$EMU_LOCK_DIR/holder"
-      return 0
-    fi
-    # Check if holder PID is dead — break stale lock and retry
-    holder=""
-    if [ -f "$EMU_LOCK_DIR/holder" ]; then
-      holder=$(cat "$EMU_LOCK_DIR/holder" 2>/dev/null || true)
-    fi
-    if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-      _emu_log "Breaking stale emulator lock (holder PID $holder is dead)"
-      rm -rf "$EMU_LOCK_DIR"
-      continue
-    fi
-    sleep 1
-  done
-  _emu_log "ERROR: Could not acquire emulator lock after 90s"
-  return 1
-}
-
-release_emulator_lock() {
-  rm -rf "$EMU_LOCK_DIR"
-}
-
 clean_stale_emulator_state() {
   if [ -f "$EMU_PID_FILE" ]; then
     local pid
@@ -209,18 +194,18 @@ require_live_lease() {
 }
 
 _emu_ensure_function_deps() {
-  local repo_dir="$1" main_repo
+  local repo_dir="$1" main_repo modules="$1/functions/node_modules"
   [ -d "$repo_dir/functions" ] || return 0
-  if [ -e "$repo_dir/functions/node_modules" ] || [ -L "$repo_dir/functions/node_modules" ]; then
-    return 0
-  fi
-  main_repo=$(git -C "$repo_dir" worktree list --porcelain 2>/dev/null | awk '/^worktree /{print $2; exit}')
-  if [ -n "$main_repo" ] && [ -d "$main_repo/functions/node_modules" ]; then
-    ln -sfn "$main_repo/functions/node_modules" "$repo_dir/functions/node_modules" 2>/dev/null || true
+  functions_deps_installed "$modules" && return 0
+  main_repo=$(git -C "$repo_dir" worktree list --porcelain 2>/dev/null | awk '/^worktree / && !found { print $2; found = 1 }')
+  # Only a link or an empty folder is replaced; a folder with files is someone's install and stays.
+  if [ -n "$main_repo" ] && functions_deps_installed "$main_repo/functions/node_modules" \
+     && { [ -L "$modules" ] || [ ! -e "$modules" ] || rmdir "$modules" 2>/dev/null; }; then
+    ln -sfn "$main_repo/functions/node_modules" "$modules"
     _emu_log "Linked functions/node_modules from $main_repo"
     return 0
   fi
-  _emu_log "WARNING: functions/node_modules missing — run npm ci in $repo_dir/functions"
+  _emu_log "WARNING: $FUNCTIONS_DEPS_MISSING"
   return 0
 }
 
@@ -254,7 +239,7 @@ stop_emulator_pid() {
   emulator_pid_is_owned "$pid" "$expected_repo" || return 1
 
   kill "$pid" 2>/dev/null || true
-  for waited in $(seq 1 10); do
+  for waited in $(seq 1 50); do
     if ! kill -0 "$pid" 2>/dev/null; then
       wait "$pid" 2>/dev/null || true
       return 0
@@ -284,9 +269,26 @@ clean_stale_emulator_ports() {
   fi
 }
 
+# Takes the machine-wide lease of this start's port offset, the lease the functions and rules suites take too. A
+# worktree on the default offset 0 by its own choice moves to its hashed offset when another run leases 0; any other
+# offset is refused at once, as an occupied port is.
+_emu_take_port_lease() {
+  local label="local emulators ($EMU_SLUG)"
+  emulator_lease_try "$EMU_PORT_OFFSET" "$label" && return 0
+  if [ -z "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ] && [ "$EMU_SLUG" != "parentodoos" ] && [ "$EMU_PORT_OFFSET" -eq 0 ]; then
+    EMU_PORT_OFFSET=$(_emu_port_offset "$EMU_SLUG")
+    _emu_apply_ports
+    _emu_log "Port offset 0 is leased by another run; using offset $EMU_PORT_OFFSET"
+    emulator_lease_try "$EMU_PORT_OFFSET" "$label" && return 0
+  fi
+  _emu_log "ERROR: Refusing to start: port offset $EMU_PORT_OFFSET is leased by another run on this Mac ($(cat "$(emulator_lease_path "$EMU_PORT_OFFSET")" 2>/dev/null || true)). Retry once it ends."
+  return 1
+}
+
 start_or_reuse_emulators() {
   local repo_dir="$1"
   local canonical_repo config_identity
+  _emu_check_stall_seconds || return 1
   canonical_repo=$(_emu_canonical_repo_path "$repo_dir") || return 1
   _emu_init_scope "$canonical_repo"
   require_live_lease || return 1
@@ -364,13 +366,19 @@ start_or_reuse_emulators() {
     fi
     rm -f "$EMU_PID_FILE" "$EMU_OWNER_FILE" "$EMU_REPO_FILE" "$EMU_CONFIG_FILE"
   fi
+  if ! _emu_take_port_lease; then
+    release_emulator_lock
+    return 1
+  fi
   if ! clean_stale_emulator_ports; then
+    emulator_lease_drop
     release_emulator_lock
     return 1
   fi
 
   if ! _emu_write_config "$canonical_repo"; then
     _emu_log "ERROR: Could not write the per-worktree emulator config"
+    emulator_lease_drop
     release_emulator_lock
     return 1
   fi
@@ -380,8 +388,10 @@ start_or_reuse_emulators() {
   _emu_ensure_function_deps "$canonical_repo"
 
   _emu_log "Starting Firebase emulators..."
-  (cd "$canonical_repo" && exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 --config "$EMU_FIREBASE_CONFIG" > "$EMU_LOG_FILE" 2>&1) &
+  (cd "$canonical_repo" && FUNCTIONS_DISCOVERY_TIMEOUT="$(emulator_functions_discovery_timeout)" exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 --config "$EMU_FIREBASE_CONFIG" > "$EMU_LOG_FILE" 2>&1) &
   local emu_pid=$!
+  # firebase holds the lease from here; local-build's later children must not.
+  emulator_lease_drop
   printf '%s\n' "$EMU_PORT_OFFSET" > "$EMU_STATE_DIR/offset"
   echo "$emu_pid" > "$EMU_PID_FILE"
   echo "$$" > "$EMU_OWNER_FILE"
@@ -391,9 +401,9 @@ start_or_reuse_emulators() {
 
   # Hold the lock until emulators are ready — prevents a concurrent instance
   # from seeing emulators_running=false and starting a duplicate process.
-  _emu_log "Waiting for emulators to be ready..."
-  local i
-  for i in $(seq 1 60); do
+  _emu_log "Waiting for emulators to be ready (fails only after ${EMU_STALL_SECONDS}s with no new last line in $EMU_LOG_FILE)..."
+  _emu_progress_reset
+  while ! _emu_stalled; do
     if emulators_running; then
       if ! emulator_rules_enforced; then
         stop_emulator_pid "$emu_pid" "$canonical_repo" || true
@@ -408,7 +418,7 @@ start_or_reuse_emulators() {
       return 0
     fi
     if ! kill -0 "$emu_pid" 2>/dev/null; then
-      _emu_log "ERROR: Emulator process died. Check $EMU_LOG_FILE"
+      _emu_log "ERROR: Emulator process died before it was ready. Its last log line: $(_emu_last_log_line). Check $EMU_LOG_FILE"
       wait "$emu_pid" 2>/dev/null || true
       clean_stale_emulator_ports || true
       rm -f "$EMU_PID_FILE" "$EMU_OWNER_FILE" "$EMU_REPO_FILE" "$EMU_CONFIG_FILE"
@@ -419,7 +429,7 @@ start_or_reuse_emulators() {
     sleep 1
   done
 
-  _emu_log "ERROR: Emulators did not start within 60s"
+  _emu_log "ERROR: Emulators are not ready and the last line of $EMU_LOG_FILE has not changed for ${EMU_STALL_SECONDS}s, so the start is stalled; stopping it. Its last log line: $(_emu_last_log_line)"
   stop_emulator_pid "$emu_pid" "$canonical_repo"
   clean_stale_emulator_ports || true
   rm -f "$EMU_PID_FILE" "$EMU_OWNER_FILE" "$EMU_REPO_FILE" "$EMU_CONFIG_FILE"

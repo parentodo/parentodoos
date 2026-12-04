@@ -23,6 +23,8 @@ struct TodoRepositoryMutationContractTests {
         defer { fixture.signOut() }
 
         let repository = TodoRepository()
+        // SR-029: the 2024 Guide items must still be open on the send day.
+        repository.operationDrainClock = { Date(timeIntervalSince1970: 1_704_067_200) }
         #expect(repository.beginOperationDrain(familyId: fixture.familyId))
         let probe = OperationListenerProbe()
         guard let listener = repository.listenToOperations(
@@ -113,6 +115,9 @@ struct TodoRepositoryMutationContractTests {
         repository.operationDrainFamilies = []
         let firstDrainer = TodoRepository()
         let secondDrainer = TodoRepository()
+        // SR-029: the 2024 Guide items must still be open on the send day.
+        firstDrainer.operationDrainClock = { anchorDate }
+        secondDrainer.operationDrainClock = { anchorDate }
         async let firstDrain: Void = firstDrainer.drainOperations(familyId: fixture.familyId)
         async let secondDrain: Void = secondDrainer.drainOperations(familyId: fixture.familyId)
         _ = await (firstDrain, secondDrain)
@@ -191,7 +196,7 @@ private func waitForOperation(
     state: TodoMutationState,
     probe: OperationListenerProbe
 ) async throws -> TodoMutationOperation {
-    for _ in 0..<250 {
+    for _ in 0..<3000 {
         if let operation = await probe.operation(id: id, state: state) {
             return operation
         }

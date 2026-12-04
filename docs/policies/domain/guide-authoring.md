@@ -3,6 +3,8 @@
 > 최종 업데이트: 2026-10-26
 > 대상: 가이드 콘텐츠 작성자 (개발자 + 기획자)
 > 2026-11-02 `53bec87` 정적 확인: 날짜 종료값, 학제 fallback, 알림 분류만 아래 코드와 대조했다. 나머지 스키마와 UI 표시 결과는 전수 검증하지 않았다. [이전 원문](../../archive/superseded/2026-11-02/policies/domain/guide-authoring.md)은 역사 기록이다.
+>
+> **v1 보류 (2026-12-03):** Guide 작성과 게시 절차는 v1에서 쓰지 않는다. 번들 JSON 20개는 v1 바이너리에 남아, 이미 있는 legacy Guide Todo의 제목을 해석하는 데 쓰인다. Guide 화면과 진입점은 v1에 없다. 결정 기록은 [[figma-sync/decisions/D-37-guide-parked-v1]]에 있다.
 
 ---
 

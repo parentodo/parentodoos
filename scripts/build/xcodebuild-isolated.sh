@@ -47,7 +47,7 @@ assert_path_free() {
   local raw="$1"
   local canonical="$2"
   local users
-  users="$(ps -ww -axo pid=,command= | awk -v a="$raw" -v b="$canonical" '
+  users="$(ps -ww -axo pid=,command= | a="$raw" b="$canonical" awk 'BEGIN { a = ENVIRON["a"]; b = ENVIRON["b"] }
     $0 ~ /(^|[[:space:]\/])xcodebuild([[:space:]]|$)/ {
       for (i = 1; i < NF; i++) {
         if ($i == "-derivedDataPath") {
@@ -103,6 +103,11 @@ fi
 CANONICAL="$(cd "$PATH_TO_USE" && pwd -P)"
 
 assert_path_free "$PATH_TO_USE" "$CANONICAL" || exit 3
+
+# gate-stamp.sh skips a build phase on a stamp in DerivedData; the merge gate runs every phase.
+if [ "${MERGE_GATE:-false}" = true ]; then
+  remove_gate_stamps "$CANONICAL" || exit 1
+fi
 
 if [ -n "$CALLER_PATH" ]; then
   exec xcodebuild "${ARGS[@]+"${ARGS[@]}"}"

@@ -118,6 +118,29 @@ test("fails loudly when a listed input is missing", (t) => {
   assert.equal(runs(fixture), 0, "the gate body must not run against an unknown input set");
 });
 
+// Review r1 of gate-no-stamp, N1: SwiftLint's own cache is keyed on path and mtime. The merge gate removes the
+// gate-stamp.sh stamps, so the [Lint] SwiftLint phase runs, and then lints every file.
+test("the [Lint] SwiftLint phase of project.yml lints with --no-cache under MERGE_GATE=true, and a lane build keeps the cache", (t) => {
+  const ios = path.join(__dirname, "..");
+  const parsed = spawnSync("ruby", ["-ryaml", "-rjson", "-e", "puts JSON.generate(YAML.load_file(ARGV[0]))", path.join(ios, "project.yml")], { encoding: "utf8" });
+  assert.equal(parsed.status, 0, parsed.stderr);
+  const doc = JSON.parse(parsed.stdout);
+  const phases = [...Object.values(doc.targets || {}), ...Object.values(doc.targetTemplates || {})].flatMap((target) => [...(target.preBuildScripts || []), ...(target.postCompileScripts || []), ...(target.postBuildScripts || [])]).filter((phase) => phase.name === "[Lint] SwiftLint");
+  assert.equal(phases.length, 1, "project.yml has no single [Lint] SwiftLint phase");
+  const fixture = makeFixture(t);
+  fs.writeFileSync(path.join(fixture.root, "swiftlint"), "#!/bin/sh\necho \"$*\" >> '" + fixture.log + "'\n", { mode: 0o755 });
+  const lint = (gate) => {
+    fs.rmSync(fixture.log, { force: true });
+    fs.rmSync(fixture.derived, { recursive: true, force: true });
+    fs.mkdirSync(fixture.derived);
+    const result = spawnSync("/bin/sh", ["-c", phases[0].script], { encoding: "utf8", env: { ...process.env, PATH: fixture.root + path.delimiter + process.env.PATH, SRCROOT: ios, DERIVED_FILE_DIR: fixture.derived, MERGE_GATE: gate } });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return fs.readFileSync(fixture.log, "utf8");
+  };
+  assert.match(lint("true"), /(^| )--no-cache(\s|$)/);
+  assert.doesNotMatch(lint("false"), /--no-cache/);
+});
+
 test("rejects a malformed invocation", (t) => {
   const fixture = makeFixture(t);
   assert.equal(invoke(fixture, []).status, 2);

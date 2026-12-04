@@ -81,25 +81,13 @@
       "count": 1,
       "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
     },
-    "parentodo-ios/Parentodo/Sources/Views/Onboarding/TodoSetSelectionView.swift": {
-      "count": 1,
-      "reason": "File name TodoSetSelectionView.swift predates the Guide term; rename to GuideSelectionView with its references."
-    },
     "parentodo-ios/Parentodo/Sources/Views/Setting/SortSettingsView.swift": {
       "count": 6,
       "reason": "byAssignee sort case and its \"By Assignee\" fallback text; rename to byMember together with the catalog key and accessibility id."
     },
-    "parentodo-ios/Parentodo/Sources/Views/Shared/GuideTodoTitlePreview.swift": {
-      "count": 13,
-      "reason": "Preview helper still carries template/todoSet words in identifiers; rename with the HardcodedData family."
-    },
     "parentodo-ios/Parentodo/Sources/Views/Shared/ImageAsset.swift": {
       "count": 12,
       "reason": "ImageAsset cases todosetXxx mirror the todoset_* asset names; renamed together with the assets."
-    },
-    "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift": {
-      "count": 1,
-      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
     },
     "parentodo-ios/ParentodoTests/DataModelPolicyTests.swift": {
       "count": 1,

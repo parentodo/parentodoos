@@ -8,9 +8,13 @@ struct MainTabViewRenderTests {
     @Test("renders default state")
     @MainActor func defaultRender() {
         let auth = MockAuthRepository()
-        let family = MockFamilyRepository()
         let user = MockUserRepository()
-        let view = MainTabView(authRepository: auth, familyRepository: family, userRepository: user)
+        let view = MainTabView(
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: auth, userRepository: user, session: MockSession()
+            ),
+            session: MockSession()
+        )
         let image = RenderTestHelpers.renderWithAppState(view, flow: .main)
         #expect(image != nil)
     }
@@ -105,18 +109,6 @@ struct HomeSubComponentsRenderTests {
     @Test("Selection action bar renders complete and archive")
     @MainActor func selectionActionBar() {
         let view = HomeSelectionActionBar(isDisabled: false, onComplete: {}, onArchive: {})
-        let image = RenderTestHelpers.renderHierarchy(view)
-        #expect(image != nil)
-    }
-
-}
-
-@Suite("ContentsView Render")
-struct ContentsViewRenderTests {
-    @Test("renders default state")
-    @MainActor func defaultRender() {
-        let store = FamilyDataStore()
-        let view = ContentsView().environment(store)
         let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }

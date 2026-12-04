@@ -1,13 +1,14 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { m4Simulator, m4Destination } = require("./lib/m4-simulator");
 
 function refuse(message) {
   console.error(`[ui-tests] ${message}`);
   process.exit(2);
 }
 
-function run(command, args, timeout = 30000) {
+function run(command, args, timeout = 300000) {
   const result = spawnSync(command, args, { encoding: "utf8", timeout });
   if (result.error || result.status !== 0) {
     refuse(`${command} failed: ${result.error?.message || result.stderr || "visible viewer unavailable"}`);
@@ -44,11 +45,11 @@ function defaultTarget() {
 // Simulator.app draws a device window a moment after it is asked to, so the check is polled.
 // Returns the last failure, or "" once the viewer is visible.
 function waitForViewer(name, attempts) {
-  const pollMs = Number(process.env.PARENTODO_VIEWER_POLL_MS || 2000);
+  const pollMs = Number(process.env.PARENTODO_VIEWER_POLL_MS || 2000); // bound-ok: poll interval of the viewer wait, limits no work
   const check = ["swift", path.join(__dirname, "check-ui-simulator-viewer.swift"), name];
   let failure = "";
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    const result = spawnSync("xcrun", check, { encoding: "utf8", timeout: 120000 });
+    const result = spawnSync("xcrun", check, { encoding: "utf8", timeout: 600000 });
     if (result.status === 0) return "";
     failure = result.stderr || result.error?.message || "check failed";
     if (attempt < attempts) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pollMs);
@@ -59,6 +60,7 @@ function waitForViewer(name, attempts) {
 let simulator;
 switch (mode) {
   case "destination": {
+    m4Destination("[ui-tests]", requested);
     const entries = requested.split(",").map((field) => field.trim().split("="));
     const fields = new Map(entries);
     if (entries.length !== 2 || fields.size !== 2 || fields.get("platform") !== "iOS Simulator" || !fields.get("id")) {
@@ -67,35 +69,39 @@ switch (mode) {
     simulator = resolveTarget(fields.get("id"));
     break;
   }
-  case "select":
-    simulator = requested ? resolveTarget(requested) : defaultTarget();
+  case "select": {
+    // On the M4 the guard names the iPhone Duo even when nothing is requested; elsewhere the default is "iPhone 12".
+    const pick = m4Simulator("[ui-tests]", requested);
+    simulator = pick ? resolveTarget(pick) : defaultTarget();
     break;
+  }
   case "viewer": {
     if (!requested) refuse("viewer requires a UDID");
-    simulator = resolveTarget(requested);
+    simulator = resolveTarget(m4Simulator("[ui-tests]", requested, "use {udid} (the iPhone Duo) as the UI test simulator"));
     const failure = waitForViewer(simulator.name, 1);
     if (failure) refuse(`no visible viewer for ${simulator.name}: ${failure}`);
     break;
   }
   case "prepare": {
     if (!requested) refuse("prepare requires a UDID");
-    simulator = resolveTarget(requested);
+    simulator = resolveTarget(m4Simulator("[ui-tests]", requested, "use {udid} (the iPhone Duo) as the UI test simulator"));
     const others = devices.filter((device) => device.state === "Booted" && device.udid !== simulator.udid).length;
     if (others >= maxBooted()) refuse(`${others} other simulators are booted; at most ${maxBooted() - 1} others may be booted`);
-    run("bash", [path.join(__dirname, "sim-guard.sh"), "prepare", simulator.udid], 120000);
-    // open-simulator-gui.sh retries the menu for 30s and cuts each osascript call at 5s (the default), so it ends by about 40s.
-    const openWindow = () => run("bash", [path.join(__dirname, "open-simulator-gui.sh"), simulator.udid], 60000);
+    run("bash", [path.join(__dirname, "sim-guard.sh"), "prepare", simulator.udid], 600000);
+    // open-simulator-gui.sh retries the menu for 600s and cuts each osascript call at 300s (the defaults), so it ends by
+    // about 1200s, inside this bound.
+    const openWindow = () => run("bash", [path.join(__dirname, "open-simulator-gui.sh"), simulator.udid], 1500000);
     openWindow();
-    if (!waitForViewer(simulator.name, 10)) break;
+    if (!waitForViewer(simulator.name, 50)) break;
     // Simulator.app draws windows only for devices booted while it runs, so a device booted
     // before it launched stays windowless until it boots again. The caller holds its lock.
     const user = spawnSync("bash", ["-c", 'source "$1"; simulator_xcodebuild_pid "$2"', "_", path.join(__dirname, "sim-pool.sh"), simulator.udid], { encoding: "utf8" }).stdout.trim();
     if (user) refuse(`${simulator.name} has no visible window, and xcodebuild pid ${user} is using it, so it is not rebooted. Open its window, or retry after that run ends.`);
     console.error(`[ui-tests] ${simulator.name} has no visible window; rebooting it so Simulator.app draws one`);
-    spawnSync("xcrun", ["simctl", "shutdown", simulator.udid], { encoding: "utf8", timeout: 120000 });
-    run("xcrun", ["simctl", "boot", simulator.udid], 120000);
+    spawnSync("xcrun", ["simctl", "shutdown", simulator.udid], { encoding: "utf8", timeout: 600000 });
+    run("xcrun", ["simctl", "boot", simulator.udid], 600000);
     openWindow();
-    const failure = waitForViewer(simulator.name, 30);
+    const failure = waitForViewer(simulator.name, 150);
     if (failure) refuse(`no visible viewer for ${simulator.name}: ${failure}`);
     break;
   }

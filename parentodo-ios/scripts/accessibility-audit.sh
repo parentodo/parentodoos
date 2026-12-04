@@ -16,6 +16,7 @@
 #   5 = the app did not render: no element has a non-zero frame
 #   6 = the tree has no interactive element, so 0/0 would read as a pass
 #   7 = interactive elements are missing accessibilityIdentifier (report written)
+#   8 = the scanned tree is not the app's: the app is not running or has not drawn yet
 # Any non-zero exit means the gate must not pass.
 set -euo pipefail
 
@@ -56,6 +57,12 @@ if ! xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" &>/dev/null; then
     exit 2
 fi
 
+# --- Find the app's process ---
+# axe describes whatever owns the screen. Right after a launch that is still the home
+# screen, so only a tree whose root carries the app's pid may be scored.
+APP_PID="$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null \
+    | job="UIKitApplication:$BUNDLE_ID[" awk 'BEGIN { job = ENVIRON["job"] } index($3, job) == 1 && !found { print $1; found = 1 }' || true)"
+
 # --- Run AXe describe-ui ---
 echo "🔍 [A11y Audit] Scanning accessibility tree (UDID: ${UDID:0:8}...)"
 AXE_STDERR="$(mktemp "${TMPDIR:-/tmp}/parentodo-axe-stderr.XXXXXX")"
@@ -74,13 +81,15 @@ if [ "$AXE_STATUS" -ne 0 ] || grep -q 'SimulatorKit.framework does not exist' "$
 fi
 
 # --- Parse and find missing identifiers ---
-python3 - "$UI_JSON" "$INTERACTIVE_TYPES" "$REPORT_FILE" << 'PYEOF'
+python3 - "$UI_JSON" "$INTERACTIVE_TYPES" "$REPORT_FILE" "$APP_PID" "$BUNDLE_ID" << 'PYEOF'
 import json, sys, re, os
 from datetime import datetime
 
 ui_json_str = sys.argv[1]
 interactive_pattern = sys.argv[2]
 report_file = sys.argv[3]
+app_pid = sys.argv[4]
+bundle_id = sys.argv[5]
 
 try:
     ui_tree = json.loads(ui_json_str)
@@ -122,14 +131,23 @@ def walk(node, results):
         walk(child, results)
 
 all_interactive = []
+app_roots = [root for root in ui_tree if str(root.get('pid', '')) == app_pid]
 for root in ui_tree:
-    walk(root, all_interactive)
+    walk(root, all_interactive if root in app_roots else [])
 
 # The count of interactive elements says nothing about whether the app drew its
 # UI: StartView legitimately has one button. A drawn frame is the evidence.
 if not drawn:
     print("⚠️  [A11y Audit] audit did not render: no element has a non-zero frame. Check the simulator screen and app log, then retry.")
     sys.exit(5)
+
+if not app_pid.isdigit():
+    print(f"⚠️  [A11y Audit] audit scanned no app tree: {bundle_id} is not running. Launch it and retry.")
+    sys.exit(8)
+if not app_roots:
+    owners = ', '.join(f"pid {root.get('pid')}" for root in ui_tree)
+    print(f"⚠️  [A11y Audit] audit scanned another app ({owners}), not {bundle_id} (pid {app_pid}): the app has not drawn its first screen yet. Retry after it renders.")
+    sys.exit(8)
 
 # A drawn tree with no interactive element means the scan missed the screen or the
 # app has not rendered its content yet. Reporting 0/0 would read as full coverage.

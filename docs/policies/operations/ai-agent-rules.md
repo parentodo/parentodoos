@@ -75,7 +75,7 @@ git worktree remove "$(./scripts/build/build-paths.sh worktree-root)/<feature-na
 - 메인 디렉토리는 문서 작업이나 빌드 전용으로만 사용
 - worktree 빌드와 테스트에는 `-derivedDataPath /Volumes/Build/DerivedData/wt-<name>` (Build 볼륨이 없으면 `/tmp/wt-<name>`) 로 별도 캐시를 지정한다.
 - 작업 완료 후 feature 브랜치를 `dev/build`로 머지
-- ⚠️ Worktree iOS 빌드 전 Firebase plist 복사 필수 → [`docs/policies/operations/known-traps.md`](known-traps.md) 참조
+- ⚠️ Worktree iOS 빌드 전 Resources Firebase plist 필요(`scripts/build/local-build.sh`는 스스로 복사한다; 직접 빌드할 때는 같은 체크아웃의 dev plist에서 복사) → [`docs/policies/operations/known-traps.md`](known-traps.md) 참조
 
 ## Related
 - [[policies/operations/env-setup-guide]]

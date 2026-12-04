@@ -21,7 +21,7 @@ SKILL_DIR="$(dirname "$SCRIPT_DIR")"
 REPO_DIR="$(cd "$SKILL_DIR/../../.." && pwd)"
 LAUNCHER="$REPO_DIR/.agents/skills/verify-onboarding/scripts/verify-onboarding.sh"
 LOG_PREFIX="[verify-todo-lifecycle]"
-TEST_ID="UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle"
+TEST_ID="UserFlowUITests/testSignupOnboardingThenTodoLifecycle"
 
 log() { printf '%s %s\n' "$LOG_PREFIX" "$1"; }
 

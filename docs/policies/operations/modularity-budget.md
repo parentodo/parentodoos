@@ -13,8 +13,8 @@
 
 ## 실패 방향 세 가지
 
-1. **예산 초과** — 상한도 baseline도 넘겼다. 이런 줄이 출력된다: `MODULARITY: scripts/verify/foo.js has 736 lines, over the 600-line budget of rule scripts-js at scripts/verify/foo.js:1. Fix: split the file by domain into smaller files (parsing, rules, CLI, ...) that each fit the budget; do not raise the budget.` 기본 해법은 **파일을 쪼개는 것**이다. baseline 항목을 추가하는 것이 아니다. baseline에 이미 항목이 있는 파일이 기록된 줄 수를 넘으면 `more than the N its baseline entry accepts ... Fix: bring it back to N lines or fewer, or split the file ...`이 출력된다. 이때도 숫자를 올리지 않고 줄이거나 쪼갠다.
-2. **이유 없음** — baseline 항목에 `reason`이 없거나 공백뿐이다. `baseline entry needs a reason (why this file is allowed to stay over budget)`이 출력되고, 측정 전에 멈춘다.
+1. **예산 초과** — 상한도 baseline도 넘겼다. 이런 줄이 출력된다: `MODULARITY: scripts/verify/<file>.js has 736 lines, over the 600-line budget of rule scripts-js at scripts/verify/<file>.js:1. Fix: split the file by domain into smaller files (parsing, rules, CLI, ...) that each fit the budget; do not raise the budget.` 기본 해법은 **파일을 쪼개는 것**이다. baseline 항목을 추가하는 것이 아니다. baseline에 이미 항목이 있는 파일이 기록된 줄 수를 넘으면 `more than the N its baseline entry accepts ... Fix: bring it back to N lines or fewer, or split the file ...`이 출력된다. 이때도 숫자를 올리지 않고 줄이거나 쪼갠다.
+2. **이유 없음** — baseline 항목에 `reason`이 없거나 공백뿐이다. `baseline entry needs a reason (why this file is allowed to stay over budget)`이 출력된다. 이 실패는 측정을 멈추지 않으므로, 같은 실행의 다른 발견(예산 초과, 오래된 예외)과 함께 한 번에 출력되고 exit 1로 끝난다.
 3. **오래된 예외** — baseline에 있는데 이미 예산 안으로 들어왔거나(`39 is inside the 400 budget`) 더 이상 측정되지 않는다(`no longer measured (file moved or deleted)`). 이 방향이 없으면 예외 목록이 실제보다 커지고, 이유 문장은 사실이 아니게 된다.
 
 ## 예외 추가하기
@@ -36,9 +36,9 @@ node scripts/verify/check-modularity.js --update-baseline
 - 테스트 파일 분할은 suite 단위 span 이동 + 컴파일 게이트로 한다. [[skills/swift-test-file-domain-split]] 절차를 따른다.
 - 파일을 삭제·이동했을 때도 같은 규칙이다. baseline에 경로가 남아 있으면 측정되지 않는 항목이 되어 실패한다. `git mv`로 옮긴 커밋도 옛 경로를 삭제로 보고 같은 오래된 예외를 보고한다(`MODULARITY: the baseline entry for <옛 경로> is stale ... Fix: delete that entry`). 새 경로가 예산을 넘으면 항목을 새 경로로 옮기지 말고 쪼갠다.
 
-## 현재 예외 8개
+## 현재 예외 7개
 
-2026-11-07에 `functions/src/lifecycle.js`(438줄)를 `lifecycle.js`(202) + `lifecycle-shift.js`(239)로 분할해 함수 예외를 삭제했다. 같은 날 `ArchitectureVisitor.swift`를 `TraversalContext.swift` + `Rules/*Rules.swift`로, `LayerConfig.swift`를 `LayerRule.swift` + 계층 표 파일(`LayerConfig+Presentation.swift`, `LayerConfig+Data.swift`)로 분할해 아키텍처 예외 2개를 삭제했다. `LayerRule` enum 선언은 Swift에서 확장으로 case를 추가할 수 없어 한 파일에 남는다. 남은 4개는 모두 `ParentodoTests` Swift 파일이며, 줄 수는 `node scripts/verify/check-modularity.js --list` 출력과 일치한다.
+2026-11-07에 `functions/src/lifecycle.js`(438줄)를 `lifecycle.js`(202) + `lifecycle-shift.js`(239)로 분할해 함수 예외를 삭제했다. 같은 날 `ArchitectureVisitor.swift`를 `TraversalContext.swift` + `Rules/*Rules.swift`로, `LayerConfig.swift`를 `LayerRule.swift` + 계층 표 파일(`LayerConfig+Presentation.swift`, `LayerConfig+Data.swift`)로 분할해 아키텍처 예외 2개를 삭제했다. `LayerRule` enum 선언은 Swift에서 확장으로 case를 추가할 수 없어 한 파일에 남는다. 2026-11-22에 `scripts/verify/preflight-doctor.test.js`(765줄)의 하네스를 `preflight-doctor.fixture.js`로 옮기고 빌드 입력 행(functions 의존성, 생성된 Xcode 프로젝트) 테스트를 `preflight-doctor-build-inputs.test.js`로 분리해 그 예외를 삭제했다. 남은 7개는 `ParentodoTests` Swift 파일 5개와 `scripts/verify` JS 파일 2개이며, 줄 수는 `node scripts/verify/check-modularity.js --list` 출력과 일치한다.
 
 | 파일 | 줄 수 | 이유 |
 |------|------|------|
@@ -48,7 +48,6 @@ node scripts/verify/check-modularity.js --update-baseline
 | `ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift` | 483 | 긴 E2E 테스트 3개가 에뮬레이터 fixture 하나를 공유해 쪼개도 격리가 늘지 않음 |
 | `ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift` | 473 | 8개 에뮬레이터 왕복 테스트가 family·guide 하나를 공유해 쪼개면 케이스마다 다시 시드 |
 | `scripts/verify/check-localization-tables.js` | 794 | 검사기 하나. `scripts-js` glob이 `scripts/*.js`일 때는 아무 파일도 못 잡아(ab0e2bdd 이후) 예산이 없었고, `scripts/**/*.js`로 고치며 처음 측정됨. 아직 쪼개지 않음 |
-| `scripts/verify/preflight-doctor.test.js` | 765 | 테스트 32개가 파일 위쪽 makeFixture·runPreflight 하네스를 공유. 같은 이유로 처음 측정됨 |
 | `scripts/verify/rules-test-lifecycle-operations.js` | 616 | 공유 ctx(owner, outsider, familyUser)를 쓰는 `run(ctx)` 하나. 같은 이유로 처음 측정됨 |
 
 ## 확인 명령

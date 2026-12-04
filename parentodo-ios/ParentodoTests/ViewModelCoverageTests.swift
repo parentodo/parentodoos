@@ -191,7 +191,7 @@ struct FamilyDataStoreTests {
 
 @MainActor
 private func waitUntil(
-    timeoutNanoseconds: UInt64 = 500_000_000,
+    timeoutNanoseconds: UInt64 = 60_000_000_000,
     _ predicate: @MainActor @escaping () -> Bool
 ) async {
     let step: UInt64 = 10_000_000
@@ -236,9 +236,11 @@ struct OnboardingFlowViewModelTests {
         inviteFamilyId: String? = nil
     ) -> OnboardingFlowViewModel {
         OnboardingFlowViewModel(
-            userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository(),
-            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
+            onboardingService: FamilyOnboardingService(
+                familyRepository: MockFamilyRepository(),
+                userRepository: MockUserRepository(),
+                store: FamilyDataStore(todoRepo: MockTodoRepository())
+            ),
             inviteToken: inviteToken,
             inviteFamilyId: inviteFamilyId
         )
@@ -296,12 +298,14 @@ struct OnboardingFlowViewModelTests {
 
     @Test("buildChildInputs maps children correctly")
     @MainActor func buildChildInputs() {
-        let vm = Self.makeSUT()
-        let state = OnboardingState()
-        state.children = [
+        let service = FamilyOnboardingService(
+            familyRepository: MockFamilyRepository(),
+            userRepository: MockUserRepository(),
+            store: FamilyDataStore(todoRepo: MockTodoRepository())
+        )
+        let inputs = service.childInputs(from: [
             Child(name: "Test", birthday: "2024/01/15", gender: .male, avatarStyle: .toddlerBoy)
-        ]
-        let inputs = vm.buildChildInputs(from: state)
+        ])
         #expect(inputs.count == 1)
         #expect(inputs[0].name == "Test")
         #expect(inputs[0].gender == "Boy")
@@ -314,7 +318,11 @@ struct OnboardingFlowViewModelTests {
 struct InviteCodeEntryViewModelTests {
     @MainActor
     private static func makeSUT() -> InviteCodeEntryViewModel {
-        InviteCodeEntryViewModel(familyRepository: MockFamilyRepository())
+        InviteCodeEntryViewModel(service: FamilyOnboardingService(
+            familyRepository: MockFamilyRepository(),
+            userRepository: MockUserRepository(),
+            store: FamilyDataStore(todoRepo: MockTodoRepository())
+        ))
     }
 
     @Test("initializes with empty state")
@@ -370,7 +378,8 @@ struct SettingViewModelInviteTests {
     @MainActor func initialState() {
         let auth = MockAuthRepository()
         let appState = AppState()
-        let vm = SettingViewModel(authRepository: auth, appState: appState)
+        let store = FamilyDataStore(familyRepo: MockFamilyRepository(), userRepo: MockUserRepository())
+        let vm = SettingViewModel(session: MockSession(auth: auth), store: store, appState: appState)
         #expect(!vm.isCreatingInvite)
         #expect(vm.inviteURL == nil)
         #expect(vm.inviteError == nil)

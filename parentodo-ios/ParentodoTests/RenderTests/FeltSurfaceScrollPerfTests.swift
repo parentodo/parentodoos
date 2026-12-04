@@ -189,6 +189,24 @@ struct FeltSurfaceScrollPerfTests {
         return nil
     }
 
+    /// SwiftUI builds the List's scroll view on a later run-loop turn than the first layout. Waits until the
+    /// list exposes it and its first row appeared, bounded at 120 s (a wide bound: a loaded Mac must not fail it).
+    private func waitForList(in view: UIView, tally: RowTally) async throws -> UIScrollView {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(120))
+        while true {
+            view.layoutIfNeeded()
+            if let scroll = findScrollView(in: view), !tally.appeared.isEmpty { return scroll }
+            guard ContinuousClock.now < deadline else {
+                let found = findScrollView(in: view) != nil
+                Issue.record("list not ready in 120 s: scroll view found \(found), rows appeared \(tally.appeared.count)")
+                throw ListWaitTimeout()
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    private struct ListWaitTimeout: Error {}
+
     private func makeWindow(_ root: some View) -> (UIWindow, UIView) {
         let host = UIHostingController(rootView: root)
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -218,9 +236,7 @@ struct FeltSurfaceScrollPerfTests {
         let tally = RowTally()
         let (window, view) = makeWindow(HomeScreen(tally: tally).dsFelt(felt))
         await prewarm(window)
-        view.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(300))
-        let scroll = try #require(findScrollView(in: view), "list exposes its scroll view")
+        let scroll = try await waitForList(in: view, tally: tally)
         scroll.layoutIfNeeded()
         if let frameURL { try? draw(window).pngData()?.write(to: frameURL) }
         let driver = ScrollDriver(scrollView: scroll)

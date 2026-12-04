@@ -1,5 +1,6 @@
 const { digest } = require("./lifecycle-operations");
 const { resolveCustomWindow } = require("./lifecycle-selection");
+const { isStrictCivilDate, civilNoon, isoDateString } = require("./lifecycle-dates");
 const { dbFor, normalizeDate, callableTodoSnapshot } = require("./adapter-core");
 
 // Receipts let the client write custom Todos under Rules. The server owns only the
@@ -41,19 +42,47 @@ function buildCustomTodoReceipt({ actorMemberId, subjectMemberId, window, dueAt,
   };
 }
 
+const DAY_MS = 86400000;
+
+// SR-073 (Q-08): a This/Next Week create that drains too late to re-resolve its selection
+// sends the picked week instead. It is kept as a pinned window.
+// SR-033: only a week such a chip can have picked is accepted. It starts on the client's first
+// weekday (Calendar.firstWeekday, 1 = Sunday, as in lifecycle-selection.js) and at most seven days
+// after today (Next Week, picked on the drain day).
+function assertPinnedWeek({ windowStart, windowEnd, precision, today, firstWeekday }, now) {
+  if (precision !== "week" || !isStrictCivilDate(windowStart) || !isStrictCivilDate(windowEnd)
+    || civilNoon(windowEnd).getTime() - civilNoon(windowStart).getTime() !== 6 * DAY_MS
+    || !Number.isInteger(firstWeekday) || firstWeekday < 1 || firstWeekday > 7
+    || civilNoon(windowStart).getUTCDay() !== firstWeekday - 1) {
+    throw new Error("invalid_pinned_window");
+  }
+  if (!isStrictCivilDate(today)
+    || Math.abs(civilNoon(today).getTime() - civilNoon(isoDateString(now)).getTime()) > 2 * DAY_MS) {
+    throw new Error("invalid_today");
+  }
+  if (civilNoon(windowStart).getTime() - civilNoon(today).getTime() > 7 * DAY_MS) {
+    throw new Error("invalid_pinned_window");
+  }
+}
+
 function planCustomTodoResolution(payload, now = new Date()) {
   if (!payload || typeof payload !== "object") throw new Error("invalid_custom_payload");
-  const { operationId, selection, today, firstWeekday, dueAt = null } = payload;
-  if (selection == null) throw new Error("invalid_selection");
+  const { operationId, selection, today, firstWeekday, dueAt = null, windowStart, windowEnd, precision } = payload;
+  const pinned = selection == null && windowStart != null;
+  if (selection == null && !pinned) throw new Error("invalid_selection");
   if (typeof operationId !== "string" || operationId.length < 1 || operationId.length > 128
     || !/^[A-Za-z0-9._:-]+$/.test(operationId)) throw new Error("invalid_operation_id");
   const parsedDueAt = dueAt == null ? null : normalizeDate(dueAt);
   if (dueAt != null && !parsedDueAt) throw new Error("invalid_due_at");
   const subjects = customTodoSubjects({ operationId, subjects: payload.subjects });
-  const window = resolveCustomWindow({
-    selection, today, firstWeekday, windowStart: null, windowEnd: null, precision: null,
-    hasDueAt: parsedDueAt != null, now,
-  });
+  if (pinned) assertPinnedWeek({ windowStart, windowEnd, precision, today, firstWeekday }, now);
+  const window = resolveCustomWindow(pinned
+    ? { selection: null, windowStart, windowEnd, precision, hasDueAt: parsedDueAt != null, now }
+    : {
+      selection, today, firstWeekday, windowStart: null, windowEnd: null, precision: null,
+      hasDueAt: parsedDueAt != null, now,
+    });
+  if (window.window_end < today) throw new Error("window_end_before_today");
   return { operationId, subjects, window, dueAt: parsedDueAt, now };
 }
 

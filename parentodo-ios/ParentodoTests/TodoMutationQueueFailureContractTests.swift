@@ -12,10 +12,11 @@ struct TodoMutationQueueFailureContractTests {
         let api = SwitchableServerMutationAPI(error: .network("offline"))
         let repo = TodoRepository(serverMutationAPI: api)
         repo.operationActorUIDProvider = { "user-1" }
+        repo.syncStorage = FakeTodoSyncStorage()
         var enqueued: [TodoMutationOperation] = []
         var acknowledged: [String] = []
-        repo.operationEnqueueOverride = { enqueued.append($0) }
-        repo.operationAcknowledgementOverride = { acknowledged.append($0.id) }
+        repo.syncStorageProbe.onWriteOperation = { enqueued.append($0) }
+        repo.syncStorageProbe.onAcknowledgement = { acknowledged.append($0) }
         let operation = makeOperation()
 
         do {
@@ -49,8 +50,9 @@ struct TodoMutationQueueFailureContractTests {
         let api = SwitchableServerMutationAPI(error: .stale)
         let repo = TodoRepository(serverMutationAPI: api)
         repo.operationActorUIDProvider = { "user-1" }
-        repo.operationEnqueueOverride = { _ in }
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorage = FakeTodoSyncStorage()
+        repo.syncStorageProbe.onWriteOperation = { _ in }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
 
         do {
             _ = try await repo.enqueueAndReplay(makeOperation())

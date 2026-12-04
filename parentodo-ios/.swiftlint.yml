@@ -264,9 +264,7 @@ custom_rules:
     # Ratchet: scripts/verify/swiftlint-ratchet.json owns this list. Lower it, never add to it.
     excluded:
       - ".*/Parentodo/Sources/Views/Auth/LoginView\\.swift$"
-      - ".*/Parentodo/Sources/Views/Contents/GuideChildSelectionView\\.swift$"
       - ".*/Parentodo/Sources/Views/Shared/FeltDollViews\\.swift$"
-      - ".*/Parentodo/Sources/Views/Shared/GuideTodoTitlePreview\\.swift$"
 
   view_raw_font:
     name: "View sets a font directly"
@@ -305,7 +303,6 @@ custom_rules:
       - ".*/Parentodo/Sources/Views/Auth/LoginSheet\\.swift$"
       - ".*/Parentodo/Sources/Views/Setting/DebugNotificationsView\\.swift$"
       - ".*/Parentodo/Sources/Views/Shared/FeltDollViews\\.swift$"
-      - ".*/Parentodo/Sources/Views/Shared/GuideTodoTitlePreview\\.swift$"
       - ".*/Parentodo/Sources/Views/Shared/SharedComponents\\.swift$"
       - ".*/Parentodo/Sources/Views/Splash/StartView\\.swift$"
 

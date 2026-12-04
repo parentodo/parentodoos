@@ -56,6 +56,12 @@ enum TodoUpdateMutationValidator {
         }
     }
 
+    /// SR-090 (Q-06): a completion's occurred_on is today at most; any past date is allowed.
+    static func validateOccurredOn(_ occurredOn: String?, today: String) throws {
+        guard let occurredOn, occurredOn > today else { return }
+        throw error(ErrorText.occurredOnInFuture)
+    }
+
     static func validateMaterializedTodo(_ todo: Todo) throws {
         try requireNonEmpty(
             todo.updatedBy ?? "",

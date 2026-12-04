@@ -34,12 +34,14 @@ struct GregorianDisplayCalendarTests {
         return gregorian.date(from: DateComponents(year: 2027, month: 3, day: 5, hour: 12))!
     }
 
-    @Test func guideChildBirthDateIsGregorianOnBuddhistAndJapaneseDevices() {
+    @Test @MainActor func guideChildBirthDateIsGregorianOnBuddhistAndJapaneseDevices() {
         let buddhist = deviceCalendar(.buddhist, locale: "th_TH@calendar=buddhist")
         let japanese = deviceCalendar(.japanese, locale: "ja_JP@calendar=japanese")
+        let buddhistStore = FamilyDataStore(calendar: { buddhist })
+        let japaneseStore = FamilyDataStore(calendar: { japanese })
 
-        #expect(GuideChildSelectionState.birthDateText(march5th2027, deviceCalendar: buddhist) == "2027.3.5")
-        #expect(GuideChildSelectionState.birthDateText(march5th2027, deviceCalendar: japanese) == "2027.3.5")
+        #expect(buddhistStore.guides?.birthDateText(march5th2027) == "2027.3.5")
+        #expect(japaneseStore.guides?.birthDateText(march5th2027) == "2027.3.5")
     }
 
     @Test func listExactDateIsGregorianOnNonGregorianLocales() {

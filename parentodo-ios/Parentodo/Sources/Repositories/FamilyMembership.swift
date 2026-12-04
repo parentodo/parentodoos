@@ -19,7 +19,7 @@ extension FamilyRepository {
     }
 
     func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws {
-        var request = URLRequest(url: try archiveMemberEndpoint())
+        var request = Endpoint.request(for: try archiveMemberEndpoint())
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let authorization = try await restoreMemberAuthorizationHeader() {
@@ -42,8 +42,8 @@ extension FamilyRepository {
         memberId: String,
         restoreTodos: Bool,
         expectedMemberRevision: Int
-    ) async throws {
-        var request = URLRequest(url: try restoreMemberEndpoint())
+    ) async throws -> MemberRestoreReply {
+        var request = Endpoint.request(for: try restoreMemberEndpoint())
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let authorization = try await restoreMemberAuthorizationHeader() {
@@ -57,8 +57,8 @@ extension FamilyRepository {
                 "expectedMemberRevision": expectedMemberRevision
             ]
         ])
-        let (_, response) = try await URLSession.shared.data(for: request)
-        try validateRestoreMemberResponse(response)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return try MemberRestoreReply.parse(data: data, response: response)
     }
 
     func departParent(

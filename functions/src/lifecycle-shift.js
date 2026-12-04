@@ -65,6 +65,11 @@ function sortChainCandidates(candidates = []) {
     || codepoint(String(a.id), String(b.id)));
 }
 
+function isWholeCalendarMonth(start, end) {
+  return start.getUTCDate() === 1
+    && isoDateString(end) === isoDateString(addCalendarComponents(addCalendarComponents(start, { month: 1 }), { day: -1 }));
+}
+
 function daysBetweenCivilDates(from, to) {
   return Math.round((civilNoon(to).getTime() - civilNoon(from).getTime()) / 86400000);
 }
@@ -198,6 +203,7 @@ function planChainShiftCommit({
   }).map((todo) => todo.id);
   if (stale.length) return chainShiftConflictResult(stale);
 
+  const isCustomTodo = (todo) => authoritative.length === 1 && !todo.guide_id && !todo.subscription_id;
   const updates = authoritative.map((todo) => {
     const currentStart = dateFromWindowStart(todo);
     const currentEnd = todo.window_end ? civilNoon(todo.window_end) : currentStart;
@@ -212,7 +218,16 @@ function planChainShiftCommit({
       end = civilNoon(chainIntent.window_end);
     } else if (chainIntent.kind === "relativeOffset") {
       start = addCalendarComponents(currentStart, chainIntent.offset);
-      end = shiftInclusiveEnd(currentEnd, chainIntent.offset, start);
+      // SR-075: a custom Todo keeps its window length in days, except a whole calendar month moved to a new start on
+      // a 1st, which becomes the whole month of the new start (OD-2: any offset form, so iOS's day offset counts).
+      // A Guide Todo shifts its end by the month rule (SR-042).
+      if (!isCustomTodo(todo)) {
+        end = shiftInclusiveEnd(currentEnd, chainIntent.offset, start);
+      } else if (isWholeCalendarMonth(currentStart, currentEnd) && start.getUTCDate() === 1) {
+        end = addCalendarComponents(addCalendarComponents(start, { month: 1 }), { day: -1 });
+      } else {
+        end = addCalendarComponents(currentEnd, { day: Math.round((start.getTime() - currentStart.getTime()) / 86400000) });
+      }
     }
     let resultingIntent = chainIntent;
     if (chainIntent.kind === "pinned") {
@@ -222,9 +237,7 @@ function planChainShiftCommit({
         end: isoDateString(end),
         precision: todo.precision || "day",
       };
-    } else if (authoritative.length === 1
-      && !todo.guide_id
-      && !todo.subscription_id) {
+    } else if (isCustomTodo(todo)) {
       resultingIntent = {
         kind: "pinned",
         start: isoDateString(start),

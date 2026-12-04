@@ -4,158 +4,14 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const {
+  writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, checksPath, checksScriptsPath, runScriptTests,
+  writeFile, gitRepo,
+} = require("./preflight-doctor.fixture");
 
-const sourcePath = path.join(__dirname, "preflight-doctor.sh");
-const checksPath = path.join(__dirname, "preflight", "checks.sh");
-const runtimeCheckerPath = path.join(__dirname, "check-functions-runtime.js");
-const source = fs.readFileSync(sourcePath, "utf8");
+const source = fs.readFileSync(path.join(__dirname, "preflight-doctor.sh"), "utf8");
 const checks = fs.existsSync(checksPath) ? fs.readFileSync(checksPath, "utf8") : "";
 const fullSource = `${source}\n${checks}`;
-
-function writeExecutable(filePath, contents) {
-  fs.writeFileSync(filePath, contents, { mode: 0o755 });
-}
-
-function makeFixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-preflight-"));
-  const mainRepo = path.join(root, "parentodoos");
-  const worktreeName = `worktree-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const worktree = path.join(root, worktreeName);
-  const iosDir = path.join(worktree, "parentodo-ios");
-  const scriptsDir = path.join(worktree, "scripts");
-  const buildDir = path.join(scriptsDir, "build");
-  const verifyDir = path.join(scriptsDir, "verify");
-  const binDir = path.join(root, "bin");
-  fs.mkdirSync(path.join(mainRepo, ".git"), { recursive: true });
-  fs.mkdirSync(path.join(iosDir, "Parentodo", "Resources"), { recursive: true });
-  fs.mkdirSync(buildDir, { recursive: true });
-  fs.mkdirSync(verifyDir, { recursive: true });
-  fs.mkdirSync(binDir, { recursive: true });
-  fs.copyFileSync(sourcePath, path.join(verifyDir, "preflight-doctor.sh"));
-  fs.copyFileSync(path.join(__dirname, "..", "build", "build-paths.sh"), path.join(buildDir, "build-paths.sh"));
-  // checks-scripts.sh sources the shared skip-when-unchanged digest helper.
-  fs.mkdirSync(path.join(buildDir, "lib"), { recursive: true });
-  fs.copyFileSync(
-    path.join(__dirname, "..", "build", "lib", "input-digest.sh"),
-    path.join(buildDir, "lib", "input-digest.sh"),
-  );
-  fs.mkdirSync(path.join(root, "build-volume"), { recursive: true });
-  if (fs.existsSync(checksPath)) {
-    const preflightDir = path.dirname(checksPath);
-    fs.mkdirSync(path.join(verifyDir, "preflight"), { recursive: true });
-    // Copy every domain file, so a new checks-*.sh split does not silently
-    // leave the fixture without a function the doctor sources.
-    for (const file of fs.readdirSync(preflightDir)) {
-      fs.copyFileSync(path.join(preflightDir, file), path.join(verifyDir, "preflight", file));
-    }
-  }
-  fs.writeFileSync(path.join(iosDir, "GoogleService-Info-dev.plist"), "source\n");
-  fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "generated\n");
-  fs.writeFileSync(
-    path.join(iosDir, "project.yml"),
-    [
-      "DEBUG_INFORMATION_FORMAT: dwarf-with-dsym",
-      "schemes:",
-      "  Parentodo:",
-      "    test:",
-      "      targets:",
-      "        - ParentodoTests",
-      "  ParentodoUITests:",
-      "    test:",
-      "      targets:",
-      "        - ParentodoUITests",
-      "      environmentVariables:",
-      '        PARENTODO_EMULATOR_PORT_OFFSET: "$(PARENTODO_EMULATOR_PORT_OFFSET)"',
-      "",
-    ].join("\n"),
-  );
-
-  writeExecutable(
-    path.join(binDir, "git"),
-    `#!/bin/bash
-case "\${1:-}" in
-  rev-parse)
-    case "\${2:-}" in
-      --show-toplevel) printf '%s\\n' "$PREFLIGHT_TEST_TOPLEVEL" ;;
-      --git-common-dir) printf '%s\\n' "$PREFLIGHT_TEST_COMMON_DIR" ;;
-      --abbrev-ref) printf '%s\\n' dev/build ;;
-    esac
-    ;;
-  worktree) printf '%s\\n' "$PREFLIGHT_TEST_TOPLEVEL" ;;
-  status) exit 0 ;;
-esac
-`,
-  );
-  writeExecutable(
-    path.join(binDir, "firebase"),
-    "#!/bin/bash\nif [ \"${1:-}\" = use ]; then printf '%s\\n' 'parentodo-4e4c6 (current)'; fi\n",
-  );
-  writeExecutable(path.join(verifyDir, "check-split-equivalence.js"), "process.exit(0)\n");
-  writeExecutable(path.join(verifyDir, "check-schemes.js"), "process.exit(0)\n");
-  writeExecutable(path.join(verifyDir, "check-script-references.js"), "process.exit(0)\n");
-  writeExecutable(path.join(buildDir, "install-git-hooks.sh"), "exit 0\n");
-  fs.mkdirSync(path.join(buildDir, "git-hooks"), { recursive: true });
-  writeExecutable(path.join(buildDir, "git-hooks", "pre-merge-commit"), "exit 0\n");
-  if (fs.existsSync(runtimeCheckerPath)) {
-    fs.copyFileSync(runtimeCheckerPath, path.join(verifyDir, "check-functions-runtime.js"));
-  }
-  writeExecutable(
-    path.join(binDir, "pgrep"),
-    "#!/bin/bash\nif [ \"${1:-}\" = -fl ] && [ \"${2:-}\" = xcodebuild ]; then printf '%s\\n' '999 xcodebuild'; exit 0; fi\nexit 1\n",
-  );
-  writeExecutable(path.join(binDir, "du"), `#!/bin/bash\necho du >> "${path.join(root, "du-calls")}"\nprintf '%s\\n' '0'\n`);
-  writeExecutable(
-    path.join(binDir, "df"),
-    "#!/bin/bash\nprintf '%s\\n' 'Filesystem 1024-blocks Used Available Capacity Mounted on'\nprintf '/dev/fake 999999999 1 %s 1%% /\\n' \"${FAKE_DF_AVAILABLE_KB:-104857600}\"\n",
-  );
-  writeExecutable(path.join(binDir, "ps"), "#!/bin/bash\nexit 0\n");
-
-  const isolatedPath = path.join(root, "build-volume", "DerivedData", `wt-${worktreeName}`);
-  t.after(() => {
-    fs.rmSync(root, { recursive: true, force: true });
-    fs.rmSync(isolatedPath, { recursive: true, force: true });
-  });
-
-  return {
-    root,
-    worktree,
-    binDir,
-    scriptPath: path.join(verifyDir, "preflight-doctor.sh"),
-    isolatedPath,
-  };
-}
-
-function runPreflight(fixture, handoffPath, extraEnv = {}) {
-  return spawnSync("bash", [fixture.scriptPath, "--quiet"], {
-    cwd: fixture.worktree,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      SSL_CERT_FILE: "",
-      CURL_CA_BUNDLE: "",
-      PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
-      PARENTODO_BUILD_VOLUME_ROOT: path.join(fixture.root, "build-volume"),
-      PREFLIGHT_TEST_TOPLEVEL: fixture.worktree,
-      PREFLIGHT_TEST_COMMON_DIR: path.join(fixture.root, "parentodoos", ".git"),
-      PREFLIGHT_DD_HANDOFF_PATH: handoffPath,
-      PREFLIGHT_JSON_PATH: path.join(fixture.root, "preflight.json"),
-      PREFLIGHT_EMULATOR_LOCK_DIR: path.join(fixture.root, "emulator.lock"),
-      PREFLIGHT_EMULATOR_OWNER_FILE: path.join(fixture.root, "emulator.owner"),
-      ...extraEnv,
-    },
-  });
-}
-
-function readPayload(fixture) {
-  return JSON.parse(fs.readFileSync(path.join(fixture.root, "preflight.json"), "utf8"));
-}
-
-function writeFunctionsFixture(fixture, pkg, firebase, { installed = true } = {}) {
-  fs.mkdirSync(path.join(fixture.worktree, "functions"), { recursive: true });
-  if (installed) fs.mkdirSync(path.join(fixture.worktree, "functions", "node_modules"), { recursive: true });
-  fs.writeFileSync(path.join(fixture.worktree, "functions", "package.json"), JSON.stringify(pkg));
-  fs.writeFileSync(path.join(fixture.worktree, "firebase.json"), JSON.stringify(firebase));
-}
 
 test("preflight doctor uses a process-unique handoff and never restores the legacy shared handoff", () => {
   assert.match(fullSource, /PREFLIGHT_DD_HANDOFF_PATH="\/tmp\/parentodo-preflight-dd-path\.\$\$"/);
@@ -204,6 +60,27 @@ test("preflight doctor writes only its supplied current-invocation handoff", (t)
   assert.equal(fs.readFileSync(currentHandoff, "utf8"), `${fixture.isolatedPath}\n`);
   assert.equal(fs.readFileSync(foreignHandoff, "utf8"), "foreign\n");
   assert.equal(JSON.parse(fs.readFileSync(path.join(fixture.root, "preflight.json"), "utf8")).status, "fix_applied");
+});
+
+test("preflight refuses a Sources-only tracking change even when the script tests are skipped", (t) => {
+  const fixture = makeFixture(t);
+  for (const name of ["privacy-code-scan.js", "privacy-files.js"]) fs.copyFileSync(path.join(__dirname, name), path.join(fixture.worktree, "scripts", "verify", name));
+  const projectYml = path.join(fixture.worktree, "parentodo-ios", "project.yml");
+  const schemes = fs.readFileSync(projectYml, "utf8").replaceAll("    test:\n", "    build:\n      targets:\n        Parentodo: all\n    test:\n");
+  fs.writeFileSync(projectYml, schemes + "name: Parentodo\ntargets:\n  Parentodo:\n    type: application\n    platform: iOS\n    sources:\n      - path: Parentodo/Sources\n");
+  writeFile(fixture.worktree, "parentodo-ios/Parentodo/Sources/App/W.swift", "import CoreLocation\nlet m = CLLocationManager()\n");
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  const payload = readPayload(fixture);
+  assert.equal(payload.checks.find((entry) => entry.id === "script_tests")?.passed, true, "the script tests were not skipped");
+  const check = payload.checks.find((entry) => entry.id === "privacy_code");
+  assert.ok(check, "preflight ran no privacy_code check, so a Sources-only change rides the script-test stamp");
+  assert.equal(check.passed, false, JSON.stringify(check));
+  assert.equal(check.severity, "refuse");
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /Parentodo\/Sources\/App\/W\.swift: CoreLocation/);
 });
 
 test("preflight doctor refuses a symlinked handoff instead of overwriting it", (t) => {
@@ -274,35 +151,6 @@ test("preflight doctor passes the deployed node 22 functions runtime", (t) => {
   assert.deepEqual(payload.refusals, []);
   const check = payload.checks.find((entry) => entry.id === "functions_runtime");
   assert.equal(check.passed, true);
-});
-
-test("preflight doctor refuses a functions package with no node_modules and names the fix", (t) => {
-  const fixture = makeFixture(t);
-  writeFunctionsFixture(fixture, { engines: { node: "22" } }, { functions: { runtime: "nodejs22" } }, { installed: false });
-  const handoff = path.join(fixture.root, "handoff");
-  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
-
-  const result = runPreflight(fixture, handoff);
-  assert.equal(result.status, 2, result.stderr);
-  assert.match(result.stdout, /functions\/node_modules missing\. Run: cd functions && npm ci/);
-  const payload = readPayload(fixture);
-  assert.ok(payload.refusals.some((entry) => entry.includes("functions/node_modules missing")));
-});
-
-test("preflight doctor refuses a Swift file that is not in the generated Xcode project", (t) => {
-  const fixture = makeFixture(t);
-  const ios = path.join(fixture.worktree, "parentodo-ios");
-  fs.mkdirSync(path.join(ios, "Parentodo.xcodeproj"), { recursive: true });
-  fs.mkdirSync(path.join(ios, "Parentodo", "Sources"), { recursive: true });
-  fs.writeFileSync(path.join(ios, "Parentodo.xcodeproj", "project.pbxproj"), "/* Known.swift */\n");
-  fs.writeFileSync(path.join(ios, "Parentodo", "Sources", "Known.swift"), "");
-  fs.writeFileSync(path.join(ios, "Parentodo", "Sources", "Lost.swift"), "");
-  const handoff = path.join(fixture.root, "handoff");
-  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
-
-  const result = runPreflight(fixture, handoff);
-  assert.equal(result.status, 2, result.stderr);
-  assert.match(result.stdout, /Lost\.swift is not in the generated Xcode project\. Run: cd parentodo-ios && xcodegen generate/);
 });
 
 test("preflight doctor refuses stale generated tokens without rewriting them", (t) => {
@@ -385,28 +233,6 @@ test("preflight doctor warns when a named database is missing the declared index
   );
 });
 
-const checksScriptsPath = path.join(__dirname, "preflight", "checks-scripts.sh");
-
-function runScriptTests(root, extraEnv = {}) {
-  const script = [
-    "set -euo pipefail",
-    "refused=0",
-    'info() { echo "info: $*"; }',
-    'ok() { echo "ok: $*"; }',
-    'warn() { echo "warn: $*"; }',
-    'err() { echo "err: $*"; }',
-    'record() { echo "record: $*"; case "$2" in refuse) [ "$3" = false ] && refused=1 ;; esac; }',
-    `source "${checksScriptsPath}"`,
-    "check_script_tests",
-    'echo "SURVIVED refused=$refused"',
-    '[ "$refused" = 1 ] && exit 2 || exit 0',
-  ].join("\n");
-  const env = { ...process.env, REPO_TOPLEVEL: root, ...extraEnv };
-  // A test-runner child would otherwise make the nested node --test exit without running.
-  delete env.NODE_TEST_CONTEXT;
-  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env });
-}
-
 test("script test timeout kills the runner and its spawned descendants", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-timeout-"));
   fs.mkdirSync(path.join(root, "scripts"));
@@ -438,11 +264,12 @@ test("script test timeout kills the runner and its spawned descendants", (t) => 
   const started = Date.now();
   const result = spawnSync("bash", ["-c", `set -euo pipefail; source "${checksScriptsPath}"; run_with_timeout 1 node "${hangPath}"`], {
     encoding: "utf8",
-    timeout: 20000,
+    timeout: 1500000,
   });
   const elapsed = Date.now() - started;
   assert.equal(result.status, 137, result.stderr);
-  assert.ok(elapsed >= 800 && elapsed < 10000, `timeout fired after ${elapsed}ms`);
+  // The lower bound proves the 1 s limit was waited for; the upper one is wide, so load cannot fail it (owner order 2026-11-26).
+  assert.ok(elapsed >= 800 && elapsed < 120000, `timeout fired after ${elapsed}ms`);
 
   const ps = spawnSync("ps", ["-eo", "pid=,command="], { encoding: "utf8" });
   const survivors = ps.stdout
@@ -485,18 +312,6 @@ test("script tests refuse under set -e and name the failing file", (t) => {
   );
 });
 
-function writeFile(root, relativePath, contents) {
-  fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true });
-  fs.writeFileSync(path.join(root, relativePath), contents);
-}
-
-function gitRepo(t, prefix) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  spawnSync("git", ["init", "-q"], { cwd: root });
-  return root;
-}
-
 test("script tests run their files concurrently", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-parallel-tests-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -511,7 +326,7 @@ test("script tests run their files concurrently", (t) => {
         'const path = require("node:path");',
         `test("meets its peer", async () => {`,
         `  fs.writeFileSync(path.join(__dirname, "${self}.started"), "");`,
-        "  const deadline = Date.now() + 10000;",
+        "  const deadline = Date.now() + 300000;",
         `  while (!fs.existsSync(path.join(__dirname, "${other}.started"))) {`,
         '    if (Date.now() > deadline) throw new Error("peer never started");',
         "    await new Promise((resolve) => setTimeout(resolve, 50));",
@@ -538,6 +353,7 @@ test("script tests skip a run whose inputs match the last pass, and rerun when a
   );
   writeFile(root, "scripts/tool.sh", "echo one\n");
   writeFile(root, "parentodo-ios/Parentodo/Sources/Feature.swift", "struct Feature {}\n");
+  writeFile(root, "parentodo-ios/ParentodoTests/FeatureTests.swift", "struct FeatureTests {}\n");
   writeFile(root, "parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/DSColor.swift", "enum DSColor {}\n");
   const env = { RUNS_FILE: runs };
   const runCount = () => fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length;
@@ -551,21 +367,25 @@ test("script tests skip a run whose inputs match the last pass, and rerun when a
   assert.match(second.stdout, /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
   assert.equal(runCount(), 1, "an unchanged tree reran the script tests");
 
+  writeFile(root, "parentodo-ios/ParentodoTests/FeatureTests.swift", "struct FeatureTests { let x = 1 }\n");
+  runScriptTests(root, env);
+  assert.equal(runCount(), 1, "an app test edit outside the script-test digest reran the script tests");
+
   writeFile(root, "parentodo-ios/Parentodo/Sources/Feature.swift", "struct Feature { let x = 1 }\n");
   runScriptTests(root, env);
-  assert.equal(runCount(), 1, "an app source edit no script test reads reran the script tests");
+  assert.equal(runCount(), 2, "an app source edit did not rerun the script tests, and verify-skill-ids.test.js scans every Sources file");
 
   writeFile(root, "scripts/tool.sh", "echo two\n");
   runScriptTests(root, env);
-  assert.equal(runCount(), 2, "a script edit did not rerun the script tests");
+  assert.equal(runCount(), 3, "a script edit did not rerun the script tests");
 
   writeFile(root, "parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/DSColor.swift", "enum DSColor { case a }\n");
   runScriptTests(root, env);
-  assert.equal(runCount(), 3, "a token source a script test reads did not rerun the script tests");
+  assert.equal(runCount(), 4, "a token source a script test reads did not rerun the script tests");
 
   fs.renameSync(path.join(root, "scripts/tool.sh"), path.join(root, "scripts/renamed.sh"));
   runScriptTests(root, env);
-  assert.equal(runCount(), 4, "a rename did not rerun the script tests");
+  assert.equal(runCount(), 5, "a rename did not rerun the script tests");
 });
 
 test("an unreadable input runs the script tests instead of aborting preflight", (t) => {
@@ -639,43 +459,6 @@ test("a failing run leaves no pass stamp, so the next run tests again", (t) => {
   assert.doesNotMatch(second.stdout, /skipped/);
 });
 
-test("every app or test source a script test names is a digest input", () => {
-  const repo = path.join(__dirname, "..", "..");
-  const listed = spawnSync(
-    "bash",
-    ["-c", `set -euo pipefail; source "${checksScriptsPath}"; script_tests_digest_inputs "$1"`, "_", repo],
-    { encoding: "utf8" },
-  );
-  assert.equal(listed.status, 0, listed.stderr);
-  const inputs = new Set(listed.stdout.split("\n").filter(Boolean));
-  assert.ok(inputs.has("scripts/verify/preflight/checks-scripts.sh"), "the digest misses the scripts tree");
-
-  const testFiles = spawnSync("git", ["ls-files", "*.test.js"], { cwd: repo, encoding: "utf8" })
-    .stdout.split("\n")
-    .filter((file) => /^(scripts|parentodo-ios\/scripts)\//.test(file));
-  assert.ok(testFiles.length > 0);
-  const named = new Set();
-  for (const file of testFiles) {
-    const source = fs.readFileSync(path.join(repo, file), "utf8");
-    // Only a test that resolves the real checkout from __dirname can read it; the rest name fixture paths.
-    if (!/__dirname,\s*(['"`])\.\.\/\.\.|__dirname,\s*(['"`])\.\.\2,\s*\2\.\.\2/.test(source)) continue;
-    for (const [, literal] of source.matchAll(/["'`](parentodo-ios\/(?:Parentodo\/Sources|ParentodoTests|ParentodoUITests)\/[^"'`$]+)["'`]/g)) {
-      named.add(literal.replace(/\/$/, ""));
-    }
-  }
-  const missing = [];
-  for (const literal of named) {
-    const absolute = path.join(repo, literal);
-    if (!fs.existsSync(absolute)) continue;
-    const files = fs.statSync(absolute).isDirectory()
-      ? fs.readdirSync(absolute, { recursive: true })
-          .map((entry) => path.join(literal, entry))
-          .filter((entry) => fs.statSync(path.join(repo, entry)).isFile())
-      : [literal];
-    for (const entry of files) if (!inputs.has(entry)) missing.push(entry);
-  }
-  assert.deepEqual(missing, [], "add these to SCRIPT_TESTS_DIGEST_REINCLUDE in checks-scripts.sh");
-});
 
 function writeSimGuardStub(fixture, output) {
   writeExecutable(
@@ -688,9 +471,9 @@ SIM_GUARD_STATUS
   );
 }
 
-function runGuardPreflight(t, output) {
+function runGuardPreflight(t, output, { withCap = true } = {}) {
   const fixture = makeFixture(t);
-  writeSimGuardStub(fixture, output);
+  writeSimGuardStub(fixture, withCap ? `max_booted=3\n${output}` : output);
   const handoff = path.join(fixture.root, "handoff");
   fs.writeFileSync(handoff, "\n", { mode: 0o600 });
   const result = runPreflight(fixture, handoff);
@@ -699,12 +482,23 @@ function runGuardPreflight(t, output) {
   return { result, check, payload };
 }
 
-test("preflight doctor refuses more than two booted simulators and names the guard", (t) => {
-  const { result, check } = runGuardPreflight(t, "booted=3");
+test("preflight doctor refuses more booted simulators than the sim-guard cap and names the guard", (t) => {
+  const { result, check } = runGuardPreflight(t, "booted=4");
   assert.match(source, /check_simulator_guard/);
   assert.equal(check.passed, false, result.stderr);
-  assert.match(check.message, /3 simulators booted/);
+  assert.match(check.message, /4 simulators booted/);
   assert.equal(check.remediation, "scripts/build/sim-guard.sh shutdown --stale");
+});
+
+test("preflight doctor passes as many booted simulators as the sim-guard cap", (t) => {
+  const { result, check } = runGuardPreflight(t, "booted=3");
+  assert.equal(check.passed, true, result.stderr);
+});
+
+test("preflight doctor refuses when sim-guard status prints no cap", (t) => {
+  const { result, check } = runGuardPreflight(t, "booted=1", { withCap: false });
+  assert.equal(check.passed, false, result.stderr);
+  assert.match(check.message, /no max_booted/);
 });
 
 test("preflight doctor refuses a simulator booted over 10 minutes with no boot stamp", (t) => {

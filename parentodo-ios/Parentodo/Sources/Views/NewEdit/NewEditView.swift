@@ -32,10 +32,6 @@ struct NewEditView: View {
                         } else {
                             NewEditDateTimeSection(viewModel: viewModel)
                         }
-                        if !viewModel.isEditing {
-                            // A custom todo carries no guide, so the picker has nothing to set here.
-                            NewEditGuideSection(viewModel: viewModel)
-                        }
                         NewEditSubjectSection(viewModel: viewModel)
                     }
                     .padding(.top, DSSpacing.space16)

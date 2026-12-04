@@ -20,6 +20,10 @@ FIGMA_DIR="$PROJECT_DIR/docs/figma-screenshot"
 OUT_DIR="$PROJECT_DIR/docs/app-screenshots"
 BUNDLE_ID="com.2pac.parentodo.dev"
 DEVICE_NAME="iPhone 17 Pro"
+source "$PROJECT_DIR/scripts/build/lib/m4-simulator.sh"
+# Set before the first capture: the M4's iPhone Duo (lib/m4-simulator.sh), else PARENTODO_SIMULATOR_ID, else empty
+# (the first booted simulator, or an iPhone 17 Pro booted by name).
+SIM_ID=""
 
 # Colors
 RED='\033[0;31m'
@@ -61,12 +65,13 @@ check_deps() {
 }
 
 get_udid() {
-    xcrun simctl list devices -j | python3 -c "
-import json, sys
+    xcrun simctl list devices -j | SIM_ID="$SIM_ID" python3 -c "
+import json, os, sys
 data = json.load(sys.stdin)
+want = os.environ.get('SIM_ID', '')
 for runtime, devices in data['devices'].items():
     for d in devices:
-        if d['state'] == 'Booted':
+        if d['state'] == 'Booted' and want in ('', d['udid']):
             print(d['udid'])
             sys.exit(0)
 print('')
@@ -74,36 +79,38 @@ print('')
 }
 
 boot_simulator() {
-    echo -e "${CYAN}Booting $DEVICE_NAME...${NC}"
-    xcrun simctl boot "$DEVICE_NAME" 2>/dev/null || true
+    echo -e "${CYAN}Booting ${SIM_ID:-$DEVICE_NAME}...${NC}"
+    xcrun simctl boot "${SIM_ID:-$DEVICE_NAME}" 2>/dev/null || true
     sleep 2
 }
 
 install_app() {
     local app_path
     app_path=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app \
-        -maxdepth 0 -exec sh -c 'test -f "$1/Parentodo" && echo "$1"' _ {} \; 2>/dev/null | head -1)
+        -maxdepth 0 -exec sh -c 'test -f "$1/Parentodo" && echo "$1"' _ {} \; 2>/dev/null | sed -n 1p)
 
     if [ -z "$app_path" ]; then
+        local dest="platform=iOS Simulator,name=$DEVICE_NAME"
+        [ -z "$SIM_ID" ] || dest="platform=iOS Simulator,id=$SIM_ID"
         echo -e "${YELLOW}No built app found. Building...${NC}"
         cd "$IOS_DIR"
         xcodegen generate 2>&1 | tail -1
         xcodebuild -project Parentodo.xcodeproj -scheme Parentodo \
-            -sdk iphonesimulator -destination "platform=iOS Simulator,name=$DEVICE_NAME" \
+            -sdk iphonesimulator -destination "$dest" \
             -configuration Debug CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- \
             build 2>&1 | tail -3
         app_path=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app \
-            -maxdepth 0 -exec sh -c 'test -f "$1/Parentodo" && echo "$1"' _ {} \; | head -1)
+            -maxdepth 0 -exec sh -c 'test -f "$1/Parentodo" && echo "$1"' _ {} \; | sed -n 1p)
     fi
 
     echo -e "${CYAN}Installing app...${NC}"
-    xcrun simctl install booted "$app_path"
+    xcrun simctl install "${SIM_ID:-booted}" "$app_path"
 }
 
 launch_fresh() {
-    xcrun simctl terminate booted "$BUNDLE_ID" 2>/dev/null || true
+    xcrun simctl terminate "${SIM_ID:-booted}" "$BUNDLE_ID" 2>/dev/null || true
     sleep 0.5
-    xcrun simctl launch booted "$BUNDLE_ID" >/dev/null 2>&1
+    xcrun simctl launch "${SIM_ID:-booted}" "$BUNDLE_ID" >/dev/null 2>&1
     sleep 4  # wait for splash (2s) + transition
 }
 
@@ -287,6 +294,7 @@ main() {
 
     # Get or boot simulator
     local udid
+    SIM_ID="$(m4_simulator figma-compare "${PARENTODO_SIMULATOR_ID:-}")" || exit 2
     udid=$(get_udid)
     if [ -z "$udid" ]; then
         boot_simulator

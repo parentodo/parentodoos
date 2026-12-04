@@ -1,0 +1,5 @@
+// Copied from scripts/build/lib/gate-hold-check.test.js at 845ecb78 (before 6243cdb3c made it hermetic): it
+// copied the lock scripts into a scratch tree and left their DEV_LOCK_OF_THIS_MAC line naming this Mac's lock.
+for (const file of ["gate-hold-check.sh", "flock-unit.sh"]) {
+  fs.copyFileSync(path.join(dist, file), path.join(dir, file));
+}

@@ -8,7 +8,7 @@ valid_udid() {
 choose_simulator() {
   local claimed="${1:-}" listing busy
   # A kept-booted device may be in use by a unit run that holds no slot; its live xcodebuild claims it too.
-  busy="$(ps -ww -axo command= 2>/dev/null | grep -E '(^|[[:space:]/])xcodebuild([[:space:]]|$)' | grep -Eo 'id=[0-9A-Fa-f-]{36}' | cut -c4- | tr '\n' ' ' || true)"
+  busy="$(xcodebuild_processes | grep -Eo 'id=[0-9A-Fa-f-]{36}' | cut -c4- | tr '\n' ' ' || true)"
   listing="$(xcrun simctl list devices available --json 2>/dev/null || true)"
   if [ -z "$listing" ]; then
     return 1
@@ -32,9 +32,24 @@ process.stdin.on("end", () => {
 '
 }
 
+# "pid args" of every live process whose executable is xcodebuild, except this shell's own ancestors. A command line
+# that merely mentions xcodebuild (the shell that runs "build-slot.sh run -- xcodebuild ... id=<U>", or build-slot
+# itself) is not an xcodebuild, so a run never waits for itself.
+xcodebuild_processes() {
+  self="${BASHPID:-$$}" awk 'BEGIN { self = ENVIRON["self"] }
+    NR == FNR {
+      parent[$1] = $2
+      comm = $0; sub(/^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+/, "", comm); sub(/.*\//, "", comm)
+      if (comm == "xcodebuild") xcb[$1] = 1
+      next
+    }
+    !ancestors_done { for (p = self; p != "" && p > 1 && !(p in seen); p = parent[p]) seen[p] = 1; ancestors_done = 1 }
+    ($1 in xcb) && !($1 in seen) { print }' \
+    <(ps -ww -axo pid=,ppid=,comm= 2>/dev/null || true) <(ps -ww -axo pid=,args= 2>/dev/null || true)
+}
+
 simulator_xcodebuild_pid() {
-  ps -ww -axo pid=,command= 2>/dev/null | awk -v u="$1" '
-    $0 ~ /(^|[[:space:]\/])xcodebuild([[:space:]]|$)/ && index($0, u) { print $1; exit }'
+  xcodebuild_processes | u="$1" awk 'BEGIN { u = ENVIRON["u"] } index($0, u) && !found { print $1; found = 1 }'
 }
 
 # Releasing a slot never shuts its simulator down: the user keeps simulators booted, because a reboot per run costs

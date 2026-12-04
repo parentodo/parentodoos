@@ -26,7 +26,7 @@ struct GuideCivilAnchorPersistenceTests {
     @Test("a Guide create payload carries the civil anchor and its operation data round-trips it")
     @MainActor func payloadCarriesAnchor() throws {
         let entry = try #require(ScheduleResolver.gregorianCalendar.date(from: DateComponents(year: 2032, month: 9, day: 1)))
-        let payload = try TodoRepository().guideCreatePayload(guide: Self.guide(), memberId: "child-1", anchorDate: entry)
+        let payload = try TodoRepository.guideCreatePayload(guide: Self.guide(), memberId: "child-1", anchorDate: entry)
         #expect(payload.anchor == Self.schoolAnchor)
         let data = TodoMutationOperationGuideCodec.data(from: payload)
         #expect(TodoMutationOperationGuideCodec.decodePayload(from: data)?.anchor == Self.schoolAnchor)
@@ -38,7 +38,7 @@ struct GuideCivilAnchorPersistenceTests {
     @Test("the subscription document stores the anchor map")
     @MainActor func subscriptionDocumentStoresAnchor() throws {
         let entry = try #require(ScheduleResolver.gregorianCalendar.date(from: DateComponents(year: 2032, month: 9, day: 1)))
-        let payload = try TodoRepository().guideCreatePayload(guide: Self.guide(), memberId: "child-1", anchorDate: entry)
+        let payload = try TodoRepository.guideCreatePayload(guide: Self.guide(), memberId: "child-1", anchorDate: entry)
         let data = TodoRepository.guideSubscriptionData(payload)
         let anchor = try #require(data["anchor"] as? [String: Any])
         #expect(GuideAnchor(firestoreData: anchor) == Self.schoolAnchor)

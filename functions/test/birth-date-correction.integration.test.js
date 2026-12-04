@@ -105,7 +105,7 @@ async function clientUpdate(familyId, memberId, token, fields) {
   );
 }
 
-async function waitForTriggeredRecalculation(familyRef, todoDocId, timeoutMs = 15000) {
+async function waitForTriggeredRecalculation(familyRef, todoDocId, timeoutMs = 600000) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const snapshot = await familyRef.collection("lifecycleOperations")

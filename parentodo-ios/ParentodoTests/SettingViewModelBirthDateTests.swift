@@ -16,16 +16,16 @@ struct SettingViewModelBirthDateTests {
 
     @MainActor
     private static func makeSUT(familyId: String? = "family-1") -> (SettingViewModel, MockFamilyRepository) {
-        let user = MockUserRepository()
-        user.stubbedFamilyId = familyId
         let family = MockFamilyRepository()
+        let store = FamilyDataStore(familyRepo: family, userRepo: MockUserRepository())
+        store.familyId = familyId
+        store.members = [Self.member]
         let appState = AppState()
         appState.currentFlow = .main
         appState.currentUserUID = "uid-1"
         let viewModel = SettingViewModel(
-            authRepository: MockAuthRepository(),
-            userRepository: user,
-            familyRepository: family,
+            session: MockSession(auth: MockAuthRepository()),
+            store: store,
             appState: appState
         )
         return (viewModel, family)

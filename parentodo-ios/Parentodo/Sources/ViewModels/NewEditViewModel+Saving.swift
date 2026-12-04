@@ -12,7 +12,6 @@ extension NewEditViewModel {
         let memo: String?
         let memberIds: [String]
         let subjectKind: SubjectKind
-        let guideId: String?
         let window: ResolvedWindow
         let selection: TodoDateSelection
     }
@@ -47,16 +46,15 @@ extension NewEditViewModel {
         if blockPendingExtendedMemberLabelIfNeeded() {
             return (nil, .saveFailed)
         }
-        if let subjectSelectionError {
-            saveError = subjectSelectionError
-            return (nil, .saveFailed)
-        }
-
         guard let selection = saveSelection() else {
             saveError = AppStrings.todos(
                 "newedit.error.specific_date_missing",
                 defaultValue: "Pick a day in the selected month before saving."
             )
+            return (nil, .saveFailed)
+        }
+        if let blockingError = subjectSelectionError ?? pastWindowError(window) {
+            saveError = blockingError
             return (nil, .saveFailed)
         }
 
@@ -67,8 +65,6 @@ extension NewEditViewModel {
                 memo: trimmedMemo.isEmpty ? nil : trimmedMemo,
                 memberIds: Array(selectedChildIds).sorted(),
                 subjectKind: selectedSubjectKind,
-                // A custom todo owns no schedule rule or anchor, so it must not claim a guide.
-                guideId: nil,
                 window: window,
                 selection: selection
             ),
@@ -77,42 +73,23 @@ extension NewEditViewModel {
     }
 
     private func saveSelection() -> TodoDateSelection? {
-        switch selectedChip {
-        case .today:
-            return TodoDateSelection(kind: .today)
-        case .tomorrow:
-            return TodoDateSelection(kind: .tomorrow)
-        case .thisWeek:
-            return TodoDateSelection(kind: .thisWeek)
-        case .nextWeek:
-            return TodoDateSelection(kind: .nextWeek)
-        case .month(let year, let month):
-            switch selectedPortion {
-            case .early:
-                return TodoDateSelection(kind: .month, year: year, month: month, portion: .early)
-            case .mid:
-                return TodoDateSelection(kind: .month, year: year, month: month, portion: .mid)
-            case .late:
-                return TodoDateSelection(kind: .month, year: year, month: month, portion: .late)
-            case .specificDate:
-                guard let selectedDate, let monthScope, monthScope.contains(selectedDate) else {
-                    return nil
-                }
-                let picked = calendar.dateComponents([.year, .month, .day], from: selectedDate)
-                guard let pickedYear = picked.year, let pickedMonth = picked.month, let pickedDay = picked.day else {
-                    return nil
-                }
-                return TodoDateSelection(
-                    kind: .month,
-                    year: pickedYear,
-                    month: pickedMonth,
-                    portion: .date,
-                    day: pickedDay
-                )
-            case .whole, nil:
-                return TodoDateSelection(kind: .month, year: year, month: month, portion: .all)
-            }
-        }
+        CustomDateSelection.saveSelection(
+            CustomDateSelection.Selection(
+                chip: selectedChip,
+                portion: selectedPortion,
+                selectedDate: selectedDate
+            ),
+            calendar: calendar
+        )
+    }
+
+    /// SR-074 (Q-01): a new or changed window must not end before today (`DateSelection.refusesWindow`).
+    private func pastWindowError(_ window: ResolvedWindow) -> String? {
+        if editingTodo != nil, scheduleLocked { return nil }
+        let stored = editingTodo.map(\.selectionWindowKey)
+        let key = DateSelection.WindowKey(window: window)
+        guard DateSelection.refusesWindow(key, stored: stored, today: todayCivil) else { return nil }
+        return editingTodo == nil ? ErrorText.customTodoCreateScheduleInPast : ErrorText.lifecycleScheduleInPast
     }
 
     private func blockPendingExtendedMemberLabelIfNeeded() -> Bool {
@@ -131,13 +108,9 @@ extension NewEditViewModel {
                 title: input.title,
                 memberIds: input.memberIds,
                 subjectKind: input.subjectKind,
-                guideId: input.guideId,
-                windowStart: input.window.windowStart,
-                windowEnd: input.window.windowEnd,
-                precision: input.window.precision,
-                dueAt: input.window.dueAt,
+                window: input.window,
                 selection: input.selection,
-                today: today.isoDateString,
+                today: todayCivil,
                 firstWeekday: calendar.firstWeekday
             )
             try await store.createCustomTodos(request: request)
@@ -152,12 +125,7 @@ extension NewEditViewModel {
     private func update(_ todo: Todo, input: SaveInput) async -> SaveValidation {
         let window: TodoDetailsWindow? = scheduleLocked
             ? nil
-            : TodoDetailsWindow(
-                start: input.window.windowStart,
-                end: input.window.windowEnd,
-                precision: input.window.precision,
-                dueAt: input.window.dueAt
-            )
+            : TodoDetailsWindow(window: input.window, today: todayCivil)
         guard let mutation = store.updateTodoDetails(
             todo.id,
             title: input.title,

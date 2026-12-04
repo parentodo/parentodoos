@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { git, run, makeRepo, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfRefused, A_SWIFT, REVIEWER, AUTHOR, stampReport } = require("./review-receipt.fixture.js");
+const { laneReport, git, run, makeRepo, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfRefused, A_SWIFT, REVIEWER, AUTHOR, stampReport, storeCopy } = require("./review-receipt.fixture.js");
 
 test("self receipt refused: a removed Swift test", (t) => {
   assertSelfRefused(scenario(t, { [A_SWIFT]: swiftTests("alpha", "beta") }, { [A_SWIFT]: swiftTests("alpha") }), "beta");
@@ -70,7 +70,10 @@ test("an independent REQUEST_CHANGES beats a self APPROVE for a code change", (t
 test("an independent REQUEST_CHANGES also blocks a self APPROVE for a docs-only change", (t) => {
   const { repo, base, head } = scenario(t, null, { "docs/x.md": "# x\n" });
   assert.equal(record(repo, `${base}..${head}`, "REQUEST_CHANGES").status, 0);
-  assert.equal(recordSelf(repo, `${base}..${head}`).status, 0);
+  const recorded = recordSelf(repo, `${base}..${head}`);
+  assert.notEqual(recorded.status, 0, "record --self refuses past a reviewer's rejection");
+  assert.match(recorded.stderr, /independent REQUEST_CHANGES receipt/);
+  forgeSelf(repo, base, head);
   const result = run(repo, ["verify", "--base", base, head]);
   assert.notEqual(result.status, 0, "a lane may not self-approve past a reviewer's rejection");
   assert.match(result.stderr, /verdict is REQUEST_CHANGES/);
@@ -90,7 +93,9 @@ test("a legacy receipt with no kind field verifies as independent", (t) => {
   stampReport(repo, head);
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: REVIEWER, author: AUTHOR, verdict: "APPROVE",
-    reportPath: path.join(repo, "report.md"), laneReportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
+    reportPath: path.join(repo, "report.md"), reportSha256: storeCopy(repo, path.join(repo, "report.md")),
+    laneReportPath: laneReport(repo, head), laneReportSha256: storeCopy(repo, laneReport(repo, head)),
+    laneStatus: `Lane-Status: DONE-VERIFIED head=${head} executed=4`, recordedAt: new Date().toISOString(),
   }, null, 2));
   assert.equal(run(repo, ["verify", "--base", base, head]).status, 0);
   assert.equal(run(repo, ["verify-report", head]).status, 0);
@@ -99,11 +104,11 @@ test("a legacy receipt with no kind field verifies as independent", (t) => {
 test("a self receipt merged into a docs-only parent covers the merge commit", (t) => {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   const laneHead = commitFiles(repo, "docs", { "docs/x.md": "# x\n" });
   assert.equal(recordSelf(repo, `${base}..${laneHead}`).status, 0);
   git(repo, "checkout", "-q", "main");
-  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "lane");
+  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "fix/lane");
   const merged = run(repo, ["verify", "HEAD"]);
   assert.equal(merged.status, 0, merged.stderr);
   assert.match(merged.stdout, /covers merged parent/);
@@ -112,11 +117,11 @@ test("a self receipt merged into a docs-only parent covers the merge commit", (t
 test("a self receipt over a code lane does not cover its merge commit", (t) => {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   const laneHead = commitFiles(repo, "code", { "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" });
   forgeSelf(repo, base, laneHead);
   git(repo, "checkout", "-q", "main");
-  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "lane");
+  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "fix/lane");
   assert.notEqual(run(repo, ["verify", "HEAD"]).status, 0);
 });
 

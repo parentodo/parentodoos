@@ -3,11 +3,11 @@
 # 데이터 모델 v2 구현 버그 검토 보고서
 
 > 검토일: 2026-07-10
-> 기준 문서: [`data-model-decisions.integration-test-v2.md`](../../../policies/domain/data-model-decisions.integration-test-v2.md)
-> 최상위 시나리오 기준: [`review-integration-test-scenarios.md`](../../../plans/testing/review-integration-test-scenarios.md)
+> 기준 문서: [`data-model-decisions.integration-test-v2.md`](../../superseded/2026-11-22/policies/domain/data-model-decisions.integration-test-v2.md)
+> 최상위 시나리오 기준: [`review-integration-test-scenarios.md`](../../superseded/2026-11-22/plans/testing/review-integration-test-scenarios.md)
 > 판정: **BLOCK — Phase 1 구현 완료로 보기 어려움**
 
-> **상태 갱신 (2026-08-10): 과거 검토 스냅샷.** 위 `BLOCK` 판정과 아래의 min-interval hard block, 별도 batch write, 선택적 precondition을 전제로 한 세부 findings는 2026-08-06 Round 5 통합 이전 코드 기준이다. 현재 계약은 [`data-model-round5-review-summary.md`](../../../policies/domain/data-model-round5-review-summary.md), [`firestore-data-model-contract.md`](../../../policies/domain/firestore-data-model-contract.md), [`data-model-decisions.integration-test-v2.md`](../../../policies/domain/data-model-decisions.integration-test-v2.md)의 Round 5 보정을 따른다. 이 보고서는 당시 근거를 보존하는 역사 기록이며, 현재 결함 판정이나 배포 차단 근거로 단독 사용하지 않는다.
+> **상태 갱신 (2026-08-10): 과거 검토 스냅샷.** 위 `BLOCK` 판정과 아래의 min-interval hard block, 별도 batch write, 선택적 precondition을 전제로 한 세부 findings는 2026-08-06 Round 5 통합 이전 코드 기준이다. 현재 계약은 [`data-model-round5-review-summary.md`](../../superseded/2026-11-22/policies/domain/data-model-round5-review-summary.md), [`firestore-data-model-contract.md`](../../../policies/domain/firestore-data-model-contract.md), [`data-model-decisions.integration-test-v2.md`](../../superseded/2026-11-22/policies/domain/data-model-decisions.integration-test-v2.md)의 Round 5 보정을 따른다. 이 보고서는 당시 근거를 보존하는 역사 기록이며, 현재 결함 판정이나 배포 차단 근거로 단독 사용하지 않는다.
 
 ## 1. 검토 방법
 

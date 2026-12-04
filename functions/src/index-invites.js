@@ -80,7 +80,7 @@ const lookupFamilyInviteCallable = onCall(
   } catch (error) {
     throw callableError(error, "lookupFamilyInvite", { databaseId, uid: request.auth.uid }, {
       "not-found": ["invite_not_found"],
-      "failed-precondition": ["invite_expired"],
+      "failed-precondition": ["invite_expired", "account_deletion_requested"],
       "invalid-argument": ["invalid_invite_lookup"],
       "resource-exhausted": ["invite_lookup_rate_limited"],
     });
@@ -117,7 +117,7 @@ const acceptJoinFamilyCallable = onCall(logCallable("acceptJoinFamily", async (r
       familyId,
     }, {
       "not-found": ["family_not_found", "invite_not_found"],
-      "failed-precondition": ["family_deleted", "invite_already_used", "invite_expired", "already_in_family"],
+      "failed-precondition": ["family_deleted", "invite_already_used", "invite_expired", "already_in_family", "account_deletion_requested"],
       "permission-denied": ["auth_user_mismatch"],
     });
   }

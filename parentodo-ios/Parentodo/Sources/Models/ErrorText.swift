@@ -182,6 +182,14 @@ extension ErrorText {
         )
     }
 
+    static var occurredOnInFuture: String {
+        String(
+            localized: "todo.error.occurred_on_in_future",
+            defaultValue: "The completion date can be today at the latest.",
+            table: "Todos"
+        )
+    }
+
     static var completedByRequired: String {
         String(
             localized: "todo.error.completed_by_required",

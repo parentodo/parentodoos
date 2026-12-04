@@ -33,7 +33,9 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedToggleTodoId: String?
     var capturedLifecycleTodoId: String?
     var capturedActorMemberId: String?
+    var capturedGuide: Guide?
     var capturedOccurredOn: String?
+    var capturedGuideMemberPairs: [(guideId: String, memberId: String)] = []
 
     func createFromGuide(
         familyId: String,
@@ -45,8 +47,10 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         createTodosCalled = true
         capturedFamilyId = familyId
         capturedGuideId = guide.id
+        capturedGuide = guide
         capturedMemberId = memberId
         capturedActorMemberId = actorMemberId
+        capturedGuideMemberPairs.append((guide.id, memberId))
     }
     func queueGuideCreate(
         familyId: String,
@@ -62,7 +66,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedMemberId = memberId
         capturedActorMemberId = actorMemberId
 
-        let payload = try TodoRepository().guideCreatePayload(
+        let payload = try TodoRepository.guideCreatePayload(
             guide: guide,
             memberId: memberId,
             anchorDate: anchorDate
@@ -281,10 +285,23 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         return MockTodoListenerHandle()
     }
 
+    /// The server's Members. `cachedMembers`, when set, is what a read that may fall back to the cache returns.
     var stubbedMembers: [FamilyMemberInfo] = []
+    var cachedMembers: [FamilyMemberInfo]?
+    var fetchMembersError: Error?
+    var onFetchMembers: (() -> Void)?
 
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] {
         fetchMembersCallCount += 1
+        onFetchMembers?()
+        if let fetchMembersError { throw fetchMembersError }
+        return cachedMembers ?? stubbedMembers
+    }
+
+    func fetchMembersFromServer(familyId: String) async throws -> [FamilyMemberInfo] {
+        fetchMembersCallCount += 1
+        onFetchMembers?()
+        if let fetchMembersError { throw fetchMembersError }
         return stubbedMembers
     }
 

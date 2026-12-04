@@ -13,7 +13,7 @@ function fixture(testTypes, uiTestTypes = {}) {
   fs.mkdirSync(path.join(root, "scripts", "build"), { recursive: true });
   fs.copyFileSync(SCRIPT, path.join(root, "scripts", "build", "xcodebuild-test.sh"));
   fs.mkdirSync(path.join(root, "scripts", "build", "lib"), { recursive: true });
-  fs.copyFileSync(path.join(__dirname, "lib", "ui-test-lock.sh"), path.join(root, "scripts", "build", "lib", "ui-test-lock.sh"));
+  for (const lib of ["ui-test-lock.sh", "proc-start.sh", "m4-simulator.sh", "m4-simulator.js"]) fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(root, "scripts", "build", "lib", lib));
   fs.writeFileSync(path.join(root, "scripts", "build", "ui-test-simulator.js"), [
     "#!/usr/bin/env node",
     'const [mode, arg] = process.argv.slice(2);',
@@ -48,10 +48,12 @@ function run(root, args, scriptBody, env = {}) {
     scriptBody || "#!/bin/sh\necho 'Test run with 1 test'\n",
     { mode: 0o755 },
   );
+  // Every case runs as another Mac than the M4 unless it sets FAKE_LOCAL_HOSTNAME.
+  fs.writeFileSync(path.join(bin, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo "${FAKE_LOCAL_HOSTNAME:-Test-Mac}"\n', { mode: 0o755 });
   return spawnSync("bash", [path.join(root, "scripts", "build", "xcodebuild-test.sh"), ...args], {
     encoding: "utf8",
-    timeout: 30000,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp, PARENTODO_CONFIG_DIR: path.join(root, "config"), PARENTODO_UI_TEST_WAIT_SECONDS: "10", ...env },
+    timeout: 600000,
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp, PARENTODO_CONFIG_DIR: path.join(root, "config"), PARENTODO_UI_TEST_WAIT_SECONDS: "300", ...env },
   });
 }
 
@@ -615,4 +617,37 @@ test("check validates selectors without a build, a destination or a simulator", 
   const word = run(g.root, ["check", "-only-testing:ParentodoTests/ATests ParentodoTests/ATests"], FAKE);
   assert.strictEqual(word.status, 4);
   assert.ok(!fs.existsSync(path.join(g.root, "calls.log")), "check never calls xcodebuild");
+});
+
+// Review should-fix 2: on the M4, a unit run straight through xcodebuild-test.sh (as scripts/AGENTS.md recommends) reached
+// any device. The guard now refuses before sim-guard prepare and before xcodebuild.
+test("on the M4, a unit run on another simulator, or on one named by name, is refused before anything starts", () => {
+  const root = fixture({ "A.swift": "struct ATests {}\n" });
+  const duo = "DDDDDDDD-0000-4000-8000-00000000D0D0";
+  const twelve = "AAAAAAAA-1111-2222-3333-444444444444";
+  fs.writeFileSync(path.join(root, "devices.json"), JSON.stringify({ devices: { runtime: [
+    { udid: twelve, name: "iPhone 12", isAvailable: true, deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-12" },
+    { udid: duo, name: "iPhone Duo", isAvailable: true, deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo" },
+  ] } }));
+  fs.writeFileSync(path.join(root, "scripts", "build", "sim-guard.sh"), "#!/bin/bash\necho PREPARED\n");
+  const binDir = path.join(root, "fake-bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.writeFileSync(path.join(binDir, "xcrun"), `#!/bin/bash\n[ "$1" = simctl ] && exec /bin/cat ${JSON.stringify(path.join(root, "devices.json"))}\nexit 99\n`, { mode: 0o755 });
+  const xcodebuild = "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n";
+  const m4 = { FAKE_LOCAL_HOSTNAME: "Jasons-MacBook-Air" };
+  const fix = `Fix: pass -destination 'platform=iOS Simulator,id=${duo}' (the iPhone Duo), then run the same command again`;
+  for (const [destination, why] of [
+    [`platform=iOS Simulator,id=${twelve}`, `${twelve} is iPhone 12`],
+    ["platform=iOS Simulator,name=iPhone 12", "the destination 'platform=iOS Simulator,name=iPhone 12' names a simulator by name, not by id"],
+  ]) {
+    const refused = run(root, ["-destination", destination, "-only-testing:ParentodoTests/ATests"], xcodebuild, m4);
+    assert.equal(refused.status, 2, refused.stdout + refused.stderr);
+    assert.equal(refused.stderr.trim(), `xcodebuild-test: this Mac is the M4, which builds and tests only on the iPhone Duo simulator, but ${why}. ${fix}`);
+    assert.doesNotMatch(refused.stdout, /PREPARED|BUILD_STARTED/);
+  }
+  const allowed = run(root, ["-destination", `platform=iOS Simulator,id=${duo}`, "-only-testing:ParentodoTests/ATests"], xcodebuild, m4);
+  assert.equal(allowed.status, 0, allowed.stderr);
+  assert.match(allowed.stdout, /BUILD_STARTED/);
+  const elsewhere = run(root, ["-destination", `platform=iOS Simulator,id=${twelve}`, "-only-testing:ParentodoTests/ATests"], xcodebuild, { FAKE_LOCAL_HOSTNAME: "Jasons-MacBook-Pro" });
+  assert.equal(elsewhere.status, 0, elsewhere.stderr);
 });

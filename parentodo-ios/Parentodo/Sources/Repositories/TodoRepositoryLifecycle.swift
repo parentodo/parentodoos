@@ -87,6 +87,12 @@ extension TodoRepository {
         do {
             return try await replay(operation)
         } catch {
+            // LC5e: a callable's membership refusal ends the op on this device; the caller shows its alert. Any other
+            // permission-denied (a Rules denial, actor_member_mismatch) stays queued, and the drain writes the
+            // rejection an active parent may write (review r1 of sync-d-d7).
+            if case TodoLifecycleAPIError.membershipEnded = error {
+                endOperationLocally(operation, familyId: operation.familyId, code: .permissionDenied, alerted: true)
+            }
             guard let code = Self.retryCode(for: error) else { throw error }
             CrashLogger.log("[TodoRepo] operation queued for retry: \(operation.id) \(code.rawValue) \(error)")
             throw TodoMutationQueuedForRetry()
@@ -99,8 +105,8 @@ extension TodoRepository {
         switch lifecycleError {
         case .network: return .network
         case .server: return .server
-        case .unauthenticated, .invalidRequest, .activityTooLarge, .stale, .schema,
-             .permissionDenied, .notFound:
+        case .unauthenticated, .invalidRequest, .activityTooLarge, .stale, .scheduleInPast, .schema,
+             .permissionDenied, .membershipEnded, .operationTerminal, .notFound:
             return nil
         }
     }
@@ -112,7 +118,7 @@ extension TodoRepository {
         payload: (TodoLifecyclePayload) -> TodoMutationPayload
     ) async throws {
         try validateActorMemberId(actorMemberId)
-        let expectedUpdatedAt = try await lifecycleUpdatedAt(familyId: familyId, todoId: todoId)
+        let expectedUpdatedAt = try await syncStorage.cachedTodoUpdatedAt(familyId: familyId, todoId: todoId)
         let operation = TodoMutationOperation(
             familyId: familyId,
             actorUID: try requiredOperationActorUID(),
@@ -122,23 +128,9 @@ extension TodoRepository {
                     actorMemberId: actorMemberId,
                     expectedUpdatedAt: expectedUpdatedAt
                 )
-            )
+            ),
+            createdAt: clock()
         )
         _ = try await enqueueAndReplay(operation)
-    }
-
-    private func lifecycleUpdatedAt(familyId: String, todoId: String) async throws -> Date {
-        let reference = db.collection("family").document(familyId)
-            .collection("todos").document(todoId)
-        let snapshot: DocumentSnapshot
-        do {
-            snapshot = try await reference.getDocument(source: .cache)
-        } catch {
-            snapshot = try await reference.getDocument()
-        }
-        guard let timestamp = snapshot.data()?["updated_at"] as? Timestamp else {
-            throw TodoLifecycleAPIError.schema("Todo updated_at is unavailable in the local revision cache")
-        }
-        return TodoMutationTimestampRepository.revisionDate(timestamp)
     }
 }

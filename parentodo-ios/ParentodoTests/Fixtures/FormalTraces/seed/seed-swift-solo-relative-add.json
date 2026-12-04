@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "model": "FuzzyDateScheduler",
+  "source": "seed",
+  "epoch": "2031-01-06",
+  "today": 0,
+  "todos": [
+    {
+      "id": "t1",
+      "sortOrder": 1,
+      "kind": "guide",
+      "window": {
+        "start": 3,
+        "end": 9
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": {
+        "kind": "relativeOffset",
+        "days": 3
+      }
+    },
+    {
+      "id": "t2",
+      "sortOrder": 2,
+      "kind": "guide",
+      "window": {
+        "start": 10,
+        "end": 16
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    }
+  ],
+  "steps": [
+    {
+      "action": "ShiftSolo",
+      "target": "t1",
+      "delta": 2,
+      "mode": "relative",
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 5,
+              "end": 11
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 5
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 10,
+              "end": 16
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          }
+        ]
+      }
+    },
+    {
+      "action": "ShiftSolo",
+      "target": "t1",
+      "delta": -1,
+      "mode": "relative",
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 4,
+              "end": 10
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 4
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 10,
+              "end": 16
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          }
+        ]
+      }
+    },
+    {
+      "action": "ShiftSolo",
+      "target": "t2",
+      "delta": 3,
+      "mode": "relative",
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 4,
+              "end": 10
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 4
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 13,
+              "end": 19
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 3
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

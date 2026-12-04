@@ -1,0 +1,9 @@
+import XCTest
+final class X: XCTestCase {
+ func testX() throws {
+  let url = root.appendingPathComponent("Parentodo/Sources/App/A.swift")
+  let text = try String(contentsOf: url)
+  let lines = text.components(separatedBy: "\n")
+  XCTAssertEqual(lines.firstIndex(where: { $0 == "foo()" }) != nil, true)
+ }
+}

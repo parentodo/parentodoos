@@ -11,6 +11,7 @@ enum TodoLifecycleTransitionFactory {
         let previousStatus: TodoStatus?
         let updatedAt: Date
         let fields: [String: Any]
+        var window: ResolvedWindow?
     }
 
     static func archive(
@@ -46,12 +47,15 @@ enum TodoLifecycleTransitionFactory {
         )
     }
 
+    /// `anchor` is the Todo's current anchor (nil: unknown). A pending restore recomputes the window from it (SR-095).
     static func restore(
         todo: Todo,
         previousStatus: TodoStatus,
         actorMemberId: String,
-        now: Date
+        now: Date,
+        anchor: Date? = nil
     ) -> TodoLifecycleTransition {
+        let window = ScheduleShiftReplay.restoredWindow(todo: todo, restoringTo: previousStatus, anchor: anchor)
         var fields: [String: Any] = [
             "status": previousStatus.rawValue,
             "archived_at": NSNull(),
@@ -66,6 +70,10 @@ enum TodoLifecycleTransitionFactory {
             actorMemberId: actorMemberId,
             now: now
         )
+        if let window {
+            fields["window_start"] = window.windowStart
+            fields["window_end"] = window.windowEnd
+        }
         return Self.make(
             todo: todo,
             state: State(
@@ -77,7 +85,8 @@ enum TodoLifecycleTransitionFactory {
                 pendingPurgeAt: nil,
                 previousStatus: nil,
                 updatedAt: now,
-                fields: fields
+                fields: fields,
+                window: window
             )
         )
     }
@@ -115,12 +124,15 @@ enum TodoLifecycleTransitionFactory {
         )
     }
 
+    /// `anchor` is the Todo's current anchor (nil: unknown). A pending restore recomputes the window from it (SR-095).
     static func undoDelete(
         todo: Todo,
         previousStatus: TodoStatus,
         actorMemberId: String,
-        now: Date
+        now: Date,
+        anchor: Date? = nil
     ) -> TodoLifecycleTransition {
+        let window = ScheduleShiftReplay.restoredWindow(todo: todo, restoringTo: previousStatus, anchor: anchor)
         var fields: [String: Any] = [
             "status": previousStatus.rawValue,
             "archived_at": NSNull(),
@@ -135,6 +147,10 @@ enum TodoLifecycleTransitionFactory {
             actorMemberId: actorMemberId,
             now: now
         )
+        if let window {
+            fields["window_start"] = window.windowStart
+            fields["window_end"] = window.windowEnd
+        }
         return Self.make(
             todo: todo,
             state: State(
@@ -146,7 +162,8 @@ enum TodoLifecycleTransitionFactory {
                 pendingPurgeAt: nil,
                 previousStatus: nil,
                 updatedAt: now,
-                fields: fields
+                fields: fields,
+                window: window
             )
         )
     }
@@ -200,8 +217,8 @@ private extension Todo {
             shiftIntent: shiftIntent,
             guideVersion: guideVersion,
             sortOrder: sortOrder,
-            windowStart: windowStart,
-            windowEnd: windowEnd,
+            windowStart: state.window?.windowStart ?? windowStart,
+            windowEnd: state.window?.windowEnd ?? windowEnd,
             precision: precision,
             dueAt: dueAt,
             memo: memo,

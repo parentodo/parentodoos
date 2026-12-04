@@ -1,0 +1,504 @@
+{
+  "version": 1,
+  "generator": "hand-written by lane SR until lane NR pushes Fixtures/ShiftParity/vectors.json (same shape expected; see ShiftParityVectorTests)",
+  "timeZones": [
+    "UTC",
+    "Asia/Seoul",
+    "America/Los_Angeles",
+    "America/Nuuk",
+    "Pacific/Kiritimati"
+  ],
+  "deviceCalendars": [
+    "gregorian",
+    "buddhist",
+    "japanese",
+    "islamic"
+  ],
+  "shift": [
+    {
+      "id": "shift-solo-pinned-month-clamp",
+      "mode": "soloPinned",
+      "target": "t1",
+      "offset": {
+        "month": 1
+      },
+      "todos": [
+        {
+          "id": "t1",
+          "sortOrder": 1,
+          "status": "pending",
+          "windowStart": "2027-01-30",
+          "windowEnd": "2027-01-30",
+          "intent": null
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "changed": [
+          {
+            "id": "t1",
+            "windowStart": "2027-02-28",
+            "windowEnd": "2027-02-28",
+            "intent": {
+              "kind": "pinned",
+              "start": "2027-02-28",
+              "end": "2027-02-28"
+            }
+          }
+        ]
+      },
+      "expectSource": "hand (lane SR), to be replaced by NR vectors.json"
+    },
+    {
+      "id": "shift-chain-month-back-clamp",
+      "mode": "chain",
+      "target": "t1",
+      "offset": {
+        "month": -1
+      },
+      "todos": [
+        {
+          "id": "t1",
+          "sortOrder": 1,
+          "status": "pending",
+          "windowStart": "2027-03-30",
+          "windowEnd": "2027-04-05",
+          "intent": null
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "changed": [
+          {
+            "id": "t1",
+            "windowStart": "2027-02-28",
+            "windowEnd": "2027-03-05",
+            "intent": {
+              "kind": "relativeOffset",
+              "offset": {
+                "month": -1
+              }
+            }
+          }
+        ]
+      },
+      "expectSource": "hand (lane SR), to be replaced by NR vectors.json"
+    },
+    {
+      "id": "shift-solo-relative-year-from-leap-day",
+      "mode": "soloRelative",
+      "target": "t1",
+      "offset": {
+        "year": 1
+      },
+      "todos": [
+        {
+          "id": "t1",
+          "sortOrder": 1,
+          "status": "pending",
+          "windowStart": "2028-02-29",
+          "windowEnd": "2028-03-06",
+          "intent": null
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "changed": [
+          {
+            "id": "t1",
+            "windowStart": "2029-02-28",
+            "windowEnd": "2029-03-06",
+            "intent": {
+              "kind": "relativeOffset",
+              "offset": {
+                "year": 1
+              }
+            }
+          }
+        ]
+      },
+      "expectSource": "hand (lane SR), to be replaced by NR vectors.json"
+    },
+    {
+      "id": "shift-chain-month-adds-to-existing-days",
+      "mode": "chain",
+      "target": "t1",
+      "offset": {
+        "month": 1
+      },
+      "todos": [
+        {
+          "id": "t1",
+          "sortOrder": 1,
+          "status": "pending",
+          "windowStart": "2031-01-31",
+          "windowEnd": "2031-02-06",
+          "intent": {
+            "kind": "relativeOffset",
+            "offset": {
+              "day": 3
+            }
+          }
+        },
+        {
+          "id": "t2",
+          "sortOrder": 2,
+          "status": "pending",
+          "windowStart": "2031-03-31",
+          "windowEnd": "2031-04-06",
+          "intent": null
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "changed": [
+          {
+            "id": "t1",
+            "windowStart": "2031-02-28",
+            "windowEnd": "2031-03-06",
+            "intent": {
+              "kind": "relativeOffset",
+              "offset": {
+                "month": 1,
+                "day": 3
+              }
+            }
+          },
+          {
+            "id": "t2",
+            "windowStart": "2031-04-30",
+            "windowEnd": "2031-05-06",
+            "intent": {
+              "kind": "relativeOffset",
+              "offset": {
+                "month": 1
+              }
+            }
+          }
+        ]
+      },
+      "expectSource": "hand (lane SR), to be replaced by NR vectors.json"
+    },
+    {
+      "id": "shift-chain-same-start-tie-excludes-lower-sort-order",
+      "mode": "chain",
+      "target": "t3",
+      "offset": {
+        "day": 7
+      },
+      "todos": [
+        {
+          "id": "t1",
+          "sortOrder": 1,
+          "status": "pending",
+          "windowStart": "2031-01-06",
+          "windowEnd": "2031-01-12",
+          "intent": null
+        },
+        {
+          "id": "t2",
+          "sortOrder": 2,
+          "status": "pending",
+          "windowStart": "2031-01-13",
+          "windowEnd": "2031-01-19",
+          "intent": null
+        },
+        {
+          "id": "t3",
+          "sortOrder": 3,
+          "status": "pending",
+          "windowStart": "2031-01-13",
+          "windowEnd": "2031-01-19",
+          "intent": null
+        },
+        {
+          "id": "t4",
+          "sortOrder": 4,
+          "status": "pending",
+          "windowStart": "2031-01-20",
+          "windowEnd": "2031-01-26",
+          "intent": null
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "changed": [
+          {
+            "id": "t3",
+            "windowStart": "2031-01-20",
+            "windowEnd": "2031-01-26",
+            "intent": {
+              "kind": "relativeOffset",
+              "offset": {
+                "day": 7
+              }
+            }
+          },
+          {
+            "id": "t4",
+            "windowStart": "2031-01-27",
+            "windowEnd": "2031-02-02",
+            "intent": {
+              "kind": "relativeOffset",
+              "offset": {
+                "day": 7
+              }
+            }
+          }
+        ]
+      },
+      "expectSource": "hand (lane SR), to be replaced by NR vectors.json"
+    },
+    {
+      "id": "shift-chain-pinned-member-moves-pin",
+      "mode": "chain",
+      "target": "t1",
+      "offset": {
+        "day": 10
+      },
+      "todos": [
+        {
+          "id": "t1",
+          "sortOrder": 1,
+          "status": "pending",
+          "windowStart": "2031-12-25",
+          "windowEnd": "2031-12-31",
+          "intent": null
+        },
+        {
+          "id": "t2",
+          "sortOrder": 2,
+          "status": "pending",
+          "windowStart": "2031-12-28",
+          "windowEnd": "2032-01-03",
+          "intent": {
+            "kind": "pinned",
+            "start": "2031-12-28",
+            "end": "2032-01-03"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "changed": [
+          {
+            "id": "t1",
+            "windowStart": "2032-01-04",
+            "windowEnd": "2032-01-10",
+            "intent": {
+              "kind": "relativeOffset",
+              "offset": {
+                "day": 10
+              }
+            }
+          },
+          {
+            "id": "t2",
+            "windowStart": "2032-01-07",
+            "windowEnd": "2032-01-13",
+            "intent": {
+              "kind": "pinned",
+              "start": "2032-01-07",
+              "end": "2032-01-13"
+            }
+          }
+        ]
+      },
+      "expectSource": "hand (lane SR), to be replaced by NR vectors.json"
+    },
+    {
+      "id": "shift-solo-refuses-inverted-window",
+      "mode": "soloRelative",
+      "target": "t1",
+      "offset": {
+        "day": 1
+      },
+      "todos": [
+        {
+          "id": "t1",
+          "sortOrder": 1,
+          "status": "pending",
+          "windowStart": "2031-01-10",
+          "windowEnd": "2031-01-09",
+          "intent": null
+        }
+      ],
+      "expect": {
+        "ok": false
+      },
+      "expectSource": "hand (lane SR), to be replaced by NR vectors.json"
+    }
+  ],
+  "selection": [
+    {
+      "id": "sel-today-sunday",
+      "today": "2031-03-09",
+      "firstWeekday": 1,
+      "selection": {
+        "kind": "today"
+      },
+      "expect": {
+        "windowStart": "2031-03-09",
+        "windowEnd": "2031-03-09",
+        "precision": "day"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    },
+    {
+      "id": "sel-tomorrow-month-end",
+      "today": "2031-02-28",
+      "firstWeekday": 1,
+      "selection": {
+        "kind": "tomorrow"
+      },
+      "expect": {
+        "windowStart": "2031-03-01",
+        "windowEnd": "2031-03-01",
+        "precision": "day"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    },
+    {
+      "id": "sel-this-week-sunday-start",
+      "today": "2031-03-12",
+      "firstWeekday": 1,
+      "selection": {
+        "kind": "thisWeek"
+      },
+      "expect": {
+        "windowStart": "2031-03-09",
+        "windowEnd": "2031-03-15",
+        "precision": "week"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    },
+    {
+      "id": "sel-this-week-monday-start-on-sunday",
+      "today": "2031-03-09",
+      "firstWeekday": 2,
+      "selection": {
+        "kind": "thisWeek"
+      },
+      "expect": {
+        "windowStart": "2031-03-03",
+        "windowEnd": "2031-03-09",
+        "precision": "week"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    },
+    {
+      "id": "sel-next-week-across-year",
+      "today": "2031-12-31",
+      "firstWeekday": 2,
+      "selection": {
+        "kind": "nextWeek"
+      },
+      "expect": {
+        "windowStart": "2032-01-05",
+        "windowEnd": "2032-01-11",
+        "precision": "week"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    },
+    {
+      "id": "sel-this-week-saturday-start",
+      "today": "2031-03-14",
+      "firstWeekday": 7,
+      "selection": {
+        "kind": "thisWeek"
+      },
+      "expect": {
+        "windowStart": "2031-03-08",
+        "windowEnd": "2031-03-14",
+        "precision": "week"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    },
+    {
+      "id": "sel-month-late-leap-feb",
+      "today": "2032-02-03",
+      "firstWeekday": 1,
+      "selection": {
+        "kind": "month",
+        "year": 2032,
+        "month": 2,
+        "portion": "late"
+      },
+      "expect": {
+        "windowStart": "2032-02-21",
+        "windowEnd": "2032-02-29",
+        "precision": "monthPortion"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    },
+    {
+      "id": "sel-month-all-feb",
+      "today": "2031-02-03",
+      "firstWeekday": 1,
+      "selection": {
+        "kind": "month",
+        "year": 2031,
+        "month": 2,
+        "portion": "all"
+      },
+      "expect": {
+        "windowStart": "2031-02-01",
+        "windowEnd": "2031-02-28",
+        "precision": "month"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    },
+    {
+      "id": "sel-month-early-dec",
+      "today": "2031-11-30",
+      "firstWeekday": 1,
+      "selection": {
+        "kind": "month",
+        "year": 2031,
+        "month": 12,
+        "portion": "early"
+      },
+      "expect": {
+        "windowStart": "2031-12-01",
+        "windowEnd": "2031-12-10",
+        "precision": "monthPortion"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    },
+    {
+      "id": "sel-month-mid-apr",
+      "today": "2031-04-01",
+      "firstWeekday": 1,
+      "selection": {
+        "kind": "month",
+        "year": 2031,
+        "month": 4,
+        "portion": "mid"
+      },
+      "expect": {
+        "windowStart": "2031-04-11",
+        "windowEnd": "2031-04-20",
+        "precision": "monthPortion"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    },
+    {
+      "id": "sel-month-date-30",
+      "today": "2031-04-01",
+      "firstWeekday": 1,
+      "selection": {
+        "kind": "month",
+        "year": 2031,
+        "month": 4,
+        "portion": "date",
+        "day": 30
+      },
+      "expect": {
+        "windowStart": "2031-04-30",
+        "windowEnd": "2031-04-30",
+        "precision": "day"
+      },
+      "expectSource": "node functions/src/lifecycle-selection.js resolveCustomSelection (one-off run by lane SR)"
+    }
+  ]
+}

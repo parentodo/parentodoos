@@ -174,7 +174,7 @@ extension DateComponents {
         calendar: Calendar = CivilDatePolicy.calendar
     ) -> Date? {
         guard usesOnlyTodoSchedulingFields else { return nil }
-        return calendar.date(byAdding: self, to: date)
+        return calendar.civilDate(byAdding: self, to: date)
     }
 
     func applyingAsSingleTodoOffset(
@@ -275,44 +275,6 @@ extension ScheduleShiftService {
         anchorDates: [String: Date]
     ) -> ResolvedWindow? {
         guard let anchor = anchorDates[todo.id], let rule = todo.scheduleRule else { return nil }
-        let calendar = CivilDatePolicy.calendar
-        let baseline = ScheduleShiftReplay.baselineWindow(anchor: anchor, rule: rule)
-        if let portion = rule.windowDuration?.monthPortion {
-            guard let baselineStart = CivilDatePolicy.parse(baseline.windowStart),
-                  let shiftedMonth = calendar.date(
-                    byAdding: DateComponents(year: offset.year, month: offset.month),
-                    to: baselineStart
-                  ) else { return nil }
-            let (portionStart, portionEnd) = ScheduleResolver.resolveMonthPortion(
-                portion: portion,
-                baseDate: shiftedMonth,
-                calendar: calendar
-            )
-            let dayShift = DateComponents(day: (offset.day ?? 0) + (offset.weekOfYear ?? 0) * 7)
-            guard let start = calendar.date(byAdding: dayShift, to: portionStart),
-                  let end = calendar.date(byAdding: dayShift, to: portionEnd) else { return nil }
-            return ResolvedWindow(
-                windowStart: CivilDatePolicy.format(start),
-                windowEnd: CivilDatePolicy.format(end),
-                precision: .monthPortion,
-                dueAt: nil
-            )
-        }
-        guard let startBase = CivilDatePolicy.parse(baseline.windowStart),
-              let endBase = CivilDatePolicy.parse(baseline.windowEnd),
-              let start = offset.applyingAsSingleTodoOffset(to: startBase, calendar: calendar),
-              let end = offset.applyingAsSingleTodoOffset(
-                toWindowEnd: endBase,
-                shiftedStart: start,
-                calendar: calendar
-              ) else {
-            return nil
-        }
-        return ResolvedWindow(
-            windowStart: CivilDatePolicy.format(start),
-            windowEnd: CivilDatePolicy.format(end),
-            precision: baseline.precision,
-            dueAt: baseline.precision == .day ? start : nil
-        )
+        return ScheduleShiftReplay.window(anchor: anchor, rule: rule, offset: offset)
     }
 }

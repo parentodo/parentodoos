@@ -69,6 +69,20 @@ struct GuideAnchor: Codable, Equatable, Sendable {
     }
 }
 
+extension GuideAnchor {
+    /// A school-entry Guide's target year from the child's birth year in the injected calendar.
+    static func schoolEntryYear(
+        birthDate: Date,
+        guide: Guide,
+        adjustment: Int,
+        calendar: Calendar
+    ) -> Int? {
+        guard guide.anchorType == .schoolEntryDate else { return nil }
+        let birthYear = Calendar.gregorian(matching: calendar).component(.year, from: birthDate)
+        return birthYear + (guide.schoolSystem?.birthYearOffset ?? 6) + adjustment
+    }
+}
+
 enum GuideAnchorResolution {
     static func civilNoonAnchor(kind: AnchorKind, birthCivilDate: String?, subscription: GuideSubscription?) -> Date? {
         switch kind {
@@ -78,6 +92,13 @@ enum GuideAnchorResolution {
             guard let anchor = subscription?.anchor, anchor.kind == kind else { return nil }
             return CivilDatePolicy.parse(anchor.date)
         }
+    }
+
+    /// The anchor a restore recomputes from (SR-095), as functions/src/lifecycle-dates.js guideAnchorCivilDate reads
+    /// it: a school-entry or wedding anchor on a subscription whose anchor backfill conflicted is unknown.
+    static func restoreAnchor(kind: AnchorKind, birthCivilDate: String?, subscription: GuideSubscription?) -> Date? {
+        if kind == .schoolEntryDate || kind == .weddingDate, subscription?.anchorBackfill == .conflict { return nil }
+        return civilNoonAnchor(kind: kind, birthCivilDate: birthCivilDate, subscription: subscription)
     }
 }
 

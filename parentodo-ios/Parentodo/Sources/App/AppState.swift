@@ -8,6 +8,12 @@ final class AppState {
     var currentUserUID: String?
     var pendingMagicLinkURL: URL?
     var pendingInviteToken: String?
+    /// Shown on the login screen after the sign-out that follows an account deletion.
+    var accountDeletionNotice: AccountDeletionNotice?
+    /// Shown on the login screen when a sign-in was refused because another account's data could not be erased.
+    var signInNotice: String?
+    /// The emailed sign-in link that came back for the re-login before an account deletion.
+    var accountDeletionReauthLink: URL?
 
     enum AppFlow {
         case splash
@@ -15,7 +21,6 @@ final class AppState {
         case login
         case onboarding
         case tutorial
-        case att
         case main
     }
 }
@@ -155,14 +160,12 @@ final class OnboardingState {
     var children: [Child] = []
     var childDrafts: [ChildProfileDraft] = []
     var currentChildIndex: Int = 0
-    var selectedGuides: Set<String> = []
 
     enum OnboardingStep: Equatable {
         case invitePrompt
         case inviteCodeEntry
         case childCount
         case childProfile
-        case guideSelection
     }
 
     var totalChildrenToRegister: Int {
@@ -203,18 +206,6 @@ final class OnboardingState {
             min(currentChildIndex + 1, totalChildrenToRegister),
             totalChildrenToRegister
         )
-    }
-
-    var selectedCountLabel: String {
-        let count = selectedGuides.count
-        if count > 0 {
-            return AppStrings.format(
-                "Onboarding", "onboarding.guides.next_count",
-                defaultValue: "Next (%d)",
-                count
-            )
-        }
-        return AppStrings.common("app.action.next", defaultValue: "Next")
     }
 
     func selectChildCount(_ count: Int, isTwins: Bool) {
@@ -268,10 +259,6 @@ final class OnboardingState {
         }
     }
 
-    func keepOnlyGuides(withIDs guideIDs: Set<String>) {
-        selectedGuides.formIntersection(guideIDs)
-    }
-
     func reset() {
         step = .invitePrompt
         selectedChildCount = 1
@@ -280,7 +267,6 @@ final class OnboardingState {
         children = []
         childDrafts = []
         currentChildIndex = 0
-        selectedGuides = []
     }
 }
 
@@ -290,14 +276,12 @@ enum MainTab: Int, CaseIterable {
     // Raw values stay explicit so removing the Activity tab (raw 2) cannot
     // renumber Status or Settings.
     case home = 0
-    case contents = 1
     case status = 3
     case setting = 4
 
     var title: String {
         switch self {
         case .home: return "Home"
-        case .contents: return "Contents"
         case .status: return "Status"
         case .setting: return "Settings"
         }
@@ -306,7 +290,6 @@ enum MainTab: Int, CaseIterable {
     var icon: String {
         switch self {
         case .home: return "house.fill"
-        case .contents: return "doc.text.fill"
         case .status: return "chart.bar.fill"
         case .setting: return "gearshape.fill"
         }

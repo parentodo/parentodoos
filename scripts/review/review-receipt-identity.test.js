@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-const { REVIEWER, AUTHOR, stampReport, git, run, makeRepo, commit, commitFiles, record, receiptDir } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, git, run, makeRepo, commit, commitFiles, record, receiptDir } = require("./review-receipt.fixture.js");
 
 // No agent marker in the environment: what a person's own terminal looks like.
 const TERMINAL = { AI_AGENT: "", CLAUDECODE: "", CLAUDE_CODE_SESSION_ID: "", CODEX_THREAD_ID: "", CODEX_SANDBOX: "", OPENCODE: "", CURSOR_AGENT: "", GEMINI_CLI: "" };
@@ -22,7 +22,7 @@ function recordAs(repo, range, { reviewer = REVIEWER, author = AUTHOR, verdict =
   const args = ["record", "--range", range, "--verdict", verdict, "--report", report, ...extra];
   if (reviewer !== null) args.push("--reviewer", reviewer);
   if (author !== null) args.push("--author", author);
-  if (evidence) args.push("--evidence", report);
+  if (evidence) args.push("--evidence", laneReport(repo, range.slice(range.lastIndexOf("..") + 2)));
   return run(repo, args, env);
 }
 
@@ -248,7 +248,8 @@ test("verify-report refuses a receipt written by hand with a free-text reviewer"
   fs.mkdirSync(receiptDir(repo), { recursive: true });
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", kind: "independent",
-    verdict: "APPROVE", reportPath: report, laneReportPath: report, recordedAt: new Date().toISOString(),
+    verdict: "APPROVE", reportPath: report, reportSha256: storeCopy(repo, report), laneReportPath: report, laneReportSha256: storeCopy(repo, report),
+    recordedAt: new Date().toISOString(),
   }, null, 2));
   const result = run(repo, ["verify-report", head]);
   assert.notEqual(result.status, 0);
@@ -258,21 +259,21 @@ test("verify-report refuses a receipt written by hand with a free-text reviewer"
 test("verify-report refuses when the report was replaced after the receipt was recorded", (t) => {
   const { repo, range, head, report } = lane(t);
   assert.equal(record(repo, range).status, 0);
-  fs.writeFileSync(report, "# review\n\nAPPROVE\n\nDONE-VERIFIED\n\nTest run with 4 tests\n\nUnproven: everything\n");
+  fs.writeFileSync(copyPath(repo, head), "# review\n\nAPPROVE\n\nDONE-VERIFIED\n\nTest run with 4 tests\n\nUnproven: everything\n");
   const result = run(repo, ["verify-report", head]);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /REPORT-HEAD/);
+  assert.match(result.stderr, /REPORT-COPY: the store copy .* no longer has sha256/);
 });
 
 test("range prints the merge base and HEAD as full SHAs for --range", (t) => {
   const repo = makeRepo(t);
   git(repo, "branch", "dev/build");
   const base = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "lane");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
   const head = commit(repo, "lane work");
   git(repo, "checkout", "-q", "dev/build");
   commit(repo, "other landing");
-  git(repo, "checkout", "-q", "lane");
+  git(repo, "checkout", "-q", "fix/lane");
   const result = run(repo, ["range"]);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), `${base}..${head}`);
@@ -292,4 +293,41 @@ test("direct-exempt --staged judges the staged change by the direct-commit rule"
   const result = run(repo, ["direct-exempt", "--staged"]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /the staged change changes files that are not docs or tests:\n\s+functions\/src\/a\.js/);
+});
+
+// 2026-11-30: two lanes recorded independent receipts whose reviewer was their own Claude Code subagent (oracle-141,
+// prereview-k8). A subagent runs inside the session that spawned it, so its review is not a separate session.
+const SUBAGENT_REVIEWERS = ["a79153c6dbc062ad7", "ae4440bc18f09d3ca"];
+const CLAUDE_AUTHOR = "agent:claude:11111111-2222-4333-8444-555555555555";
+
+// Stamp the report for a Claude reviewer: report_rule needs the reviewer id and head, but stampReport hardcodes the
+// fixture reviewer, so this writes the lines the claude receipt needs instead.
+function claudeRecord(t, reviewer, author = CLAUDE_AUTHOR) {
+  const { repo, range, head, report } = lane(t);
+  fs.appendFileSync(report, `Reviewed head: ${head} Reviewer: ${reviewer}\n`);
+  return { result: recordAs(repo, range, { reviewer, author }), repo };
+}
+
+test("record refuses a Claude Code subagent id as the reviewer and writes no receipt", (t) => {
+  for (const sub of SUBAGENT_REVIEWERS) {
+    const { result, repo } = claudeRecord(t, `agent:claude:${sub}`);
+    refused(result, /REVIEWER-ID: .* is a Claude Code subagent id, not an independent session/, repo);
+  }
+});
+
+test("record refuses a Claude reviewer id that is not a session UUID", (t) => {
+  const { result, repo } = claudeRecord(t, "agent:claude:not-a-session");
+  refused(result, /REVIEWER-ID: .* is not a Claude Code session id/, repo);
+});
+
+test("record accepts a Claude Code session id as the reviewer", (t) => {
+  for (const id of ["63028a29-4621-4b22-8e8f-7aa077e37fa9", "63028a2946214b228e8f7aa077e37fa9"]) {
+    const { result } = claudeRecord(t, `agent:claude:${id}`);
+    assert.equal(result.status, 0, result.stderr);
+  }
+});
+
+test("record still accepts a prime-agent reviewer id", (t) => {
+  const { result } = claudeRecord(t, "agent:prime-agent:01a2257a-6b28-745e-bf4c-84bc2c1d0d15");
+  assert.equal(result.status, 0, result.stderr);
 });

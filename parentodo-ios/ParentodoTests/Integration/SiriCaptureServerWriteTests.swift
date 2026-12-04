@@ -21,7 +21,7 @@ struct SiriCaptureServerWriteTests {
         let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-srv")
         defer { fixture.signOut() }
 
-        let api = TodoLifecycleAPIClientRepository()
+        let api = TodoLifecycleAPIClientRepository(clock: .device)
         let repository = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
         let store = FamilyDataStore(
             todoRepo: repository,

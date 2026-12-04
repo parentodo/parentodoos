@@ -21,7 +21,7 @@ struct AppStateTests {
     @Test("flow can transition to all values")
     @MainActor func flowTransitions() {
         let state = AppState()
-        let flows: [AppState.AppFlow] = [.splash, .start, .login, .onboarding, .tutorial, .att, .main]
+        let flows: [AppState.AppFlow] = [.splash, .start, .login, .onboarding, .tutorial, .main]
         for flow in flows {
             state.currentFlow = flow
             #expect(state.currentFlow == flow)
@@ -42,7 +42,6 @@ struct OnboardingStateTests {
         #expect(state.isTwins == false)
         #expect(state.children.isEmpty)
         #expect(state.currentChildIndex == 0)
-        #expect(state.selectedGuides.isEmpty)
     }
 
     @Test("totalChildrenToRegister without twins")
@@ -96,8 +95,7 @@ struct OnboardingStateTests {
         state.selectedChildCount = 3
         state.isTwins = true
         state.currentChildIndex = 2
-        state.selectedGuides = ["A", "B"]
-        state.step = .guideSelection
+        state.step = .childProfile
 
         state.reset()
 
@@ -106,7 +104,6 @@ struct OnboardingStateTests {
         #expect(state.isTwins == false)
         #expect(state.children.isEmpty)
         #expect(state.currentChildIndex == 0)
-        #expect(state.selectedGuides.isEmpty)
     }
 }
 

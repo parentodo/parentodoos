@@ -29,6 +29,11 @@ service cloud.firestore {
       return getAfter(userPath(userId)).data;
     }
 
+    // Account deletion fence (design 3.5): written by the deleteAccount callable in this database.
+    function accountDeletionRequested() {
+      return exists(/databases/$(database)/documents/accountDeletions/$(request.auth.uid));
+    }
+
     function memberPath(familyId, memberId) {
       return /databases/$(database)/documents/family/$(familyId)/members/$(memberId);
     }
@@ -431,14 +436,23 @@ service cloud.firestore {
         );
     }
 
+    // LC-PROV (#103, owner 2026-11-24): a hand archive or restore clears the member-cascade mark. A client write may
+    // only clear it; an older app that leaves the key alone keeps it.
+    function clearsCascadeMarkOnly(data, source) {
+      return !data.diff(source).affectedKeys().hasAny(['member_archive_provenance'])
+        || data.get('member_archive_provenance', null) == null;
+    }
+
     function validClientArchiveUpdate(familyId) {
       let data = request.resource.data;
       let source = resource.data;
       return source.status in ['pending', 'done', 'skipped']
         && data.diff(source).affectedKeys().hasOnly([
           'status', 'archived_at', 'archived_by', 'deleted_at', 'completed_at', 'completed_by',
-          'completion_provenance', 'pending_purge_at', 'previous_status', 'updated_at', 'updated_by'
+          'completion_provenance', 'pending_purge_at', 'previous_status', 'updated_at', 'updated_by',
+          'member_archive_provenance'
         ])
+        && clearsCascadeMarkOnly(data, source)
         && data.status == 'archived'
         && data.previous_status == source.status
         && data.archived_at == request.time
@@ -470,15 +484,31 @@ service cloud.firestore {
         );
     }
 
+    // Q-07 (SR-095): a restore to pending recomputes a rule-based, unpinned Guide Todo's window from its anchor
+    // (functions/src/restore-window.js). Rules cannot recompute it, so they bound which restores may move it.
+    function restoredWindowRecompute(data, source) {
+      return data.status == 'pending'
+        && source.get('schedule_rule', null) is map
+        && source.get('anchor_ref', null) is map
+        && !(source.get('shift_intent', null) is map && source.shift_intent.get('kind', null) == 'pinned')
+        && validStrictCivilDate(data.window_start)
+        && validStrictCivilDate(data.window_end)
+        && data.window_start <= data.window_end;
+    }
+
     function validClientRestoreUpdate(familyId) {
       let data = request.resource.data;
       let source = resource.data;
+      let changed = data.diff(source).affectedKeys();
       return source.status == 'archived'
         && recoverableTodoStatus(source.previous_status)
-        && data.diff(source).affectedKeys().hasOnly([
+        && changed.hasOnly([
           'status', 'previous_status', 'pending_purge_at', 'completed_at', 'completed_by',
-          'completion_provenance', 'updated_at', 'updated_by'
+          'completion_provenance', 'updated_at', 'updated_by', 'window_start', 'window_end',
+          'member_archive_provenance'
         ])
+        && clearsCascadeMarkOnly(data, source)
+        && (!changed.hasAny(['window_start', 'window_end']) || restoredWindowRecompute(data, source))
         && data.status == source.previous_status
         && data.previous_status == null
         && data.pending_purge_at == null
@@ -997,6 +1027,14 @@ service cloud.firestore {
         && get(memberPath(familyId, data.actor_member_id)).data.get('deleted_at', null) == null;
     }
 
+    // LC5: a parent who left the family reads the op docs it wrote, so the app's failure and ack transactions see the
+    // terminal state the server wrote at departure. A get only: no list, no write, and no doc that does not exist.
+    function isOwnOperation() {
+      return signedIn()
+        && resource != null
+        && resource.data.actor_uid == request.auth.uid;
+    }
+
     function validOperationCreate(familyId) {
       return isActiveOperationActor(familyId, request.resource.data)
         && validOperationBase(request.resource.data)
@@ -1039,7 +1077,8 @@ service cloud.firestore {
       return request.resource.data.state == 'rejected'
         && request.resource.data.attempt_count == resource.data.attempt_count
         && request.resource.data.last_error_code in [
-          'stale', 'invalid_request', 'permission_denied', 'not_found', 'schema', 'unauthenticated'
+          'stale', 'invalid_request', 'permission_denied', 'not_found', 'schema', 'unauthenticated',
+          'schedule_in_past'
         ]
         && request.resource.data.updated_at == request.time
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -1101,7 +1140,7 @@ service cloud.firestore {
         && data.created_at is timestamp
         && data.updated_at is timestamp
         && validBootstrapUserAfter(familyId)
-        && validBootstrapParentAfter(familyId);
+        && validBootstrapParentAfter(familyId) && !exists(/databases/$(database)/documents/purgedFamilies/$(familyId));
     }
 
     function validBootstrapUserAfter(familyId) {
@@ -1189,7 +1228,7 @@ service cloud.firestore {
     function validUserCore(data) {
       return data.keys().hasOnly([
           'uid', 'email', 'signUpDate', 'lastLoginDate', 'lastLoginCity',
-          'lastLoginCountry', 'locale', 'onboarded', 'attConsentStatus',
+          'lastLoginCountry', 'locale', 'onboarded',
           'family_id', 'member_id', 'created_at', 'updated_at'
         ])
         && data.keys().hasAll([
@@ -1207,12 +1246,11 @@ service cloud.firestore {
         && data.member_id == null
         && data.created_at is timestamp
         && data.updated_at is timestamp
+        // lastLoginCity / lastLoginCountry: the app no longer writes them (App Privacy answers, 2026-11-26), but builds
+        // from before 2026-11-10 still send them in the sign-in write, so they stay accepted until those builds are gone.
+        // attConsentStatus is refused: the app no longer asks for tracking, and old builds wrote it only with try?.
         && (!('lastLoginCity' in data) || data.lastLoginCity is string)
-        && (!('lastLoginCountry' in data) || data.lastLoginCountry is string)
-        && (!('attConsentStatus' in data)
-          || data.attConsentStatus in [
-            'authorized', 'denied', 'restricted', 'notDetermined', 'unknown'
-          ]);
+        && (!('lastLoginCountry' in data) || data.lastLoginCountry is string);
     }
 
     function validUserCreate() {
@@ -1264,16 +1302,12 @@ service cloud.firestore {
         && request.resource.data.member_id == resource.data.member_id
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'lastLoginDate', 'lastLoginCity', 'lastLoginCountry', 'locale',
-          'attConsentStatus', 'onboarded', 'updated_at'
+          'onboarded', 'updated_at'
         ])
         && request.resource.data.lastLoginDate is timestamp
         && request.resource.data.locale is string
         && request.resource.data.onboarded is bool
-        && request.resource.data.updated_at is timestamp
-        && (!('attConsentStatus' in request.resource.data)
-          || request.resource.data.attConsentStatus in [
-            'authorized', 'denied', 'restricted', 'notDetermined', 'unknown'
-          ]);
+        && request.resource.data.updated_at is timestamp;
     }
 
     function validFamilySafeUpdate(familyId) {
@@ -1398,9 +1432,10 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if signedIn() && request.auth.uid == userId;
-      allow create: if signedIn() && request.auth.uid == userId && validUserCreate();
+      allow create: if signedIn() && request.auth.uid == userId && validUserCreate() && !accountDeletionRequested();
       allow update: if signedIn()
         && request.auth.uid == userId
+        && !accountDeletionRequested()
         && (
           validUserBootstrapUpdate()
           || validUserDepartureUpdate()
@@ -1410,7 +1445,7 @@ service cloud.firestore {
     }
 
     match /family/{familyId} {
-      allow create: if signedIn() && validFamilyCreate(familyId, request.resource.data);
+      allow create: if signedIn() && validFamilyCreate(familyId, request.resource.data) && !accountDeletionRequested();
       allow read: if isFamilyMember(familyId);
       allow update: if (
           validFamilySafeUpdate(familyId)
@@ -1428,11 +1463,15 @@ service cloud.firestore {
             && validMember(request.resource.data)
           )
         );
-        allow update: if (
-            isActiveParent(familyId)
-            && validMemberSafeUpdate()
-          )
-          || validSelfParentDepartureMemberUpdate(familyId, memberId);
+        // S8: a Member anonymized by account deletion keeps its empty name.
+        allow update: if resource.data.get('deletion_reason', null) != 'accountDeleted'
+          && (
+            (
+              isActiveParent(familyId)
+              && validMemberSafeUpdate()
+            )
+            || validSelfParentDepartureMemberUpdate(familyId, memberId)
+          );
         allow delete: if false;
       }
 
@@ -1463,7 +1502,8 @@ service cloud.firestore {
       }
 
       match /operations/{operationId} {
-        allow read: if isFamilyMember(familyId);
+        allow get: if isFamilyMember(familyId) || isOwnOperation();
+        allow list: if isFamilyMember(familyId);
         allow create: if validOperationCreate(familyId);
         allow update: if validOperationUpdate(familyId);
         allow delete: if false;
@@ -1493,6 +1533,15 @@ service cloud.firestore {
         allow create, update: if false;
         allow delete: if false;
       }
+    }
+
+    match /accountDeletions/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    match /accountDeletionRequests/{uid} {
+      allow read, write: if false;
     }
 
     match /{document=**} {

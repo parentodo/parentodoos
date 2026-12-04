@@ -89,14 +89,14 @@ xcrun simctl openurl booted "https://parentodo-4e4c6.firebaseapp.com/__/auth/act
 
 ## 온보딩/Auth UI 테스트 안정화 체크리스트
 
-온보딩 전체 플로우(`UserFlowUITests.testSignupOnboardingGuideThenTodoLifecycle`)는 Firebase Auth + Firestore
+온보딩 전체 플로우(`UserFlowUITests.testSignupOnboardingThenTodoLifecycle`)는 Firebase Auth + Firestore
 에뮬레이터와 iOS Keychain을 모두 사용한다. 다음 규칙을 어기면 `Send sign-in link`
 또는 `Continue` 이후 화면이 안 넘어간 것처럼 보이지만, 실제로는 로그인 오류 상태에
 머무른다.
 
 1. **접근성 식별자로 조작한다.** AXe/XCUITest는 좌표가 아니라
    `login-send-link-button`, `login-password-fallback-button`,
-   `login-password-continue-button`, `dual-next`, `onboarding-guide-next` 같은
+   `login-password-continue-button`, `dual-next`, `onboarding-child-gender-boy` 같은
    `accessibilityIdentifier`를 우선 사용한다. 좌표 탭은 접근성 트리가 비어 있는
    환경에서의 임시 수동 우회일 뿐, 검증 증거로 취급하지 않는다.
 2. **UI Auth 패스는 simulator signing + Keychain reset이 필요하다.**
@@ -134,7 +134,7 @@ xcodebuild test -project Parentodo.xcodeproj -scheme Parentodo \
   -derivedDataPath /tmp/wt-operations \
   -clonedSourcePackagesDirPath /private/tmp/parentodo-derived/SourcePackages \
   -skipPackageUpdates \
-  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle \
+  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingThenTodoLifecycle \
   DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
   CODE_SIGN_STYLE=Automatic \
   CODE_SIGN_IDENTITY='Apple Development'
@@ -180,19 +180,16 @@ AXe 결과만으로 앱 리팩토링 회귀를 단정하지 않는다.
 
 ## Worktree에서 디버깅할 때
 
-worktree에서 시뮬레이터 빌드를 할 때는 추가 단계가 필요:
+worktree에서 시뮬레이터 빌드를 할 때는 추가 단계가 필요하다. dev plist는 git이 추적하므로 메인 체크아웃에서 복사하지 않는다. `scripts/build/local-build.sh`는 1단계를 스스로 한다:
 
 ```bash
-# 1. Firebase plist 복사
-cp ../parentodoos/parentodo-ios/GoogleService-Info-dev.plist ./parentodo-ios/
-
-# 2. xcodegen이 리소스로 등록할 수 있도록 먼저 복사
+# 1. xcodegen이 리소스로 등록할 수 있도록 같은 체크아웃의 dev plist를 먼저 복사
 cp parentodo-ios/GoogleService-Info-dev.plist parentodo-ios/Parentodo/Resources/GoogleService-Info.plist
 
-# 3. xcodegen 재생성
+# 2. xcodegen 재생성
 cd parentodo-ios && xcodegen generate
 
-# 4. 빌드 시 worktree별 DerivedData와 서명 설정을 지정
+# 3. 빌드 시 worktree별 DerivedData와 서명 설정을 지정
 xcodebuild ... -derivedDataPath /tmp/wt-operations CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM=7PZY3LVVAR ...
 ```
 

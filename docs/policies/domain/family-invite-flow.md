@@ -17,7 +17,7 @@ Firebase Dynamic Links 종료(2025.08.25) 이후, Parentodo 가족 초대를 위
 | 2 | Universal Link / 커스텀 URL로 invite token 전달 | ✅ 구현 |
 | 3 | 6자리 초대 코드 수동 입력 | ✅ Phase 1 완료 |
 
-> 보안/심사 정책: iOS `Sources/`에서 `UIPasteboard` 사용은 금지한다. 구조 테스트(`ForbiddenAPIsTests.noPasteboardReferencesInSources`)가 Pasteboard API 재도입을 차단하므로 PasteButton/클립보드 기반 초대는 현재 로드맵에서 제외한다.
+> 보안/심사 정책: iOS `Sources/`에서 `UIPasteboard` 사용은 금지한다. 커밋 훅 검사 `scripts/verify/check-ios-source-scans.js`의 `PASTEBOARD` 규칙이 Pasteboard API 재도입을 차단하므로 PasteButton/클립보드 기반 초대는 현재 로드맵에서 제외한다.
 
 ---
 
@@ -109,6 +109,8 @@ stateDiagram-v2
     ATT_Check --> Main: 이미 결정됨
     ATT --> Main
 ```
+
+> **v1 변경 (2026-12-03):** v1 온보딩은 아이 프로필에서 끝나므로 위 `Onboarding` 상태의 `GuideSelection` 단계가 없다. 아이 프로필 완료 뒤 초대가 있으면 `acceptJoinFamily`로, 없으면 가족 생성으로 바로 이어진다. 결정 기록은 [[figma-sync/decisions/D-37-guide-parked-v1]]에 있다.
 
 ## Firestore 스키마
 

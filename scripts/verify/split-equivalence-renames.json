@@ -1,0 +1,1437 @@
+[
+  {
+    "file": "functions/test/client-civil-today.test.js",
+    "from": "js: F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is out of range or missing",
+    "to": "js: F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is present but out of range or malformed",
+    "reason": "Owner Q-03 transition (2026-11-25): a missing today is now accepted (the earliest civil today, UTC-12). The remaining refusal cases (present but out of range, malformed, null) keep their own test under the new name.",
+    "commit": "1b30f1071ed96a21372f2e540924de709adcd7f8"
+  },
+  {
+    "file": "functions/test/family-purge.integration.test.js",
+    "from": "js: purgeFamily deletes every subcollection, the receipts, operation targets and the invite short codes",
+    "to": "js: purgeFamily deletes every subcollection, the receipts and operation targets, and quarantines the invite short codes",
+    "reason": "#140: purgeFamily now marks the family's invite short codes with reusable_after instead of deleting them; the test still proves every subcollection, the receipts and the operation targets are deleted, and now proves the codes stay, marked.",
+    "commit": "442bc3dec43b06427e323792e8c42d7d1de006f8"
+  },
+  {
+    "file": "functions/test/formal-sync-graph-replay.test.js",
+    "from": "js: a shift Send carries the model's day as today, whatever day the replay runs on",
+    "to": "js: a shift Send sends the iOS client's request: the fixture entry plus only the fields the Swift fixture drops",
+    "reason": "Review of e99e8748 (finding 1): the old test pinned a today field the replay injected but the iOS client never sends and the shift callable never reads, so it guarded nothing. The new test drives the same Send (ShiftOnly, after the day change) and fails when the replay adds any field the client does not send; it failed on the old injection. Renamed in the commit that adds this entry, on fix/ios-shift-zone. Not a test in dev/build 64a6c31c (added in this lane at c11c8fd4).",
+    "commit": "e99e8748c9e9c8cd7b5a4bb1f97113adb002bbc2"
+  },
+  {
+    "file": "functions/test/guide-window-end.test.js",
+    "from": "js: a Todo changed after its create is left alone by a late trigger",
+    "to": "js: F15: a window the user moved after create is left alone by a late trigger",
+    "reason": "Owner decision F15 (2026-11-23): a write after create no longer stops the trim, only a moved window does. The test still proves changedSinceCreate and no write, now for a window the user moved.",
+    "commit": "718c87a316440d66c11fdeefac4ea692ff48e8c4"
+  },
+  {
+    "file": "functions/test/member-archive-provenance.test.js",
+    "from": "js: LC-PROV known defect: a hand-archived Todo comes back on member restore",
+    "to": "js: LC-PROV (#103): a hand restore clears the cascade mark, so a later hand archive survives the member restore",
+    "reason": "LC-PROV fix #103 (owner 2026-11-24): the known-defect test pinned the old behavior (a hand-archived Todo came back on member restore). The fix inverts it, so the test now asserts the decided behavior; two new #103 tests cover the hand archive of a marked Todo and the cascade round trip.",
+    "commit": "8288c9a3e12c7931abe3a368e1cbd54b895f2b5b"
+  },
+  {
+    "file": "functions/test/shift-time-zone.test.js",
+    "from": "js: Q-03 zone: every IANA zone the runtime knows gives a date within one day of the server UTC date",
+    "to": "js: Q-03 zone: every IANA zone the runtime knows gives a date between the UTC-12 date and the UTC+14 date",
+    "reason": "Review of 0bc47124 (B1): the UTC date +-1 day bound was wider than the real zone range, so a -23:59 offset id would pass it. The bound is now the dates at UTC-12 and UTC+14, and the title states it; the body still runs every IANA zone the runtime knows at four instants. Renamed in the commit that adds this entry (the B1 fix on fix/server-q03-zone).",
+    "commit": "0bc47124ec3fd782b5a83882bcf9ad5bf74b33af"
+  },
+  {
+    "file": "functions/test/sync-defect-pins.test.js",
+    "from": "js: D7 ${} leaves the callable as internal",
+    "to": "js: D7 ${} reaches the device as permission-denied",
+    "reason": "51f9b7116 maps commitChainShift member refusals to permission-denied (D7), so the device now sees permission-denied instead of internal; the pin still checks the D7 membership refusal.",
+    "commit": "51f9b7116a4abe8a26b3bad3348a9cf6058936a8"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
+    "from": "allNonEmpty",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
+    "from": "authorized",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
+    "from": "denied",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
+    "from": "notDetermined",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
+    "from": "restricted",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AccountDeletionContractTests.swift",
+    "from": "googleRestoreIsNeverCalled",
+    "removed": true,
+    "reason": "A pure text scan, ported to GOOGLE_SILENT_RESTORE in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "allowlistMatchesReality",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_ALLOWLIST in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "collectionFollowsTheEmulatorFlag",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_COLLECTION in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "noRawValueConstruction",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_RAW_VALUE in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "presentedDestinationsAreTracked",
+    "removed": true,
+    "reason": "A pure text scan, ported to ANALYTICS_SCREEN in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift",
+    "from": "relativePathAcrossSymlinkedRoot",
+    "removed": true,
+    "reason": "A pure text scan, ported to the symlinked-root case in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/FirestoreFactoryTests.swift",
+    "from": "onlyTheFactoryCallsTheSDK",
+    "removed": true,
+    "reason": "A pure text scan, ported to FIRESTORE_FACTORY in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "from": "identifierClassifier",
+    "removed": true,
+    "reason": "A pure text scan, ported to UI_TEST_VISIBLE_COPY (its classifier cases) in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "from": "noPasteboardReferencesInSources",
+    "removed": true,
+    "reason": "A pure text scan, ported to PASTEBOARD in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift",
+    "from": "uiTestsUseAccessibilityIdentifiersForAppElements",
+    "removed": true,
+    "reason": "A pure text scan, ported to UI_TEST_VISIBLE_COPY in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/Integration/UserRepositoryIntegrationTests.swift",
+    "from": "createUserNilGeo",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/Integration/UserRepositoryIntegrationTests.swift",
+    "from": "updateATTStatus",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/Integration/UserRepositoryIntegrationTests.swift",
+    "from": "updateExistingUser",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
+    "from": "defaultATTProvider",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
+    "from": "geoDataPassed",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
+    "from": "nilGeoWorks",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
+    "from": "replacedATTProvider",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
+    "from": "routeMainWhenDenied",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
+    "from": "routeMainWhenRestricted",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/LoginViewModelTests.swift",
+    "from": "completeAuthDoesNotWriteATT",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/LoginViewModelTests.swift",
+    "from": "routeToATTWhenNotDetermined",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ParentodoUserAdditionalTests.swift",
+    "from": "attStatusUpdate",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/ParentodoUserAdditionalTests.swift",
+    "from": "optionalGeoFields",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/AuthOnboardingRenderTests.swift",
+    "from": "defaultRender",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/CoverageBoostRenderTests.swift",
+    "from": "attFlow",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
+    "from": "rawSignOutIsConfined",
+    "removed": true,
+    "reason": "A pure text scan, ported to RAW_SIGN_OUT in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift",
+    "from": "sessionSignOutCallersAreListed",
+    "removed": true,
+    "reason": "A pure text scan, ported to SESSION_SIGN_OUT_CALLERS in scripts/verify/check-ios-source-scans.js (commit hook check 15, tested in check-ios-source-scans.test.js), so a lane that runs selected unit suites can no longer land a head that breaks it (train 4 defect at e104fcbb).",
+    "commit": "5e6997008bc56f528692c5e06b7744213efd415c"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/SyncDefectPinTests.swift",
+    "from": "d7InternalCallableErrorStaysQueuedForRetry",
+    "to": "d7MembershipRefusalIsRejected",
+    "reason": "D7 (LC-S5) landed the server fix the old pin named: membership refusals are permission-denied now, so the pin flips as its comment said, from a retryable .server to a terminal .permissionDenied and a rejection.",
+    "commit": "51f9b7116a4abe8a26b3bad3348a9cf6058936a8"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleRequestContractTests.swift",
+    "from": "queuedShiftSendsDrainDay",
+    "to": "queuedShiftSendsSendTimeZone",
+    "reason": "Q-03 zone rule (lead decision 2026-11-25): a shift sends the device time zone at each send instead of a civil today. The test still proves the queued payload keeps no send-time value and that a later send of the same queued shift carries the value read at that send, now the zone after a zone change.",
+    "commit": "62c8374c567c5cf65f1f3982b32f096edb0f89c0"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
+    "from": "confirmSoftDeleteArchivesTodo",
+    "removed": true,
+    "reason": "fix/todo-delete-dead-path: requestSoftDeleteConfirmation and confirmSoftDelete had no Sources caller and were removed; this test drove only them. FamilyDataStore.softDeleteTodo keeps its store tests.",
+    "commit": "c6afe2baf059963184edbee38c0f9d79164b7db3"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
+    "from": "eligiblePermanentDeleteWritesRepository",
+    "removed": true,
+    "reason": "fix/todo-delete-dead-path: the permanent-delete ViewModel extension had no Sources caller and was removed; this test drove only it. TodoStatusTransitionServiceTests keeps purgeConfirmationState.",
+    "commit": "c6afe2baf059963184edbee38c0f9d79164b7db3"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
+    "from": "permanentDeleteBlocksEarlyAndProtected",
+    "removed": true,
+    "reason": "fix/todo-delete-dead-path: the permanent-delete ViewModel extension had no Sources caller and was removed; this test drove only it. TodoStatusTransitionServiceTests keeps purgeConfirmationState, and TodoLifecycleArchivedMemberProtectionTests keeps the store purge refusal.",
+    "commit": "c6afe2baf059963184edbee38c0f9d79164b7db3"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/UserRepositoryProtocolTests.swift",
+    "from": "conformance",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/UserRepositoryProtocolTests.swift",
+    "from": "defaultNil",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/UserRepositoryProtocolTests.swift",
+    "from": "stubbedResult",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/UserRepositoryProtocolTests.swift",
+    "from": "updateATT",
+    "removed": true,
+    "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
+  },
+  {
+    "file": "scripts/build/gate-hold.test.js",
+    "from": "js: pre-push does not hand the session to the checks it runs",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes PARENTODO_DEV_LOCK_SESSION: the session is a flag and the held member lock, so pre-push has no variable to keep from its checks.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/gate-hold.test.js",
+    "from": "js: pre-push refuses a member push when the session holder is gone, whatever the record says",
+    "to": "js: pre-push refuses a push that holds the member lock file when the session holder is gone, whatever the record says",
+    "reason": "The push no longer names the session by PARENTODO_DEV_LOCK_SESSION, which nothing reads; the test still proves that a held member lock file and a stale record get no push through.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/git-hooks.test.js",
+    "from": "js: git push holds a check slot for its checks: a second push waits, names the holder, and runs when the first ends",
+    "to": "js: pre-push holds a check slot for its checks: a second run waits, names the holder, and runs when the first ends",
+    "reason": "The test runs pre-push under the dev/build lock instead of a real git push: the lock holds a whole push, so two pushes cannot stand in for two check-slot takers. It still proves the second run waits for the slot, names the holder, and runs once the first ends.",
+    "commit": "09236bc070c37bc621ab1e4f8190c6139b22e59c"
+  },
+  {
+    "file": "scripts/build/git-hooks.test.js",
+    "from": "js: pre-push lets a lane branch go to its own remote branch and runs the checks on the whole tree",
+    "to": "js: pre-push checks a lane branch once, against the tree its remote ref or the remote dev/build has, when a push here checked that tree",
+    "reason": "hooks-targeted (gate speed): a lane push runs the checks once, against the tree its remote ref or the remote dev/build has when a push of this clone checked that tree, not on the whole tree. The test still proves a lane branch may push to its own remote branch and that the push is checked; a push with no checked base still gets the whole tree (pinned in the same file).",
+    "commit": "b10651029c9a8562bba65ea333ab79dde9cd81d1"
+  },
+  {
+    "file": "scripts/build/git-hooks.test.js",
+    "from": "js: pre-push records the tree alone, and a lane commit that changes a check or the agent settings gets every check",
+    "to": "js: pre-push records the tree alone, and sends a lane commit that changes a check, a check helper or the agent settings to the range run",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The pre-push hook now sends such a commit to run-checks.sh --range, which runs the changed check --all; the test still proves that the tree alone is recorded after each pass.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: TEST_TIMEOUT overrides the anchor pass limit",
+    "to": "js: TEST_TIMEOUT overrides the anchor row's limit, as for every replay run",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: test-passes.sh gives the anchor pass its limit from this helper, with no literal limit",
+    "to": "js: the anchor limit lives only in its row's timeout column: test-pass.sh and test-passes.sh name no anchor limit",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass gets 13500 s on Apple silicon and 30000 s on Intel",
+    "to": "js: the anchor row keeps the old anchor pass limits: 13500 s on Apple silicon and 30000 s on Intel",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass gets 2700 s on Apple silicon and 6000 s on Intel",
+    "to": "js: the anchor pass gets 13500 s on Apple silicon and 30000 s on Intel",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass limit is its own: the unit pass keeps 1800 s on Apple silicon",
+    "to": "js: the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon",
+    "to": "js: the anchor row's limit is its own: the unit pass keeps 9000 s on Apple silicon",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/flock-unit.test.js",
+    "from": "js: lock_holder prints pid, kind, label and cwd while the lock is held, and nothing once the holder is gone",
+    "to": "js: lock_holder prints pid, kind, label, cwd and start time while the lock is held, and nothing once the holder is gone",
+    "reason": "lock_take writes a since line for every kind; the test proves the same record and its end, plus that line.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a job that passed keeps starting its own steps after a gate took the lock",
+    "to": "js: a job that ran before a gate took the lock keeps starting its own steps, under MERGE_GATE=true and in another zone too",
+    "reason": "The pass is gone; the same jobs (running, another zone, exec into build-slot.sh with nested steps) now start their later steps because an entry point above them is older than the holder, and a MERGE_GATE=true job joins them.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a pass counts only for the entry point that asked for it, not for another process above the asker",
+    "to": "js: a process older than the gate is no job when it only names an entry point, or runs a file of that name elsewhere",
+    "reason": "Same attack (R5-B2: the process that runs a whole agent session starts everything beside a gate), judged without a pass: only bash running an entry-point script in scripts/build or scripts/verify is a job.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a pass does not count for another process that got the process id of the job",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the gate-hold pass (pass_holds, mint_pass, --pass, the .hold.<pid> files): the same user writes the variable and the pass file, so it proved nothing. This test pinned the pass file against a reused pid (mutant M61).",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a record whose holder pid is gone admits no job by its age",
+    "removed": true,
+    "reason": "Round 12 of fix/fast-path-lock, lead decision: a job counts as older than a gate by the since line of the holder record alone, because the kernel start time of the holder pid stopped a job that started while the gate waited for the lock. A rewritten lock file is the known open floor (A10 to A12), and the Bash guard keeps commands off the file (DEV-LOCK-TAMPER).",
+    "commit": "f72692a38d38e21584a9bd62616222e4709ef42f"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: a since line rewritten into the future admits no job that started after the gate",
+    "removed": true,
+    "reason": "Round 12 of fix/fast-path-lock, lead decision: a job counts as older than a gate by the since line of the holder record alone, because the kernel start time of the holder pid stopped a job that started while the gate waited for the lock. A rewritten lock file is the known open floor (A10 to A12), and the Bash guard keeps commands off the file (DEV-LOCK-TAMPER).",
+    "commit": "f72692a38d38e21584a9bd62616222e4709ef42f"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: every entry point exports the pass it got, so that its own steps start beside a later gate",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the gate-hold pass (pass_holds, mint_pass, --pass, the .hold.<pid> files): the same user writes the variable and the pass file, so it proved nothing. The entry points export nothing; their later steps start by the age of the entry-point process.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: only the pass that the check gave a job lets its steps start beside a gate",
+    "to": "js: a forged pass starts nothing: PARENTODO_DEV_LOCK_HOLD_PASSED and a pass file beside the lock are not read",
+    "reason": "The test still proves that a pass value set by hand and a forged pass file start nothing beside a gate; no pass exists any more, so the case of the genuine pass is gone.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/gate-hold-check.test.js",
+    "from": "js: under MERGE_GATE=true a job's pass does not count beside a gate, and a row of the gate still starts",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the gate-hold pass (pass_holds, mint_pass, --pass, the .hold.<pid> files): the same user writes the variable and the pass file, so it proved nothing. A MERGE_GATE=true job that ran before the gate now keeps its steps (R5-N2), and the row case moved into the rows test.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/lib/hook-slots.test.js",
+    "from": "js: the number of slots is PARENTODO_HOOK_SLOTS, or a quarter of the logical cpus and at least one",
+    "to": "js: long slots are PARENTODO_HOOK_SLOTS_LONG or an eighth of the logical cpus, short ones PARENTODO_HOOK_SLOTS_SHORT or a quarter, each at least one",
+    "reason": "The lead's amendment of 2026-11-29 splits the check slots into a long and a short class, each with its own count; the test proves the count of both classes and that another class name is refused.",
+    "commit": "365ce86626de5d24af20c826a71214c9527e5f51"
+  },
+  {
+    "file": "scripts/build/lib/unit-timeout.test.js",
+    "from": "js: an Apple-silicon Mac gets 1800 s for the unit pass",
+    "to": "js: an Apple-silicon Mac gets 9000 s for the unit pass",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
+  },
+  {
+    "file": "scripts/build/lib/unit-timeout.test.js",
+    "from": "js: an Intel Mac gets 3600 s for the unit pass",
+    "to": "js: an Intel Mac gets 18000 s for the unit pass",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
+  },
+  {
+    "file": "scripts/build/lib/unit-timeout.test.js",
+    "from": "js: without an override the helper reads this machine and answers 1800 or 3600",
+    "to": "js: without an override the helper reads this machine and answers 9000 or 18000",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
+  },
+  {
+    "file": "scripts/build/local-build-fresh-worktree.test.js",
+    "from": "js: the fixture's git calls and the gate read no global git config",
+    "to": "js: the fixture's git calls read no git config, ignore or attributes file from HOME or XDG_CONFIG_HOME",
+    "reason": "Pre-review attack A4 of gate-setup-config: the local-build.sh child runs no git on this path, so the test guards the fixture's git calls only; it now also plants ignore and attributes files under HOME and XDG_CONFIG_HOME and still proves status 0 and no hook run.",
+    "commit": "6b4e19c6d93a32f2198f5569f7bbc7bcab107501"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: a hand-rewritten stamp with a made-up commit is no merge-gate hit: the gate runs the suite",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: a key that never passed is no hit when a forger copies an older pass's stamp, coverage and log onto it",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: the writer log is the cache's own copy: a pass still hits after later builds rewrote the slot's pass log",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/build/local-build.test.js",
+    "from": "js: --gate adds an anchor pass after the unit pass; without it there is no anchor pass",
+    "to": "js: --gate runs the merge-gate=only replay row of the anchor shards; without it that row does not run",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/local-build.test.js",
+    "from": "js: a hidden UI viewer refuses in under 2 s, before preflight and every suite, and never runs prepare",
+    "to": "js: a hidden UI viewer refuses before preflight and every suite, and never runs prepare",
+    "reason": "The 2 s wall-clock bound failed at 2193 ms under load ~100 although nothing slow ran; the body still proves exit 2, the refusal message, no prepare, no preflight.log and no xcodebuild calls.",
+    "commit": "802cbb98274ed853275f71b9eef54a13ac80c386"
+  },
+  {
+    "file": "scripts/build/local-build.test.js",
+    "from": "js: the real replay table lists the state graph replay suite",
+    "to": "js: the real replay table lists the state graph and sync graph replay suites",
+    "reason": "review sync-s2b r1: the same test now also pins the table's second row (FormalSyncGraphReplayTests); it still proves the state graph row.",
+    "commit": "7118c4104333128af803575148a6de1efb1b6bd6"
+  },
+  {
+    "file": "scripts/build/push-std.test.js",
+    "from": "js: git config in the environment of push-std.sh does not move the hooks folder: every push runs the hooks the clone names",
+    "to": "js: push-std.sh refuses git config that comes in its environment, set or empty, before it takes the lock",
+    "reason": "Lead ruling of 2026-11-29 on F-N2: GIT_CONFIG_COUNT alone gave a push a remote and its helper (remote.<name>.vcs) that the config file of the clone does not name, which the core.hooksPath pin does not cover, and the Bash guard sees agent commands only. push-std.sh refuses every GIT_CONFIG_* name again; the test proves rc 2, the message and no push for each name, set or empty.",
+    "commit": "fa5fc753f5fbd8b3d31ceeda82b8dcc386cdbf85"
+  },
+  {
+    "file": "scripts/build/push-std.test.js",
+    "from": "js: push-std.sh refuses a git config that comes in its environment, before it takes the lock",
+    "to": "js: git config in the environment of push-std.sh does not move the hooks folder: every push runs the hooks the clone names",
+    "reason": "Same attack (R5-G1: GIT_CONFIG_COUNT with core.hooksPath in the environment); push-std.sh now pins the hooks folder of the clone with git -c instead of refusing a list of names, and the test proves the hook runs under each variable.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/build/sim-guard.test.js",
+    "from": "js: boot refuses exit 4 when two simulators are already booted",
+    "to": "js: boot refuses exit 4 when three simulators are already booted",
+    "reason": "Owner order 2026-11-24 raised the sim-guard boot cap from 2 to 3; the test still proves exit 4 and no simctl boot, now for a fourth device.",
+    "commit": "72840adb35f45343f5abe40fb3919be7b582f6a4"
+  },
+  {
+    "file": "scripts/dev/work.test.js",
+    "from": "js: a what with an underscore or a slash is refused",
+    "to": "js: a what with an underscore, a slash, or a bad hyphen is refused",
+    "reason": "Pre-review attack N5: check's branch rule no longer accepts a trailing or doubled hyphen, so the what test adds sync- and a--b to keep start and check on the same rule.",
+    "commit": "1c7e1f83200c6536ae2ad5a3a1b87c896b53fa57"
+  },
+  {
+    "file": "scripts/dev/work.test.js",
+    "from": "js: check on a branch outside the rule or the registry is refused",
+    "to": "js: check grades any well-formed lane branch and refuses one outside the rule",
+    "reason": "check answers what a diff needs, so it now applies the branch shape rule only; the area registry is start's vocabulary. The test keeps the outside-the-rule refusal and adds that an unregistered but well-formed area (feat/guide-x) is graded.",
+    "commit": "277a32b4763fc11d2039fcb3d17e209b158d5959"
+  },
+  {
+    "file": "scripts/dev/work.test.js",
+    "from": "js: check uses the base start recorded, and --base overrides it",
+    "removed": true,
+    "reason": "Pre-review attack F1: after the documented 'git merge dev/build' the recorded base reported other lanes' commits, because the merge gate classifies dev/build...HEAD (three-dot) and three-dot already finds the fork point. start no longer records a base; check uses dev/build, origin/dev/build, or --base. New tests pin the --base pass-through and the diff-risk exit code.",
+    "commit": "1c7e1f83200c6536ae2ad5a3a1b87c896b53fa57"
+  },
+  {
+    "file": "scripts/review/review-receipt-merge.test.js",
+    "from": "js: hook: a lane may not merge a dev/build whose head merged a lane with a lane report that has no DONE-VERIFIED",
+    "to": "js: hook: a lane may not merge a dev/build whose head merged a lane whose lane report no longer ends with its status line",
+    "reason": "receipt-status-line: the lane proof moved from a DONE-VERIFIED section to the last-line Lane-Status rule, so the hook test now asserts the merged lane report still ends with its status line.",
+    "commit": "dbe980c2b2315b8dc4b95a46e76d6df5728cc255"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: LEGACY_BEFORE is c21b2131, the dev/build head that landed train C, and the policy doc names the same commit",
+    "to": "js: LEGACY_BEFORE is the dev/build head receipt-reports lands on, and the policy doc names the same commit",
+    "reason": "receipt-reports r5 merge (lead): the pin follows the dev/build head the lane lands on (train D b93f4fc6 now), so the title no longer names one sha and a pin move renames nothing",
+    "commit": "693b20628e3941902225ddc77983dabbde711234"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: LEGACY_BEFORE is in the history of local dev/build",
+    "removed": true,
+    "reason": "receipt-reports r6 unit 0 (lead order): LEGACY_BEFORE is no longer a pinned sha; lib/legacy-cutoff.sh computes it from the first-parent line of dev/build, so there is no pin to test. The fake-history tests in review-receipt-legacy-cutoff.test.js pin the computation.",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: LEGACY_BEFORE is the dev/build head receipt-reports lands on, and the policy doc names the same commit",
+    "removed": true,
+    "reason": "receipt-reports r6 unit 0 (lead order): LEGACY_BEFORE is no longer a pinned sha; lib/legacy-cutoff.sh computes it from the first-parent line of dev/build, so there is no pin to test. The fake-history tests in review-receipt-legacy-cutoff.test.js pin the computation.",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: a receipt with no report copies reads its paths only when its head is already in local dev/build",
+    "to": "js: a receipt with no report copies reads its paths when its head is in the history of LEGACY_BEFORE, and only whole",
+    "reason": "receipt-reports review r3 finding 1: the no-copy fallback is decided by the fixed LEGACY_BEFORE commit, not by live dev/build; the test now uses a real head under the pin, and the refusal of a landed head after the pin moved to its own test",
+    "commit": "f0aa5f49c9e7d31aedb41ec70997a6c8498c00a6"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: every receipt rule reads the one LEGACY_BEFORE of report-store.sh, with no second definition or copy of its sha",
+    "to": "js: no receipt rule names a commit sha outside the named pins, and LEGACY_BEFORE is not one of them",
+    "reason": "receipt-reports r6 unit 0 (lead order): with LEGACY_BEFORE computed there is no definition to count; the test keeps the guard against a bare commit sha in a rule, which now also refuses a LEGACY_BEFORE=<sha> line",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: the LEGACY_BEFORE pin of report-store.sh is a commit in this checkout's history",
+    "removed": true,
+    "reason": "receipt-reports r6 unit 0 (lead order): LEGACY_BEFORE is no longer a pinned sha; lib/legacy-cutoff.sh computes it from the first-parent line of dev/build, so there is no pin to test. The fake-history tests in review-receipt-legacy-cutoff.test.js pin the computation.",
+    "commit": "c880107bb632ec4c4c8d69bbf0136ee9508f1337"
+  },
+  {
+    "file": "scripts/review/review-receipt.test.js",
+    "from": "js: verify-report fails when the lane report only claims 'Executed 0 tests'",
+    "to": "js: a receipt frozen in the legacy list keeps the old lane report check, and only with its recorded bytes",
+    "reason": "receipt-status-line: the old 'Executed 0 tests' refusal now applies only to frozen legacy receipts; this test asserts it (N>0 message). New receipts refuse executed=0 in the Lane-Status case table.",
+    "commit": "e5ea694b434f349d42d1a6ce21fa20363fcfd880"
+  },
+  {
+    "file": "scripts/review/review-receipt.test.js",
+    "from": "js: verify-report passes when the lane report has DONE-VERIFIED and 'Test run with 12 tests'",
+    "to": "js: record and verify-report pass a lane report that ends with the lane status line",
+    "reason": "receipt-status-line: a new receipt passes on the Lane-Status last line, not on a DONE-VERIFIED section plus a count anywhere.",
+    "commit": "dbe980c2b2315b8dc4b95a46e76d6df5728cc255"
+  },
+  {
+    "file": "scripts/review/review-receipt.test.js",
+    "from": "js: verify-report warns but passes for a legacy receipt with no laneReportPath",
+    "to": "js: verify-report warns but passes for a frozen legacy receipt with no laneReportPath",
+    "reason": "receipt-status-line: only receipts frozen in legacy-receipts.txt keep the legacy path, so the test names the frozen case.",
+    "commit": "e5ea694b434f349d42d1a6ce21fa20363fcfd880"
+  },
+  {
+    "file": "scripts/review/risk-tier.test.js",
+    "from": "js: landing_plan: a base from before the tier tool is judged by the checker's copy, a later base by its own",
+    "to": "js: a base from before the tier tool gives no self receipt: no other copy of the tool judges for it",
+    "reason": "U4 attack B1: the checker's own copy was the lane's copy, so landing_plan and its fallback are gone; the test now proves the opposite rule (a base without the tool is refused), and the later-base half stays in 'self_eligible and receipt_floor take the receipt floor from the base copy of the tier tool'.",
+    "commit": "605287a9d3e295fad59d46d216eed95c15ac68c2"
+  },
+  {
+    "file": "scripts/tools/generate-shift-parity-vectors.test.js",
+    "from": "js: every accepted vector keeps every window at or after the server today and refusals name a reason",
+    "to": "js: every accepted vector keeps every window at or after the client today and refusals name a reason",
+    "reason": "The shift parity model now judges the past floor on the client's civil today (SR-006, Q-03), so the test asserts windows against localToday instead of serverToday. The test still proves every accepted vector ends on or after the floor and every refusal names a reason.",
+    "commit": "42f5d395a043c4955234fe5c26f26c1a616f53f6"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: --wait on a log with no pid line (an older opti-job) says it cannot tell",
+    "to": "js: --wait on a log with no pid line and no opti-job process for it fails as gone",
+    "reason": "The old test pinned the hang (a 20 s negative wait on an older opti-job log). opti-run now checks on opti for a live opti-job process in that state, so a log with no pid line and no process fails as gone; the live case has its own test.",
+    "commit": "5a468ee00cc9fb80f132d01e65fe4a2fdfdd9e13"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: --wait on a log with no pid line and no opti-job process for it fails as gone",
+    "to": "js: --wait on a log without the version stamp and no opti-job process for it exits 6",
+    "reason": "Review F3 (opti-run-fail-loud r3): a log without opti-job's version stamp can no longer give a result, so this ended job exits 6 (unverifiable) instead of 5.",
+    "commit": "8393271e76e8d134dd59612c6c9c5a98cdf59d07"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: --wait reads the exit code of an older opti-job whose output had no final newline",
+    "to": "js: --wait on an older opti-job's log that ends exit=0 exits 6, because its result cannot be trusted",
+    "reason": "Review F3 (opti-run-fail-loud r3): the old-ending parsing is deleted, so an older opti-job's exit=0 ending (the review's p3 shape) now exits 6.",
+    "commit": "8393271e76e8d134dd59612c6c9c5a98cdf59d07"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: start of a name whose job still runs refuses and keeps the live job's log",
+    "removed": true,
+    "reason": "Review F1 (opti-run-fail-loud r3): every start gets its own job id, so a second start of a name no longer meets the first job's log and needs no refusal; opti-result.test.js covers two starts of one name.",
+    "commit": "8393271e76e8d134dd59612c6c9c5a98cdf59d07"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: start of a name whose older opti-job (no pid line) still runs refuses and keeps its log",
+    "removed": true,
+    "reason": "Review F1 (opti-run-fail-loud r3): a start uses a new job id and never reads or deletes another job's log, so there is no older log to keep.",
+    "commit": "8393271e76e8d134dd59612c6c9c5a98cdf59d07"
+  },
+  {
+    "file": "scripts/tools/opti/opti.test.js",
+    "from": "js: start over a log with no pid line refuses and keeps the log when pgrep fails on opti",
+    "removed": true,
+    "reason": "Review F1 (opti-run-fail-loud r3): a start no longer checks other jobs' logs with pgrep; it refuses only when its new id's log exists (opti-result.test.js).",
+    "commit": "8393271e76e8d134dd59612c6c9c5a98cdf59d07"
+  },
+  {
+    "file": "scripts/verify/agent-command-lock-settings.test.js",
+    "from": "js: does not judge a sourced file that it cannot read: a missing file, a path in a variable, another folder",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts. The guard reads no sourced file any more.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/verify/agent-command-lock-settings.test.js",
+    "from": "js: refuses every way a command gives itself a dev/build lock or gate setting",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/verify/agent-command-lock-settings.test.js",
+    "from": "js: refuses to source a file that sets a dev/build lock or gate setting",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/verify/agent-command-lock.test.js",
+    "from": "js: refuses a command that sets PARENTODO_DEV_LOCK_*",
+    "removed": true,
+    "reason": "Round 8 of fix/fast-path-lock removes the guard rule on the names of the dev/build lock variables and the merge gate variables (checkLockSetting): four rounds missed a way to set one, and no lock variable grants anything now, which gate-hold-check.test.js, push-std.test.js and gate-hold.test.js prove at the scripts.",
+    "commit": "09a113969d0ad93391440ed3de147bb780247dab"
+  },
+  {
+    "file": "scripts/verify/agent-command-policy.test.js",
+    "from": "js: the .claude hook names the missing file and the git checkout fix when any of the three policy files is gone",
+    "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
+    "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
+    "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites-written.test.js",
+    "from": "js: --all: a written cite is followed through non-doc paths, and a new doc at a reused path is judged alone",
+    "to": "js: --all: a written cite is followed through non-doc paths, and a doc at a reused path is read as the old one",
+    "reason": "Round 2 review finding 1: a doc restored at its old path must be read as the same doc, so a new doc at a path an older doc left by a rename is read as that doc too; the test still proves the non-doc paths and the train merge, and now proves the reused path stays red with the by-hand message.",
+    "commit": "1472117b0b57c986d333d146a82ab044bcd08279"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites.test.js",
+    "from": "js: DOC_LINE_DRIFT: a vanished line passes and is reported on the terminal",
+    "to": "js: DOC_LINE_DRIFT: a vanished line fails with the by-hand message",
+    "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
+    "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites.test.js",
+    "from": "js: DOC_LINE_DRIFT: text that is not unique in the parent is not judged",
+    "to": "js: DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line",
+    "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
+    "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "scripts/verify/check-split-equivalence.test.js",
+    "from": "js: a rename into a name only another file has in base is valid and excuses the drop",
+    "to": "js: a rename into a name another file has in base fails, even when that file's test moved into the renamed file",
+    "reason": "train-1 review (2026-11-26) REQUEST_CHANGES: ce50d16f judged a rename target per file, which let a test be dropped and \"renamed\" into a test moved from another file. The rule is back to the 122e1265 form, and this test now pins the reviewer's case red instead of the per-file case green.",
+    "commit": "ce50d16ff43a83193b84039df2827748e025fb6f"
+  },
+  {
+    "file": "scripts/verify/check-test-hygiene.test.js",
+    "from": "js: today's tree passes with the committed baseline (--all) in under 5 seconds",
+    "to": "js: today's tree passes check-test-hygiene with the committed baseline (--all)",
+    "reason": "Owner order 2026-11-26: no wall-clock bounds in gated tests. Part 1 (f97c94d1) dropped the 5 s assert, which failed the gate under load; part 2 (b8f7ee9c) dropped the words from the title, and the train-1 merge named the check in it, because check-test-no-skip.test.js already has the plain title. The test still proves check-test-hygiene --all exits 0 on today's tree with the committed baseline.",
+    "commit": "b8f7ee9c2b2fd9f50e643123dc185e18603a8025"
+  },
+  {
+    "file": "scripts/verify/check-tight-bounds.test.js",
+    "from": "js: checks.d/63-tight-bounds.sh is the only 63 check, is executable and runs this check on PARENTODO_CHECK_ROOT",
+    "to": "js: checks.d/64-tight-bounds.sh is the only 64 check, is executable and runs this check on PARENTODO_CHECK_ROOT",
+    "reason": "Train 1 (merged in this commit's parent) added checks.d/63-test-renames.sh, so the tight-bounds hook moved to 64; the title names the hook file, so it follows. The test still proves the hook is alone at its number, executable, and runs the check.",
+    "commit": "47c06aa95a640e5650f31e6e1a3be3af69b23ce1"
+  },
+  {
+    "file": "scripts/verify/checks-red-fixtures.test.js",
+    "from": "js: a delegated row with no verdict, or with one that any finding of its check matches, is named by the parity of the folder and the table",
+    "to": "js: a delegated row with no verdict, with one that is no RegExp, with one that a finding of the bare id matches, or with one that holds fewer than three literal words after the id, is named by the parity of the folder and the table",
+    "reason": "U14: the guard never tested \"any finding of its check\"; it tests one placeholder finding of the bare id, and now also that the verdict holds three literal words after the id. The body keeps every earlier case and adds the loose verdicts of the sixth attack.",
+    "commit": "74eaf0e9dad034b0d2b41829e3b86165160b7091"
+  },
+  {
+    "file": "scripts/verify/checks-red-fixtures.test.js",
+    "from": "js: only 41-tokens.sh, which prints the generator's line and no contract line, is matched by raw text",
+    "removed": true,
+    "reason": "Check 41 now prints the contract line (TOKENS: ... at <file>:1. Fix: ...), so no red row is matched by raw text and raw is deleted from lib/red-proof.js. A row without says is refused by proveLocal, so nothing is left for this test to pin.",
+    "commit": "8c3312a646215c7f2695136303212d7d789dc5f0"
+  },
+  {
+    "file": "scripts/verify/claude-hooks-env.test.js",
+    "from": "js: axiom-routing-gate.sh still refuses with a caller's BASH_ENV, ENV, SHELLOPTS or exported function",
+    "to": "js: axiom-routing-gate.sh still refuses with a caller's BASH_ENV, SHELLOPTS or exported function",
+    "reason": "Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case tested nothing (a bash that is not interactive reads no ENV), so it is gone; the case that each caller env opens bash-guard.sh without -p keeps the rest honest.",
+    "commit": "c240d80ff35b87e57f8397e23ef078f71c83d099"
+  },
+  {
+    "file": "scripts/verify/claude-hooks-env.test.js",
+    "from": "js: bash-guard.sh still refuses with a caller's BASH_ENV, ENV, SHELLOPTS or exported function",
+    "to": "js: bash-guard.sh still refuses with a caller's BASH_ENV, SHELLOPTS or exported function",
+    "reason": "Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case tested nothing (a bash that is not interactive reads no ENV), so it is gone; the case that each caller env opens bash-guard.sh without -p keeps the rest honest.",
+    "commit": "c240d80ff35b87e57f8397e23ef078f71c83d099"
+  },
+  {
+    "file": "scripts/verify/claude-hooks-env.test.js",
+    "from": "js: poteto-playbook-gate.sh still refuses with a caller's BASH_ENV, ENV, SHELLOPTS or exported function",
+    "to": "js: poteto-playbook-gate.sh still refuses with a caller's BASH_ENV, SHELLOPTS or exported function",
+    "reason": "Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case tested nothing (a bash that is not interactive reads no ENV), so it is gone; the case that each caller env opens bash-guard.sh without -p keeps the rest honest.",
+    "commit": "c240d80ff35b87e57f8397e23ef078f71c83d099"
+  },
+  {
+    "file": "scripts/verify/gate-coverage.test.js",
+    "from": "js: a local-build row with --clean-only, --skip-tests or --device runs none of the local-build checks",
+    "to": "js: a local-build row with any other word runs none of the local-build checks, in any place of the row",
+    "reason": "Pre-review attack t5-r2 F1-F4: the deny-list became an allow-list; the test still proves --clean-only, --skip-tests and --device leave every local-build check missing, and now proves it for --skip-preflight, --help, -h, --min-coverage, a second --phase or --gate and shell words, before --phase, after --gate and at the row end, on the full and the design row.",
+    "commit": "4e25fdd473cf3d921d8ef8528d9180bfa018f762"
+  },
+  {
+    "file": "scripts/verify/gate-coverage.test.js",
+    "from": "js: dropping --gate from the local-build row reports the anchor pass alone",
+    "to": "js: dropping --gate from the local-build row reports the anchor rest row alone",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest; the check is named for what it finds.",
+    "commit": "8dfea4f6793e22fc96e9f17f61473537e7c77e96"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a cache hit on the awaited row lets the waiting row start at once",
+    "removed": true,
+    "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a row that passed on this tree is not run again; a rerun after a failure runs only what did not pass",
+    "removed": true,
+    "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a tree with uncommitted changes never stamps and never hits",
+    "removed": true,
+    "reason": "d3946549 renamed it to the record-only test (gate-cache-key review r4 F3), and c51e53e5 removed that test (pre-review attack of gate-no-stamp F3: nothing reads the row pass). Against a base that still has this name, the test is removed; the entry for the renamed name covers a base that has it.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a tree with uncommitted changes, or a row that edits a tracked file, records no row pass",
+    "removed": true,
+    "reason": "Pre-review attack of gate-no-stamp F3: no lane build, hook or tool reads a \"gate: <row>\" pass, so gate-runner.js writes none; this test pinned only that write. run-merge-gate.test.js still covers the dirty-tree refusal and the tier stamp a changed tree does not get.",
+    "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: the row stamp key covers the tree, the command and the toolchain",
+    "removed": true,
+    "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it. No reader of the gate row key is left.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/hook-checks.test.js",
+    "from": "js: 50-functions-tests --staged runs for a staged shift parity vectors file or its generator, not for other files",
+    "to": "js: 50-functions-tests --staged runs the tests that read a staged path: a changed or deleted module, a new file in a listed folder, a staged test",
+    "reason": "hooks-targeted (gate speed): check 50 --staged no longer triggers on a fixed path list (functions/, the shift parity vectors and their generator); it runs the tests that read a staged path per functions-test-deps.txt. The test still proves a staged input runs the tests that read it and an unrelated file runs none, now for any read path, the shift parity vectors among them.",
+    "commit": "b10651029c9a8562bba65ea333ab79dde9cd81d1"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: a scripts/tools file that no check, hook or check helper names is not harness, and one that a check runs is",
+    "removed": true,
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. No scripts/tools file is harness now, so the rule this test pinned (a named scripts/tools file is harness) is gone; the isHarness test pins that scripts/tools files are outside it, and the walk pins that a tool a push-range check runs is on its runner list.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: closed world: each load or run form of attack 4 fails the pin test",
+    "to": "js: each load or run form of attack 4 fails the pin test",
+    "reason": "harness-scope r3fix3: the pin test is a bounded written contract (scripts/verify/checks.d/README), not a closed world, so the title no longer says so. The test still proves that each load or run form of attack 4 fails.",
+    "commit": "40b97a0101095b6ec61929c8d5926d983967fae8"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: every file a check runs, sources or requires is in the harness",
+    "to": "js: every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that contract. The title moved again in the change that set this \"to\".",
+    "commit": "e79292a7217cc56b6621c25d3ba2789f960525ce"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: every file a check, the runner, a hook or the agent settings run, source or require is in the harness",
+    "to": "js: every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The walk now starts at the push-range checks and the runner, and a walked file passes when it is on that check's runner list, in isHarness or judged by the check.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: isHarness takes every script but the script tests and scripts/tools, the hooks, package files, agent settings and functions tooling",
+    "to": "js: isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test now lists what isHarness takes and that check helpers, scripts/tools files, agent settings and functions/tools are outside it.",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: isHarness takes every script but the script tests, the hooks, package files, agent settings and functions tooling",
+    "to": "js: isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that contract. The title moved again in the change that set this \"to\".",
+    "commit": "e79292a7217cc56b6621c25d3ba2789f960525ce"
+  },
+  {
+    "file": "scripts/verify/merge-gate.test.js",
+    "from": "js: a direct docs or tests commit on dev/build needs no gate; a direct logic commit does",
+    "to": "js: a direct docs commit on dev/build needs the t0 gate, a direct app test commit the full gate",
+    "reason": "Owner decision D2 (2026-11-27): a direct commit needs no receipt and always its tier gate; the test now proves the t0 refusal and pass for docs, the full gate for an app test, and still the refusal of direct logic.",
+    "commit": "9f0bb52381d1d4045fb070f0047634944ed667d7"
+  },
+  {
+    "file": "scripts/verify/merge-gate.test.js",
+    "from": "js: checks a merge being concluded on dev/build, and ignores lane branches and docs",
+    "to": "js: checks a merge being concluded on dev/build, and ignores lane branches",
+    "reason": "Lead call D3: a docs merge now needs the t0 gate, so docs are no longer ignored; the docs case moved to 'a docs merge needs the t0 gate for its tree and its first parent', and the test still proves the staged refusal and that lane branches are not judged.",
+    "commit": "9f0bb52381d1d4045fb070f0047634944ed667d7"
+  },
+  {
+    "file": "scripts/verify/nightly-status.test.js",
+    "from": "js: a latest.txt older than 48 hours prints NIGHTLY-STALE once, a fresh one does not",
+    "to": "js: a verdict older than 48 hours prints NIGHTLY-STALE once, even after a fresh SKIPPED night; a fresh one does not",
+    "reason": "gate-cache-key review r1 B1: RED and STALE now come from the last night that ran (last-verdict.txt), so a missing verdict is STALE, not silent; the test name follows the new behaviour.",
+    "commit": "0554dfdfe6b3e13e05861aa4292fdf172864f065"
+  },
+  {
+    "file": "scripts/verify/nightly-status.test.js",
+    "from": "js: a missing latest.txt prints nothing and exits 0",
+    "to": "js: no verdict yet (no files, or only SKIPPED nights) prints NIGHTLY-STALE and exits 0",
+    "reason": "gate-cache-key review r1 B1: RED and STALE now come from the last night that ran (last-verdict.txt), so a missing verdict is STALE, not silent; the test name follows the new behaviour.",
+    "commit": "0554dfdfe6b3e13e05861aa4292fdf172864f065"
+  },
+  {
+    "file": "scripts/verify/preflight-doctor.test.js",
+    "from": "js: preflight doctor refuses more than two booted simulators and names the guard",
+    "to": "js: preflight doctor refuses more booted simulators than the sim-guard cap and names the guard",
+    "reason": "Owner order 2026-11-24 raised the cap to 3 and preflight now reads it from sim-guard status; the test still proves the refusal, its message and remediation, at booted=4.",
+    "commit": "c01982ee25f7624f1ec70e8a557bb22beec0f894"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: the whole run gets 1200 s on Intel and 600 s on Apple silicon, and a file that times out alone 240 s and 120 s",
+    "to": "js: the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s",
+    "reason": "Owner order 2026-11-26 widened the preflight script-test limits 5 times; the title states the limits, so it follows them; the body still proves the per-arch whole-run and per-file limits.",
+    "commit": "2dc1ec941d57ae7109e8372eafa776d894d89ba9"
+  },
+  {
+    "file": "scripts/verify/privacy-product.test.js",
+    "from": "js: built product: a test bundle in PlugIns is read like any other file, never skipped by its name",
+    "to": "js: built product: outside the merge gate a test bundle in PlugIns is read like any other file",
+    "reason": "Round 9b skips PlugIns/<T>.xctest of a project.yml test target in the merge gate, so the old name is false there; the test runs outside the gate, where the bundle is still read, and still proves the otool -L hit and no skip.",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/privacy-product.test.js",
+    "from": "js: built product: a test bundle xcodebuild test puts in the app is skipped and named",
+    "to": "js: built product: a test bundle in PlugIns is read like any other file, never skipped by its name",
+    "reason": "Lead decision r9 (2026-11-28): a test-support file is skipped only when its sha256 equals a file of the installed Xcode, never by its name, so a PlugIns .xctest bundle is now read and the old name says the opposite.",
+    "commit": "840327b7aac181a4d445205a35c53790cef1ab1d"
+  },
+  {
+    "file": "scripts/verify/privacy-product.test.js",
+    "from": "js: built product: only a test bundle directly in PlugIns is skipped, not a .xctest folder anywhere else",
+    "to": "js: built product: a .xctest folder anywhere in the app is read",
+    "reason": "Lead decision r9 (2026-11-28): a test-support file is skipped only when its sha256 equals a file of the installed Xcode, never by its name, so a PlugIns .xctest bundle is now read and the old name says the opposite.",
+    "commit": "840327b7aac181a4d445205a35c53790cef1ab1d"
+  },
+  {
+    "file": "scripts/verify/run-checks.test.js",
+    "from": "js: --range: a range that changes only a scripts/tools file that no check names runs the push-range checks --staged",
+    "to": "js: --range: a range that changes only files on no push-range check's runner list runs those checks --staged",
+    "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that a tools-only range runs the push-range checks --staged, and now also an ordinary script (scripts/build/local-build.sh).",
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
+  },
+  {
+    "file": "scripts/verify/run-checks.test.js",
+    "from": "js: a run leaves the index, the files on disk and the worktree list as they were, and no message names the temporary folder",
+    "to": "js: a run leaves the index and the files on disk as they were, adds only the kept check tree to the worktree list, and no message names that tree",
+    "reason": "run-checks.sh keeps one check tree per worktree (<git-dir>/parentodo-check-snapshot) instead of a temporary one per run, so the worktree list gains that one entry; the test still proves the index, the files on disk and the stash stay as they were and now pins the list to the checkout plus the kept tree.",
+    "commit": "64c1c6f31dec28c4da666aa1a3e0dac6509d0ffc"
+  },
+  {
+    "file": "scripts/verify/run-functions-emulator-suite.test.js",
+    "from": "js: the suite gives a cold function worker 450 s to load unless the caller set a limit",
+    "to": "js: the suite gives a cold function worker at least 450 s to load, and a caller can only raise it",
+    "reason": "Ledger nit (gate-test-allow2 r4): the suite passed a smaller or non-numeric caller value through; it now uses the 450 s floor of emulator-lib.sh (scripts/dev/emulator-discovery-timeout.sh). The test still proves the unset case, and adds 90 and abc (both 450) beside 900 (kept). Renamed in the commit after this one.",
+    "commit": "3f951e054292d1cd652032c4943642e58cf177b3"
+  },
+  {
+    "file": "scripts/verify/run-merge-gate.test.js",
+    "from": "js: the merge gate runs a row again over its recorded pass on this tree, and records the pass again",
+    "to": "js: the merge gate runs a row again on a tree it passed before, and records no row pass",
+    "reason": "Pre-review attack of gate-no-stamp F3: the \"gate: <row>\" pass had no reader and is no longer written; the test still proves the row runs on the second gate and now proves the pass store stays empty.",
+    "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
+  },
+  {
+    "file": "scripts/verify/run-rules-suite.test.js",
+    "from": "js: a run waits while every offset is leased, and gives up at its limit",
+    "to": "js: a run waits while every offset is leased, reports its wait, and never starts firebase",
+    "reason": "Review of fix/emulator-port-lease d438a840: the case asserted the progress line before a 3 s give-up, a wall-clock bound a loaded machine breaks. It now waits for the progress line under an 18000 s budget and kills the run; the give-up moved to the new wait-of-0 case.",
+    "commit": "8c0229810ab737e376e78cd663f8daeb344573d4"
+  },
+  {
+    "file": "scripts/verify/run-rules-suite.test.js",
+    "from": "js: on a loaded machine a pass over leased offsets still reports its wait before it gives up",
+    "to": "js: on a loaded machine a run waits while every offset is leased, reports its wait, and never starts firebase",
+    "reason": "Review of fix/emulator-port-lease d438a840: the case asserted the progress line before a 3 s give-up, a wall-clock bound a loaded machine breaks. It now waits for the progress line under an 18000 s budget and kills the run; the give-up moved to the new wait-of-0 case.",
+    "commit": "8c0229810ab737e376e78cd663f8daeb344573d4"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: the script-test row runs beside local-build",
+    "to": "js: the script-test row and the local-build row run one after the other",
+    "reason": "owner order 2026-12-01 removed the parallel gate, so the test now pins the two rows running one after the other",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: rows run at the same time: each row waits for a file the other writes",
+    "to": "js: rows run one at a time, in plan order: each row starts after the one before it ended",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: the first failing row stops the others, kills their process groups, and starts no queued row",
+    "to": "js: the first failing row stops the run, reaps its process group, and starts no queued row",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a row in the order waits for its awaited row to pass, while the other rows run beside that row",
+    "to": "js: a row in the order waits for its awaited row to pass",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a waiting row ahead of its awaited row in the table does not hold the only job slot",
+    "to": "js: a waiting row ahead of its awaited row in the table does not block it",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a SIGKILL of the runner stops every row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
+    "to": "js: a SIGKILL of the runner stops the running row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a SIGKILL of the runner's process group stops every row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
+    "to": "js: a SIGKILL of the runner's process group stops the running row's process group, after the grace period for a row that ignores TERM, and leaves no watcher",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins the serial contract",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a job limit of 1 runs one row at a time",
+    "removed": true,
+    "reason": "the jobs knob and the parallel rows are removed by owner order 2026-12-01; the serial order is pinned by the tests beside it",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/run-merge-gate.test.js",
+    "from": "js: PARENTODO_GATE_JOBS=1 runs the rows one after another",
+    "to": "js: the rows run one after another, with no setting to turn parallelism back on",
+    "reason": "owner order 2026-12-01 removed PARENTODO_GATE_JOBS; the test now proves the env has no effect",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/run-merge-gate.test.js",
+    "from": "js: a row the plan orders after another starts only once that row has passed",
+    "to": "js: a row the plan orders after another starts only once that row has passed, and the rows keep plan order",
+    "reason": "owner order 2026-12-01 removed the parallel gate; the test now pins serial plan order",
+    "commit": "9ddfee53092282523e97ec83acd1ffdc818a7f8c"
+  },
+  {
+    "file": "scripts/verify/check-arch-ratchet-raise.test.js",
+    "from": "js: --staged lets a new rule id in when the same commit adds it to the checker sources",
+    "to": "js: --staged lets a new rule id in only when the same commit adds it to ratchetedRuleIDs",
+    "reason": "Review 2026-12-01: the exception read any quoted uppercase id in an added checker source. The same scenario now pins that only a rule id the landing adds to ratchetedRuleIDs lets a baseline entry in, plus a quoted-but-not-ratcheted refusal and a zero-entry refusal.",
+    "commit": "42921554e82cffb26fe86cef8f1cda6e992a46da"
+  },
+  {
+    "file": "scripts/verify/check-arch-ratchet-raise.test.js",
+    "from": "js: a rule the same commit adds may bring its baseline; an old rule may not be raised even when named",
+    "to": "js: a rule newly added to ratchetedRuleIDs may bring its baseline; an old or zero-entry rule may not",
+    "reason": "Review 2026-12-01: same exception tightening at the unit level; the zero-entry half is new.",
+    "commit": "42921554e82cffb26fe86cef8f1cda6e992a46da"
+  },
+  {
+    "file": "scripts/verify/run-functions-emulator-suite.test.js",
+    "from": "js: the account deletion files run one file at a time",
+    "to": "js: the account deletion files run one file at a time, each after the emulator goes quiet",
+    "reason": "Row 5 flake: serializing the three files in one node --test call did not fix it, so each file now runs in its own call after wait-emulator-quiet.js. Same test, stronger claim, pinned by the rename.",
+    "commit": "3d6374c4f700b2f35109d5e140a767dde4f85b05"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE=true runs the script tests over a matching stamp and still writes the stamp",
+    "to": "js: MERGE_GATE=true trusts a matching stamp, and runs the set when the tree changed",
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.; the same scenario now pins the skip.",
+    "commit": "bdffa60a66f9af178dc33eb4588ec39b84769b77"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE trusts a matching stamp when the landing changes no harness file",
+    "removed": true,
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
+    "commit": "bdffa60a66f9af178dc33eb4588ec39b84769b77"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE runs the script tests when the landing changes a harness file before the base",
+    "removed": true,
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
+    "commit": "bdffa60a66f9af178dc33eb4588ec39b84769b77"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE runs the script tests when no landing base can be found",
+    "removed": true,
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
+    "commit": "bdffa60a66f9af178dc33eb4588ec39b84769b77"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE runs the script tests when the landing changes ParentodoTests or ParentodoUITests",
+    "removed": true,
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
+    "commit": "bdffa60a66f9af178dc33eb4588ec39b84769b77"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: MERGE_GATE runs the script tests when a rename, a deletion or a nested AGENTS.md touches the harness",
+    "removed": true,
+    "reason": "Owner 2026-12-02: the gate takes the lane stamp like a lane run, so the harness/base tiering tests describe a rule that no longer exists.",
+    "commit": "bdffa60a66f9af178dc33eb4588ec39b84769b77"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "actionBarOverHomeIndicator",
+    "removed": true,
+    "reason": "S5: the Guide assignment and preview screens are deleted, so this capture of them goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "assignmentSteps",
+    "removed": true,
+    "reason": "S5: the Guide assignment screen is deleted, so its step capture goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "cardWithoutPhoto",
+    "removed": true,
+    "reason": "S5: the Guide selection card is deleted, so this capture of it goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "contents",
+    "removed": true,
+    "reason": "S5: the Contents tab and its Guide screens are deleted, so this capture goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTestProbe.swift",
+    "from": "contentsViewRenders",
+    "removed": true,
+    "reason": "S5: ContentsView is deleted and this probe rendered only it.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "defaultRender",
+    "removed": true,
+    "reason": "S5: the Guide todo title preview is deleted, so its render test goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift",
+    "from": "defaultRender",
+    "removed": true,
+    "reason": "S5: the ContentsView render suite is deleted with the screen.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "emptySelectionRender",
+    "removed": true,
+    "reason": "S5: the Guide selection screen is deleted, so its render test goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "guideChildSelectionStateTransitions",
+    "removed": true,
+    "reason": "S5: the Guide child selection screen is deleted, so its state test goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "guideDetailPreviewRender",
+    "removed": true,
+    "reason": "S5: the Guide detail screen is deleted, so its render test goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "guideDetailSaveStateTransitions",
+    "removed": true,
+    "reason": "S5: the Guide detail save path is deleted with the screen, so its state test goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/BottomBarCaptureTests.swift",
+    "from": "guideSelection",
+    "removed": true,
+    "reason": "S5: the Guide selection screen is deleted, so its bottom bar capture goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "onboardingSelection",
+    "removed": true,
+    "reason": "S5: the onboarding Guide selection step is deleted, so its capture goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideDesignCaptureRenderTests.swift",
+    "from": "preview",
+    "removed": true,
+    "reason": "S5: the Guide preview screen is deleted, so its capture goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/ContentsViewRenderTests.swift",
+    "from": "renderDefault",
+    "removed": true,
+    "reason": "S5: ContentsView and the whole file are deleted with the Guide screens.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/OnboardingRenderTests.swift",
+    "from": "renderGuideSelection",
+    "removed": true,
+    "reason": "S5: the onboarding Guide selection step is deleted, so its render test goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "selectedChildSelectionRender",
+    "removed": true,
+    "reason": "S5: the Guide child selection screen is deleted, so its render test goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/GuideRenderTests.swift",
+    "from": "withSelectionRender",
+    "removed": true,
+    "reason": "S5: the Guide selection screen is deleted, so its render test goes.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/NewEditSelectionTests.swift",
+    "from": "selectGuideAutoSelectsChildren",
+    "removed": true,
+    "reason": "S5: the NewEdit Guide picker is deleted, so selecting a Guide cannot auto-select its members.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/NewEditSelectionTests.swift",
+    "from": "selectNoneGuideKeepsManualSelection",
+    "removed": true,
+    "reason": "S5: the NewEdit Guide picker is deleted, so there is no Guide to clear.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/NewEditSubjectTests.swift",
+    "from": "guideWithoutSubjectMembersLeavesSubjectUnchanged",
+    "removed": true,
+    "reason": "S5: the NewEdit Guide picker is deleted, so a Guide cannot pick the subject.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/NewEditPersistenceTests.swift",
+    "from": "saveWithGuidePassesNilGuideId",
+    "removed": true,
+    "reason": "S5: the NewEdit Guide picker is deleted; the remaining save tests cover a custom Todo with no Guide.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/NewEditFormReworkTests.swift",
+    "from": "guideSelectionLocksSubjectCardsAndNoneUnlocks",
+    "removed": true,
+    "reason": "S5: the NewEdit Guide lock is deleted with the Guide picker.",
+    "commit": "a0a917d638d3e80ce48e4ae1a029cba7408c39c9"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/GuideServiceTests.swift",
+    "from": "completionConditionLivesInState",
+    "removed": true,
+    "reason": "S5: the onboarding Guide selection and its completion condition are gone; onboarding ends at the child profile.",
+    "commit": "0bc5e571c775a5051f049caf9f4edda006500cc7"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/OnboardingStateAdditionalTests.swift",
+    "from": "guideManipulation",
+    "removed": true,
+    "reason": "S5: OnboardingState no longer holds a Guide selection set.",
+    "commit": "0bc5e571c775a5051f049caf9f4edda006500cc7"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/OnboardingStateAdditionalTests.swift",
+    "from": "keepOnlyApplicableGuides",
+    "removed": true,
+    "reason": "S5: OnboardingState no longer prunes a Guide selection list.",
+    "commit": "0bc5e571c775a5051f049caf9f4edda006500cc7"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/OnboardingStateAdditionalTests.swift",
+    "from": "resetFromTodoSelection",
+    "to": "resetFromChildProfile",
+    "reason": "S5: the step after the child profile was the Guide selection, which is gone; the reset test now starts from the child profile.",
+    "commit": "0bc5e571c775a5051f049caf9f4edda006500cc7"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/RenderTests/HomeDialogCaptureRenderTests.swift",
+    "from": "guideUpdate",
+    "removed": true,
+    "reason": "S5: the Home Guide update notice dialog is deleted with the Guide UI, so this capture has nothing to render.",
+    "commit": "93e22794e"
+  },
+  {
+    "file": "scripts/verify/run-checks.test.js",
+    "from": "js: --range: a change to a push-range check or to a file on its runner list runs that check --all on the pushed commit, and the other push-range checks --staged",
+    "to": "js: --range: a runner-list file runs its check --all, and a change to the check itself runs every check --all",
+    "reason": "A change to checks.d is harness now, so the old test's first case (a changed check) runs the whole tree instead of the check's runner list; the new test keeps the runner-list case and asserts the harness case.",
+    "commit": "d9c8aaef85a38d3b94751c6d0ad8977bfa8c655f"
+  },
+  {
+    "file": "scripts/verify/two-track-gate.test.js",
+    "from": "js: --stamp refuses a base that is not an ancestor, and a failing check writes nothing",
+    "to": "js: --stamp refuses A/A and A/B, a dirty tree, and a base that is not an ancestor; a failing check writes nothing",
+    "reason": "The fix round requires a harness landing to name B at both ends and to describe a clean checkout, so the refusal test now covers those cases too.",
+    "commit": "ec04d57a6d6aa0da60831606f1ce39c54965643a"
+  },
+  {
+    "file": "scripts/verify/two-track-gate.test.js",
+    "from": "js: --stamp writes the range-bound harness ref with track B and the impact, and an A tag reads foreign",
+    "to": "js: --stamp writes the range-bound harness ref with track B, the impact and the skipped set",
+    "reason": "The tag now also carries the run-time skipped quarantine set, and the manifest comes from the base plan.",
+    "commit": "ec04d57a6d6aa0da60831606f1ce39c54965643a"
+  },
+  {
+    "file": "scripts/verify/lib/gate-stamp.test.js",
+    "from": "js: a harness ref needs track=B; a legacy tag, track=A or another ref's track is foreign",
+    "to": "js: a harness ref needs track=B and an impact; a legacy tag, track=A or no impact is foreign",
+    "reason": "A harness record without the manifest sha is no longer a stamp.",
+    "commit": "ec04d57a6d6aa0da60831606f1ce39c54965643a"
+  },
+  {
+    "file": "scripts/verify/lib/impact-manifest.test.js",
+    "from": "js: an active quarantine entry is listed, and one expired entry is not",
+    "to": "js: the manifest lists every registry entry, owner and expiry, and does not depend on the date",
+    "reason": "The manifest pins the full registry content instead of the active set, so its bytes are reproducible from base, head and registry.",
+    "commit": "ec04d57a6d6aa0da60831606f1ce39c54965643a"
+  },
+  {
+    "file": "scripts/verify/merge-gate-track.test.js",
+    "from": "js: recordStamp writes a range-bound harness ref with track B and every product kind with track A",
+    "to": "js: recordStamp writes a range-bound harness ref with track B and a manifest; a harness record without one is refused",
+    "reason": "A harness record now needs an impact manifest, so the test passes one and asserts the refusal without it.",
+    "commit": "ec04d57a6d6aa0da60831606f1ce39c54965643a"
+  },
+  {
+    "file": "scripts/verify/two-track-gate.test.js",
+    "from": "js: --stamp refuses A/A and A/B, a dirty tree, and a base that is not an ancestor; a failing check writes nothing",
+    "to": "js: --stamp refuses A/A but stamps A/B, and refuses a dirty tree, a non-ancestor and a failing check",
+    "reason": "The review accepted A -> B as the stricter tightening, so --stamp requires only the head plan to be B.",
+    "commit": "59be988e1c9f035d725da4fa2bfd297161a30e17"
+  },
+  {
+    "file": "parentodo-ios/ParentodoUITests/UserFlowUITests.swift",
+    "from": "testSignupOnboardingGuideThenTodoLifecycle",
+    "to": "testSignupOnboardingThenTodoLifecycle",
+    "reason": "S5 removes the Guide step and the Guide lifecycle stages from the journey, so the test now proves v1 onboarding followed by a seeded legacy Guide Todo.",
+    "commit": "a62861501748add915a17b8693db3c1086bf11a4"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/OnboardingFlowViewModelTests.swift",
+    "from": "completeOnboardingPreparesActorContext",
+    "to": "completeOnboardingCreatesFamilyWithoutGuideTodos",
+    "reason": "S5: the test now pins that onboarding prepares the family context and creates no Guide Todos; the old name described the only surviving half.",
+    "commit": "d30d2a43e"
+  },
+  {
+    "file": "scripts/verify/two-track-gate.test.js",
+    "from": "js: --base-check runs the base pins and the base supervisor, and bootstraps a base that predates harness",
+    "to": "js: the harness row runs the base supervisor, and a base that knows harness is final",
+    "reason": "The pre-review attack moved the harness row to two-track-base-check.js, which runs the base copy of the supervisor; the test now pins that entry point and its final refusal for a base that knows harness.",
+    "commit": "9519c3ea1"
+  }
+]

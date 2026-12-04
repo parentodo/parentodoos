@@ -1,4 +1,6 @@
 #!/bin/bash
+# run-checks: tree
+# run-checks: track both
 # REQUIRE:*: every name taken from a relative require in functions/ and scripts/ is one the target module exports.
 # Usage: $(basename "$0") --staged | --all   (exit 0 pass, 1 violation)
 set -euo pipefail

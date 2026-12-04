@@ -4,7 +4,6 @@ import AuthenticationServices
 
 struct LoginView: View {
     @Bindable var viewModel: LoginViewModel
-    let authRepository: AuthRepositoryProtocol
     @Environment(AppState.self) private var appState
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -17,6 +16,10 @@ struct LoginView: View {
     @State private var emailText = ""
     @State private var passwordText = ""
     @State private var appleCoordinator = AppleSignInCoordinator()
+
+    init(viewModel: LoginViewModel) {
+        self.viewModel = viewModel
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,7 +40,7 @@ struct LoginView: View {
         }
         .task {
             if viewModel.isAuthenticated,
-               authRepository.currentAuthResult() != nil {
+               viewModel.signIn.hasSignedInUser {
                 appState.currentUserUID = viewModel.authResult?.uid
                 await viewModel.onLogin(appState: appState)
             }
@@ -114,16 +117,14 @@ struct LoginView: View {
     // MARK: - Apple Sign-In
 
     private func handleAppleSignIn() async {
-        let hashedNonce = authRepository.generateNonce()
-        guard let rawNonce = authRepository.currentRawNonce() else {
+        guard let nonce = viewModel.signIn.beginAppleSignIn() else {
             CrashLogger.log("Auth: Apple nonce is nil after generate")
             return
         }
-        authRepository.clearNonce()
         CrashLogger.log("Auth: Apple sign-in starting")
 
         do {
-            let authorization = try await appleCoordinator.signIn(hashedNonce: hashedNonce)
+            let authorization = try await appleCoordinator.signIn(hashedNonce: nonce.hashed)
 
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
                   let tokenData = credential.identityToken else {
@@ -136,7 +137,7 @@ struct LoginView: View {
             }
 
             CrashLogger.log("Auth: Apple credential OK")
-            await viewModel.signInWithApple(idToken: tokenData, nonce: rawNonce, realEmail: credential.email)
+            await viewModel.signInWithApple(idToken: tokenData, nonce: nonce.raw, realEmail: credential.email)
 
             if viewModel.isAuthenticated {
                 appState.currentUserUID = viewModel.authResult?.uid

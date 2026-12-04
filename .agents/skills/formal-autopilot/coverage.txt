@@ -1,0 +1,8 @@
+# Files the AutopilotTrain model describes. Read by scripts/verify/check-formal-sync.js.
+# sync = the last commit at which the model was re-run and found true to these files.
+# When the file changes after that commit the check fails. Run the model again (check.sh,
+# then mutations.sh), then move the sync line to the new commit.
+# 2026-12-03 (lane autopilot-formal, imac): the design doc is the source of truth. The model
+# describes the proposed state machine, not code; there is no train.sh or autopilot.js yet.
+sync ba4ab10f68d61623de06638f2e082fdec9416952
+docs/plans/process/autopilot-merge-train-2026-12-03.md

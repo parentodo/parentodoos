@@ -34,7 +34,7 @@ No shipped XCUITest covers this journey. Both UI suites only tap `invite-no-star
 - **Wrong code reports the shared message.** Type 6 digits that resolve to nothing and submit. `onboarding-invite-code-error` appears carrying the invalid-or-expired copy, and the screen stays on code entry.
 - **Right code advances.** Clear the field, type the live 6 digits, submit. `onboarding-invite-confirmed` exists on child count and `onboarding-invite-code` is gone.
 - **Back path.** Tap `dual-back` from child count. The code screen returns. Do **not** assume the field was cleared: re-read `onboarding-invite-code`'s value, because the view only calls `onBack` (`InviteCodeEntryView.swift:34-41`).
-- **Complete the join.** Choose a child count, fill the profile, confirm a Guide, continue. The completion screen shows the joined message as a static text (no identifier; only `onboarding-completion-continue` has one), and the invited family gains the new member (`functions/src/invites.js:158-186`).
+- **Complete the join.** Choose a child count, fill the profile, then tap `dual-next`. v1 has no Guide step. The completion screen shows the joined message as a static text (no identifier; only `onboarding-completion-continue` has one), and the invited family gains the new member (`functions/src/invites.js:158-186`).
 
 ## Gotchas
 
@@ -43,4 +43,3 @@ No shipped XCUITest covers this journey. Both UI suites only tap `invite-no-star
 - A missing Auth user yields "invalid code", but a token-fetch failure yields the connection-error copy instead (`FamilyInvite.swift:19-31`, `InviteCodeEntryViewModel.swift:81-92`). A wiped Auth store is not automatically an invalid-code result.
 - Invites expire and are single use; the reward for reuse is `invite_already_used` at accept time (`FamilyDeletionLifecycle.swift:132-152`), not at lookup time.
 - Arriving by Universal Link needs a real device or a configured association file, which the simulator does not have. Verify the code path instead and say so.
-- Guide availability depends on simulator region, so a join run that later reaches Guide selection needs the US region.

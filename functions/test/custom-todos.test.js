@@ -113,3 +113,72 @@ test("the receipt is a server-only echo of the resolved window with a 7 day expi
   assert.equal(memberReceipt.subject_kind, "member");
   assert.equal(memberReceipt.subject_member_id, "child-1");
 });
+
+// SR-073 (Q-08): a This/Next Week create that drains too late to re-resolve its selection
+// keeps the picked week as a pinned window, and is refused once that week has ended.
+// 2026-11-02 is a Monday, so these weeks are picked with firstWeekday 2 (Calendar: 1 = Sunday).
+test("a late-drained week create keeps the picked week as a pinned window", () => {
+  const resolved = plan({
+    selection: null, today: TODAY, firstWeekday: 2,
+    windowStart: "2026-11-02", windowEnd: "2026-11-08", precision: "week",
+  });
+  assert.deepEqual(resolved.window, { window_start: "2026-11-02", window_end: "2026-11-08", precision: "week" });
+});
+
+test("a pinned week that has already ended is refused", () => {
+  assert.throws(() => plan({
+    selection: null, today: TODAY, firstWeekday: 2,
+    windowStart: "2026-10-26", windowEnd: "2026-11-01", precision: "week",
+  }), /window_end_before_today/);
+});
+
+test("a pinned window must be one week with a current today", () => {
+  const week = { selection: null, firstWeekday: 2, windowStart: "2026-11-02", windowEnd: "2026-11-08", precision: "week" };
+  assert.throws(() => plan({ ...week, precision: "day" }), /invalid_pinned_window/);
+  assert.throws(() => plan({ ...week, windowEnd: "2026-11-09" }), /invalid_pinned_window/);
+  assert.throws(() => plan({ ...week, today: "2026-11-01" }), /invalid_today/);
+  assert.throws(() => plan({ ...week, today: undefined }), /invalid_today/);
+});
+
+// SR-033: the server owns the window. A pinned week is only the week a This/Next Week chip
+// can have picked, so it starts on the client's first weekday and no later than a week out.
+test("a pinned week must start on the first weekday the client sent", () => {
+  const week = { selection: null, windowStart: "2026-11-02", windowEnd: "2026-11-08", precision: "week" };
+  assert.throws(() => plan({ ...week, firstWeekday: 1 }), /invalid_pinned_window/);
+  assert.throws(() => plan({ ...week, firstWeekday: undefined }), /invalid_pinned_window/);
+  assert.throws(() => plan({
+    ...week, firstWeekday: 2, windowStart: "2026-11-03", windowEnd: "2026-11-09",
+  }), /invalid_pinned_window/);
+  const sundayWeek = plan({ ...week, firstWeekday: 1, windowStart: "2026-11-08", windowEnd: "2026-11-14" });
+  assert.equal(sundayWeek.window.window_start, "2026-11-08");
+});
+
+test("a pinned week may start at most seven days after today", () => {
+  const week = { selection: null, firstWeekday: 7, precision: "week" };
+  const nextWeek = plan({ ...week, windowStart: "2026-11-14", windowEnd: "2026-11-20" });
+  assert.equal(nextWeek.window.window_start, "2026-11-14");
+  assert.throws(() => plan({ ...week, windowStart: "2026-11-21", windowEnd: "2026-11-27" }), /invalid_pinned_window/);
+  assert.throws(() => plan({ ...week, windowStart: "2031-11-15", windowEnd: "2031-11-21" }), /invalid_pinned_window/);
+});
+
+// SR-074 (Q-01): a Custom Todo create refuses a window that ends before the client's today,
+// whatever selection picked it. A window that ends today is allowed.
+test("a selected window that ends before today is refused", () => {
+  const month = (fields) => ({ kind: "month", ...fields });
+  for (const selection of [
+    month({ year: 2026, month: 10 }),
+    month({ year: 2025, month: 11 }),
+    month({ year: 2026, month: 10, portion: "late" }),
+    month({ year: 2026, month: 11, portion: "date", day: 6 }),
+  ]) {
+    assert.throws(() => plan({ selection }), /window_end_before_today/, JSON.stringify(selection));
+  }
+  assert.equal(plan({ selection: month({ year: 2026, month: 11, portion: "date", day: 7 }) }).window.window_end, "2026-11-07");
+  assert.equal(plan({ selection: month({ year: 2026, month: 11 }) }).window.window_end, "2026-11-30");
+});
+
+test("the past check uses the client's today, not the server date", () => {
+  const day = (value) => ({ kind: "month", year: 2026, month: 11, portion: "date", day: value });
+  assert.throws(() => plan({ selection: day(7), today: "2026-11-08" }), /window_end_before_today/);
+  assert.equal(plan({ selection: day(6), today: "2026-11-06" }).window.window_end, "2026-11-06");
+});

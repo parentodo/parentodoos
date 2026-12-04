@@ -1,44 +1,5 @@
 import SwiftUI
 
-struct NewEditGuideSection: View {
-    @Bindable var viewModel: NewEditViewModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.space8) {
-            NewEditSectionLabel(
-                title: AppStrings.todos("new_edit.section.guide", defaultValue: "Guide")
-            )
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: DSSpacing.space8) {
-                    SelectableChip(
-                        label: AppStrings.todos("new_edit.guide.none", defaultValue: "None"),
-                        isSelected: viewModel.selectedGuide == nil
-                    ) {
-                        selectGuide(nil)
-                    }
-
-                    ForEach(viewModel.guideDisplayItems) { item in
-                        SelectableChip(
-                            label: item.title,
-                            isSelected: viewModel.selectedGuide?.id == item.record.id
-                        ) {
-                            selectGuide(item.record)
-                        }
-                    }
-                }
-                .padding(.horizontal, DSSpacing.space24)
-            }
-        }
-    }
-
-    private func selectGuide(_ guide: GuideRecord?) {
-        withAnimation(.spring(duration: 0.3)) {
-            viewModel.selectGuide(guide)
-        }
-    }
-}
-
 struct NewEditDateTimeSection: View {
     @Bindable var viewModel: NewEditViewModel
 
@@ -104,6 +65,7 @@ struct NewEditDateTimeSection: View {
                         ) {
                             selectPortion(portion)
                         }
+                        .disabled(!viewModel.isPortionSelectable(portion))
                     }
                 }
                 .padding(.horizontal, DSSpacing.space24)
@@ -114,7 +76,7 @@ struct NewEditDateTimeSection: View {
 
     @ViewBuilder
     private var calendarPicker: some View {
-        if viewModel.showCalendarPicker, let scope = viewModel.monthScope {
+        if viewModel.showCalendarPicker, let scope = viewModel.datePickerRange {
             DatePicker(
                 AppStrings.todos("new_edit.date_picker.title", defaultValue: "Select Date"),
                 selection: Binding(

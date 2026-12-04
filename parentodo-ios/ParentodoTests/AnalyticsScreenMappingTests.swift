@@ -11,7 +11,6 @@ struct AnalyticsScreenMappingTests {
             #expect(screen.rawValue.hasPrefix("tab_"), "\(screen.rawValue) for \(tab)")
         }
         #expect(AnalyticsScreen(tab: .home) == .tabHome)
-        #expect(AnalyticsScreen(tab: .contents) == .tabContents)
         #expect(AnalyticsScreen(tab: .status) == .tabStatus)
         #expect(AnalyticsScreen(tab: .setting) == .tabSettings)
     }
@@ -19,7 +18,7 @@ struct AnalyticsScreenMappingTests {
     @Test("every OnboardingStep case maps to its onboarding screen")
     @MainActor func onboardingMapping() {
         let steps: [OnboardingState.OnboardingStep] = [
-            .invitePrompt, .inviteCodeEntry, .childCount, .childProfile, .guideSelection
+            .invitePrompt, .inviteCodeEntry, .childCount, .childProfile
         ]
         for step in steps {
             let screen = AnalyticsScreen(onboardingStep: step)
@@ -29,7 +28,6 @@ struct AnalyticsScreenMappingTests {
         #expect(AnalyticsScreen(onboardingStep: .inviteCodeEntry) == .onboardingInviteCodeEntry)
         #expect(AnalyticsScreen(onboardingStep: .childCount) == .onboardingChildCount)
         #expect(AnalyticsScreen(onboardingStep: .childProfile) == .onboardingChildProfile)
-        #expect(AnalyticsScreen(onboardingStep: .guideSelection) == .onboardingGuideSelection)
     }
 
     @Test("raw values are unique")

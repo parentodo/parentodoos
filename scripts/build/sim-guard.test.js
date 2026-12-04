@@ -9,6 +9,7 @@ const GUARD = path.join(__dirname, "sim-guard.sh");
 const UDID_A = "AAAAAAAA-1111-2222-3333-444444444444";
 const UDID_B = "BBBBBBBB-1111-2222-3333-444444444444";
 const UDID_C = "CCCCCCCC-1111-2222-3333-444444444444";
+const UDID_D = "DDDDDDDD-1111-2222-3333-444444444444";
 
 const SIMCTL_SHIM = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -51,6 +52,12 @@ shift
 exec "$(dirname "$0")/simctl" "$@"
 `;
 
+// The guard reads the clock only through `date +%s`; this pins it so ages do not depend on machine load.
+const DATE_SHIM = `#!/bin/bash
+if [ "$#" = 1 ] && [ "$1" = +%s ] && [ -n "\${SIM_GUARD_TEST_NOW:-}" ]; then echo "$SIM_GUARD_TEST_NOW"; exit 0; fi
+PATH="\${PATH#*:}" exec date "$@"
+`;
+
 const PGREP_SHIM = `#!/bin/bash
 if [ "\${SIM_GUARD_TEST_BUILD:-0}" = "1" ]; then printf '%s\\n' '999 xcodebuild'; exit 0; fi
 exit 1
@@ -64,7 +71,9 @@ function makeFixture(t) {
   fs.mkdirSync(bin, { recursive: true });
   fs.mkdirSync(tmp, { recursive: true });
   fs.mkdirSync(slotState, { recursive: true });
-  for (const [name, body] of [["simctl", SIMCTL_SHIM], ["xcrun", XCRUN_SHIM], ["pgrep", PGREP_SHIM]]) {
+  // scutil: every case runs as another Mac than the M4, whose Duo-only guard lib/m4-simulator.sh tests on its own.
+  const scutil = '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo Test-Mac\n';
+  for (const [name, body] of [["simctl", SIMCTL_SHIM], ["xcrun", XCRUN_SHIM], ["pgrep", PGREP_SHIM], ["date", DATE_SHIM], ["scutil", scutil]]) {
     fs.writeFileSync(path.join(bin, name), body, { mode: 0o755 });
   }
   const fixture = {
@@ -74,6 +83,7 @@ function makeFixture(t) {
     slotState,
     devices: path.join(root, "devices.txt"),
     log: path.join(root, "simctl.log"),
+    now: Math.floor(Date.now() / 1000),
   };
   fs.writeFileSync(fixture.log, "");
   fixture.setDevices = (rows) => fs.writeFileSync(fixture.devices, rows.join("\n") + "\n");
@@ -92,6 +102,7 @@ function run(fixture, args, env = {}) {
       PARENTODO_BUILD_SLOT_STATE_DIR: fixture.slotState,
       SIM_GUARD_TEST_DEVICES: fixture.devices,
       SIM_GUARD_TEST_LOG: fixture.log,
+      SIM_GUARD_TEST_NOW: String(fixture.now),
       ...env,
     },
   });
@@ -110,7 +121,7 @@ function boot(fixture, udid, { ageSeconds = 300, ownerPid = process.pid, ownerSt
   const start = ownerStart === undefined ? processStart(process.pid) : ownerStart;
   fs.writeFileSync(
     path.join(dir, `${udid}.stamp`),
-    `booted_at=${Math.floor(Date.now() / 1000) - ageSeconds}\nowner_pid=${ownerPid}\nowner_start=${start}\n`,
+    `booted_at=${fixture.now - ageSeconds}\nowner_pid=${ownerPid}\nowner_start=${start}\n`,
   );
 }
 
@@ -121,14 +132,26 @@ test("usage errors exit 2", (t) => {
   assert.equal(run(fixture, ["capture", UDID_A]).status, 2);
 });
 
-test("boot refuses exit 4 when two simulators are already booted", (t) => {
+test("boot refuses exit 4 when three simulators are already booted", (t) => {
   const fixture = makeFixture(t);
+  fixture.setDevices([UDID_A, UDID_B, UDID_C, UDID_D].map((u) => `    iPhone 17 Pro (${u}) (Shutdown) `));
+  boot(fixture, UDID_A);
+  boot(fixture, UDID_B);
+  boot(fixture, UDID_C);
+  const result = run(fixture, ["boot", UDID_D]);
+  assert.equal(result.status, 4);
+  assert.match(result.stderr, /already booted/);
+  assert.doesNotMatch(fs.readFileSync(fixture.log, "utf8"), new RegExp(`simctl boot ${UDID_D}`));
+});
+
+test("boot allows a third simulator when two are booted", (t) => {
+  const fixture = makeFixture(t);
+  fixture.setDevices([UDID_A, UDID_B, UDID_C, UDID_D].map((u) => `    iPhone 17 Pro (${u}) (Shutdown) `));
   boot(fixture, UDID_A);
   boot(fixture, UDID_B);
   const result = run(fixture, ["boot", UDID_C]);
-  assert.equal(result.status, 4);
-  assert.match(result.stderr, /already booted/);
-  assert.doesNotMatch(fs.readFileSync(fixture.log, "utf8"), new RegExp(`simctl boot ${UDID_C}`));
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(fs.readFileSync(fixture.log, "utf8"), new RegExp(`simctl boot ${UDID_C}`));
 });
 
 test("boot stamps the device and exits 0", (t) => {
@@ -216,7 +239,8 @@ test("status reports booted count, age, stamp and holder", (t) => {
   const result = run(fixture, ["status"]);
   assert.equal(result.status, 0);
   assert.match(result.stdout, /^booted=2$/m);
-  assert.match(result.stdout, new RegExp(`device=${UDID_A} .*age=30[0-9] stamp=yes held=slot-1`));
+  assert.match(result.stdout, /^max_booted=3$/m);
+  assert.match(result.stdout, new RegExp(`device=${UDID_A} .*age=300 stamp=yes held=slot-1`));
   assert.match(result.stdout, new RegExp(`device=${UDID_B} .*stamp=no held=-`));
 });
 
@@ -281,4 +305,33 @@ test("shutdown refuses exit 7 for a device that is not booted", (t) => {
   const fixture = makeFixture(t);
   const result = run(fixture, ["shutdown", UDID_A]);
   assert.equal(result.status, 7);
+});
+
+// Review round 2, blocker 1: owner_start was ps lstart in the writer's locale and zone, so a sweep from a shell with another
+// LANG or TZ read a live owner as recycled and shut down a simulator a build was using. Real boots on both sides.
+const KOREAN = { LANG: "ko_KR.UTF-8", LC_ALL: "ko_KR.UTF-8", TZ: "Asia/Seoul" };
+const ENGLISH = { LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8", TZ: "UTC" };
+for (const [name, bootEnv, sweepEnv] of [["Korean boot, English sweep", KOREAN, ENGLISH], ["English boot, Korean sweep", ENGLISH, KOREAN]]) {
+  test(`shutdown --stale keeps a device whose live owner booted it in another locale and time zone (${name})`, (t) => {
+    const fixture = makeFixture(t);
+    const raw = (env) => spawnSync("/bin/ps", ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8", env: { ...process.env, ...env } }).stdout.trim();
+    assert.notEqual(raw(bootEnv), raw(sweepEnv), "the two locales print the same start time, so this case proves nothing");
+    const booted = run(fixture, ["boot", UDID_A], bootEnv);
+    assert.equal(booted.status, 0, booted.stderr);
+    const stamp = fs.readFileSync(path.join(fixture.tmp, "parentodo-sim-guard", "boots", `${UDID_A}.stamp`), "utf8");
+    assert.match(stamp, new RegExp(`^owner_pid=${process.pid}$`, "m"));
+    const result = run(fixture, ["shutdown", "--stale"], sweepEnv);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, new RegExp(`keep ${UDID_A}: stamp owner is alive`));
+    assert.match(fs.readFileSync(fixture.devices, "utf8"), new RegExp(`\\(${UDID_A}\\) \\(Booted\\)`));
+  });
+}
+
+test("shutdown --stale keeps a device whose live owner's start time ps cannot read", (t) => {
+  const fixture = makeFixture(t);
+  boot(fixture, UDID_A);
+  fs.writeFileSync(path.join(fixture.bin, "ps"), '#!/bin/bash\ncase "$*" in *lstart=*) exit 1;; esac\nexec /bin/ps "$@"\n', { mode: 0o755 });
+  const result = run(fixture, ["shutdown", "--stale"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(fs.readFileSync(fixture.devices, "utf8"), new RegExp(`\\(${UDID_A}\\) \\(Booted\\)`));
 });

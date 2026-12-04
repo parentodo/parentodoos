@@ -41,8 +41,6 @@ struct LayoutMarginInvariantTests {
     enum Screen: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case childCount = "child count"
         case childProfile = "child profile"
-        case guideSelection = "guide selection"
-        case guideSelectionNothingChosen = "guide selection, nothing chosen"
 
         var testDescription: String { rawValue }
 
@@ -54,15 +52,7 @@ struct LayoutMarginInvariantTests {
             case .childCount:
                 return AnyView(ChildCountView(state: state, parentName: .constant(""), onBack: {}))
             case .childProfile:
-                return AnyView(ChildProfileView(state: state, onBack: {}))
-            case .guideSelection, .guideSelectionNothingChosen:
-                state.children = [
-                    Child(name: "Avery", birthday: "2024/01/15", gender: .unknown, avatarStyle: .baby)
-                ]
-                if self == .guideSelection {
-                    state.selectedGuides = Set(GuideLoader.loadAll().prefix(1).map(\.id))
-                }
-                return AnyView(GuideSelectionView(state: state, onBack: {}, onComplete: {}))
+                return AnyView(ChildProfileView(state: state, onBack: {}, onComplete: {}))
             }
         }
     }
@@ -101,13 +91,11 @@ struct LoginCardSurfaceTests {
     @Test("the surface reaches the display edge under the side column")
     func surfaceBleedsUnderSideColumn() {
         let auth = MockAuthRepository()
-        let viewModel = LoginViewModel(
-            authRepository: auth,
+        let viewModel = LoginViewModel(signIn: SignInService(authRepository: auth,
             userRepository: MockUserRepository(),
-            geoRepository: MockGeoRepository()
-        )
+            session: MockSession(auth: auth)))
         let appState = RenderTestHelpers.makeAppState(flow: .login)
-        let view = LoginView(viewModel: viewModel, authRepository: auth).environment(appState)
+        let view = LoginView(viewModel: viewModel).environment(appState)
         let size = CGSize(width: 951, height: 669)
         let render = LayoutRender.make(
             view,

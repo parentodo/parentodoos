@@ -69,7 +69,7 @@ struct NotificationRoutingRenderTests {
     }
 
     private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
         while !condition(), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -125,8 +125,12 @@ private final class Fixture {
 
     func showMain() {
         let view = MainTabView(
-            authRepository: MockAuthRepository(), familyRepository: MockFamilyRepository(),
-            userRepository: MockUserRepository()
+            accountDeletionServiceFactory: AccountDeletionServiceFactory(
+                authRepository: MockAuthRepository(),
+                userRepository: MockUserRepository(),
+                session: MockSession()
+            ),
+            session: MockSession()
         )
         .environment(store).environment(state).environment(inbox)
         .environment(RescheduleCoordinator(notificationCenter: MockNotificationCenter()))

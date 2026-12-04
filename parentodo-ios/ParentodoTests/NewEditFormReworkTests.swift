@@ -53,27 +53,6 @@ struct NewEditFormReworkTests {
         NewEditViewModel(store: store ?? makeStore(), today: today)
     }
 
-    private func makeGuideRecord(
-        id: String = "guide-1",
-        sourceGuideId: String = "kr_birth_preparation",
-        memberIds: [String] = ["child-1"]
-    ) -> GuideRecord {
-        GuideRecord(
-            id: id, sourceGuideId: sourceGuideId,
-            anchorType: .birthDate,
-            subscriptions: memberIds.map { memberId in
-                GuideSubscription(
-                    id: "\(id):\(memberId)",
-                    guideId: sourceGuideId,
-                    subjectMemberId: memberId,
-                    anchorRef: AnchorRef(ownerMemberId: memberId, kind: .birthDate),
-                    guideVersion: 1,
-                    startedAt: Date(timeIntervalSince1970: 0)
-                )
-            }
-        )
-    }
-
     /// 2026-11-12 12:00 local time — a Thursday inside the week 11/8-11/14.
     private var injectedToday: Date {
         Calendar.current.date(
@@ -172,48 +151,6 @@ struct NewEditFormReworkTests {
         #expect(vm.selectedPortion == nil)
     }
 
-    // MARK: - Guide lock
-
-    @Test func guideSelectionLocksSubjectCardsAndNoneUnlocks() {
-        let store = makeStore()
-        let guide = makeGuideRecord(memberIds: ["child-1"])
-        store.activeGuides = [guide]
-        let vm = makeViewModel(store: store, today: injectedToday)
-
-        vm.selectGuide(guide)
-        #expect(vm.isSubjectOptionEnabled(.family) == false)
-        let memberOptions = vm.subjectPickerOptions.filter {
-            $0.category == .member
-        }
-        #expect(memberOptions.count == 3)
-        for option in memberOptions {
-            let enabled = vm.isSubjectOptionEnabled(option)
-            if option.memberId == "child-1" {
-                #expect(enabled == true)
-            } else {
-                #expect(enabled == false, "option \(option.id) must be locked")
-            }
-        }
-
-        // A locked-out member cannot be toggled in at the model level either.
-        vm.toggleMemberSubject("child-2")
-        #expect(vm.selectedChildIds == Set(["child-1"]))
-
-        // Nor can the covered member be toggled off, so the subject stays exactly the guide's.
-        vm.toggleMemberSubject("child-1")
-        #expect(vm.selectedChildIds == Set(["child-1"]))
-
-        // The extended-member path cannot add a member the guide does not cover.
-        vm.extendedMemberLabel = "Grandma"
-        #expect(vm.canCreateExtendedMember == false)
-
-        vm.selectGuide(nil)
-        #expect(vm.isSubjectOptionEnabled(.family) == true)
-        for option in memberOptions {
-            #expect(vm.isSubjectOptionEnabled(option) == true)
-        }
-    }
-
     // MARK: - Fresh form defaults
 
     @Test func freshFormDefaultsToFamilySubject() {
@@ -222,6 +159,5 @@ struct NewEditFormReworkTests {
         #expect(vm.selectedSubjectKind == .family)
         #expect(vm.selectedChildIds.isEmpty)
         #expect(vm.isSubjectOptionSelected(.family) == true)
-        #expect(vm.isSubjectOptionEnabled(.family) == true)
     }
 }

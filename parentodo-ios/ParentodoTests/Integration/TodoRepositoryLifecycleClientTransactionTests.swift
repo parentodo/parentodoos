@@ -42,8 +42,8 @@ struct TodoRepositoryLifecycleClientTransactionTests {
         let repo = TodoRepository(lifecycleAPI: api)
         var queued: TodoMutationOperation?
         repo.operationActorUIDProvider = { fixture.uid }
-        repo.operationEnqueueOverride = { queued = $0 }
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorageProbe.onWriteOperation = { queued = $0 }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
 
         try await repo.toggleTodoStatus(
             familyId: familyId,
@@ -81,6 +81,66 @@ struct TodoRepositoryLifecycleClientTransactionTests {
         #expect(api.applyCount == 0)
     }
 
+    @Test("Q-07: restore recomputes a pending Guide Todo from the current birth date and keeps a pinned one")
+    @MainActor func restoreRecomputesGuideWindowThroughRules() async throws {
+        let fixture = try await family()
+        defer { fixture.signOut() }
+        let familyId = fixture.familyId
+        let support = try ProjectionFixtureSupport(familyId: familyId)
+        try await support.patch("members", "child-restore", [
+            "name": "Child", "role": "child", "user_id": NSNull(),
+            "birth_date": Timestamp(date: try #require(CivilDatePolicy.parse("2026-01-20"))),
+            "birth_civil_date": "2026-01-20", "archived_at": NSNull(), "deleted_at": NSNull(),
+            "created_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000)),
+            "updated_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
+        ])
+        let guideFields: [String: Any] = [
+            "subject_kind": SubjectKind.member.rawValue, "subject_member_id": "child-restore",
+            "guide_id": "guide-restore", "guide_version": 1,
+            "anchor_ref": ["owner_member_id": "child-restore", "kind": AnchorKind.birthDate.rawValue],
+            "schedule_rule": ["calendar": "gregorian", "distance": ["month": 2], "windowDuration": ["day": 14]],
+            "precision": Precision.period.rawValue,
+            // The window the earlier birth date 2026-01-10 produced.
+            "window_start": "2026-03-10", "window_end": "2026-03-23"
+        ]
+        try await todo(familyId, id: "guide-plain", status: .archived, overrides: guideFields)
+        try await todo(familyId, id: "guide-pinned", status: .archived, overrides: guideFields.merging([
+            "shift_intent": ["kind": "pinned", "start": "2026-03-10", "end": "2026-03-23", "precision": "period"]
+        ]) { _, pinned in pinned })
+        // A school-entry Todo reads its anchor from the subscription document inside the transaction.
+        try await support.patch("guideSubscriptions", "sub-restore", [
+            "guide_id": "guide-restore", "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": "child-restore",
+            "anchor_ref": ["owner_member_id": "child-restore", "kind": AnchorKind.schoolEntryDate.rawValue],
+            "anchor": ["kind": AnchorKind.schoolEntryDate.rawValue, "date": "2027-03-01"],
+            "guide_version": 1, "updated_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
+        ])
+        try await todo(familyId, id: "guide-school", status: .archived, overrides: guideFields.merging([
+            "subscription_id": "sub-restore",
+            "anchor_ref": ["owner_member_id": "child-restore", "kind": AnchorKind.schoolEntryDate.rawValue],
+            "schedule_rule": ["calendar": "gregorian", "distance": ["year": 1], "windowDuration": "early"],
+            "precision": Precision.monthPortion.rawValue,
+            "window_start": "2027-03-01", "window_end": "2027-03-10"
+        ]) { _, school in school })
+        let repo = makeRepository(RecordingClientLifecycleAPI(), uid: fixture.uid)
+
+        try await repo.restoreTodo(familyId: familyId, todoId: "guide-plain", actorMemberId: fixture.parentMemberId)
+        try await repo.restoreTodo(familyId: familyId, todoId: "guide-pinned", actorMemberId: fixture.parentMemberId)
+        try await repo.restoreTodo(familyId: familyId, todoId: "guide-school", actorMemberId: fixture.parentMemberId)
+
+        let plain = try await todoData(familyId, "guide-plain")
+        #expect(plain["status"] as? String == "pending")
+        #expect(plain["window_start"] as? String == "2026-03-20")
+        #expect(plain["window_end"] as? String == "2026-04-02")
+        let pinned = try await todoData(familyId, "guide-pinned")
+        #expect(pinned["status"] as? String == "pending")
+        #expect(pinned["window_start"] as? String == "2026-03-10")
+        #expect(pinned["window_end"] as? String == "2026-03-23")
+        let school = try await todoData(familyId, "guide-school")
+        #expect(school["window_start"] as? String == "2028-03-01")
+        #expect(school["window_end"] as? String == "2028-03-10")
+    }
+
     @Test("an invalid queued state transition is rejected and leaves the Todo unchanged")
     @MainActor func drainFailureMarksOperationRejected() async throws {
         let fixture = try await family()
@@ -90,7 +150,7 @@ struct TodoRepositoryLifecycleClientTransactionTests {
         let api = RecordingClientLifecycleAPI()
         let repo = TodoRepository(lifecycleAPI: api)
         repo.operationActorUIDProvider = { fixture.uid }
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
         let expected = Date(timeIntervalSince1970: 1_700_000_000)
         let operation = TodoMutationOperation(
             familyId: familyId,
@@ -122,8 +182,8 @@ struct TodoRepositoryLifecycleClientTransactionTests {
     private func makeRepository(_ api: RecordingClientLifecycleAPI, uid: String) -> TodoRepository {
         let repo = TodoRepository(lifecycleAPI: api)
         repo.operationActorUIDProvider = { uid }
-        repo.operationEnqueueOverride = { _ in }
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorageProbe.onWriteOperation = { _ in }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
         return repo
     }
 
@@ -134,9 +194,11 @@ struct TodoRepositoryLifecycleClientTransactionTests {
     }
 
     @MainActor
-    private func todo(_ familyId: String, id: String, status: TodoStatus) async throws {
+    private func todo(
+        _ familyId: String, id: String, status: TodoStatus, overrides: [String: Any] = [:]
+    ) async throws {
         let archived = status == .archived
-        try await ProjectionFixtureSupport(familyId: familyId).patch("todos", id, [
+        var fields: [String: Any] = [
             "title": id, "subject_kind": SubjectKind.family.rawValue,
             "subject_member_id": NSNull(), "guide_id": NSNull(), "source_guide_id": NSNull(),
             "source_guide_item_id": NSNull(), "subscription_id": NSNull(), "guide_version": NSNull(),
@@ -156,7 +218,9 @@ struct TodoRepositoryLifecycleClientTransactionTests {
             "created_at": Timestamp(date: Date(timeIntervalSince1970: 1_699_999_000)),
             "updated_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000)),
             "updated_by": "fixture"
-        ])
+        ]
+        fields.merge(overrides) { _, override in override }
+        try await ProjectionFixtureSupport(familyId: familyId).patch("todos", id, fields)
         _ = try await TodoRepository().fetchTodos(familyId: familyId)
     }
 

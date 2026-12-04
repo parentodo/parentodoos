@@ -6,7 +6,7 @@ const { spawnSync } = require("child_process");
 
 const DEFAULT_PROJECT_ID = "parentodo-4e4c6";
 const DEFAULT_EMULATORS = "auth,firestore";
-const DEFAULT_TIMEOUT_MS = 300000;
+const DEFAULT_TIMEOUT_MS = 1500000;
 const DEFAULT_RULES_TEST_SCRIPT = "scripts/verify/test-firestore-rules.js";
 
 function commandExists(command) {

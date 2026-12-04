@@ -1,10 +1,10 @@
 import SwiftUI
 
 struct MainTabView: View {
-    let authRepository: AuthRepositoryProtocol
-    let familyRepository: FamilyRepositoryProtocol
-    let userRepository: UserRepositoryProtocol
+    let accountDeletionServiceFactory: AccountDeletionServiceFactory
+    let session: SessionSigningOut
     @Environment(FamilyDataStore.self) private var store
+    @Environment(AppState.self) private var appState
     @Environment(NotificationResponseInbox.self) private var notificationInbox
     @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
     @Environment(\.scenePhase) private var scenePhase
@@ -15,13 +15,11 @@ struct MainTabView: View {
     @State private var dialogHost = RootDialogHost()
 
     init(
-        authRepository: AuthRepositoryProtocol,
-        familyRepository: FamilyRepositoryProtocol,
-        userRepository: UserRepositoryProtocol
+        accountDeletionServiceFactory: AccountDeletionServiceFactory,
+        session: SessionSigningOut
     ) {
-        self.authRepository = authRepository
-        self.familyRepository = familyRepository
-        self.userRepository = userRepository
+        self.accountDeletionServiceFactory = accountDeletionServiceFactory
+        self.session = session
     }
 
     var body: some View {
@@ -38,12 +36,6 @@ struct MainTabView: View {
                 .toolbar(tabBarVisibility, for: .tabBar)
                 .tag(MainTab.home)
 
-            ContentsView()
-                .verticalBarSafeArea()
-                .tabItem { MainTabItem(tab: .contents).label }
-                .toolbar(tabBarVisibility, for: .tabBar)
-                .tag(MainTab.contents)
-
             StatusView()
                 .verticalBarSafeArea()
                 .tabItem { MainTabItem(tab: .status).label }
@@ -51,9 +43,8 @@ struct MainTabView: View {
                 .tag(MainTab.status)
 
             SettingView(
-                authRepository: authRepository,
-                familyRepository: familyRepository,
-                userRepository: userRepository
+                session: session,
+                accountDeletionServiceFactory: accountDeletionServiceFactory
             )
                 .tabItem { MainTabItem(tab: .setting).label }
                 .toolbar(tabBarVisibility, for: .tabBar)
@@ -61,6 +52,9 @@ struct MainTabView: View {
         }
         .tint(DSColor.inkAccent)
         .rootDialogHost(dialogHost)
+        .onChange(of: appState.accountDeletionReauthLink) { _, link in
+            if link != nil { selectedTab = .setting }
+        }
         .analyticsScreen(selectedTab) { AnalyticsScreen(tab: $0) }
         .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
             guard intent != nil else { return }
@@ -105,7 +99,6 @@ private struct MainTabItem {
     private var symbol: String {
         switch tab {
         case .home: "list.bullet.rectangle.portrait"
-        case .contents: "list.bullet"
         case .status: "checkmark.circle"
         case .setting: "slider.horizontal.3"
         }
@@ -114,7 +107,6 @@ private struct MainTabItem {
     private var title: String {
         switch tab {
         case .home: AppStrings.common("tab.home", defaultValue: "Home")
-        case .contents: AppStrings.common("tab.guides", defaultValue: "Guides")
         case .status: AppStrings.common("tab.status", defaultValue: "Status")
         case .setting: AppStrings.common("tab.settings", defaultValue: "Settings")
         }
@@ -123,7 +115,6 @@ private struct MainTabItem {
     private var accessibilityIdentifier: String {
         switch tab {
         case .home: "tab-home"
-        case .contents: "tab-guides"
         case .status: "tab-status"
         case .setting: "tab-settings"
         }

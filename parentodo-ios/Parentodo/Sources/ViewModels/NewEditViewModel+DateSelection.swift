@@ -1,30 +1,44 @@
 import Foundation
 
 extension NewEditViewModel {
-    struct DatePrefill {
-        let chip: DateChipCategory
-        let portion: MonthPortionSelection?
-        let date: Date?
-    }
-
     /// Month chip scope: first day 00:00 ... last second of the month.
     /// nil for every non-month chip.
     var monthScope: ClosedRange<Date>? {
-        guard case .month(let year, let month) = selectedChip else { return nil }
-        guard let start = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
-              let nextMonthStart = calendar.date(byAdding: .month, value: 1, to: start),
-              let end = calendar.date(byAdding: .second, value: -1, to: nextMonthStart)
-        else { return nil }
-        return start...end
+        CustomDateSelection.monthScope(chip: selectedChip, calendar: calendar)
+    }
+
+    /// The day the past-window rule (SR-074) checks against. Edit mode keeps `today` from the
+    /// sheet's opening for prefill matching, so it reads the store clock instead; a sheet left open
+    /// past midnight then still refuses a window that ended yesterday.
+    var pastCheckDay: Date {
+        isEditing ? store.clock() : today
+    }
+
+    /// The civil today every past-window check and the create request use.
+    var todayCivil: String {
+        CustomDateSelection.todayCivil(pastCheckDay: pastCheckDay, calendar: calendar)
+    }
+
+    func isPortionSelectable(_ portion: MonthPortionSelection) -> Bool {
+        CustomDateSelection.isPortionSelectable(
+            portion, chip: selectedChip, pastCheckDay: pastCheckDay, calendar: calendar
+        )
+    }
+
+    /// Picker days: the month scope from today on (SR-032). The edit of a day Todo also offers its
+    /// stored day, so the picker shows the day the save keeps; another past day is refused on save.
+    var datePickerRange: ClosedRange<Date>? {
+        CustomDateSelection.datePickerRange(
+            chip: selectedChip,
+            editingTodo: editingTodo,
+            pastCheckDay: pastCheckDay,
+            calendar: calendar
+        )
     }
 
     /// Picker seed: today when the chip is the current month, otherwise day 1 of that month.
     var datePickerSeedDate: Date {
-        let now = Date()
-        guard case .month(let year, let month) = selectedChip else { return now }
-        let today = calendar.dateComponents([.year, .month], from: now)
-        if today.year == year, today.month == month { return calendar.startOfDay(for: now) }
-        return calendar.date(from: DateComponents(year: year, month: month, day: 1)) ?? now
+        CustomDateSelection.datePickerSeedDate(chip: selectedChip, now: store.clock(), calendar: calendar)
     }
 
     var datePickerSelection: Date {
@@ -49,60 +63,5 @@ extension NewEditViewModel {
 
     func selectSpecificDate(_ date: Date) {
         selectedDate = date
-    }
-
-    static func prefillDateSelection(
-        for todo: Todo,
-        today: Date,
-        calendar: Calendar = .current
-    ) -> DatePrefill? {
-        let fixedCandidates = [
-            DatePrefill(chip: .today, portion: nil, date: nil),
-            DatePrefill(chip: .tomorrow, portion: nil, date: nil),
-            DatePrefill(chip: .thisWeek, portion: nil, date: nil),
-            DatePrefill(chip: .nextWeek, portion: nil, date: nil)
-        ]
-        if let fixed = fixedCandidates.first(where: {
-            matches($0, todo: todo, today: today, calendar: calendar)
-        }) {
-            return fixed
-        }
-
-        guard let start = Date.fromISODateString(todo.windowStart) else {
-            return nil
-        }
-        let components = calendar.dateComponents([.year, .month], from: start)
-        guard let year = components.year, let month = components.month else {
-            return nil
-        }
-        let monthChip = DateChipCategory.month(year: year, month: month)
-        let monthCandidates = [
-            DatePrefill(chip: monthChip, portion: .whole, date: nil),
-            DatePrefill(chip: monthChip, portion: .early, date: nil),
-            DatePrefill(chip: monthChip, portion: .mid, date: nil),
-            DatePrefill(chip: monthChip, portion: .late, date: nil),
-            DatePrefill(chip: monthChip, portion: .specificDate, date: start)
-        ]
-        return monthCandidates.first(where: {
-            matches($0, todo: todo, today: today, calendar: calendar)
-        })
-    }
-
-    private static func matches(
-        _ prefill: DatePrefill,
-        todo: Todo,
-        today: Date,
-        calendar: Calendar
-    ) -> Bool {
-        let resolved = DateSelection.resolve(
-            chip: prefill.chip,
-            portion: prefill.portion,
-            selectedDate: prefill.date,
-            calendar: calendar,
-            today: today
-        )
-        return resolved.windowStart == todo.windowStart
-            && resolved.windowEnd == todo.windowEnd
-            && resolved.precision == todo.precision
     }
 }

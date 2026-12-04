@@ -114,9 +114,14 @@ parentodo-ios/.serena/*
 .firecrawl/
 .agents/*
 !.agents/skills/
+!.agents/playbooks/
 .agents/skills/*
 !.agents/skills/formal-scheduler/
 !.agents/skills/formal-date-scheduler/
+!.agents/skills/formal-sync-scheduler/
+!.agents/skills/formal-anchor-replay/
+!.agents/skills/formal-account-deletion/
+!.agents/skills/formal-autopilot/
 !.agents/skills/local-build/
 !.agents/skills/verify-custom-todo/
 !.agents/skills/local-dev/

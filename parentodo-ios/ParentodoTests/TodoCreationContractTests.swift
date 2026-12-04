@@ -151,7 +151,13 @@ struct TodoCreationContractTests {
             precision: .week,
             today: "2026-07-10"
         )
-        #expect(TodoRepository.stabilizedCustomTodoPayload(payload, now: now) == nil)
+        // SR-073 (Q-08): not re-anchored to the drain day's week; sent as the picked week, pinned.
+        let sent = try #require(TodoRepository.stabilizedCustomTodoPayload(payload, now: now))
+        #expect(sent.selection == nil)
+        #expect(sent.windowStart == "2026-07-06")
+        #expect(sent.windowEnd == "2026-07-12")
+        #expect(sent.precision == .week)
+        #expect(sent.today == "2026-07-13")
     }
 
     @Test("a same-day drain keeps the original payload")

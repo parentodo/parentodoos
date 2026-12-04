@@ -17,7 +17,7 @@ past-window guard (`executeShift` modes `.withChain` / `.soloRelative` /
 `store.scheduleAnchorDates(for: store.todos)` into
 `ScheduleShiftService.shiftWithChain` / `shiftSolo`. After the shiftfix-api
 merge, the service derives the written window from anchor baseline + offset
-(`shiftWindowFromAnchor`, `DataModelSchedulePolicy.swift:246`) when an anchor is
+(`shiftWindowFromAnchor`, `DataModelSchedulePolicy.swift:272`) when an anchor is
 supplied, and falls back to step arithmetic otherwise. The guard previously saw
 only the fallback window, so it could refuse a shift the server allows (late
 February +1 month: step end 03-28 vs replay end 03-31) or allow one it refuses.
@@ -39,7 +39,7 @@ None.
 ### LOW
 
 1. **The new pin test does not assert the replayed window value**
-   (`ScheduleEditShiftPastWindowTests.swift:118-172`). It asserts the guard did
+   (`ScheduleEditShiftPastWindowTests.swift:118-173`). It asserts the guard did
    not refuse (`vm.errorMessage != invalidTargetMessage`) and that the
    transaction path was reached (`repo.chainShiftTransactionCalled`), plus
    `anchors.count == 1`. It does not assert the written end equals `2026-03-31`
@@ -48,7 +48,7 @@ None.
    load-bearing assertions do correctly distinguish fixed vs broken
    (demonstrated below), so this is a strengthening suggestion, not a defect
    for this goal.
-2. **Weak negative assertion** (`ScheduleEditShiftPastWindowTests.swift:171`):
+2. **Weak negative assertion** (`ScheduleEditShiftPastWindowTests.swift:172`):
    `vm.errorMessage != invalidTargetMessage` would also pass if some unrelated
    post-guard error were set. Again, `chainShiftTransactionCalled` carries the
    real pin; consider asserting `vm.isDismissed` and the committed window once
@@ -78,8 +78,8 @@ from the task prompt instead:
 ## Verification performed (independent, not taken from executor claims)
 
 1. **Call-site audit** — `grep shiftWithChain|shiftSolo` over `Sources/`: 4 VM
-   call sites (`ScheduleEditViewModel+Execution.swift:114,122,131,251`) now all
-   pass `anchorDates` (lines 118/127/136/256); the store layer
+   call sites (`ScheduleEditViewModel+Execution.swift`) now all
+   pass `anchorDates` (one per call); the store layer
    (`FamilyDataStoreScheduleShift.swift:32-39,97-105`) already passed anchors
    at base (`git show dev/build:` confirms zero `anchorDates` in the VM file at
    base). No production call site was missed; the `[:]` defaults keep any
@@ -87,7 +87,7 @@ from the task prompt instead:
 2. **No behavior change without anchors / for non-guide todos** —
    `shiftWindowFromAnchor` returns `nil` when `anchorDates[todo.id]` or
    `scheduleRule` is missing and `applyShiftWindow` then falls back to
-   `addOffset` step arithmetic (`DataModelSchedulePolicy.swift:212-226,251`);
+   `addOffset` step arithmetic (`DataModelSchedulePolicy.swift:212-226`, and the `== todo.windowStart` comparison in `replaysStoredWindow` of the same file);
    `.pinned` solo shifts ignore anchors entirely; non-guide todos exit early
    (`guard target.guideId != nil` / `guard let guideId`) before any window
    math. The store's `missingAnchorTodoIds` precondition still refuses

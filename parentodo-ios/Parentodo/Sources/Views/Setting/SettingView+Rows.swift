@@ -31,28 +31,4 @@ extension SettingView {
             lifecycleError = message
         }
     }
-
-    func unsubscribeGuide(_ record: GuideRecord) async {
-        do {
-            try await store.unsubscribeGuide(record)
-        } catch {
-            lifecycleError = AppStrings.settings(
-                "settings.guide.remove_failed",
-                defaultValue: "Failed to remove guide."
-            )
-            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "unsubscribeGuide"]))
-        }
-    }
-
-    func approveGuideUpgrade(_ record: GuideRecord) async {
-        do {
-            try await store.approveGuideUpgrade(record)
-        } catch {
-            lifecycleError = AppStrings.settings(
-                "settings.guide.upgrade_failed",
-                defaultValue: "Failed to approve guide upgrade."
-            )
-            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "approveGuideUpgrade"]))
-        }
-    }
 }

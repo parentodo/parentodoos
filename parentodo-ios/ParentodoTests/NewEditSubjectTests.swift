@@ -38,29 +38,6 @@ struct NewEditSubjectTests {
         return store
     }
 
-    private func makeGuideRecord(
-        id: String = "guide-1",
-        sourceGuideId: String = "kr_birth_preparation",
-        memberIds: [String] = ["child-1"]
-    ) -> GuideRecord {
-        GuideRecord(
-            id: id, sourceGuideId: sourceGuideId,
-            anchorType: .birthDate,
-            subscriptions: memberIds.map { memberId in
-                GuideSubscription(
-                    id: "\(id):\(memberId)",
-                    guideId: sourceGuideId,
-                    subjectMemberId: memberId,
-                    anchorRef: AnchorRef(ownerMemberId: memberId, kind: .birthDate),
-                    guideVersion: 1,
-                    startedAt: Date(timeIntervalSince1970: 0)
-                )
-            }
-        )
-    }
-
-    // MARK: - Guide Selection
-
     @Test func subjectPickerExposesFamilyMembers() {
         let store = makeStore()
         store.members.append(
@@ -180,27 +157,6 @@ struct NewEditSubjectTests {
         #expect(result == .saveFailed)
         #expect(mockRepo.createCustomTodosCalled == false)
         #expect(vm.saveError == "Choose a member, Family, or Undetermined before saving.")
-    }
-    @Test func guideWithoutSubjectMembersLeavesSubjectUnchanged() async {
-        let mockRepo = MockTodoRepository()
-        let store = makeStore(mockRepo: mockRepo)
-        store.familyId = "test-family"
-        let guide = makeGuideRecord(memberIds: [])
-        store.activeGuides = [guide]
-        let vm = NewEditViewModel(store: store)
-        vm.title = "Guide Todo"
-
-        vm.selectGuide(guide)
-
-        #expect(vm.selectedSubjectKind == .family)
-        #expect(vm.selectedChildIds.isEmpty)
-        #expect(vm.canSave == true)
-
-        let result = await vm.validateAndSave()
-
-        #expect(result == .success)
-        #expect(mockRepo.createCustomTodosCalled == true)
-        #expect(vm.saveError == nil)
     }
     @Test func familySubjectWithSelectedMembersDisablesSaveAndBlocksRepositoryWrite() async {
         let mockRepo = MockTodoRepository()

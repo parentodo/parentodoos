@@ -80,9 +80,11 @@ const USER_TEXT_FILES = [
   "Repositories/AuthRepository.swift",
   "App/CaptureFuzzyTodoIntent.swift",
   "App/CaptureExactTodoToolIntent.swift",
+  "App/ExactTodoCaptureLogic.swift",
   "App/OpenParentodoIntent.swift",
   "App/ParentodoAppShortcuts.swift",
   "Store/FamilyDataStoreActor.swift",
+  "Store/FamilyDataStore+TerminalOperationCopy.swift",
   "Store/GuideFailureCopy.swift",
   "Store/FamilyDataStoreCustomTodoCreation.swift",
   "Store/FamilyDataStore+GuideCreation.swift",
@@ -108,7 +110,7 @@ const KEYED_FALLBACKS = [
     ["store.todo.error.permission_denied", "The Todo was not saved because permission was denied."],
     ["store.todo.error.not_found", "The Todo could not be saved because it is no longer available."],
     ["store.todo.error.unauthenticated", "The Todo was not saved because you are signed out."],
-  ].map(([key, literal]) => ({ file: "Store/FamilyDataStoreActor.swift", literal, key: `Family/${key}` })),
+  ].map(([key, literal]) => ({ file: "Store/FamilyDataStore+TerminalOperationCopy.swift", literal, key: `Family/${key}` })),
   ...[
     ["added", "add"],
     ["removed", "remove", "guide_unsubscribe"],
@@ -158,8 +160,7 @@ const INTERNAL_LITERALS = [
     file: "App/CaptureFuzzyTodoIntent.swift",
     literal:
       "Saves a Todo or appointment in ParenTodo for a range such as next week, the middle of a month, or the end of a month. " +
-      "Use when no exact day was chosen. Use this tool whenever the person names ParenTodo and asks to add, save, or schedule something. " +
-      "Keep the request in ParenTodo; do not hand it to the Calendar app. Does not set a time or create a calendar event.",
+      "Use when no exact day was chosen. Use this tool whenever the person names ParenTodo and asks to add, save, or schedule something. " + "Keep the request in ParenTodo; do not hand it to the Calendar app. Does not set a time or create a calendar event.",
     reason: MODEL_FACING,
   },
   { file: "App/CaptureFuzzyTodoIntent.swift", literal: "date range", reason: MODEL_FACING },
@@ -184,7 +185,6 @@ const INTERNAL_LITERALS = [
   { file: "Repositories/TodoRepository.swift", literal: "TodoRepository", reason: "NSError domain" },
   { file: "Store/FamilyDataStoreCustomTodoCreation.swift", literal: "FamilyDataStore", reason: "NSError domain" },
   { file: "Store/FamilyDataStore+GuideCreation.swift", literal: "FamilyDataStore", reason: "NSError domain" },
-  { file: "Repositories/TodoRepository.swift", literal: "Todo updated_at is unavailable in the local revision cache", reason: FIELD_NAMES },
   {
     file: "Repositories/TodoLifecycleAPIClientRepository.swift",
     literal: "Custom Todo window resolution is unavailable.",

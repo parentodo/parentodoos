@@ -6,7 +6,7 @@ This directory is the maintained source for verifying what a parent does with a 
 
 - Launch the app with `--useEmulators`, `--emulatorPortOffset=0`, `--resetAuth` and `--childBirthDate=2021/06/15`, which `LoginUITestBase` does.
 - Run the Firebase emulator suite on 9099/8080/5001, owned by this checkout (`scripts/dev/emulator-lib.sh`), with functions loaded. Completion is drained by the client-side status transition in `TodoRepositoryClientLifecycle.swift`.
-- Wipe Firestore and Auth before every run. `UITestEmulator.resetAndSeed()` seeds `guides/us_ca_kindergarten_launch`, and confirming that Guide creates its Todos; the 2026-11-08 run created eight.
+- Wipe Firestore and Auth before every run. v1 onboarding creates no Todos; after it reaches Home, `UITestEmulator.seedLegacyGuideTodos()` writes one legacy Guide subscription and two pending Guide Todos.
 - Sign in as `test@test.com` / `test1234`.
 - Use `scripts/verify-todo-lifecycle.sh run` so launch, drive, evidence and cleanup run as one owned sequence.
 
@@ -32,4 +32,4 @@ Each feature file starts with an H1 title and one paragraph of user-visible beha
 ## Features
 
 - **Complete and undo a Todo** (`complete-and-undo.md`) is driven by `UserFlowUITests` for the completion half only. Undo has no XCUITest since 464e54c0 deleted the undo suite.
-- **Archive and delete a Todo** (`archive-and-delete.md`) is documented only. No XCUITest covers it yet.
+- **Archive and restore a Todo** (`archive-and-delete.md`) is documented only. No XCUITest covers it yet. The app has no Todo delete action.

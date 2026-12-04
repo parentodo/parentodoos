@@ -223,6 +223,9 @@ const scriptsJsRule = JSON.parse(fs.readFileSync(path.join(__dirname, "modularit
 function checkTree(t, files) {
   const root = fixture(t, {
     "scripts/verify/check-modularity.js": fs.readFileSync(path.join(__dirname, "check-modularity.js"), "utf8"),
+    "scripts/verify/lib/changed-paths.js": fs.readFileSync(path.join(__dirname, "lib", "changed-paths.js"), "utf8"),
+    "scripts/verify/lib/select.js": fs.readFileSync(path.join(__dirname, "lib", "select.js"), "utf8"),
+    "scripts/verify/lib/select.sh": fs.readFileSync(path.join(__dirname, "lib", "select.sh"), "utf8"),
     "scripts/verify/modularity-budgets.json": `${JSON.stringify({ rules: [scriptsJsRule], baseline: {} }, null, 2)}\n`,
     ...files,
   });
@@ -292,4 +295,19 @@ test("a stale baseline entry names its line in the budgets file", () => {
 test("the check passes on today's tree", () => {
   const run = runCheck(path.resolve(__dirname, "../.."), "--all");
   assert.equal(run.status, 0, run.output);
+});
+
+// The doc said "현재 예외 8개" and "남은 4개는 모두 ParentodoTests Swift 파일" after the baseline went to 7 entries.
+test("modularity-budget.md lists exactly the baseline exceptions with their line counts", () => {
+  const repo = path.join(__dirname, "..", "..");
+  const { baseline } = JSON.parse(fs.readFileSync(path.join(repo, "scripts/verify/modularity-budgets.json"), "utf8"));
+  const doc = fs.readFileSync(path.join(repo, "docs/policies/operations/modularity-budget.md"), "utf8");
+  const section = doc.split(/^## /m).find((part) => part.startsWith("현재 예외"));
+  assert.ok(section, "the doc has a 현재 예외 section");
+  assert.equal(Number(section.match(/^현재 예외 (\d+)개/)[1]), Object.keys(baseline).length, "heading count");
+  const rows = [...section.matchAll(/^\| `([^`]+)` \| (\d+) \|/gm)].map(([, file, lines]) => [file, Number(lines)]);
+  const expected = Object.entries(baseline).map(([file, entry]) => [file.replace(/^parentodo-ios\//, ""), entry.lines]);
+  assert.deepEqual(rows.sort(), expected.sort());
+  const swift = expected.filter(([file]) => file.endsWith(".swift")).length;
+  assert.match(section, new RegExp(`Swift 파일 ${swift}개`), "the Swift count in the prose");
 });

@@ -2,21 +2,18 @@
 
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onDocumentCreated, onDocumentUpdated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
-const { normalizeCreatedGuideTodo } = require("./guide-window-end");
 const logger = require("firebase-functions/logger");
 const {
   purgeExpiredArchivedTodos,
   purgeExpiredTerminalOperations,
   purgeExpiredAnchorRecalculations,
   purgeExpiredDeletedFamilies,
+  purgeExpiredInvites,
   acceptJoinFamily,
   createFamilyInvite,
   lookupFamilyInvite,
   consumeInviteLookupQuota,
-  recalculateMemberAnchors,
   resumeAnchorRecalculation,
-  cascadeMemberHardDelete,
-  cascadeMemberArchive,
   applyCriticalGuideUpgrade,
   upgradeGuide,
   commitChainShift,
@@ -35,6 +32,9 @@ const {
   GUIDE_DOCUMENT,
 } = require("./index-shared");
 const { guideUpdatedHandler } = require("./guide-upgrade-trigger");
+const { memberUpdatedHandler, memberDeletedHandler } = require("./member-triggers");
+const { todoCreatedHandler } = require("./todo-triggers");
+const { sweepAccountDeletions } = require("./account-deletion");
 
 const purgeExpiredArchivedTodosCallable = onSchedule("every 24 hours", async () => {
   const results = [];
@@ -56,13 +56,31 @@ const purgeExpiredTerminalOperationsCallable = onSchedule("every 24 hours", asyn
 });
 
 
+// S3: one database failing does not stop the other. CALLABLE_DATABASES so the emulator's "(default)" is purged too.
 const purgeExpiredDeletedFamiliesCallable = onSchedule("every 24 hours", async () => {
   const results = [];
-  for (const databaseId of DATABASES) {
-    const result = await purgeExpiredDeletedFamilies(databaseId);
-    results.push({ databaseId, ...result });
+  for (const databaseId of CALLABLE_DATABASES) {
+    try {
+      results.push({ databaseId, ...await purgeExpiredDeletedFamilies(databaseId) });
+    } catch (error) {
+      logger.error("Expired deleted family purge failed", { databaseId, errorCode: error?.code || error?.message || "unknown" });
+      results.push({ databaseId, ok: false });
+    }
   }
   logger.info("Expired deleted family purge complete", { results });
+  return results;
+});
+const purgeExpiredInvitesCallable = onSchedule("every 24 hours", async () => {
+  const results = [];
+  for (const databaseId of CALLABLE_DATABASES) {
+    try {
+      results.push({ databaseId, ...await purgeExpiredInvites(databaseId) });
+    } catch (error) {
+      logger.error("Expired invite purge failed", { databaseId, errorCode: error?.code || error?.message || "unknown" });
+      results.push({ databaseId, ok: false });
+    }
+  }
+  logger.info("Expired invite purge complete", { results });
   return results;
 });
 const resumePendingAnchorRecalculationsCallable = onSchedule("every 5 minutes", async () => {
@@ -70,54 +88,18 @@ const resumePendingAnchorRecalculationsCallable = onSchedule("every 5 minutes", 
   for (const databaseId of DATABASES) results.push(await resumeAnchorRecalculation(databaseId, null, null));
   return results;
 });
+const sweepAccountDeletionsSchedule = onSchedule({ schedule: "every 5 minutes", timeoutSeconds: 540 }, async () => {
+  const result = await sweepAccountDeletions();
+  logger.info("Account deletion sweep complete", { runCount: result.runs.length, purgedRecordCount: result.purgedRecordCount });
+  return result;
+});
 const purgeExpiredAnchorRecalculationsCallable = onSchedule("every 24 hours", async () => {
   const results = [];
   for (const databaseId of DATABASES) results.push(await purgeExpiredAnchorRecalculations(databaseId));
   return results;
 });
 
-function memberUpdatedHandler(databaseId) {
-  return async (event) => {
-    const before = event.data?.before?.data() || {};
-    const after = event.data?.after?.data() || {};
-    const { familyId, memberId } = event.params;
-    const recalc = await recalculateMemberAnchors(databaseId, familyId, memberId, before, after, event.id);
-    if (before.deleted_at == null && after.deleted_at != null) {
-      const cascade = await cascadeMemberHardDelete(databaseId, familyId, memberId);
-      logger.info("Member deletion cascade complete", { databaseId, familyId, memberId, recalc, cascade });
-      return { recalc, cascade };
-    }
-    if (before.archived_at == null && after.archived_at != null) {
-      const cascade = await cascadeMemberArchive(databaseId, familyId, memberId);
-      logger.info("Member archive cascade complete", { databaseId, familyId, memberId, recalc, cascade });
-      return { recalc, cascade };
-    }
-    logger.info("Member anchor recalculation complete", { databaseId, familyId, memberId, recalc });
-    return { recalc };
-  };
-}
-
-function memberDeletedHandler(databaseId) {
-  return async (event) => {
-    const { familyId, memberId } = event.params;
-    const cascade = await cascadeMemberHardDelete(databaseId, familyId, memberId);
-    logger.info("Member hard delete cascade complete", { databaseId, familyId, memberId, cascade });
-    return cascade;
-  };
-}
-
 const TODO_DOCUMENT = "family/{familyId}/todos/{todoId}";
-
-function todoCreatedHandler(databaseId) {
-  return async (event) => {
-    if (!event.data) return null;
-    const result = await normalizeCreatedGuideTodo(event.data);
-    if (["exclusive", "unmatched", "changedSinceCreate"].includes(result.kind)) {
-      logger.info("Guide Todo window end on create", { databaseId, ...event.params, kind: result.kind });
-    }
-    return result;
-  };
-}
 
 const onTodoCreatedParentodoDevCallable = onDocumentCreated(
   { database: "parentodo-dev", document: TODO_DOCUMENT },
@@ -173,8 +155,10 @@ module.exports = {
   purgeExpiredArchivedTodos: purgeExpiredArchivedTodosCallable,
   purgeExpiredTerminalOperations: purgeExpiredTerminalOperationsCallable,
   purgeExpiredDeletedFamilies: purgeExpiredDeletedFamiliesCallable,
+  purgeExpiredInvites: purgeExpiredInvitesCallable,
   resumePendingAnchorRecalculations: resumePendingAnchorRecalculationsCallable,
   purgeExpiredAnchorRecalculations: purgeExpiredAnchorRecalculationsCallable,
+  sweepAccountDeletions: sweepAccountDeletionsSchedule,
   onTodoCreatedParentodoDev: onTodoCreatedParentodoDevCallable,
   onTodoCreatedParentodoProd: onTodoCreatedParentodoProdCallable,
   onMemberUpdatedParentodoDev: onMemberUpdatedParentodoDevCallable,

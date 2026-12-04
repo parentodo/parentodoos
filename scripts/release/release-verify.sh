@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../build/build-paths.sh"
 SIMULATOR_ID="${PARENTODO_SIMULATOR_ID:-}"
-LATEST_FILE="/tmp/parentodo-release-latest"
+LATEST_FILE="${LATEST_EVIDENCE_FILE:-/tmp/parentodo-release-latest}"
 LOG_PREFIX="[release-verify]"
 
 log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
@@ -49,10 +49,14 @@ run_gate() {
 }
 
 ( cd parentodo-ios && xcodegen generate >/dev/null 2>&1 ) || fail "xcodegen generate failed"
-run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet Parentodo/Sources'
-run_gate architecture /bin/sh -c 'if [ ! -f parentodo-ios/ArchitectureRules/.build/release/architecture-check ]; then swift build -c release --package-path parentodo-ios/ArchitectureRules >/dev/null 2>&1; fi; parentodo-ios/ArchitectureRules/.build/release/architecture-check parentodo-ios/Parentodo/Sources'
-run_gate local_build /bin/sh -c './scripts/local-build.sh'
-run_gate app_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$(derived_data_root)/release-gate-dd-$EXPECTED_RELEASE_SHA" CODE_SIGNING_ALLOWED=NO
+run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet --no-cache Parentodo/Sources'
+run_gate architecture /bin/sh -c 'MERGE_GATE=true scripts/verify/checks.d/11-architecture.sh --all'
+run_gate local_build /bin/sh -c './scripts/local-build.sh --gate && scripts/verify/run-functions-emulator-suite.sh --port-offset 450'
+RELEASE_APP_DD="$(derived_data_root)/release-gate-dd-$EXPECTED_RELEASE_SHA"
+remove_gate_stamps "$RELEASE_APP_DD"
+run_gate app_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$RELEASE_APP_DD" CODE_SIGNING_ALLOWED=NO
+MERGE_GATE=true node scripts/verify/privacy-code-scan.js --built "$RELEASE_APP_DD/Build/Products/Debug-iphoneos/Parentodo.app" \
+  || fail "the device build failed the privacy check, so the release gate is not sealed. Fix: remove each hit it printed."
 
 log "sealing the release gate"
 /usr/bin/ruby -I parentodo-ios/fastlane -r family_create_release_checkpoint \

@@ -70,52 +70,48 @@ extension HomeView {
         content.alert(
             AppStrings.common("app.alert.error", defaultValue: "Error"),
             isPresented: Binding(
-                get: { store.mutationError != nil },
-                set: { if !$0 { store.dismissMutationError() } }
+                get: { store.mutationError != nil || store.locallyEndedAlertMessage != nil },
+                set: { if !$0 { dismissMutationAlert() } }
             )
         ) {
             Button(AppStrings.common("app.action.ok", defaultValue: "OK"), role: .cancel) {
-                store.dismissMutationError()
+                dismissMutationAlert()
             }
         } message: {
-            Text(store.mutationError ?? "")
+            Text(store.mutationError ?? store.locallyEndedAlertMessage ?? "")
         }
     }
 
-    func guideUpdateAlert<Content: View>(_ content: Content) -> some View {
-        content.rootDialog(
-            store.guideUpgradeNotice.map(HomeDialog.guideUpdate), owner: "home.guide-update", isActive: isActive
-        ) { dialog in
-            dialog.modal(dismiss: { dismiss(dialog) }, confirm: {})
-        }
+    /// A live error first; then an op this device ended itself (LC5e), shown once.
+    private func dismissMutationAlert() {
+        if store.mutationError != nil { store.dismissMutationError() } else { store.dismissLocallyEndedAlert() }
     }
 
     private var lifecycleDialog: HomeDialog? {
         if let message = lifecycleViewModel.errorMessage { return .lifecycleError(message) }
-        if lifecycleViewModel.isPermanentDeleteConfirmationPresented { return .permanentDelete }
         if lifecycleViewModel.isArchiveConfirmationPresented { return .archive }
+        if let revertIntervalPrompt { return .revertIntervalViolation(revertIntervalPrompt) }
         return nil
     }
 
     private func dismiss(_ dialog: HomeDialog) {
         switch dialog {
         case .lifecycleError: lifecycleViewModel.errorMessage = nil
-        case .permanentDelete: lifecycleViewModel.cancelPermanentDeleteConfirmation()
         case .archive: lifecycleViewModel.cancelArchiveConfirmation()
-        case .guideUpdate: store.dismissGuideUpgradeNotice()
+        case .revertIntervalViolation: revertIntervalPrompt = nil
         }
     }
 
     private func confirm(_ dialog: HomeDialog) {
         withAnimation(lifecycleDismissal) {
             switch dialog {
-            case .permanentDelete:
-                expandedTodoId = nil
-                lifecycleViewModel.confirmPermanentDelete(store: store)
             case .archive:
                 expandedTodoId = nil
                 lifecycleViewModel.confirmArchive(store: store)
-            case .lifecycleError, .guideUpdate:
+            case let .revertIntervalViolation(prompt):
+                store.confirmRevertAfterIntervalWarning(todoId: prompt.todoId)
+                revertIntervalPrompt = nil
+            case .lifecycleError:
                 break
             }
         }
@@ -123,12 +119,11 @@ extension HomeView {
 }
 
 /// The Home dialogs, in the order a system alert showed their title, message and buttons.
-/// `dismiss` is the cancel or acknowledge button; `confirm` is the archive or delete button.
 enum HomeDialog: Equatable {
     case lifecycleError(String)
-    case permanentDelete
     case archive
-    case guideUpdate(String)
+    /// SR-097: undoing a completion would leave the Todo inside its minimum interval.
+    case revertIntervalViolation(RevertIntervalPrompt)
 
     @MainActor
     func modal(
@@ -141,26 +136,23 @@ enum HomeDialog: Equatable {
     private var title: String {
         switch self {
         case .lifecycleError: AppStrings.home("home.alert.error.title", defaultValue: "Lifecycle Error")
-        case .permanentDelete: AppStrings.home("home.alert.permanent_delete.title", defaultValue: "Permanent Delete")
         case .archive: AppStrings.home("home.alert.archive.title", defaultValue: "Archive Todo")
-        case .guideUpdate: AppStrings.home("home.alert.guide_update.title", defaultValue: "Guide Update")
+        case .revertIntervalViolation:
+            AppStrings.home("home.alert.revert_interval.title", defaultValue: "Undo Completion")
         }
     }
 
     private var message: String? {
         switch self {
-        case let .lifecycleError(message), let .guideUpdate(message):
+        case let .lifecycleError(message):
             message.isEmpty ? nil : message
-        case .permanentDelete:
-            AppStrings.home(
-                "home.alert.permanent_delete.message",
-                defaultValue: "Permanently deletes the selected deleted todo."
-            )
         case .archive:
             AppStrings.home(
                 "home.alert.archive.message",
                 defaultValue: "Archived todos leave this list. You can restore them from the archive."
             )
+        case let .revertIntervalViolation(prompt):
+            prompt.message
         }
     }
 
@@ -174,18 +166,6 @@ enum HomeDialog: Equatable {
         switch self {
         case .lifecycleError:
             return [Self.action(.primary, confirmTitle, id: "home-dialog-lifecycle-error-confirm", dismiss)]
-        case .guideUpdate:
-            return [Self.action(.primary, confirmTitle, id: "home-dialog-guide-update-confirm", dismiss)]
-        case .permanentDelete:
-            return [
-                Self.action(.cancel, cancelTitle, id: "home-dialog-permanent-delete-cancel", dismiss),
-                Self.action(
-                    .destructive,
-                    AppStrings.home("home.lifecycle.permanent_delete", defaultValue: "Permanent Delete"),
-                    id: "home-dialog-permanent-delete-confirm",
-                    confirm
-                )
-            ]
         case .archive:
             return [
                 Self.action(.cancel, cancelTitle, id: "home-dialog-archive-cancel", dismiss),
@@ -193,6 +173,16 @@ enum HomeDialog: Equatable {
                     .primary,
                     AppStrings.home("home.lifecycle.archive", defaultValue: "Archive"),
                     id: "home-dialog-archive-confirm",
+                    confirm
+                )
+            ]
+        case .revertIntervalViolation:
+            return [
+                Self.action(.cancel, cancelTitle, id: "home-dialog-revert-interval-cancel", dismiss),
+                Self.action(
+                    .primary,
+                    AppStrings.home("home.alert.revert_interval.confirm", defaultValue: "Undo"),
+                    id: "home-dialog-revert-interval-confirm",
                     confirm
                 )
             ]

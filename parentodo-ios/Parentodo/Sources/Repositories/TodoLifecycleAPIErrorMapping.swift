@@ -1,17 +1,33 @@
 import Foundation
 
 enum TodoLifecycleErrorClassifier {
+    /// The callables' refusals of a parent who left (users/{uid}.family_id is null) or was deactivated; pinned per
+    /// callable by functions/test/callable-membership-refusals.test.js.
+    static let membershipReasons: Set<String> = ["not_family_member", "not_active_parent"]
+    /// FAILED_PRECONDITION reasons with their own meaning; any other is .stale.
+    private static let failedPreconditionReasons: [String: TodoLifecycleAPIError] = [
+        "activity_size_exceeded": .activityTooLarge,
+        "operation_terminal": .operationTerminal
+    ]
+
     static func classify(data: Data, status: Int) -> TodoLifecycleAPIError {
         let context = errorContext(from: data, status: status)
         if let authenticationError = authenticationError(
             status: context.status,
-            callableStatus: context.callableStatus
+            callableStatus: context.callableStatus,
+            reason: context.reason
         ) {
             return authenticationError
         }
-        if context.callableStatus == "FAILED_PRECONDITION",
-           context.message == "activity_size_exceeded" {
-            return .activityTooLarge
+        if context.callableStatus == "FAILED_PRECONDITION", let known = failedPreconditionReasons[context.message] {
+            return known
+        }
+        // SR-083 (Q-09): a shift whose result ends before today was not moved; it is
+        // not a change from another device. A custom create whose picked week already
+        // ended (SR-073) gets the same message as INVALID_ARGUMENT.
+        if context.callableStatus == "FAILED_PRECONDITION" || context.callableStatus == "INVALID_ARGUMENT",
+           context.message == "window_end_before_today" {
+            return .scheduleInPast
         }
         if isStale(context) {
             return .stale
@@ -31,19 +47,22 @@ enum TodoLifecycleErrorClassifier {
         return TodoLifecycleErrorContext(
             status: status,
             callableStatus: (body["status"] as? String)?.uppercased(),
-            message: body["message"] as? String ?? "HTTP \(status)"
+            message: body["message"] as? String ?? "HTTP \(status)",
+            reason: (body["details"] as? [String: Any])?["reason"] as? String
         )
     }
 
     private static func authenticationError(
         status: Int,
-        callableStatus: String?
+        callableStatus: String?,
+        reason: String?
     ) -> TodoLifecycleAPIError? {
         switch (status, callableStatus) {
         case (401, _), (_, "UNAUTHENTICATED"):
             return .unauthenticated
         case (403, _), (_, "PERMISSION_DENIED"):
-            return .permissionDenied
+            // D7/LC5: only a membership reason in details marks the parent gone; any other 403 stays permissionDenied.
+            return reason.map(membershipReasons.contains) == true ? .membershipEnded : .permissionDenied
         case (404, _), (_, "NOT_FOUND"):
             return .notFound
         default:
@@ -74,4 +93,6 @@ private struct TodoLifecycleErrorContext {
     let status: Int
     let callableStatus: String?
     let message: String
+    /// The callable's details.reason (functions/src/index-shared.js callableError and lifecycleError).
+    let reason: String?
 }

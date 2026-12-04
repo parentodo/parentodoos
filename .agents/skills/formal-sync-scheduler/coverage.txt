@@ -1,0 +1,222 @@
+# Files the SyncScheduler (M-SYNC) model describes. Read by scripts/verify/check-formal-sync.js.
+# sync = the last commit at which the model was run and found true to these files.
+# When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
+# then move the sync line to the new commit.
+# 2026-11-23 (lane sync-tla, plan step 1): the design puts this file at plan step 13. It lands now because
+# check-formal-sync.js requires coverage.txt with a sync line in every formal-* folder. The model at this
+# commit is the codetoday protocol (FIX = {}) run on the TwoParents scenario only; the Node and Swift graph
+# replays that check its fidelity (plan steps 8 and 10) do not exist yet.
+# 2026-11-24 (lane sync-resync): the M-SYNC seams S1, S1b, S2, S3, S4 (b68470d9, 86e34905, 47003feb,
+# 85aba5fa, 118ddb1d) were read against the model; none changes what it describes. S1 moved the op doc
+# write, cached queue load, transaction runner and both listeners into FirestoreTodoSyncStorage.swift, so it
+# is covered now, with the other files the model header cites that were missing here.
+# 2026-11-24 (lane sync-replay m4sync): Q09 is now in the code and in the model. SR-083 (12a82b16, d2f05fd5)
+# classes the server's window_end_before_today as .scheduleInPast, the drain stores it as op code schedule_in_past,
+# and the direct path and the ops listener both say "not moved, schedule in the past"; the landed and codetoday cfgs
+# now set FIX = {"Q09"}, and the Swift replay maps schedule_in_past to the model's "past". The other dev/build
+# changes merged at a32a7e2c were read against the model and do not change what it describes: custom month shift
+# SR-075, Guide create today and the S-6 notice, the SR-029 drain clock, SR-073, the SR-095 restore anchor reads,
+# and the merge that routes them through TodoSyncStorage. FamilyDataStoreActor.swift (terminalOperationMessage) and
+# Models/TodoMutationOperation.swift (the op error codes and which are retryable) hold modeled behavior, so they are
+# covered now.
+# 2026-11-25 (lane sync-replay m4sync, merge of dev/build aeabffbf): 2fe7e530 (SR-090, Q-06) makes toggleTodo
+# refuse a Complete whose occurred_on is after the device today, before the optimistic write. The model has no
+# occurred_on and its toggle lineage (optimistic step, enqueue, drain) is unchanged, so the model still describes
+# the code; the TodoToggle cite moved to :15-115.
+# 2026-11-25 (review r3 B1): the Q09 cites name two files that were not covered. TodoLifecycleAPIClientRepository.swift
+# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, the outcome comment above OutMsg in SyncScheduler.tla), and functions/src/index-todos.js
+# sends window_end_before_today as failed-precondition (:81, the ShiftWire comment of SyncGraph.tla). Both read true to the model at this
+# sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
+# 2026-11-25 (lane sync-s2b): the two replay excuses are gone, because the model now does what the code does. A drain
+# pass ends in the step where its last listed op returns, or in a load that lists nothing, as drainOperations does
+# (TodoMutationQueueRepository.swift:137-161: send each listed op, then "while consumePendingOperationDrain"); it
+# used to end in the model's own DrainPick step (DRAIN-END). sched counts launches: scheduleDrain runs drainLauncher
+# once per call (TodoRepository.swift, scheduleDrain), and a launch while a pass runs sets the pending key
+# (TodoOperationDrainState.swift:13); it used to be one flag (SCHED-MERGE). check.sh (46 runs), the 21 mutants, the
+# five exports and the Swift and Node replays were rerun against the code at 1876e336; no covered file changed since
+# 29126e6a.
+# 2026-11-26 (lane msync-create, #108): the model has a Todo create now, a guideCreate op (queueGuideCreate, drainGuideCreate,
+# applyGuideOperationTransaction), so TodoRepositoryGuidesOperation+Feature.swift and TodoRepositoryCustomTodoCreation.swift
+# are covered. CreateEval cites firestore.rules:611 (validGuideTodoCreate needs an active child); the Rules file is not
+# listed, because every Rules change would then need this model rerun. Instead the Rules suite pins that denial:
+# scripts/verify/rules-test-todos.js "M-SYNC CreateEval: a Guide Todo create for an archived child is denied" (review r1,
+# red when activeChildMember is dropped from validGuideTodoCreate).
+# 2026-11-25 (lane fix/server-pinned-chain-105, merge of dev/build ccd663a0): c2c2f0a0 makes chainShiftRequestFields
+# refuse mode "chain" with a pinned chainIntent (SR-065, Q-05). No effect on this model: its shift ops are chain or solo
+# with an integer offset (relativeOffset), and Fixtures/FormalSyncGraph/shift-requests.json holds 9 relativeOffset intents
+# and no pinned one, so no model step reaches the new refusal. At f68508aa check.sh (46 runs), mutations.sh (21/21),
+# check-sync-graph-current.sh and functions/test/formal-sync-graph-replay.test.js (5/5) passed. With the new line widened
+# to refuse every chain request, the Node replay fails 4 of 5, so the replay reaches it. The model was not changed.
+# 2026-11-26 (lane fix/anchors-lc-prov-103, merge of dev/build ad0508e4): 7ec229f3 makes the client archive and restore
+# transactions (TodoRepositoryClientLifecycle.swift archiveFields, restoreFields) clear member_archive_provenance when the Todo
+# has one (LC-PROV, #103). No effect on this model: archive and restore are not modelled (SKILL.md, ArchiveRewrite), and
+# transitionFields, the status gate the model cites, is unchanged; its cite moved from :224-259 to :233-268 (9 lines added
+# above it). At f72cb655 check.sh (46 runs), mutations.sh (21/21), check-sync-graph-current.sh and
+# functions/test/formal-sync-graph-replay.test.js passed. No break was run: no model step reaches the changed code. The model
+# was not changed.
+# 2026-11-26 (integ/2026-11-26, merge 6fb1b65f of formal/calendar-oracle 7435bedf): the merge brings 5a6f38d6, which changes
+# one covered line of functions/src/lifecycle-shift.js: a Custom shift end now takes its day delta from the Date values
+# (Math.round of the UTC difference) instead of daysBetweenCivilDates on ISO strings. For in-range civil dates both give
+# the same integer, which is all M-SYNC models; the out-of-range year case it fixes (G42, NaN window_end) is outside the
+# model and pinned by the calendar tests. No state, action or invariant changes (confirmed by t6n, the model owner).
+# 2026-11-25 (lane fix/server-q03-shift-today, Q-03, SR-006): commitChainShift reads an optional client today
+# (acceptedClientCivilToday). A shift request without today, which is every request iOS sends and every entry of
+# Fixtures/FormalSyncGraph/shift-requests.json, keeps the earliestCivilToday floor, so the model still describes the code;
+# formal-sync-graph-replay.test.js passed (5/5) on this change. index-todos.js now sends window_end_before_today as
+# failed-precondition at :84 (the SKILL.md cite moved; the ShiftWire comment of SyncGraph.tla then still said :81; since the ios-shift-zone lane it says :84). The sync line names
+# 6cd0634e, the parent of the commit that changes chain-shift.js and index-todos.js.
+# 2026-11-25 (lane fix/server-q03-zone, Q-03, SR-006): commitChainShift no longer reads a client today. A shift request
+# names the device's IANA time zone (time_zone), and the server takes the civil date of its own clock in that zone when it
+# evaluates the request (client-civil-today.js shiftCivilToday, chain-shift.js:148); a request with no zone keeps the
+# earliestCivilToday floor. formal-sync-graph-replay.test.js now sends time_zone "GMT" with each shift-requests.json entry,
+# the zone of the Swift replay's calendar, where the callable's clock is on the model day. That day is the model's one
+# global today at Send, so the model describes the code with no change to its transitions; the replay passed (5/5) on
+# this change, and fails 3 of 5 with Pacific/Kiritimati in place of GMT. The sync line names 448967ff, the parent of
+# the commit that changes chain-shift.js and index-todos.js.
+# Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
+# the train-2 block (sync 6fb1b65f) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
+# integ fixup commit compared the covered files: each one at the merge equals the file of one side, and none changed later in the train. The sync line keeps the train-2 value, and check-formal-sync --all passes on the train head.
+# 2026-11-26 (lane fix/account-deletion-ios): TodoRepository.swift takes its Firestore instance from
+# UserRepository.firestoreDB (FirestoreFactory) instead of calling the SDK. Read against the model, TLC not rerun:
+# the model has no notion of which SDK instance a repository holds, and no modeled read or write changed.
+# Merge note (2026-11-26, integ/2026-11-26-t4, merge of fix/account-deletion-ios e104fcbb): the lane's note above (its sync
+# 324705e7) and the train-3 notes came from separate branches. Both are kept, and the sync line keeps the train-3 value.
+# fix/ios-restore-revision (#126): fetchMembers in TodoRepository.swift moves its Member mapping into decodeMember and
+# reads the Member's revision. The model has no Member and no fetchMembers, so no model action changes. TLC was not
+# rerun for this change.
+# fix/ios-restore-revision round 2 (#126): the TodoRepositoryProtocol gains fetchMembersFromServer (a Member read with
+# source .server, TodoRepository.swift), and FamilyDataStore re-reads a Member from the server after an archive or a
+# restore and before a restore whose last re-read failed. The model has no Member, no fetchMembers and no Member restore,
+# and the protocol change adds a requirement without touching the Todo drain, listeners or toggle. TLC was not rerun.
+# Merge note (2026-11-27, formal/msync-create, merge of dev/build 573bf71c after train 3): the msync-create and
+# sync-s2b blocks above (sync 4a2198c0) and the train blocks (sync 6fb1b65f) came from separate branches. Both are
+# kept. SyncScheduler.tla takes both new variables (subj from #108, stamp from ios-shift-zone) and both actions'
+# changes: the Q03STAMP stamp lines ride on S2b's launch count (UserShift) and pass end (DrainPick), and Send judges a
+# shift on JudgeDay next to the create branch. No covered file differs between this merge and 573bf71c (the two lanes
+# change only the model, tests and docs), so the sync line names 573bf71c, after check.sh, mutations.sh, the exports
+# and both replays passed on the merge.
+# Merge note (2026-11-27, formal/sync-join at msync-create f2a35c97, merge of dev/build 8756773e): both blocks above are kept. Train 4
+# changed TodoRepository.swift after 573bf71c (read against the model, TLC not rerun), so the sync line keeps dev/build's
+# value until the join reruns the model on its own head and moves it.
+# 2026-11-26 (lane fix/lc5-deactivation): the model gains the departure path (Gone, Sweep, LC5s, LC5g, N8, the Deactivate
+# cfgs). It describes functions/src/departed-operations.js (the sweep) and the operations get rule in firestore.rules.
+# Neither is listed below and the sync line did not move: the lane's machine may not run TLC, so the model was parsed (SANY)
+# and not run. Rules are pinned by scripts/verify/rules-test-departed-operations.js (14 cases) and the sweep by
+# functions/test/departed-operations.integration.test.js, as review msync-create r2 chose for firestore.rules. After
+# check.sh, mutations.sh and check-sync-graph-current.sh pass, add functions/src/departed-operations.js and
+# functions/src/member-triggers.js below and move the sync line in that commit.
+# 2026-11-26 (lane fix/lc5-deactivation, second round): the model gains a re-join (Rejoin, MaxRejoin, the Rejoined Member
+# token in active) and the PurgeOnly scenario, which describes hardDeleteExpiredTodo in functions/src/todo-lifecycle.js and
+# the acceptJoinFamily re-join in functions/src/invites.js. Neither file is listed below and the sync line did not move, for
+# the reason above: SANY only, no TLC. Add them with the two files named above once check.sh and mutations.sh pass.
+# 2026-11-26 (lane fix/lc5-deactivation, review lc5-deact F5): TLC ran at 890c46de on opti (check.sh 54/54, mutations.sh
+# 27/27, check-sync-graph-current.sh current), so the files the departure and re-join cases describe are listed now:
+# the sweep (departed-operations.js), its trigger host (member-triggers.js), the permanent delete the re-join case reads
+# (todo-lifecycle.js) and the re-join (invites.js). The sync line moves to 890c46de.
+# 2026-11-26 (review lc5-deact F1): the sweep's skip now matches the model's Gone and the Rules' isActiveOperationActor
+# (Member active AND users/{actor_uid} still points at this family and Member); before, a Member a peer restored after the
+# parent left made the sweep skip. The model is unchanged: its sweep already ends every op of an actor that is gone.
+# Merge note (2026-11-27, formal/sync-join, merge of fix/lc5-deactivation fb51afe6): both blocks above are kept. The
+# model takes both the Todo create (subj, CreateEval, ArchiveSubject, QueueDrainsBut108) and the departure (Sweep, Rejoin,
+# PurgeEval, Refused, RetriesSettle); every UNCHANGED tuple names subj and stamp (a frame check over vars).
+# 2026-11-25 (lane sync-defects, D7): commitChainShift maps not_family_member, not_active_parent and actor_member_mismatch to
+# permission-denied (functions/src/index-todos.js), the model's LC5. The landed and codetoday cfgs now set FIX = {"Q09", "LC5"},
+# and SyncGraph's ShiftWire gives an inactive parent's send "403 permission-denied not_active_parent". No scenario has a
+# Deactivate step, so the graph tables are unchanged; only graph.json's FIX header moved.
+# 2026-11-25 (review sync-d-d7, LC5e): the drain ends an op on the device when its rejection write is denied by the Rules
+# (TodoMutationQueueRepository persistDrainFailure, TodoMutationOperationFailure endOperationLocally, LocallyEndedOperationLog),
+# the direct path ends a permission-denied op too (TodoRepositoryLifecycle), and Home shows the ended op's alert once
+# (FamilyDataStore+TerminalOperationCopy). The model's DrainFail now applies the Rules' membership rule, LC5e is landed,
+# and Deactivate-decided and Deactivate-live check the path.
+# Merge note (2026-11-27, formal/sync-join, merge of fix/sync-defects b9116378, D7): both blocks above are kept. lc5
+# and D7 modelled the departure apart from one base (4e85b255). The merged DrainFail takes lc5's OpTxnDenied (the read and
+# the write denial) as D7's "denied", since isPermissionDenied catches either; Send keeps DenyChoice, OT and the create,
+# purge and JudgeDay branches; N1 counts D7's Settled (an op ended on a device that can no longer write it) besides lc5's
+# Refused. TLC was not run on this merge commit; the sync line keeps dev/build's value until the join re-runs.
+# 2026-11-27 (formal/sync-join, after the D7 merge 94e32e2e): the sync line moves to 94e32e2e, the merged tree. Each joined
+# lane ran TLC on its own head (msync-create f2a35c97, sync-s2b 1876e336, lc5 890c46de, D7 368860eb); the covered files
+# here are theirs and train 4's (TodoRepository.swift, read against the model above). check.sh, mutations.sh and the
+# graph exports of the merged model run on opti at the next pushed head and are recorded in the commit after it; a red
+# run there moves this line back to 6fb1b65f until the model is fixed.
+# 2026-11-27 (formal/sync-join-deny, review sync-d7 r2 F1): DenyChoice now also gives "permissionOther" to a status op sent
+# online by an active parent (a Rules denial of the client transaction's write: TodoRepositoryClientLifecycle.swift:99-115,
+# mapped to .permissionDenied at TodoRepositoryClientLifecycleError.swift:61-64, which the device does not end,
+# TodoRepositoryLifecycle.swift:93). New cfg ToggleDeny-decided and mutant 34. SANY and the parse-only mutations ran; TLC did
+# not (M4). The sync line did not move: TLC runs on opti.
+# 2026-11-27 (lane family-deleted-mapping, D7 r2 F3, server): functions/src/index-todos.js adds family_deleted to the
+# failed-precondition lists of upgradeGuide and unsubscribeGuide (:173, :203). The model describes neither callable and has
+# no family deletion; commitChainShift's map and the lines the model cites (:81, the permission-denied list) are unchanged.
+# Read against the model, not re-run: the model and its cfgs are untouched.
+# 2026-11-27 (same lane, correction): family_deleted has no trigger in data the app can write (the departure that deletes a
+# family clears the user's link in the same commit, and every transactional check reads the link first), so that addition
+# is taken out again and functions/src/index-todos.js is byte-identical to b9116378. The model is unchanged.
+# 2026-11-27 (same lane, client): TodoLifecycleAPIErrorMapping.swift adds family_not_found to membershipReasons and reads
+# details.reason before the status, so a 404 with that reason is .membershipEnded, the model's "permission" outcome. A gone
+# family is the model's active = {} after the last Deactivate; LC5 and LC5e (DrainFail: the rejection write is tried, the
+# Rules deny it, the device ends the op) already describe it, and the drain order is unchanged. The model has no family
+# entity, wire status or reason, so nothing in it moves. Read against the model, not re-run; FormalSyncGraphReplayTests
+# (Deactivate shards included) pass on this change.
+# 2026-11-27 (same lane, shape R): the torn read is fixed at its root instead. resolveAuthContext
+# (functions/src/todo-lifecycle.js, not covered in that lane) reads the user, the family and the member in one
+# read-only transaction, so a departed parent gets not_family_member, LC5's reason, and never family_not_found. The
+# client change of the entry above is reverted: TodoLifecycleAPIErrorMapping.swift is byte-identical to b9116378, so
+# membershipReasons is not_family_member and not_active_parent again and the status is read first. The model is
+# unchanged and was not re-run: it never described family_not_found, and that lane's covered files are as they were at
+# b9116378.
+# Merge note (2026-11-27, formal/sync-join, merge of fix/family-deleted-mapping ae3bfcac): both blocks are kept. Here
+# functions/src/todo-lifecycle.js is covered (PurgeEval describes hardDeleteExpiredTodo, whose lifecycleHandler calls
+# resolveAuthContext), so 8f353f02 changes a covered file; TodoLifecycleAPIErrorMapping.swift is byte-identical to
+# b9116378 again (ae3bfcac). 8f353f02 keeps the same four checks in the same order and only reads them in one snapshot.
+# The torn read it removes (family_not_found, so internal, after the last parent's departure) is not in the model:
+# PurgeEval reads Gone in one step and answers "permission" under LC5. So the model already describes the fixed code
+# and does not change. The sync line stays at 94e32e2e, and check-formal-sync.js fails on 8f353f02 until TLC passes at
+# the join's final head.
+# 2026-11-29 (formal/sync-join, opti): TLC passed at 79c89057 (check.sh: all 72 runs; mutations.sh: 41 of 41 caught).
+# The commits after it change no covered file (docs, calendar fixtures, ParentodoTests), so the sync line moves to
+# 5a765e6d, their head.
+# 2026-11-29 (formal/sync-join round 2, opti): review fixes B1 and M1 to M3, attack 5. TLC passed at 07b16775
+# (check.sh: all 75 runs; mutations.sh: 42 of 42 caught). Deactivate-codetoday now sets LC5s and LC5g as the code does.
+# No covered file changed after 5a765e6d, so the sync line moves to 07b16775.
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
+# 2026-12-01 (lane guide-s2, S2): FamilyDataStore.swift gained the Guide switch (guideAvailability at :83)
+# and its init argument (:172), and Models/GuideCreationItems.swift's unended(guide:) gained a timeZone argument
+# that FamilyDataStore.createFromGuide passes. None of the model's seams changed: the covered lineage didSet is
+# still the same two lines (:96-97, its cite moved by the two added lines), and the new value is production-identical
+# (calendar() is .current, the same zone the old default used). covered file(s) were read against the model; the
+# model was not changed.
+# 2026-12-02 (lane guide-s3b1, S3b-1): FamilyDataStore gained an injected authUid closure for a Siri capture that
+# arrives before load, and FamilyDataStore+TodoToggle gained completion intent methods that decide the toggle; the
+# toggle's transactions, lineage and listeners are unchanged. With the sync line at parent bd979e00a, check.sh
+# (75 runs) and mutations.sh 42/42 passed on bd979e00a's tree. The follow-up at e2761982c only splits the pure
+# decision from the revert call, moves the shift path to a Models property and regenerates the calendar oracle; it
+# does not touch the toggle.
+sync e2761982c6c2fa0fb5ba453756235c5d1a2673c9
+functions/src/chain-shift.js
+functions/src/lifecycle-shift.js
+parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationFailure.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreMutationOwnership.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryLifecycle.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryChainShiftTransaction.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Listeners.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoSyncStorage.swift
+parentodo-ios/Parentodo/Sources/Repositories/FirestoreTodoSyncStorage.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoOperationDrainState.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationCodec.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreActor.swift
+parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIClientRepository.swift
+functions/src/index-todos.js
+functions/src/departed-operations.js
+functions/src/member-triggers.js
+functions/src/todo-lifecycle.js
+functions/src/invites.js
+# 2026-11-27 sync join: Deactivate-live split into two halves for the N1 masking (LC5s and LC5e each rescue N1): Deactivate-noLC5e-live and Deactivate-noLC5s-live, same properties; mutants 25, 26 and 31 move there, 35 and 36 added. TLC-checked on opti at 79c89057 and again at 07b16775: both halves no error.

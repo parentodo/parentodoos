@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "model": "SyncScheduler",
+  "graph": "SyncGraph.tla",
+  "cfg": "landed/Reorder.cfg",
+  "scenario": "Reorder",
+  "constants": {
+    "budgets": {
+      "ackFail": 0,
+      "day": 0,
+      "deact": 0,
+      "loss": 0,
+      "offline": 0,
+      "otherDenial": 0,
+      "restart": 0,
+      "rewrite": 0
+    },
+    "devices": {
+      "d1": "u1",
+      "d2": "u2"
+    },
+    "fix": [
+      "Q09",
+      "LC5",
+      "LC5e",
+      "OT"
+    ],
+    "initStart": {
+      "t1": 5,
+      "t2": 5
+    },
+    "initStatus": {
+      "t1": "pending",
+      "t2": "pending"
+    },
+    "scenario": "Reorder",
+    "script": {
+      "d1": [
+        {
+          "delta": 1,
+          "kind": "chain",
+          "todo": "t1"
+        }
+      ],
+      "d2": [
+        {
+          "delta": -1,
+          "kind": "chain",
+          "todo": "t2"
+        }
+      ]
+    },
+    "today0": 0,
+    "todos": {
+      "t1": 1,
+      "t2": 2
+    }
+  },
+  "initialState": 16,
+  "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "counts": {
+    "states": 16763,
+    "edges": 65708,
+    "maxDepth": 15,
+    "actions": {
+      "Ack": 4320,
+      "DeliverOps": 20538,
+      "DeliverTodos": 20998,
+      "Send": 1422,
+      "StoreResult": 12944,
+      "SyncOpWrite": 5298,
+      "UserShift": 188
+    },
+    "outcomes": {
+      "200 ok": 870,
+      "400 failed-precondition stale_updated_at": 552
+    }
+  },
+  "sha256": {
+    "states": "98ee9bd8ac5df69a3fb648f63b5465f64e3d5813ef0a4c4437a668345e013a46",
+    "edges": "d90a5d7c3ce1bb31335886e07478c13b3ead7707be6479af82bca3a78f0b9f1a",
+    "witness": "33f3eede324cd40be79ca04240ac5d24ca9fb17cad05907ba65090a63a765d51"
+  }
+}

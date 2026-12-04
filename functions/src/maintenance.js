@@ -1,13 +1,10 @@
-const { MAX_WRITES } = require("./lifecycle-operations");
 const {
   planExpiredTodoPurge,
   planTerminalOperationCleanup,
   TERMINAL_OPERATION_STATES,
-  FAMILY_HARD_DELETE_SUBCOLLECTIONS,
-  familyHardDeleteEligibility,
 } = require("./lifecycle");
-const { dbFor, dataWithId } = require("./adapter-core");
-const { createLifecycleOperation } = require("./lifecycle-operations-store");
+const { dbFor, dataWithId, normalizeDate } = require("./adapter-core");
+const { purgeFamily, recheckPurgedFamilies, INVITE_CODE_QUARANTINE_MS } = require("./family-purge");
 
 async function purgeExpiredArchivedTodos(databaseId, now = new Date(), limit = 250) {
   const db = dbFor(databaseId);
@@ -67,7 +64,9 @@ async function purgeExpiredTerminalOperations(databaseId, now = new Date(), batc
 }
 
 
-async function purgeExpiredDeletedFamilies(databaseId, now = new Date(), limit = 25, batchLimit = 400) {
+// The daily purge of families whose 30-day wait has ended. A failure in one family does not stop the
+// others (S3), and each purged family gets a re-check marker for writes that race the purge (D6).
+async function purgeExpiredDeletedFamilies(databaseId, now = new Date(), limit = 25) {
   const db = dbFor(databaseId);
   const familySnapshot = await db.collection("family")
     .where("scheduled_hard_delete_at", "<=", now)
@@ -76,127 +75,100 @@ async function purgeExpiredDeletedFamilies(databaseId, now = new Date(), limit =
 
   const results = [];
   for (const familyDoc of familySnapshot.docs) {
-    const family = { id: familyDoc.id, ...familyDoc.data() };
-    const eligibility = familyHardDeleteEligibility(family, now);
-    if (!eligibility.eligible) {
-      results.push({ familyId: familyDoc.id, ok: false, reason: eligibility.reason });
-      continue;
+    try {
+      const purge = await purgeFamily(db, familyDoc.ref, now, { markRecheck: true });
+      results.push({
+        familyId: familyDoc.id,
+        ok: purge.state === "purged",
+        reason: purge.reason,
+        deletedSubcollectionCount: purge.deletedCount,
+        familyDeleted: purge.state === "purged",
+      });
+    } catch (error) {
+      results.push({ familyId: familyDoc.id, ok: false, reason: "purge_failed", errorCode: error?.code || error?.message || "unknown" });
     }
-    const operation = await createLifecycleOperation(
-      databaseId, familyDoc.id, "family-purge",
-      FAMILY_HARD_DELETE_SUBCOLLECTIONS.map((name) => `${familyDoc.ref.path}/${name}`),
-      {}, now, { subject: familyDoc.id },
-    );
-    const cleanup = await clearFamilyUserLinks(db, familyDoc.id, eligibility.userIds, now);
-    const deletion = await deleteFamilySubcollectionChunk(familyDoc.ref, batchLimit);
-    if (!deletion.remaining) {
-      await familyDoc.ref.delete();
-    }
-    results.push({
-      familyId: familyDoc.id,
-      operationId: operation.operationId,
-      ok: true,
-      userLinkCount: cleanup.userLinkCount,
-      deletedSubcollectionCount: deletion.deletedCount,
-      remaining: deletion.remaining,
-      familyDeleted: !deletion.remaining,
-    });
   }
+  const recheck = await recheckPurgedFamilies(db, now);
   return {
     familyCount: results.filter((row) => row.ok).length,
     skippedCount: results.filter((row) => !row.ok).length,
+    recheckedCount: recheck.recheckedCount,
     results,
   };
 }
 
-async function clearFamilyUserLinks(db, familyId, userIds, now) {
-  let batch = db.batch();
-  let batchWrites = 0;
-  let userLinkCount = 0;
-  for (const uid of userIds) {
-    const ref = db.collection("users").doc(uid);
-    const snap = await ref.get();
-    if (!snap.exists) continue;
-    const user = snap.data() || {};
-    if (user.family_id !== familyId) continue;
-    batch.update(ref, {
-      family_id: null,
-      member_id: null,
-      updated_at: now,
+// createFamilyInvite writes the short code and the invite in one transaction, with expires_at 7 days after created_at.
+const INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+
+// The daily purge of expired invites (L69). It walks inviteShortCodes older than the invite lifetime plus the
+// quarantine, a single-field query that needs no composite index, and deletes each code with the invite it points at
+// once that invite's expires_at is at least the quarantine in the past, used or not, in the same batch. A code whose
+// invite is gone is deleted alone. An invite with no expires_at is kept, because acceptJoinFamily still accepts it.
+// A code marked reusable_after (account deletion and purgeFamily, #140) is kept until that time has passed.
+// Kept codes are paged past, so they never starve the codes behind them. Each delete carries the read's updateTime:
+// between read and commit, account deletion can quarantine a code, the code can be freed and reused, or an invite's
+// expires_at can move. Such a page fails whole and is left for the next daily run.
+async function purgeExpiredInvitesInDb(db, now, { pageSize = 200, maxPages = 25 } = {}) {
+  const freeBefore = new Date(now.getTime() - INVITE_CODE_QUARANTINE_MS);
+  const cutoff = new Date(freeBefore.getTime() - INVITE_LIFETIME_MS);
+  let deletedInviteCount = 0;
+  let deletedCodeCount = 0;
+  let racedPageCount = 0;
+  let cursor = null;
+  for (let page = 0; page < maxPages; page += 1) {
+    let query = db.collection("inviteShortCodes").where("created_at", "<=", cutoff).orderBy("created_at").limit(pageSize);
+    if (cursor) query = query.startAfter(cursor);
+    const codes = await query.get();
+    if (codes.empty) break;
+    const inviteRefs = codes.docs.map((code) => {
+      const { family_id: familyId, invite_token: token } = code.data() || {};
+      return typeof familyId === "string" && typeof token === "string"
+        ? db.collection("family").doc(familyId).collection("invites").doc(token)
+        : null;
     });
-    batchWrites += 1;
-    userLinkCount += 1;
-    if (batchWrites === MAX_WRITES) {
-      await batch.commit();
-      batch = db.batch();
-      batchWrites = 0;
+    const present = inviteRefs.filter(Boolean);
+    const inviteSnaps = present.length ? await db.getAll(...present) : [];
+    const invitesByPath = new Map(inviteSnaps.map((snap) => [snap.ref.path, snap]));
+    const batch = db.batch();
+    let pageInvites = 0;
+    let pageCodes = 0;
+    codes.docs.forEach((code, index) => {
+      const reusableAfter = normalizeDate(code.data()?.reusable_after);
+      if (reusableAfter && reusableAfter > now) return;
+      const invite = inviteRefs[index] && invitesByPath.get(inviteRefs[index].path);
+      if (invite?.exists) {
+        const expiresAt = normalizeDate(invite.data()?.expires_at);
+        if (!expiresAt || expiresAt > freeBefore) return;
+        batch.delete(invite.ref, { lastUpdateTime: invite.updateTime });
+        pageInvites += 1;
+      }
+      batch.delete(code.ref, { lastUpdateTime: code.updateTime });
+      pageCodes += 1;
+    });
+    if (pageCodes) {
+      try {
+        await batch.commit();
+        deletedInviteCount += pageInvites;
+        deletedCodeCount += pageCodes;
+      } catch (error) {
+        if (error?.code !== 9) throw error;
+        racedPageCount += 1;
+      }
     }
+    if (codes.size < pageSize) break;
+    cursor = codes.docs[codes.docs.length - 1];
   }
-  if (batchWrites) await batch.commit();
-  return { userLinkCount };
+  return { deletedInviteCount, deletedCodeCount, racedPageCount, cutoff: cutoff.toISOString() };
 }
 
-async function deleteFamilySubcollectionChunk(familyRef, batchLimit) {
-  const limit = Math.max(1, Math.min(Number(batchLimit) || MAX_WRITES, MAX_WRITES));
-  let remainingBudget = limit;
-  let deletedCount = 0;
-  let remaining = false;
-
-  // Parent manifest documents do not delete their nested target items.
-  const targetParents = await familyRef.collection("lifecycleOperationTargets").limit(remainingBudget).get();
-  for (const parent of targetParents.docs) {
-    if (remainingBudget <= 0) { remaining = true; break; }
-    const items = await parent.ref.collection("items").limit(remainingBudget).get();
-    if (items.empty) {
-      const parentBatch = familyRef.firestore.batch();
-      parentBatch.delete(parent.ref);
-      await parentBatch.commit();
-      deletedCount += 1;
-      remainingBudget -= 1;
-      continue;
-    }
-    const itemBatch = familyRef.firestore.batch();
-    for (const item of items.docs) {
-      itemBatch.delete(item.ref);
-      deletedCount += 1;
-      remainingBudget -= 1;
-    }
-    await itemBatch.commit();
-    remaining = items.size >= limit || remainingBudget <= 0;
-    if (remaining) break;
-  }
-  if (remainingBudget <= 0) remaining = true;
-  if (!remaining) {
-    const targetProbe = await familyRef.collection("lifecycleOperationTargets").limit(1).get();
-    remaining = !targetProbe.empty;
-  }
-  if (remaining) return { deletedCount, remaining: true };
-
-  const batch = familyRef.firestore.batch();
-  for (const name of FAMILY_HARD_DELETE_SUBCOLLECTIONS) {
-    if (remainingBudget <= 0) { remaining = true; break; }
-    const snapshot = await familyRef.collection(name).limit(remainingBudget).get();
-    for (const doc of snapshot.docs) {
-      batch.delete(doc.ref);
-      deletedCount += 1;
-      remainingBudget -= 1;
-    }
-    if (snapshot.size > 0 && remainingBudget <= 0) remaining = true;
-  }
-  if (deletedCount) await batch.commit();
-  if (!remaining) {
-    for (const name of FAMILY_HARD_DELETE_SUBCOLLECTIONS) {
-      const probe = await familyRef.collection(name).limit(1).get();
-      if (!probe.empty) { remaining = true; break; }
-    }
-  }
-  return { deletedCount, remaining };
+async function purgeExpiredInvites(databaseId, now = new Date()) {
+  return purgeExpiredInvitesInDb(dbFor(databaseId), now);
 }
 
 module.exports = {
   purgeExpiredArchivedTodos,
   purgeExpiredTerminalOperations,
   purgeExpiredDeletedFamilies,
-  clearFamilyUserLinks,
-  deleteFamilySubcollectionChunk,
+  purgeExpiredInvites,
+  purgeExpiredInvitesInDb,
 };

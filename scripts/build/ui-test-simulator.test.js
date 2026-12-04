@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const crypto = require("node:crypto");
 
 const id = "AAAAAAAA-1111-2222-3333-444444444444";
 const duo = "BBBBBBBB-1111-2222-3333-444444444444";
@@ -26,6 +27,10 @@ function fixture(t, devices = [pro], viewer = true) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.copyFileSync(path.join(__dirname, "ui-test-simulator.js"), path.join(root, "ui-test-simulator.js"));
   fs.copyFileSync(path.join(__dirname, "sim-pool.sh"), path.join(root, "sim-pool.sh"));
+  fs.mkdirSync(path.join(root, "lib"));
+  for (const lib of ["m4-simulator.js", "m4-simulator.sh"]) fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(root, "lib", lib));
+  // Every case runs as another Mac than the M4 unless it sets FAKE_LOCAL_HOSTNAME.
+  fs.writeFileSync(path.join(root, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo "${FAKE_LOCAL_HOSTNAME:-Test-Mac}"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(root, "sim-guard.sh"), "#!/bin/bash\nMAX_BOOTED=2\nexit 0\n");
   fs.writeFileSync(path.join(root, "open-simulator-gui.sh"), "#!/bin/bash\nprintf '%s\\n' \"$*\" >> \"$UI_GUI_LOG\"\nexit 0\n");
   fs.writeFileSync(path.join(root, "devices.json"), JSON.stringify({ devices: { runtime: devices } }));
@@ -44,8 +49,8 @@ case "$1" in
 esac
 `, { mode: 0o755 });
   const run = (...args) => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), ...args], {
-    encoding: "utf8", timeout: 10000,
-    env: { ...process.env, PATH: `${root}:${process.env.PATH}`, UI_DEVICES: path.join(root, "devices.json"), UI_SWIFT_LOG: path.join(root, "swift.log"),
+    encoding: "utf8",
+    env: { ...process.env, FAKE_LOCAL_HOSTNAME: run.host || "", PATH: `${root}:${process.env.PATH}`, UI_DEVICES: path.join(root, "devices.json"), UI_SWIFT_LOG: path.join(root, "swift.log"),
       UI_SWIFT_COUNT: path.join(root, "swift.count"), UI_GUI_LOG: path.join(root, "gui.log"), PARENTODO_VIEWER_POLL_MS: "10",
       UI_SIMCTL_LOG: path.join(root, "simctl.log"), UI_REBOOTED: path.join(root, "rebooted") },
   });
@@ -172,13 +177,20 @@ test("prepare still refuses when the target viewer never appears", (t) => {
 });
 
 // Review M3: unit runs use the same device without the UI lock, so a reboot would kill another lane's xcodebuild.
+// sim-pool.sh reads the real process table, so the UDID is this run's own: another run's fake xcodebuild is not this one.
 test("prepare refuses instead of rebooting a windowless target that a live xcodebuild is using", async (t) => {
-  const run = fixture(t, [pro, pool], "afterBoot");
+  const poolId = crypto.randomUUID().toUpperCase();
+  const run = fixture(t, [pro, { ...pool, udid: poolId }], "afterBoot");
   const fake = path.join(run.root, "xcodebuild");
-  fs.writeFileSync(fake, "#!/bin/bash\nsleep 30\n", { mode: 0o755 });
-  const busy = require("node:child_process").spawn(fake, ["test-without-building", "-destination", `platform=iOS Simulator,id=${poolId}`], { stdio: "ignore" });
+  // ps names a process by the file it was started from, so bash started as .../xcodebuild is an xcodebuild to ps; a script
+  // named xcodebuild is not (its executable is bash), and sim-pool.sh counts executables only.
+  fs.symlinkSync("/bin/bash", fake);
+  const busy = require("node:child_process").spawn(fake, ["-c", "sleep 30; :", "test-without-building", "-destination", `platform=iOS Simulator,id=${poolId}`], { stdio: "ignore" });
   t.after(() => busy.kill("SIGKILL"));
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  for (const end = Date.now() + 600000; !spawnSync("/bin/ps", ["-o", "comm=", "-p", String(busy.pid)], { encoding: "utf8" }).stdout.trim().endsWith("/xcodebuild"); ) {
+    assert.ok(Date.now() < end, "the fake xcodebuild never started");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 
   const result = run("prepare", poolId);
   assert.equal(result.status, 2, result.stderr);
@@ -202,4 +214,25 @@ test("viewer passes and prints the UDID when the target's window is visible", (t
   const result = run("viewer", duo);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), duo);
+});
+
+// Review should-fix 2: on the M4, select with no UDID picked the simulator named "iPhone 12", the incident the Duo rule cites.
+test("on the M4, select picks the iPhone Duo with no UDID and refuses the iPhone 12 or a destination by name", (t) => {
+  const duoId = "DDDDDDDD-0000-4000-8000-00000000D0D0";
+  const run = fixture(t, [pro, other(duoId)]);
+  run.host = "Jasons-MacBook-Air";
+  const picked = run("select");
+  assert.equal(picked.status, 0, picked.stderr);
+  assert.equal(picked.stdout.trim(), duoId);
+  const twelve = run("select", id);
+  assert.equal(twelve.status, 2);
+  assert.match(twelve.stderr, new RegExp(`\\[ui-tests\\]: this Mac is the M4, which builds and tests only on the iPhone Duo simulator, but ${id} is iPhone 12\\. Fix: set PARENTODO_SIMULATOR_ID=${duoId}`));
+  const byName = run("destination", "platform=iOS Simulator,name=iPhone 12");
+  assert.equal(byName.status, 2);
+  assert.match(byName.stderr, new RegExp(`names a simulator by name, not by id\\. Fix: pass -destination 'platform=iOS Simulator,id=${duoId}' \\(the iPhone Duo\\)`));
+  const prepare = run("prepare", id);
+  assert.equal(prepare.status, 2);
+  assert.match(prepare.stderr, new RegExp(`Fix: use ${duoId} \\(the iPhone Duo\\) as the UI test simulator, then run the same command again`));
+  run.host = "Jasons-MacBook-Pro";
+  assert.equal(run("select").stdout.trim(), id, "another Mac keeps the iPhone 12 default");
 });

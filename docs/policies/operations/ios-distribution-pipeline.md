@@ -60,19 +60,6 @@ feature 브랜치에서 PR 오픈
 - **배포 대상**: TestFlight (prod 앱) → (검증 후) App Store 심사 제출
 - **특징**: 동일한 `.ipa`가 TestFlight 테스트 후 App Store에 제출됨
 
-### Xcode Cloud — `Parentodo dev` 앱 (시험 도입)
-
-- **대상**: App Store Connect의 `Parentodo dev` 앱 (`com.2pac.parentodo.dev`), 브랜치 `dev/build`
-- **타깃·스킴**: `ParentodoDev` 타깃은 모든 구성에서 `com.2pac.parentodo.dev`다. `Parentodo` 타깃과 같은 소스·빌드 단계를 `project.yml`의 `targetTemplates.ParentodoApp`으로 공유한다. `Parentodo-Dev` 스킴이 이 타깃을 Debug로 Archive한다.
-- **왜 별도 타깃인가**: Xcode Cloud 제품은 타깃 단위로 만들어진다. `Parentodo` 타깃 하나에 Debug=dev, Release=prod 번들 ID를 두면 Xcode가 기존 prod 제품에만 연결하므로, dev 앱용 제품을 만들 수 없다.
-- **프로젝트 생성**: `Parentodo.xcodeproj/project.pbxproj`와 스킴은 git에 없다(XcodeGen 생성물). `parentodo-ios/ci_scripts/ci_post_clone.sh`가 clone 직후 XcodeGen·SwiftLint를 설치하고 `project.xcode-cloud.yml`로 프로젝트를 만든다.
-- **서명**: `project.xcode-cloud.yml`이 Xcode Cloud에서만 자동 서명으로 바꾼다. 로컬 빌드와 Fastlane은 이 파일을 쓰지 않고 match 서명을 그대로 쓴다.
-- **App Store Connect 워크플로 설정**: Start Condition = Manual Start (`dev/build`), Action = Archive (`Parentodo-Dev`), Post-Action = TestFlight 내부 테스트.
-- **시험 기간에는 Manual Start만 쓴다**: Branch Changes 트리거는 `tf-deploy.sh`의 릴리스 검사와 Firebase 배포를 거치지 않으므로, 백엔드보다 앱이 먼저 테스터에게 갈 수 있다.
-- **빌드 번호**: Fastlane은 TestFlight 최신 번호 + 1을 쓰고 Xcode Cloud는 자체 카운터를 쓴다. 첫 Cloud 업로드 전에 Xcode Cloud 설정의 Next Build Number를 TestFlight 최신 dev 빌드 번호보다 크게 맞춘다.
-- **알려진 차이**: Cloud 빌드는 Crashlytics dSYM을 올리지 않는다. SwiftLint 버전이 고정되지 않아 새 릴리스가 `--strict` 린트를 깨뜨릴 수 있다.
-- **범위**: 앱 빌드·업로드만. Firebase 배포와 `local-build.sh` 검증은 기존 `tf-deploy.sh` 경로에 남는다.
-
 ---
 
 ## Ad-hoc 배포를 사용하지 않는 이유
@@ -128,7 +115,7 @@ make setup
 ```
 
 `make setup`이 하는 일:
-1. 도구 점검: Xcode, node(`functions/package.json`의 engines 이상), swiftlint, yq, xcodegen. 빠진 도구마다 설치 명령을 한 줄로 알려 준다(`make setup INSTALL=1`은 brew 도구를 설치한다. sudo는 쓰지 않는다)
+1. 도구 점검: Xcode, node(`functions/package.json`의 engines 이상), swiftlint, yq, xcodegen. 빠진 도구마다 설치 명령을 한 줄로 알려 준다(`make setup INSTALL=1`은 brew 도구를 설치한다. sudo는 쓰지 않는다). full 머지 게이트를 돌리는 Mac 은 `make setup FULL_GATE=1` 로 형식 모델 검사에 필요한 Java 17 이상과 tla2tools.jar 도 점검한다. jar 는 sha256 이 `export-traces.sh` 의 `PINNED_JAR_SHA256`(GitHub 릴리스 v1.7.4)과 같아야 한다(없거나 다르면 남은 일로 센다. 플래그 없이는 안내 한 줄만 찍는다)
 2. Git hook 활성화 (`scripts/install-git-hooks.sh --ensure`)
 3. 첫 커밋·푸시가 기다리는 캐시 준비: 아키텍처 검사기 빌드(약 5분), functions `npm ci` (SwiftLint 캐시는 hook이 매번 새 스냅샷 폴더에서 돌아 재사용되지 않으므로 데우지 않는다)
 4. 끝에 `setup OK` 또는 남은 일 목록. 다시 실행해도 안전하고 빠르다

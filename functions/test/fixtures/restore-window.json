@@ -1,0 +1,606 @@
+{
+  "description": "Q-07 restore recompute (SR-095). Read by functions/test/restore-window.test.js and parentodo-ios/ParentodoTests/TodoRestoreWindowTests.swift. todo is the archived document; expected null means the stored window is kept.",
+  "cases": [
+    {
+      "name": "a pending Guide Todo is recomputed from the changed birth date",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "birth_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "month": 2
+          },
+          "windowDuration": {
+            "day": 14
+          }
+        },
+        "shift_intent": {
+          "kind": "none"
+        },
+        "window_start": "2026-03-10",
+        "window_end": "2026-03-23",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1"
+      },
+      "expected": {
+        "window_start": "2026-03-20",
+        "window_end": "2026-04-02"
+      }
+    },
+    {
+      "name": "a relativeOffset day delta is kept on the new baseline",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "birth_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "month": 2
+          },
+          "windowDuration": {
+            "day": 14
+          }
+        },
+        "shift_intent": {
+          "kind": "relativeOffset",
+          "offset": {
+            "day": 3
+          }
+        },
+        "window_start": "2026-03-13",
+        "window_end": "2026-03-26",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1"
+      },
+      "expected": {
+        "window_start": "2026-03-23",
+        "window_end": "2026-04-05"
+      }
+    },
+    {
+      "name": "a relativeOffset month delta is kept with the inclusive end rule",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "birth_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "month": 2
+          },
+          "windowDuration": {
+            "day": 14
+          }
+        },
+        "shift_intent": {
+          "kind": "relativeOffset",
+          "offset": {
+            "month": 1
+          }
+        },
+        "window_start": "2026-04-10",
+        "window_end": "2026-04-23",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1"
+      },
+      "expected": {
+        "window_start": "2026-04-20",
+        "window_end": "2026-05-02"
+      }
+    },
+    {
+      "name": "a Guide Todo whose pin a solo relative shift dropped is recomputed from the anchor plus its offset",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "birth_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "month": 2
+          },
+          "windowDuration": {
+            "day": 14
+          }
+        },
+        "shift_intent": {
+          "kind": "relativeOffset",
+          "offset": {
+            "day": -5
+          }
+        },
+        "window_start": "2026-03-05",
+        "window_end": "2026-03-18",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1"
+      },
+      "expected": {
+        "window_start": "2026-03-15",
+        "window_end": "2026-03-28"
+      }
+    },
+    {
+      "name": "a pinned Todo keeps its window",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "birth_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "month": 2
+          },
+          "windowDuration": {
+            "day": 14
+          }
+        },
+        "shift_intent": {
+          "kind": "pinned",
+          "start": "2026-05-01",
+          "end": "2026-05-03",
+          "precision": "day"
+        },
+        "window_start": "2026-05-01",
+        "window_end": "2026-05-03",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1"
+      },
+      "expected": null
+    },
+    {
+      "name": "a done restore keeps its window",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "done",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "birth_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "month": 2
+          },
+          "windowDuration": {
+            "day": 14
+          }
+        },
+        "shift_intent": {
+          "kind": "none"
+        },
+        "window_start": "2026-03-10",
+        "window_end": "2026-03-23",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1"
+      },
+      "expected": null
+    },
+    {
+      "name": "a skipped restore keeps its window",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "skipped",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "birth_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "month": 2
+          },
+          "windowDuration": {
+            "day": 14
+          }
+        },
+        "shift_intent": {
+          "kind": "none"
+        },
+        "window_start": "2026-03-10",
+        "window_end": "2026-03-23",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1"
+      },
+      "expected": null
+    },
+    {
+      "name": "a custom Todo keeps its window",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": null,
+        "subscription_id": null,
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": null,
+        "schedule_rule": null,
+        "shift_intent": {
+          "kind": "pinned",
+          "start": "2026-03-10",
+          "end": "2026-03-23",
+          "precision": "period"
+        },
+        "window_start": "2026-03-10",
+        "window_end": "2026-03-23",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": null,
+      "expected": null
+    },
+    {
+      "name": "a member without birth_civil_date keeps the window",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "birth_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "month": 2
+          },
+          "windowDuration": {
+            "day": 14
+          }
+        },
+        "shift_intent": {
+          "kind": "none"
+        },
+        "window_start": "2026-03-10",
+        "window_end": "2026-03-23",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": null
+      },
+      "subscription": {
+        "subject_member_id": "child-1"
+      },
+      "expected": null
+    },
+    {
+      "name": "birth_civil_date beats a stale birth_date anchor on the subscription",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "birth_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "month": 2
+          },
+          "windowDuration": {
+            "day": 14
+          }
+        },
+        "shift_intent": {
+          "kind": "none"
+        },
+        "window_start": "2026-03-10",
+        "window_end": "2026-03-23",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1",
+        "anchor": {
+          "kind": "birth_date",
+          "date": "2025-12-01"
+        }
+      },
+      "expected": {
+        "window_start": "2026-03-20",
+        "window_end": "2026-04-02"
+      }
+    },
+    {
+      "name": "a school-entry Guide Todo is recomputed from the subscription anchor",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "monthPortion",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "school_entry_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "year": 1
+          },
+          "windowDuration": "early"
+        },
+        "shift_intent": {
+          "kind": "none"
+        },
+        "window_start": "2027-03-01",
+        "window_end": "2027-03-10",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1",
+        "anchor": {
+          "kind": "school_entry_date",
+          "date": "2027-03-01"
+        }
+      },
+      "expected": {
+        "window_start": "2028-03-01",
+        "window_end": "2028-03-10"
+      }
+    },
+    {
+      "name": "a month-portion Todo keeps its month and day delta",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "monthPortion",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "school_entry_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "year": 1
+          },
+          "windowDuration": "early"
+        },
+        "shift_intent": {
+          "kind": "relativeOffset",
+          "offset": {
+            "month": 1,
+            "day": 2
+          }
+        },
+        "window_start": "2027-04-03",
+        "window_end": "2027-04-12",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1",
+        "anchor": {
+          "kind": "school_entry_date",
+          "date": "2027-03-01"
+        }
+      },
+      "expected": {
+        "window_start": "2028-04-03",
+        "window_end": "2028-04-12"
+      }
+    },
+    {
+      "name": "a subscription whose anchor backfill conflicted keeps the window",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "monthPortion",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "school_entry_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "year": 1
+          },
+          "windowDuration": "early"
+        },
+        "shift_intent": {
+          "kind": "none"
+        },
+        "window_start": "2027-03-01",
+        "window_end": "2027-03-10",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2026-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1",
+        "anchor": {
+          "kind": "school_entry_date",
+          "date": "2027-03-01"
+        },
+        "anchor_backfill": "conflict"
+      },
+      "expected": null
+    },
+    {
+      "name": "a recomputed window that ends before today is restored as is",
+      "todo": {
+        "title": "Restore recompute",
+        "precision": "period",
+        "status": "archived",
+        "previous_status": "pending",
+        "guide_id": "guide-1",
+        "subscription_id": "sub-1",
+        "subject_kind": "member",
+        "subject_member_id": "child-1",
+        "anchor_ref": {
+          "owner_member_id": "child-1",
+          "kind": "birth_date"
+        },
+        "schedule_rule": {
+          "calendar": "gregorian",
+          "distance": {
+            "month": 2
+          },
+          "windowDuration": {
+            "day": 14
+          }
+        },
+        "shift_intent": {
+          "kind": "none"
+        },
+        "window_start": "2030-03-10",
+        "window_end": "2030-03-23",
+        "sort_order": 1
+      },
+      "member": {
+        "role": "child",
+        "birth_civil_date": "2020-01-20"
+      },
+      "subscription": {
+        "subject_member_id": "child-1"
+      },
+      "expected": {
+        "window_start": "2020-03-20",
+        "window_end": "2020-04-02"
+      }
+    }
+  ]
+}
