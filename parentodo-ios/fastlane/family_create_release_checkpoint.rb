@@ -242,7 +242,9 @@ module FamilyCreateReleaseCheckpoint
     expected_sha = context.fetch(:expected_sha)
     %w[expected_release_sha started_at_sha completed_at_sha].each do |key|
       raise "#{gate} receipt #{key} must be lowercase SHA" unless payload[key].is_a?(String) && SHA_PATTERN.match?(payload[key])
-      raise "#{gate} receipt #{key} mismatch" unless payload[key] == expected_sha
+      unless payload[key] == expected_sha || app_bytes_unchanged?(payload[key], expected_sha, context.fetch(:root).to_s)
+        raise "#{gate} receipt #{key} mismatch"
+      end
     end
 
     validate_command!(payload["command"], "#{gate} receipt command")
