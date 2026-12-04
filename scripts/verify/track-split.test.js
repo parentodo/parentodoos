@@ -31,7 +31,7 @@ const declared = (id) => fs.readFileSync(path.join(DIR, id + ".sh"), "utf8").spl
 // landing, and check 76 pins the bare-stamp line now.
 test("the harness gate's script-test skip guards stay in checks-scripts.sh", () => {
   const text = fs.readFileSync(path.join(REPO, "scripts/verify/preflight/checks-scripts.sh"), "utf8");
-  const guarded = (tail) => new RegExp('if \\[ "\\$\\{PARENTODO_HARNESS_GATE:-\\}" != 1 \\] && [^\\n]*' + tail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(text);
+  const guarded = (tail) => new RegExp('^[ \\t]*if \\[ "\\$\\{PARENTODO_HARNESS_GATE:-\\}" != 1 \\] && [^\\n]*' + tail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "m").test(text);
   assert.ok(guarded('[ -f "$stamp" ]'), "the bare script-test stamp read lost its PARENTODO_HARNESS_GATE guard");
   assert.ok(guarded("harness_suite_closure_matches"), "the closure-record skip lost its PARENTODO_HARNESS_GATE guard");
 });

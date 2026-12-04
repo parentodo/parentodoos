@@ -27,7 +27,7 @@ const FIXED = [
   "parentodo-ios/project.yml",
 ];
 
-const HIT = [/(?<!time|gate-)stamp/i, /gate-stamp\b(?![.:])/, /\s-nt\s/, /\.timestamp\b/, /\.sha(?=["'\x60\s]|$)/, /\.done\b/, /\.cache\b/, /\bCACHE\w*\b/, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/, /\/[\w.-]*\.ok\b|\w\.ok["'\x60]/, /Library\/Caches/, /\bcache_?dir\b/i];
+const HIT = [/(?<!time|gate-)stamp/i, /gate-stamp\b(?![.:])/, /\s-nt\s/, /\.timestamp\b/, /\.sha(?=["'\x60\s]|$)/, /\.done\b/, /\.cache\b/, /\bCACHE\w*\b/, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/, /\/[\w.-]*\.ok\b|\w\.ok["'\x60]/, /Library\/Caches/, /\bcache_?dir\b/i, /harness_suite_closure_matches\s+"\$/];
 // A MERGE_GATE read counts only in a condition: [ ], [[ ]], test or case in shell; a comparison or an if ( in JS.
 const GATE_CONDITION = /\[\[?\s[^\]]*\$\{?MERGE_GATE\b[^\]]*\]|\btest\s[^;&|]*\$\{?MERGE_GATE\b|\bcase\s+"?\$\{?MERGE_GATE\b|env\.MERGE_GATE\s*[!=]==?|[!=]==?\s*process\.env\.MERGE_GATE\b|\bif\s*\(\s*!?\s*process\.env\.MERGE_GATE\b/;
 const TOP_WINDOW = 20;
@@ -39,6 +39,7 @@ const PREFLIGHT_SKIPS = /^(?:\[ -f "\$root\/(?![^"]*(?:stamp|pass|cache|\.ok|\.d
 const GATE_XCODEBUILD = "the two gate xcodebuild runs remove every gate-*.stamp of their DerivedData first (local-build.sh --gate and release-verify.sh app_build, by remove_gate_stamps), so the phase runs; a new gate xcodebuild must do the same";
 const ALLOW = [
   { file: "scripts/verify/preflight/checks-scripts.sh", scope: "check_script_tests", line: 'if [ "${PARENTODO_HARNESS_GATE:-}" != 1 ] && [ -n "$digest" ] && [ -n "$stamp" ] && [ -f "$stamp" ] && [ "$(sed -n 1p "$stamp")" = "$digest" ]; then', reason: "owner 2026-12-02: the gate takes the lane's tree-digest stamp like a lane run; the PARENTODO_HARNESS_GATE guard on this exact line keeps the harness row from taking it (pinned in scripts/verify/track-split.test.js)" },
+  { file: "scripts/verify/preflight/checks-scripts.sh", scope: "check_script_tests", line: 'if [ "${PARENTODO_HARNESS_GATE:-}" != 1 ] && [ -n "$digest" ] && [ -n "$tests" ] && harness_suite_closure_matches "$root" "$base" "$tests" "$digest"; then', reason: "the closure record is range-bound evidence a lane can write; the PARENTODO_HARNESS_GATE guard on this exact line keeps the harness row from taking it (pinned in scripts/verify/track-split.test.js)" },
   { file: "scripts/verify/preflight/checks-scripts.sh", scope: "check_script_tests", lines: [
     'local f files rc digest="" stamp="" closure="" per_file combined_log note=""',
     'record script_tests info true false "skipped: fixture has no test files" none',
@@ -47,7 +48,7 @@ const ALLOW = [
     'record script_tests info true false "skipped: inputs unchanged since the last pass" none',
     'if [ -n "$stamp" ] && [ "$(script_tests_digest "$root" || true)" = "$digest" ]; then',
     'printf \'%s\\n\' "$digest" > "$stamp" || true',
-  ], reason: "the stamp variable, its skip messages and the post-pass write; each stamp read these feed is guarded by the PARENTODO_HARNESS_GATE line above" },
+  ], reason: "the stamp variable, its path, the skip messages and the post-pass write; the stamp read itself is the exact guarded line above" },
   { file: "functions/src/lifecycle-operations.js", scope: "operationManifest", line: "return { operationId, type, state: OPERATION_STATES.PREPARED, revision, payloadHash, cursor: 0, targetCount: rows.length, manifestDigest: digest(rows), createdAt: createdAt || null, updatedAt: createdAt || null, lease: null, attempt: 0, failure: null, counters: { targets: rows.length, completed: 0, skipped: 0, effects: 0, markers: 0, writes: 1, manifestDigest: digest(rows) } };", reason: "skipped is a field of the operation's counters object; no stamp, pass or cache is read" },
   { file: "scripts/build/lib/input-digest.sh", scope: "input_stamp_path", lines: [
     "input_stamp_path() {",

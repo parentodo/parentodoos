@@ -146,12 +146,15 @@ test("a harness run cannot use a lane stamp to skip the script tests", (t) => {
   const lane = run({ MERGE_GATE: "true" });
   assert.equal(count(), 1, "the lane stamp did not stop a second run: " + lane);
   assert.match(lane, /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
+  // The bare stamp is still present here: the harness row must ignore it at runtime, not only in check 76.
+  const bareStampHarness = run({ PARENTODO_HARNESS_GATE: "1" });
+  assert.equal(count(), 2, "the harness gate trusted the bare stamp: " + bareStampHarness);
   // Remove the bare stamp, so only the closure record could excuse a run. The harness row must ignore it too.
   fs.rmSync(path.join(root, ".git", "parentodo-script-tests.stamp"));
   const closureOnly = run({ PARENTODO_HARNESS_GATE: "1" });
-  assert.equal(count(), 2, "the harness gate trusted the closure record: " + closureOnly);
+  assert.equal(count(), 3, "the harness gate trusted the closure record: " + closureOnly);
   const harness = run({ MERGE_GATE: "true", PARENTODO_HARNESS_GATE: "1" });
-  assert.equal(count(), 3, "the harness gate skipped the suite on the lane stamp: " + harness);
+  assert.equal(count(), 4, "the harness gate skipped the suite on the lane stamp: " + harness);
   assert.match(harness, /record: script_tests warn true false 1 script test files pass none/);
 });
 
