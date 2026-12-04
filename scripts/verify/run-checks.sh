@@ -321,7 +321,8 @@ declares() { grep -qx "# run-checks: $2" <<<"$(sed -n '1,10p' "$1")"; }
 # line cannot hide from the selection (scripts/verify/lib/track-select.sh).
 [ -z "$track" ] || . "$home/scripts/verify/lib/track-select.sh"
 # grep exits 1 for no match and above 1 on an error. An error counts as a hit, so an unreadable runner list never leaves
-# a check on --staged.
+# a check on --staged. The match ignores case, on the safe side: a case variant of a runner path upgrades its check too,
+# which runs more, never less, and it accepts no path but a runner path (issue 124).
 all_on_pushed=","
 if [ "$mode" = --range ]; then
   for check in "$dir"/[0-9][0-9]-*.sh; do
@@ -329,7 +330,7 @@ if [ "$mode" = --range ]; then
     id="$(basename "$check" .sh)"
     [ -z "$only" ] || [[ "$only" == *",$id,"* ]] || continue
     rc=0
-    hit="$(grep -m 1 -Fxf <(printf '%s\n' "scripts/verify/checks.d/$id.sh"; sed -n '1,10s/^# run-checks: runner //p' "$check") "$scratch/changed")" || rc=$?
+    hit="$(grep -m 1 -iFxf <(printf '%s\n' "scripts/verify/checks.d/$id.sh"; sed -n '1,10s/^# run-checks: runner //p' "$check") "$scratch/changed")" || rc=$?
     case "$rc" in 0|1) ;; *) hit="its runner list" ;; esac
     [ -n "$hit" ] || continue
     printf 'run-checks: %s changes how %s runs (it is on its runner list), so %s runs --all on the pushed commit.\n' "$hit" "$id" "$id" >&2
