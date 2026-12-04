@@ -2,6 +2,21 @@
   "scripts/verify/check-script-references.js": {
     "reason": "preflight check 20 (check_script_references) runs it; it names no other file by construction"
   },
+  "scripts/build/cloud-credentials.fixture.js": {
+    "reason": "required without the .js extension by scripts/verify/gate-runner.test.js and scripts/build/git-hooks-env.test.js; this scan matches the basename with its extension"
+  },
+  "scripts/build/lib/parallel-cases.js": {
+    "reason": "required without the .js extension by scripts/setup.test.js, scripts/build/local-build.test.js and scripts/build/local-build-replay.test.js; this scan matches the basename with its extension"
+  },
+  "scripts/build/lib/test-wait.js": {
+    "reason": "required without the .js extension by scripts/verify/run-merge-gate.test.js, run-merge-gate.fixture.js, scripts/build/push-std.test.js, gate-hold.test.js and flock-unit.test.js; this scan matches the basename with its extension"
+  },
+  "scripts/tools/family-id-tombstone-fake-db.js": {
+    "reason": "required without the .js extension by scripts/tools/check-family-id-reuse.test.js, backfill-family-tombstones.test.js and family-id-tombstone-cli-fake.js; this scan matches the basename with its extension"
+  },
+  "scripts/verify/lib/assert-verdict.js": {
+    "reason": "required without the .js extension by scripts/verify/hook-checks.test.js and hook-checks-verdict.test.js; this scan matches the basename with its extension"
+  },
   "scripts/verify/rules-test-custom-todos.js": {
     "reason": "unverified: no in-repo caller found on 2026-11-12; emulator rules suite kept pending a decision"
   },
