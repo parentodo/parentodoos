@@ -14,6 +14,15 @@ for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_"
 
 // merge-gate.js requires the impact manifest and the quarantine reader at load, so the fixture carries them too.
 const SCRIPTS = ["run-merge-gate.sh", "fetch-gate-stamps.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "nightly-status.sh", "check-doc-line-cites.js", "lib/doc-cites-parse.js", "lib/doc-cites-drift.js", "lib/doc-cites-history.js", "lib/doc-cites-stamps.js", "lib/gate-stamps.js", "lib/landing-base.js", "lib/changed-paths.js", "lib/gate-stamp.js", "lib/tree-bytes.js", "lib/impact-manifest.js", "lib/flaky-quarantine.js", "risk-tier.js"];
+// The shell and program files lane() copies from ../build. fixture-copy-lists.test.js walks their `source` lines.
+const LANE_BUILD_FILES = ["lib/flock-unit.sh", "lib/gate-hold-check.sh", "push-std.sh"];
+// Every file lane() carries, repo path -> source path on disk (clean-env.allow is rewritten with the fake tools).
+const LANE_COPIES = {
+  "scripts/build/lib/clean-env.js": path.join(__dirname, "../build/lib/clean-env.js"),
+  "scripts/build/lib/clean-env.sh": path.join(__dirname, "../build/lib/clean-env.sh"),
+  "scripts/build/lib/clean-env.allow": path.join(__dirname, "../build/lib/clean-env.allow"),
+  ...Object.fromEntries(LANE_BUILD_FILES.map((file) => ["scripts/build/" + file, path.join(__dirname, "../build", file)])),
+};
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -65,7 +74,7 @@ function lane(t, rows, after = {}, { functions, baseTool, extra = {} } = {}) {
   fs.mkdirSync(path.join(repo, "scripts/build/lib"), { recursive: true });
   for (const f of ["clean-env.js", "clean-env.sh"]) fs.copyFileSync(path.join(__dirname, "../build/lib", f), path.join(repo, "scripts/build/lib", f));
   fs.writeFileSync(path.join(repo, "scripts/build/lib/clean-env.allow"), withFakeToolsFirstOnPath(fs.readFileSync(path.join(__dirname, "../build/lib/clean-env.allow"), "utf8"), bin));
-  for (const f of ["lib/flock-unit.sh", "lib/gate-hold-check.sh", "push-std.sh"]) {
+  for (const f of LANE_BUILD_FILES) {
     fs.mkdirSync(path.dirname(path.join(repo, "scripts/build", f)), { recursive: true });
     fs.copyFileSync(path.join(__dirname, "../build", f), path.join(repo, "scripts/build", f));
   }
@@ -107,4 +116,4 @@ function lane(t, rows, after = {}, { functions, baseTool, extra = {} } = {}) {
 const gate = ({ repo, env }, extra = {}) => spawnSync("scripts/verify/run-merge-gate.sh", ["--base", "dev/build"], { cwd: repo, env: { ...env, ...extra }, encoding: "utf8" });
 const stamp = (repo) => git(repo, "for-each-ref", "--format=%(refname)", "refs/gates/");
 
-module.exports = { SCRIPTS, git, copyWithRequires, withFakeToolsFirstOnPath, lane, gate, stamp };
+module.exports = { SCRIPTS, LANE_BUILD_FILES, LANE_COPIES, git, copyWithRequires, withFakeToolsFirstOnPath, lane, gate, stamp };

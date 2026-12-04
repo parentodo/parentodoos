@@ -9,6 +9,10 @@ const { spawnSync } = require("node:child_process");
 const sourcePath = path.join(__dirname, "preflight-doctor.sh");
 const checksPath = path.join(__dirname, "preflight", "checks.sh");
 const runtimeCheckerPath = path.join(__dirname, "check-functions-runtime.js");
+// The build/lib and verify/lib files the fixture carries. fixture-copy-lists.test.js walks the `source` lines of the
+// preflight scripts, so a sourced lib must be listed here.
+const PREFLIGHT_BUILD_LIBS = ["input-digest.sh", "functions-deps.sh", "unit-timeout.sh", "proc-start.sh"];
+const PREFLIGHT_VERIFY_LIBS = ["flaky-quarantine.js", "harness-suite.sh"];
 
 function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
@@ -33,12 +37,14 @@ function makeFixture(t) {
   fs.copyFileSync(path.join(__dirname, "..", "build", "build-paths.sh"), path.join(buildDir, "build-paths.sh"));
   // checks-scripts.sh sources the shared skip-when-unchanged digest helper and the CPU architecture helper.
   fs.mkdirSync(path.join(buildDir, "lib"), { recursive: true });
-  for (const lib of ["input-digest.sh", "functions-deps.sh", "unit-timeout.sh"]) {
+  for (const lib of PREFLIGHT_BUILD_LIBS) {
     fs.copyFileSync(path.join(__dirname, "..", "build", "lib", lib), path.join(buildDir, "lib", lib));
   }
   // check_script_tests reads the flaky quarantine through this module; the fixture carries it like the real tree.
   fs.mkdirSync(path.join(verifyDir, "lib"), { recursive: true });
-  fs.copyFileSync(path.join(__dirname, "lib", "flaky-quarantine.js"), path.join(verifyDir, "lib", "flaky-quarantine.js"));
+  for (const lib of PREFLIGHT_VERIFY_LIBS) {
+    fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(verifyDir, "lib", lib));
+  }
   fs.mkdirSync(path.join(root, "build-volume"), { recursive: true });
   if (fs.existsSync(checksPath)) {
     const preflightDir = path.dirname(checksPath);
@@ -198,5 +204,5 @@ function gitRepo(t, prefix) {
 
 module.exports = {
   writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, writeInstalledFunctionsDeps, checksPath, checksScriptsPath,
-  runScriptTests, writeFile, gitRepo,
+  runScriptTests, writeFile, gitRepo, PREFLIGHT_BUILD_LIBS, PREFLIGHT_VERIFY_LIBS,
 };

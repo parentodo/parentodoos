@@ -52,10 +52,13 @@ function linkBody(dest, body) {
   fs.symlinkSync(bodyFile(body), dest);
 }
 const linkScript = (dest, file) => linkBody(dest, fs.readFileSync(path.join(scriptsRoot, file), "utf8"));
+// The build/lib files linkHooks copies beside the hooks. fixture-copy-lists.test.js walks the `source` lines of the
+// hooks and these files, so a new sourced lib joins this list.
+const HOOK_LIB_FILES = ["clean-env.sh", "clean-env.allow", "check-inputs.sh", "flock-unit.sh", "gate-hold-check.sh"];
 function linkHooks(dir) {
   for (const hook of fs.readdirSync(path.join(scriptsRoot, "build", "git-hooks"))) linkScript(path.join(dir, hook), path.join("build", "git-hooks", hook));
   fs.mkdirSync(path.join(dir, "..", "lib"), { recursive: true });
-  for (const file of ["clean-env.sh", "clean-env.allow", "check-inputs.sh", "flock-unit.sh", "gate-hold-check.sh"]) fs.copyFileSync(path.join(scriptsRoot, "build", "lib", file), path.join(dir, "..", "lib", file));
+  for (const file of HOOK_LIB_FILES) fs.copyFileSync(path.join(scriptsRoot, "build", "lib", file), path.join(dir, "..", "lib", file));
   // The lock of this Mac and the entry points are the tree's own, never the real ones: a merge gate holds the real lock
   // and its row is an ancestor of this test.
   const root = path.join(dir, "..", "..", "..");
@@ -286,4 +289,4 @@ function push(t, setup) {
   return { result, ranModes: tree.ranModes, ...fixture };
 }
 
-module.exports = { scriptsRoot, ZERO, LOCK_LIB, PUSH_STD, ARMED_FILES, HOOK_TREE_FILES, prePushArgv, prePush, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };
+module.exports = { scriptsRoot, ZERO, LOCK_LIB, PUSH_STD, ARMED_FILES, HOOK_TREE_FILES, HOOK_LIB_FILES, prePushArgv, prePush, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };
