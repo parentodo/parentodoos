@@ -417,7 +417,8 @@ test("--plan: a t0 or t1 gate also runs the script tests that scan every test, l
 // floor, so a head that drops a base scanner from SCANNERS, or deletes one, still fails.
 function headScanners(repo) {
   const file = path.join(repo, "scripts/verify/risk-tier.js");
-  const line = fs.existsSync(file) && /const SCANNERS = (\[[^\]]*\]);/.exec(fs.readFileSync(file, "utf8"));
+  // Only a module-level declaration counts: an indented decoy inside a function body is not the list the head runs.
+  const line = fs.existsSync(file) && /^const SCANNERS = (?:Object\.freeze\()?(\[[^\]]*\])(?:\))?;$/m.exec(fs.readFileSync(file, "utf8"));
   if (!line) return null;
   try {
     return JSON.parse(line[1]);
@@ -425,6 +426,17 @@ function headScanners(repo) {
     return null;
   }
 }
+
+test("the head SCANNERS read takes the module-level list, not a decoy or a frozen wrapper", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "scanners-read-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, "scripts/verify/risk-tier.js");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'function decoy() {\n  const SCANNERS = ["scripts/verify/decoy.test.js"];\n}\nconst SCANNERS = ["scripts/verify/real.test.js"];\n');
+  assert.deepEqual(headScanners(root), ["scripts/verify/real.test.js"]);
+  fs.writeFileSync(file, 'const SCANNERS = Object.freeze(["scripts/verify/frozen.test.js"]);\n');
+  assert.deepEqual(headScanners(root), ["scripts/verify/frozen.test.js"]);
+});
 
 // A cheap sign of a scanner: the test lists tracked files. Each such test is in SCANNERS or named here with the reason.
 test("a script test that lists tracked files is a listed scanner or a named exception", () => {
