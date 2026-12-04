@@ -285,7 +285,7 @@ test("--range: a range that changes only files on no push-range check's runner l
 });
 
 // checks.d is harness now, so a change to a check runs every check on the whole tree; a change to a file on the
-// check's runner list still runs that check --all and leaves the other push-range checks on --staged.
+// check's runner list runs that check --staged over the range and --all on the pushed commit, leaving the others --staged.
 test("--range: a runner-list file runs its check --all, and a change to the check itself runs every check --all", (t) => {
   const named = 'echo "${0##*/} $1 head=$(git rev-parse HEAD) staged=$(git diff --cached --name-only | tr "\\n" ",")" >> "$RAN"';
   const setup = () => {
@@ -307,10 +307,10 @@ test("--range: a runner-list file runs its check --all, and a change to the chec
   const runnerTip = runner.git("rev-parse", "HEAD");
   const onList = runner.run("--range", runner.base, runnerTip);
   assert.equal(onList.status, 0, onList.stderr);
-  assert.ok(onList.stderr.includes("run-checks: scripts/build/build-paths.sh changes how 50-ranged runs (it is on its runner list), so 50-ranged runs --all on the pushed commit."), onList.stderr);
+  assert.ok(onList.stderr.includes("run-checks: scripts/build/build-paths.sh changes how 50-ranged runs (it is on its runner list), so 50-ranged runs --staged over the range and --all on the pushed commit."), onList.stderr);
   assert.doesNotMatch(onList.stderr, /part of the check harness/);
-  assert.equal(onList.stdout, `run-checks: 3 checks passed (--range on range ${runner.base.slice(0, 12)}..${runnerTip.slice(0, 12)})\n`);
-  assert.deepEqual(runner.lines(), [`46-other.sh --staged head=${runner.base} staged=scripts/build/build-paths.sh,`, `10-whole.sh --all head=${runnerTip} staged=`, `50-ranged.sh --all head=${runnerTip} staged=`]);
+  assert.equal(onList.stdout, `run-checks: 4 checks passed (--range on range ${runner.base.slice(0, 12)}..${runnerTip.slice(0, 12)})\n`);
+  assert.deepEqual(runner.lines(), [`46-other.sh --staged head=${runner.base} staged=scripts/build/build-paths.sh,`, `50-ranged.sh --staged head=${runner.base} staged=scripts/build/build-paths.sh,`, `10-whole.sh --all head=${runnerTip} staged=`, `50-ranged.sh --all head=${runnerTip} staged=`]);
 
   const check = setup();
   fs.appendFileSync(path.join(check.repo, "scripts/verify/checks.d/50-ranged.sh"), "# a change\n");
@@ -323,24 +323,8 @@ test("--range: a runner-list file runs its check --all, and a change to the chec
   assert.deepEqual(check.lines(), [`10-whole.sh --all head=${checkTip} staged=`, `46-other.sh --all head=${checkTip} staged=`, `50-ranged.sh --all head=${checkTip} staged=`]);
 });
 
-// Issue 124 F2: a case variant of a runner path matched no runner list, so a range could change how a check runs and
-// still leave the check on --staged.
-test("--range: a case variant of a runner path still upgrades its check, so it cannot hide how the check runs", (t) => {
-  const named = 'echo "${0##*/} $1 head=$(git rev-parse HEAD) staged=$(git diff --cached --name-only | tr "\\n" ",")" >> "$RAN"';
-  const { repo, run, git, lines } = sandbox(t, {
-    "50-ranged.sh": { body: "# run-checks: push-range\n# run-checks: runner scripts/build/build-paths.sh\n" + named },
-  });
-  const base = git("rev-parse", "HEAD");
-  fs.mkdirSync(path.join(repo, "scripts/build"), { recursive: true });
-  fs.writeFileSync(path.join(repo, "scripts/build/Build-Paths.sh"), "#!/usr/bin/env bash\n");
-  git("add", "-A");
-  git("commit", "-q", "-m", "fix(build): a case variant of build-paths");
-  const tip = git("rev-parse", "HEAD");
-  const result = run("--range", base, tip);
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stderr, /run-checks: scripts\/build\/Build-Paths\.sh changes how 50-ranged runs \(it is on its runner list\)/);
-  assert.ok(lines().includes(`50-ranged.sh --all head=${tip} staged=`), "the check did not run --all on the pushed commit: " + lines().join(" | "));
-});
+// The Issue 124 range tests (an upgraded runner-list check, and a case variant of a runner path) live in
+// scripts/verify/run-checks-range.test.js, so this file stays inside its line budget.
 
 // Review r7 of hooks-targeted: S1 links parentodo-ios/Parentodo/Sources/Probe.swift to ../../Shared/Probe.swift, S2
 // changes only the target. "--range S1 S2" passed all 29 checks while --commit failed check 10. Check 14 refuses the
