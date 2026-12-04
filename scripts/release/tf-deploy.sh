@@ -76,7 +76,7 @@ harness_only_delta() {
   local outside
   outside="$(git -C "$REPO_DIR" diff --name-only "$from..$to" -- \
       ':(exclude)scripts/**' ':(exclude).agents/**' ':(exclude).claude/**' \
-      ':(exclude)parentodo-ios/ParentodoTests/**' ':(exclude)parentodo-ios/ParentodoUITests/**' \
+      ':(exclude)parentodo-ios/fastlane/**' ':(exclude)parentodo-ios/ParentodoTests/**' ':(exclude)parentodo-ios/ParentodoUITests/**' \
       ':(exclude)docs/**' ':(exclude)*/AGENTS.md' ':(exclude)*/CLAUDE.md')"
   [ -z "$outside" ]
 }

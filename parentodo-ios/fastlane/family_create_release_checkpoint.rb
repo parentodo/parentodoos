@@ -183,7 +183,7 @@ module FamilyCreateReleaseCheckpoint
     return false unless system("git", "-C", repo_root, "cat-file", "-e", "#{from_sha}^{commit}", out: File::NULL, err: File::NULL)
     out = IO.popen(["git", "-C", repo_root, "diff", "--name-only", "#{from_sha}..#{to_sha}", "--",
                     ":(exclude)scripts/**", ":(exclude).agents/**", ":(exclude).claude/**",
-                    ":(exclude)docs/**", ":(exclude)parentodo-ios/ParentodoTests/**",
+                    ":(exclude)docs/**", ":(exclude)parentodo-ios/fastlane/**", ":(exclude)parentodo-ios/ParentodoTests/**",
                     ":(exclude)parentodo-ios/ParentodoUITests/**", ":(exclude)*/AGENTS.md",
                     ":(exclude)*/CLAUDE.md"], &:read)
     out.strip.empty?
