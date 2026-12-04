@@ -24,7 +24,7 @@ function git(cwd, ...args) {
 
 function node(cwd, args, { env = {}, input } = {}) {
   const clean = { ...process.env };
-  for (const name of ["MERGE_GATE", "NODE_OPTIONS", "NODE_TEST_CONTEXT", "PARENTODO_TRACE_DIR", "PARENTODO_TRACE_ROOT", "PARENTODO_TRACE_TEST", "PARENTODO_GATE_BASE"]) delete clean[name];
+  for (const name of ["MERGE_GATE", "NODE_OPTIONS", "NODE_TEST_CONTEXT", "PARENTODO_TRACE_DIR", "PARENTODO_TRACE_ROOT", "PARENTODO_TRACE_TEST", "PARENTODO_GATE_BASE", "SCRIPT_TESTS_TIMEOUT_MS"]) delete clean[name];
   return spawnSync(process.execPath, ["scripts/verify/script-test-deps.js", ...args], { cwd, env: { ...clean, ...env }, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
@@ -100,10 +100,33 @@ test("a change no entry covers runs no test and states why", (t) => {
 test("a selector harness file and a package file run the full set", (t) => {
   const root = fixture(t);
   record(root);
-  for (const file of ["scripts/verify/script-test-deps.txt", "scripts/verify/script-test-trace.js", "scripts/package.json"]) {
+  for (const file of ["scripts/verify/script-test-deps.txt", "scripts/verify/script-test-trace.js", "scripts/package.json", "scripts/lib/package.json"]) {
     const plan = select(root, [file]);
     assert.deepEqual(kinds(plan), ["full"], file);
     assert.match(plan.stderr, /full set \(3\)/, file);
+  }
+});
+
+test("a node child started without an env is traced, so its reads are recorded", (t) => {
+  const root = fixture(t);
+  fs.writeFileSync(path.join(root, "scripts/child-one.js"), 'require("node:fs").readFileSync("scripts/fixtures/child-one.txt", "utf8");\n');
+  fs.writeFileSync(path.join(root, "scripts/child-two.js"), 'require("node:fs").readFileSync("scripts/fixtures/child-two.txt", "utf8");\n');
+  fs.writeFileSync(path.join(root, "scripts/fixtures/child-one.txt"), "one\n");
+  fs.writeFileSync(path.join(root, "scripts/fixtures/child-two.txt"), "two\n");
+  fs.writeFileSync(path.join(root, "scripts/child-reader.test.js"),
+    'const { spawnSync } = require("node:child_process");\n'
+    + 'const test = require("node:test");\n'
+    + 'test("children", () => {\n'
+    + '  for (const [script, options] of [["scripts/child-one.js", { encoding: "utf8" }], ["scripts/child-two.js", undefined]]) {\n'
+    + '    const run = options === undefined ? spawnSync(process.execPath, [script]) : spawnSync(process.execPath, [script], options);\n'
+    + '    if (run.status !== 0) throw new Error(String(run.stderr));\n'
+    + '  }\n'
+    + '});\n');
+  record(root);
+  const entry = fs.readFileSync(path.join(root, MANIFEST), "utf8").split("\n")
+    .filter((line) => line.startsWith("scripts/child-reader.test.js\t")).map((line) => line.split("\t")[1]);
+  for (const read of ["scripts/fixtures/child-one.txt", "scripts/fixtures/child-two.txt"]) {
+    assert.ok(entry.includes(read) || entry.includes("*"), read + " must be recorded, or the test must be *; entry: " + entry.join(", "));
   }
 });
 
@@ -191,6 +214,51 @@ test("--run --gate --base decides with the base selector, so a working-tree list
   const run = node(root, ["--run", "--gate", "--base", base], { env: { MERGE_GATE: "true" } });
   assert.equal(run.status, 1, run.stdout + run.stderr);
   assert.match(run.stderr, /a\.test\.js reads 1 path\(s\) that scripts\/verify\/script-test-deps\.txt does not list for it \(scripts\/fixtures\/a\.txt\)/);
+});
+
+test("--run --gate refuses a listing that has no entry for a test or names a gone test", (t) => {
+  const root = fixture(t, { commit: true });
+  record(root);
+  const base = commitAll(root, "base");
+  const file = path.join(root, MANIFEST);
+  const text = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, text.split("\n").filter((line) => !line.startsWith("scripts/b.test.js\t")).join("\n"));
+  const missing = node(root, ["--run", "--gate", "--base", base], { env: { MERGE_GATE: "true" } });
+  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  assert.match(missing.stderr, /1 test file\(s\) have no entry in scripts\/verify\/script-test-deps\.txt \(scripts\/b\.test\.js\)/);
+  assert.match(missing.stderr, /Fix: node scripts\/verify\/script-test-deps\.js --record/);
+
+  fs.writeFileSync(file, text + "scripts/gone.test.js\tscripts/fixtures/a.txt\n");
+  const gone = node(root, ["--run", "--gate", "--base", base], { env: { MERGE_GATE: "true" } });
+  assert.equal(gone.status, 1, gone.stdout + gone.stderr);
+  assert.match(gone.stderr, /names 1 test file\(s\) that no longer exist \(scripts\/gone\.test\.js\)/);
+  assert.match(gone.stderr, /Fix: node scripts\/verify\/script-test-deps\.js --record/);
+});
+
+test("a closure does not skip an amended range whose file content changed at the same path", (t) => {
+  const root = fixture(t, { commit: true });
+  record(root);
+  const base = commitAll(root, "base");
+  fs.writeFileSync(path.join(root, "scripts/fixtures/a.txt"), "first\n");
+  fs.writeFileSync(path.join(root, "scripts/a.test.js"),
+    'const assert = require("node:assert/strict");\nconst fs = require("node:fs");\nconst test = require("node:test");\ntest("reads a", () => { assert.equal(fs.readFileSync("scripts/fixtures/a.txt", "utf8"), "first\\n"); });\n');
+  commitAll(root, "change a");
+  const first = node(root, ["--run", "--gate", "--base", base]);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  fs.writeFileSync(path.join(root, "scripts/fixtures/a.txt"), "second\n");
+  git(root, "add", "scripts/fixtures/a.txt");
+  git(root, "commit", "-q", "--amend", "--no-edit");
+  const second = node(root, ["--run", "--gate", "--base", base]);
+  assert.equal(second.status, 1, second.stdout + second.stderr);
+});
+
+test("a traced run that overruns its timeout fails with a clear line", (t) => {
+  const root = fixture(t, { blind: false });
+  fs.writeFileSync(path.join(root, "scripts/slow.test.js"), "setTimeout(() => {}, 15000);\n");
+  fs.writeFileSync(path.join(root, MANIFEST), "scripts/slow.test.js\tscripts/slow.test.js\n");
+  const run = node(root, ["--run", "scripts/slow.test.js"], { env: { SCRIPT_TESTS_TIMEOUT_MS: "1000" } });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.match(run.stderr, /SCRIPT_TESTS:TESTS_FAILED: the traced run hit its 1 s limit/);
 });
 
 test("a symlink or a gitlink in the range runs the full set", (t) => {

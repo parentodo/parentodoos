@@ -4,13 +4,14 @@
 // tests a change can affect. Each record goes to PARENTODO_TRACE_DIR at once: a killed process loses nothing.
 //   ["test", path]   the test file this process or thread works for (first line)
 //   ["read", path]   a module it loaded or a file it read or probed; "dir/" is a folder it listed or probed
-//   ["blind", name]  a command it started whose reads cannot be seen (anything but node)
+//   ["blind", name]  a command it started whose reads cannot be seen (not node, or a node child it cannot trace)
 //   ["error", text]  the tracer itself failed; script-test-deps.js fails the run
 // How it sees: Module._extensions (every require of .js, .json and .node, at load time, because a test may delete
-// modules from the module cache), the public fs read, list and probe calls, and child_process (a child started with an
-// env of its own gets the tracer's variables added).
+// modules from the module cache), the public fs read, list and probe calls, and child_process (a node child gets the
+// tracer's variables and preload added whether or not it names an env; a command that is not node is blind).
 // Module._resolveFilename: the names a relative require tried before the file it found (a file added there wins).
-// Blind spots: a command that is not node (recorded as "blind", the test is then always selected), dynamic import()
+// Blind spots: a command that is not node, or a node child whose arguments cannot take an injected env (both recorded
+// as "blind", the test is then always selected), dynamic import()
 // of an ES module, a test that replaces an fs function, and reads made through a file descriptor that this file did
 // not see opened. Node's own reads of package.json, .npmrc and node_modules are not seen either; any change to such a
 // file selects the full set (RESOLUTION in lib/script-test-deps.js).
@@ -161,26 +162,36 @@
 
   const mine = { PARENTODO_TRACE_DIR: dir, PARENTODO_TRACE_ROOT: rootArg, PARENTODO_TRACE_TEST: testId };
   const isOptions = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  // A node child that names no env inherits this process's, which the tracer has already scrubbed, so the child would
+  // run untraced. Give it the trace variables and the preload as if it had inherited them.
+  function tracedEnv(own) {
+    const env = own ? { ...own, ...mine } : { ...process.env, ...mine };
+    const options = String(own ? own.NODE_OPTIONS || "" : process.env.NODE_OPTIONS || "");
+    env.NODE_OPTIONS = options.includes(preloadFlag) ? options : (options + " " + preloadFlag).trim();
+    return env;
+  }
   function wrapSpawn(name, shell) {
     const original = childProcess[name];
     if (typeof original !== "function") return;
     const wrapped = function (command, ...rest) {
       const base = path.basename(String(command)).replace(/\.exe$/, "");
+      const isNode = name === "fork" || command === process.execPath || base === "node";
       if (shell) emit("blind", "sh -c (" + name + ")");
-      else if (name !== "fork" && command !== process.execPath && base !== "node") emit("blind", base);
+      else if (!isNode) emit("blind", base);
+      if (!isNode) return Reflect.apply(original, this, [command, ...rest]);
       const at = rest.findIndex(isOptions);
-      if (at !== -1 && isOptions(rest[at].env)) {
+      if (at !== -1) {
         const own = rest[at].env;
-        const isNode = name === "fork" || command === process.execPath || base === "node";
-        // A command that is not node cannot load this preload, and a nested tool that names its own trace folder owns
-        // its children: neither gets the tracer's files or variables, so a test that runs a traced suite of its own
-        // sees its own settings and a script that sanitizes its environment sees none of ours.
-        if (!isNode || (own.PARENTODO_TRACE_DIR && own.PARENTODO_TRACE_DIR !== dir)) return Reflect.apply(original, this, [command, ...rest]);
-        const env = { ...own, ...mine };
-        const options = String(own.NODE_OPTIONS || "");
-        env.NODE_OPTIONS = options.includes(preloadFlag) ? options : (options + " " + preloadFlag).trim();
-        rest[at] = { ...rest[at], env };
+        // A nested tool that names its own trace folder owns its children: it gets none of the tracer's files or
+        // variables, so a test that runs a traced suite of its own sees its own settings.
+        if (isOptions(own) && own.PARENTODO_TRACE_DIR && own.PARENTODO_TRACE_DIR !== dir) return Reflect.apply(original, this, [command, ...rest]);
+        rest[at] = { ...rest[at], env: tracedEnv(isOptions(own) ? own : null) };
+        return Reflect.apply(original, this, [command, ...rest]);
       }
+      if (rest.length === 0 || (rest.length === 1 && Array.isArray(rest[0]))) {
+        return Reflect.apply(original, this, [command, ...rest, { env: tracedEnv(null) }]);
+      }
+      emit("blind", "node (" + name + " options shape)");
       return Reflect.apply(original, this, [command, ...rest]);
     };
     for (const key of Reflect.ownKeys(original)) {

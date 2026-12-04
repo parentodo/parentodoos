@@ -36,7 +36,7 @@ const HARNESS = [
 // Node reads the nearest package.json, .npmrc and the node version files, and walks node_modules, without the fs
 // calls the tracer sees. Any such file can change how every module loads.
 const RESOLUTION = (file) => /(^|\/)node_modules\//.test(file) || /^(\.npmrc|\.nvmrc|\.node-version)$/.test(file)
-  || /^(scripts\/|parentodo-ios\/scripts\/)?package(-lock)?\.json$/.test(file);
+  || /(^|\/)package(-lock)?\.json$/.test(file);
 // A changed path whose git mode is not a plain file is not traceable: a symlink, a gitlink, or a type change.
 const TRACEABLE = new Set(["100644", "100755", "000000"]);
 
@@ -174,7 +174,17 @@ function selectOrFull(changed, root, manifestText) {
   }
 }
 
-// Runs the tests under the tracer. { status, traces: Map(test -> { reads, blind }), errors: [text] }
+// The whole traced run gets the old full runner's limit, 3000 s on Apple silicon and 6000 s on Intel (owner order
+// 2026-11-26), so a selected test that hangs cannot hold a gate row. SCRIPT_TESTS_TIMEOUT_MS overrides, for tests.
+function tracedTimeoutMs() {
+  const override = Number(process.env.SCRIPT_TESTS_TIMEOUT_MS);
+  if (override > 0) return override;
+  const arch = process.env.PARENTODO_CPU_ARCH || process.arch;
+  return (/^(x86_64|i386|x64|ia32)$/.test(arch) ? 6000 : 3000) * 1000;
+}
+
+// Runs the tests under the tracer. { status, traces: Map(test -> { reads, blind }), errors: [text] }. A null status
+// means the run was killed, and timedOut says whether the limit did it.
 function runTraced(tests, root, stdio = "inherit") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-script-trace-"));
   try {
@@ -183,7 +193,8 @@ function runTraced(tests, root, stdio = "inherit") {
     delete env.NODE_TEST_CONTEXT;
     delete env.PARENTODO_TRACE_TEST;
     env.NODE_OPTIONS = ((env.NODE_OPTIONS || "") + " --require " + JSON.stringify(path.join(root, TRACER))).trim();
-    const result = spawnSync(process.execPath, ["--test", ...tests], { cwd: root, stdio, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    const timeoutMs = tracedTimeoutMs();
+    const result = spawnSync(process.execPath, ["--test", ...tests], { cwd: root, stdio, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: timeoutMs });
     const traces = new Map();
     const errors = [];
     for (const name of fs.readdirSync(dir)) {
@@ -200,7 +211,10 @@ function runTraced(tests, root, stdio = "inherit") {
         else throw new Error("trace " + name + " has a record before its test line: " + line);
       }
     }
-    return { status: result.status === null ? 1 : result.status, traces, errors, stdout: result.stdout, stderr: result.stderr };
+    return {
+      status: result.status, traces, errors, stdout: result.stdout, stderr: result.stderr,
+      timedOut: Boolean(result.error && result.error.code === "ETIMEDOUT"), signal: result.signal, timeoutMs,
+    };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -277,28 +291,37 @@ function runAndCheck(tests, options, root) {
   const run = runTraced(tests, root);
   const lines = findings(tests, run, readManifest(root), options, root);
   for (const line of lines) console.error(line);
-  if (run.status !== 0) console.error("SCRIPT_TESTS:TESTS_FAILED: script tests failed (listed above) at scripts:1. Fix: run node --test " + (options.full ? "scripts/**/*.test.js parentodo-ios/scripts/**/*.test.js" : tests.join(" ")) + ", then fix each failing test.");
+  if (run.timedOut || run.status === null) {
+    const why = run.timedOut ? "hit its " + Math.round(run.timeoutMs / 1000) + " s limit" : "was killed by signal " + (run.signal || "unknown");
+    console.error("SCRIPT_TESTS:TESTS_FAILED: the traced run " + why + ", so its result is unknown at scripts:1. Fix: run node --test " + (options.full ? "scripts/**/*.test.js parentodo-ios/scripts/**/*.test.js" : tests.join(" ")) + " by hand, then fix the test that does not finish.");
+  } else if (run.status !== 0) {
+    console.error("SCRIPT_TESTS:TESTS_FAILED: script tests failed (listed above) at scripts:1. Fix: run node --test " + (options.full ? "scripts/**/*.test.js parentodo-ios/scripts/**/*.test.js" : tests.join(" ")) + ", then fix each failing test.");
+  }
   return run.status !== 0 || lines.length ? 1 : 0;
 }
 
-// No test run: a test without an entry, an entry naming a gone test, or a list the tool cannot read. The node pin is
-// not a failure here: another node selects the full set, and the lead records the list on the gate's node.
-function current(root) {
-  const tests = listTests(root);
+// The structural check behind --current and the start of every gate run: a test without an entry, an entry naming a
+// gone test, or a list the tool cannot read. The node pin is not a failure here: another node selects the full set,
+// and the lead records the list on the gate's node.
+function listingProblems(tests, manifestText) {
   let entries;
   try {
-    entries = parseManifest(readManifest(root) || "");
+    entries = parseManifest(manifestText || "");
   } catch (error) {
-    console.error("SCRIPT_TESTS:DEPS_STALE: " + error.message + ", at " + MANIFEST + ":1. " + RECORD_FIX([]));
-    return 1;
+    return ["SCRIPT_TESTS:DEPS_STALE: " + error.message + ", at " + MANIFEST + ":1. " + RECORD_FIX([])];
   }
   const lines = [];
-  const meta = manifestMeta(readManifest(root));
+  const meta = manifestMeta(manifestText);
   if (!meta || meta.format !== FORMAT) lines.push("SCRIPT_TESTS:DEPS_STALE: " + MANIFEST + " has no format=" + FORMAT + " header, so its lines may mean another thing, at " + MANIFEST + ":1. " + RECORD_FIX([]));
   const missing = tests.filter((test) => !entries.has(test));
   const gone = [...entries.keys()].filter((test) => !tests.includes(test)).sort();
   if (missing.length) lines.push("SCRIPT_TESTS:DEPS_STALE: " + missing.length + " test file(s) have no entry in " + MANIFEST + " (" + missing.slice(0, 3).join(", ") + (missing.length > 3 ? ", ..." : "") + "), so no change would select them, at " + MANIFEST + ":1. " + RECORD_FIX(missing));
   if (gone.length) lines.push("SCRIPT_TESTS:DEPS_STALE: " + MANIFEST + " names " + gone.length + " test file(s) that no longer exist (" + gone.slice(0, 3).join(", ") + "), at " + MANIFEST + ":1. " + RECORD_FIX([]));
+  return lines;
+}
+
+function current(root) {
+  const lines = listingProblems(listTests(root), readManifest(root));
   for (const line of lines) console.error(line);
   return lines.length ? 1 : 0;
 }
@@ -333,7 +356,8 @@ function record(only, root) {
   for (const test of tests) entries.set(test, recorded(test, run.traces.get(test), root));
   fs.writeFileSync(path.join(root, MANIFEST), formatManifest(entries));
   const count = [...entries.values()].reduce((sum, paths) => sum + paths.size, 0);
-  console.error("script-test-deps: recorded " + tests.length + " test file(s) on node " + nodePin() + " in " + Math.round((Date.now() - started) / 1000) + " s; " + MANIFEST + " now has " + entries.size + " tests and " + count + " lines" + (run.status === 0 ? "" : "; SOME TESTS FAILED (exit " + run.status + "), so a failing test may have stopped before it read everything"));
+  const failed = run.status === null ? "the run was killed" : "exit " + run.status;
+  console.error("script-test-deps: recorded " + tests.length + " test file(s) on node " + nodePin() + " in " + Math.round((Date.now() - started) / 1000) + " s; " + MANIFEST + " now has " + entries.size + " tests and " + count + " lines" + (run.status === 0 ? "" : "; SOME TESTS FAILED (" + failed + "), so a failing test may have stopped before it read everything"));
   return run.status === 0 ? 0 : 1;
 }
 
@@ -386,8 +410,9 @@ function git(root, args, input) {
   return result.status === 0 ? result.stdout : null;
 }
 
-// base..HEAD as { changes: [{path, status, oldMode, newMode}], digest, problem }. problem names the reason to run the
-// full set: a range that cannot be computed, an untracked file, a symlink, a gitlink or a type change.
+// base..HEAD as { changes: [{path, status, oldMode, newMode, oldSha, newSha}], digest, problem }. The digest covers the
+// blob shas, so an amend that changes a file's content at the same path is a different range. problem names the reason
+// to run the full set: a range that cannot be computed, an untracked file, a symlink, a gitlink or a type change.
 function rangeChanges(base, root) {
   if (spawnSync("git", ["merge-base", "--is-ancestor", base, "HEAD"], { cwd: root }).status !== 0) return { problem: "the base " + short(base) + " is not an ancestor of HEAD, so the range cannot be computed" };
   const raw = git(root, ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--ignore-submodules=none", "--no-relative", base, "HEAD"]);
@@ -395,11 +420,11 @@ function rangeChanges(base, root) {
   const parts = raw.split("\0");
   const changes = [];
   for (let i = 0; i + 1 < parts.length; i += 2) {
-    const [oldMode, newMode, , , status] = parts[i].replace(/^:/, "").split(" ");
-    changes.push({ path: parts[i + 1], status: (status || "?")[0], oldMode, newMode });
+    const [oldMode, newMode, oldSha, newSha, status] = parts[i].replace(/^:/, "").split(" ");
+    changes.push({ path: parts[i + 1], status: (status || "?")[0], oldMode, newMode, oldSha, newSha });
   }
   const untracked = (git(root, ["ls-files", "-z", "--others", "--exclude-standard"]) || "").split("\0").filter(Boolean);
-  const digest = crypto.createHash("sha256").update(changes.map((c) => [c.status, c.oldMode, c.newMode, c.path].join("\t")).concat(untracked.map((one) => "?\t" + one)).sort().join("\n")).digest("hex");
+  const digest = crypto.createHash("sha256").update(changes.map((c) => [c.status, c.oldMode, c.newMode, c.oldSha, c.newSha, c.path].join("\t")).concat(untracked.map((one) => "?\t" + one)).sort().join("\n")).digest("hex");
   const bad = changes.find((c) => !TRACEABLE.has(c.oldMode) || !TRACEABLE.has(c.newMode) || ["T", "U", "X"].includes(c.status));
   if (bad) return { changes, digest, problem: bad.path + " is a symlink, a gitlink or a type change in the range" };
   if (untracked.length) return { changes, digest, problem: untracked[0] + " is untracked, so the range does not describe the tree" };
@@ -441,6 +466,13 @@ function baseSelection(changed, base, headTests, root) {
 function runGate({ base, every }, root) {
   const all = listTests(root);
   if (all.length === 0) return runAndCheck(all, { full: true }, root);
+  // The base selector can answer "none" for a range, so a working-tree list that is structurally incomplete would
+  // select less and pass. Refuse before selecting; --check, which runs every test, is too slow for a gate row.
+  const incomplete = listingProblems(all, readManifest(root));
+  if (incomplete.length) {
+    for (const line of incomplete) console.error(line);
+    return 1;
+  }
   if (every) {
     const code = runAndCheck(all, { full: true }, root);
     if (code === 0) writeClosure(root, { mode: "full", base: "", reason: "every test (--gate --every)", executed: all, range: "" });

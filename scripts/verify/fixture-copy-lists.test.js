@@ -8,6 +8,7 @@
 // the tree uses, to a file the same fixture carries. That is how a lib a preflight check sources is caught.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const { SCRIPTS, LANE_BUILD_FILES, LANE_COPIES } = require("./run-merge-gate.fixture.js");
@@ -66,9 +67,10 @@ for (const list of LISTS) {
 }
 
 // The shell half. Each form the tree uses today: a path beside the file through BASH_SOURCE, a variable holding a
-// repo folder, and a literal repo path. A `source` may follow `||` (functions-deps.sh loads proc-start.sh that way);
-// every source line in the tree ends with its path, so the rest of the line is the argument.
-const SOURCE_CMD = /(?:^|[;&|]\s*|\b(?:then|do|else)\s+)(?:source|\.)\s+/g;
+// repo folder, and a literal repo path. A `source` may follow `||` (functions-deps.sh loads proc-start.sh that way) or
+// start an indented line (pre-push sources hook-slots.sh inside an `if`); every source line in the tree ends with its
+// path, so the rest of the line is the argument.
+const SOURCE_CMD = /(?:^[ \t]*|[;&|]\s*|\b(?:then|do|else)\s+)(?:source|\.)\s+/g;
 function sourceArgs(line) {
   const out = [];
   for (const match of line.matchAll(SOURCE_CMD)) {
@@ -134,25 +136,46 @@ const SHELL_LISTS = (() => {
   return [lane, gitHooks, doctor];
 })();
 
-for (const fixture of SHELL_LISTS) {
-  test(`${fixture.name} carries every file its shell scripts source`, () => {
-    const problems = [];
-    const used = new Set();
-    for (const [rel, from] of Object.entries(fixture.scripts)) {
-      for (const line of fs.readFileSync(from, "utf8").split("\n")) {
-        for (const arg of sourceArgs(line)) {
-          const target = resolveSource(rel, arg, fixture.vars);
-          if (target === null || target.startsWith("..") || path.posix.isAbsolute(target)) {
-            const entry = fixture.unresolvable.find((one) => one.file === rel && one.text === arg);
-            if (entry) used.add(entry);
-            else problems.push(`${rel} sources ${arg}, which this walk cannot resolve`);
-          } else if (!fixture.carried.has(target)) {
-            problems.push(`${rel} sources ${arg} -> ${target}, which the fixture does not carry`);
-          }
+function shellProblems(fixture) {
+  const problems = [];
+  const used = new Set();
+  for (const [rel, from] of Object.entries(fixture.scripts)) {
+    for (const line of fs.readFileSync(from, "utf8").split("\n")) {
+      for (const arg of sourceArgs(line)) {
+        const target = resolveSource(rel, arg, fixture.vars);
+        if (target === null || target.startsWith("..") || path.posix.isAbsolute(target)) {
+          const entry = fixture.unresolvable.find((one) => one.file === rel && one.text === arg);
+          if (entry) used.add(entry);
+          else problems.push(`${rel} sources ${arg}, which this walk cannot resolve`);
+        } else if (!fixture.carried.has(target)) {
+          problems.push(`${rel} sources ${arg} -> ${target}, which the fixture does not carry`);
         }
       }
     }
-    for (const entry of fixture.unresolvable) if (!used.has(entry)) problems.push(`stale unresolvable entry ${entry.file}: ${entry.text} (${entry.reason})`);
+  }
+  for (const entry of fixture.unresolvable) if (!used.has(entry)) problems.push(`stale unresolvable entry ${entry.file}: ${entry.text} (${entry.reason})`);
+  return problems;
+}
+
+for (const fixture of SHELL_LISTS) {
+  test(`${fixture.name} carries every file its shell scripts source`, () => {
+    const problems = shellProblems(fixture);
     assert.deepEqual(problems, [], `${fixture.name}:\n${problems.join("\n")}`);
   });
 }
+
+test("an indented source line is walked, so a dropped copy fails", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fixture-copy-lists-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "scripts/verify"), { recursive: true });
+  const script = path.join(dir, "scripts/verify/entry.sh");
+  fs.writeFileSync(script, '#!/bin/sh\nif true; then\n  source "$SCRIPT_DIR/dep.sh"\nfi\n');
+  const problems = shellProblems({
+    name: "an indented source",
+    carried: new Set(["scripts/verify/entry.sh"]),
+    scripts: { "scripts/verify/entry.sh": script },
+    vars: { SCRIPT_DIR: "scripts/verify" },
+    unresolvable: [],
+  });
+  assert.deepEqual(problems, ["scripts/verify/entry.sh sources $SCRIPT_DIR/dep.sh -> scripts/verify/dep.sh, which the fixture does not carry"]);
+});
