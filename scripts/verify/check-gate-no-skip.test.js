@@ -208,6 +208,13 @@ test("a stamp read on the same line as an allowed skip record or run-checks reco
   assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/run-checks\.sh reads .* in its top level, /m);
 });
 
+// Issue 150: the harness gate row must never take a lane's script-test stamp, so its guard is part of the allowed line.
+test("checks-scripts.sh without the harness-gate guard on its stamp read fails", (t) => {
+  const fx = tree(t);
+  fx.edit("scripts/verify/preflight/checks-scripts.sh", 'if [ "${PARENTODO_HARNESS_GATE:-}" != 1 ] && [ -n "$digest" ] && [ -n "$stamp" ]', 'if [ -n "$digest" ] && [ -n "$stamp" ]');
+  assert.match(fx.problems().join("\n"), /^GATE-NO-SKIP: scripts\/verify\/preflight\/checks-scripts\.sh reads a stamp, pass or cache .* in check_script_tests\(\), /m);
+});
+
 // G3: a run form the check cannot follow warns with file:line; single-quoted and extensionless requires are followed.
 test("a line the check cannot follow warns with its file and line; a single-quoted extensionless require is followed", (t) => {
   const fx = tree(t);
