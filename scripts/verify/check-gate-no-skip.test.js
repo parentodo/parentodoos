@@ -222,6 +222,13 @@ test("checks-scripts.sh without the harness-gate guard on its closure-record ski
   assert.match(fx.problems().join("\n"), /^GATE-NO-SKIP: scripts\/verify\/preflight\/checks-scripts\.sh reads .* in check_script_tests\(\), /m);
 });
 
+test("a wrapped closure-record call without its harness guard fails", (t) => {
+  const fx = tree(t);
+  const guarded = '  if [ "${PARENTODO_HARNESS_GATE:-}" != 1 ] && [ -n "$digest" ] && [ -n "$tests" ] && harness_suite_closure_matches "$root" "$base" "$tests" "$digest"; then';
+  fx.edit("scripts/verify/preflight/checks-scripts.sh", guarded, '  if [ -n "$digest" ] && [ -n "$tests" ] && harness_suite_closure_matches \\\n    "$root" "$base" "$tests" "$digest"; then\n' + guarded);
+  assert.match(fx.problems().join("\n"), /^GATE-NO-SKIP: scripts\/verify\/preflight\/checks-scripts\.sh reads .* in check_script_tests\(\), /m);
+});
+
 // G3: a run form the check cannot follow warns with file:line; single-quoted and extensionless requires are followed.
 test("a line the check cannot follow warns with its file and line; a single-quoted extensionless require is followed", (t) => {
   const fx = tree(t);

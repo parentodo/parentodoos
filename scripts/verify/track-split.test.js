@@ -32,8 +32,11 @@ const declared = (id) => fs.readFileSync(path.join(DIR, id + ".sh"), "utf8").spl
 test("the harness gate's script-test skip guards stay in checks-scripts.sh", () => {
   const text = fs.readFileSync(path.join(REPO, "scripts/verify/preflight/checks-scripts.sh"), "utf8");
   const guarded = (tail) => new RegExp('^[ \\t]*if \\[ "\\$\\{PARENTODO_HARNESS_GATE:-\\}" != 1 \\] && [^\\n]*' + tail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "m").test(text);
+  const count = (re) => (text.match(re) || []).length;
   assert.ok(guarded('[ -f "$stamp" ]'), "the bare script-test stamp read lost its PARENTODO_HARNESS_GATE guard");
   assert.ok(guarded("harness_suite_closure_matches"), "the closure-record skip lost its PARENTODO_HARNESS_GATE guard");
+  assert.equal(count(/\[ -f "\$stamp" \]/g), 1, "a second bare-stamp read exists, so a dead copy can hide the live guard");
+  assert.equal(count(/harness_suite_closure_matches\s+[\\"'$]/g), 1, "a second closure-record read exists, so a dead copy can hide the live guard");
 });
 
 test("each check declares exactly one valid track in its first 10 lines", () => {

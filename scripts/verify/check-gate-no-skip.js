@@ -27,7 +27,7 @@ const FIXED = [
   "parentodo-ios/project.yml",
 ];
 
-const HIT = [/(?<!time|gate-)stamp/i, /gate-stamp\b(?![.:])/, /\s-nt\s/, /\.timestamp\b/, /\.sha(?=["'\x60\s]|$)/, /\.done\b/, /\.cache\b/, /\bCACHE\w*\b/, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/, /\/[\w.-]*\.ok\b|\w\.ok["'\x60]/, /Library\/Caches/, /\bcache_?dir\b/i, /harness_suite_closure_matches\s+"\$/];
+const HIT = [/(?<!time|gate-)stamp/i, /gate-stamp\b(?![.:])/, /\s-nt\s/, /\.timestamp\b/, /\.sha(?=["'\x60\s]|$)/, /\.done\b/, /\.cache\b/, /\bCACHE\w*\b/, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/, /\/[\w.-]*\.ok\b|\w\.ok["'\x60]/, /Library\/Caches/, /\bcache_?dir\b/i, /harness_suite_closure_matches\s+[\\"'$]/];
 // A MERGE_GATE read counts only in a condition: [ ], [[ ]], test or case in shell; a comparison or an if ( in JS.
 const GATE_CONDITION = /\[\[?\s[^\]]*\$\{?MERGE_GATE\b[^\]]*\]|\btest\s[^;&|]*\$\{?MERGE_GATE\b|\bcase\s+"?\$\{?MERGE_GATE\b|env\.MERGE_GATE\s*[!=]==?|[!=]==?\s*process\.env\.MERGE_GATE\b|\bif\s*\(\s*!?\s*process\.env\.MERGE_GATE\b/;
 const TOP_WINDOW = 20;
