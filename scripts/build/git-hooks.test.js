@@ -266,7 +266,7 @@ test("pre-push gives a lane push that changes the check harness every check on t
 
 // Review r5 of hooks-targeted: a tree stayed trusted after the checks changed, so a range run of new checks rested on a
 // tree only the old ones had judged.
-test("pre-push records the tree alone, and sends a lane commit that changes a check, a check helper or the agent settings to the range run", (t) => {
+test("pre-push records the tree alone, sends a lane commit that changes a check to the whole tree, and a check helper or the agent settings to the range run", (t) => {
   const { hooks, ranModes } = hookTree(t);
   const { repo, git, ok, commit } = repoWithRemote(t);
   const record = path.join(repo, ".git/parentodo-checked-trees");
@@ -276,14 +276,19 @@ test("pre-push records the tree alone, and sends a lane commit that changes a ch
   const docs = commit("docs/a.md", "a\n", "docs: a");
   assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the local dev\/build, for a new ref\)/);
   assert.equal(fs.readFileSync(record, "utf8").split("\n")[1], ok("rev-parse", "lane^{tree}"));
-  const pushed = [docs];
-  for (const [file, text] of [["scripts/verify/checks.d/50-functions-tests.sh", "#!/usr/bin/env bash\nexit 0\n"], ["scripts/verify/check-new.js", "module.exports = 1;\n"], [".claude/settings.json", "{}\n"]]) {
+  // checks.d is harness (isHarness), so the changed check cannot be the one that judges its own change. Every check
+  // runs on the whole tree instead, and the tree is still recorded so the next push can use it as a base.
+  const check = commit("scripts/verify/checks.d/50-functions-tests.sh", "#!/usr/bin/env bash\nexit 0\n", "chore: change a check");
+  assert.match(output(pushLane()), /every check on the whole tree, because scripts\/verify\/checks\.d\/50-functions-tests\.sh is part of the check harness/);
+  assert.equal(fs.readFileSync(record, "utf8").trim().split("\n").pop(), ok("rev-parse", "lane^{tree}"));
+  const pushed = [check];
+  for (const [file, text] of [["scripts/verify/check-new.js", "module.exports = 1;\n"], [".claude/settings.json", "{}\n"]]) {
     pushed.push(commit(file, text, "chore: change " + file));
     const out = output(pushLane());
     assert.match(out, /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on fixture now\): 1 changed files/, file);
     assert.equal(fs.readFileSync(record, "utf8").trim().split("\n").pop(), ok("rev-parse", "lane^{tree}"), file);
   }
-  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--range ${ok("rev-parse", "dev/build")} ${docs}`, ...pushed.slice(1).map((sha, i) => `--range ${pushed[i]} ${sha}`)]);
+  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--range ${ok("rev-parse", "dev/build")} ${docs}`, `--commit ${check}`, `--range ${check} ${pushed[1]}`, `--range ${pushed[1]} ${pushed[2]}`]);
 });
 
 // The runner and the hooks run from the working copy; the checks come from the pushed commit. When the two differ, the
