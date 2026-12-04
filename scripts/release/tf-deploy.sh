@@ -70,14 +70,14 @@ fi
 # functions bytes, so the receipts stay valid: reuse them instead of re-running
 # release-verify (whose local_build gate reruns the 4,500-test harness suite).
 harness_only_delta() {
-  local from="$1" to="$2"
+  local from="$1" to="$2" outside
   [ -n "$from" ] || return 1
   git cat-file -e "$from^{commit}" 2>/dev/null || return 1
-  local outside
+  git cat-file -e "$to^{commit}" 2>/dev/null || return 1
   outside="$(git -C "$REPO_DIR" diff --name-only "$from..$to" -- \
       ':(exclude)scripts/**' ':(exclude).agents/**' ':(exclude).claude/**' \
       ':(exclude)parentodo-ios/fastlane/**' ':(exclude)parentodo-ios/ParentodoTests/**' ':(exclude)parentodo-ios/ParentodoUITests/**' \
-      ':(exclude)docs/**' ':(exclude)*/AGENTS.md' ':(exclude)*/CLAUDE.md')"
+      ':(exclude)docs/**' ':(exclude)*/AGENTS.md' ':(exclude)*/CLAUDE.md')" || return 1
   [ -z "$outside" ]
 }
 
