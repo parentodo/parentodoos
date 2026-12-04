@@ -38,7 +38,16 @@ const TOP_WINDOW = 20;
 const PREFLIGHT_SKIPS = /^(?:\[ -f "\$root\/(?![^"]*(?:stamp|pass|cache|\.ok|\.done))[\w\/.-]+" \] \|\| \{ info "skipping \w+ \([\w ]+\)"; )?record \w+ info true false "skipped: (no firestore config|gcloud missing|unreadable config|no functions package|no generated project|not a git checkout|no guard|no xcrun|no checker|source plist missing|no token source|no merge base|no project\.yml)" none(?:; return;? \})?$/;
 const GATE_XCODEBUILD = "the two gate xcodebuild runs remove every gate-*.stamp of their DerivedData first (local-build.sh --gate and release-verify.sh app_build, by remove_gate_stamps), so the phase runs; a new gate xcodebuild must do the same";
 const ALLOW = [
-  { file: "scripts/verify/preflight/checks-scripts.sh", scope: "check_script_tests", match: /./, reason: "owner 2026-12-02: the gate takes the lane's tree-digest stamp like a lane run; the digest covers the whole tree, and the gate's own rows still run" },
+  { file: "scripts/verify/preflight/checks-scripts.sh", scope: "check_script_tests", line: 'if [ "${PARENTODO_HARNESS_GATE:-}" != 1 ] && [ -n "$digest" ] && [ -n "$stamp" ] && [ -f "$stamp" ] && [ "$(sed -n 1p "$stamp")" = "$digest" ]; then', reason: "owner 2026-12-02: the gate takes the lane's tree-digest stamp like a lane run; the PARENTODO_HARNESS_GATE guard on this exact line keeps the harness row from taking it (pinned in scripts/verify/track-split.test.js)" },
+  { file: "scripts/verify/preflight/checks-scripts.sh", scope: "check_script_tests", lines: [
+    'local f files rc digest="" stamp="" closure="" per_file combined_log note=""',
+    'record script_tests info true false "skipped: fixture has no test files" none',
+    'stamp="$(script_tests_stamp_path "$root")" || stamp=""',
+    'ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"',
+    'record script_tests info true false "skipped: inputs unchanged since the last pass" none',
+    'if [ -n "$stamp" ] && [ "$(script_tests_digest "$root" || true)" = "$digest" ]; then',
+    'printf \'%s\\n\' "$digest" > "$stamp" || true',
+  ], reason: "the stamp variable, its skip messages and the post-pass write; each stamp read these feed is guarded by the PARENTODO_HARNESS_GATE line above" },
   { file: "functions/src/lifecycle-operations.js", scope: "operationManifest", line: "return { operationId, type, state: OPERATION_STATES.PREPARED, revision, payloadHash, cursor: 0, targetCount: rows.length, manifestDigest: digest(rows), createdAt: createdAt || null, updatedAt: createdAt || null, lease: null, attempt: 0, failure: null, counters: { targets: rows.length, completed: 0, skipped: 0, effects: 0, markers: 0, writes: 1, manifestDigest: digest(rows) } };", reason: "skipped is a field of the operation's counters object; no stamp, pass or cache is read" },
   { file: "scripts/build/lib/input-digest.sh", scope: "input_stamp_path", lines: [
     "input_stamp_path() {",

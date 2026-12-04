@@ -26,6 +26,16 @@ const ids = fs.readdirSync(DIR).filter((name) => name.endsWith(".sh")).map((name
 const declared = (id) => fs.readFileSync(path.join(DIR, id + ".sh"), "utf8").split("\n").slice(0, 10)
   .filter((line) => line.startsWith("# run-checks: track ")).map((line) => line.slice("# run-checks: track ".length));
 
+// The harness gate row exists to run the script suite, so neither its bare stamp nor its closure record may skip the
+// suite. Guard removal is what a lane would try; the base copy of this pin runs against the head tree from the next
+// landing, and check 76 pins the bare-stamp line now.
+test("the harness gate's script-test skip guards stay in checks-scripts.sh", () => {
+  const text = fs.readFileSync(path.join(REPO, "scripts/verify/preflight/checks-scripts.sh"), "utf8");
+  const guarded = (tail) => new RegExp('if \\[ "\\$\\{PARENTODO_HARNESS_GATE:-\\}" != 1 \\] && [^\\n]*' + tail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(text);
+  assert.ok(guarded('[ -f "$stamp" ]'), "the bare script-test stamp read lost its PARENTODO_HARNESS_GATE guard");
+  assert.ok(guarded("harness_suite_closure_matches"), "the closure-record skip lost its PARENTODO_HARNESS_GATE guard");
+});
+
 test("each check declares exactly one valid track in its first 10 lines", () => {
   for (const id of ids) {
     const tracks = declared(id);
