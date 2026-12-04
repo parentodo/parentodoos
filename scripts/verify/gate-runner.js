@@ -288,14 +288,17 @@ async function main(argv) {
     console.error("run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.");
     return 1;
   }
-  // The evidence is built from the plan the rows ran, on the tree that passed, and its sha goes into the tag. Evidence
-  // never blocks a tier record: a manifest or registry that cannot be read is a warning, and the tag carries no line.
+  // The evidence is built from the plan the rows ran, on the tree that passed, and its sha goes into the tag. The
+  // quarantine registry decides which script tests every gate kind would run, so one that cannot be read closes the
+  // record for every gate kind: a t0 gate that runs no script test must not be recorded green off a malformed one.
+  // The impact manifest is still a warning: a product record stands without it.
   let manifest = null;
   let skipped;
   try {
     skipped = activeSkips(cwd);
   } catch (error) {
-    console.error("run-merge-gate: warning: the quarantine registry could not be read (" + String(error.message).split("\n")[0] + "); the tier record has no skipped line.");
+    console.error("run-merge-gate: the quarantine registry could not be read (" + String(error.message).split("\n")[0] + "); no tier record was written. Fix: repair scripts/verify/flaky-quarantine.txt, then rerun.");
+    return 1;
   }
   try {
     const headSha = sh(cwd, "git", ["rev-parse", "HEAD"]);
