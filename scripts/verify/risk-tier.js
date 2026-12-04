@@ -112,7 +112,7 @@ const SHORT_ROWS = {
 // none of them (preflight-doctor.test.js refuses a test that reads an app file the script-test digest lacks). The
 // selector row picks tests by their recorded inputs and misses these, so every t0 and t1 gate runs them: this list,
 // plus each test the deps listing of the base records with a whole-tree input. The t2 gate runs every script test.
-const SCANNERS = ["scripts/build/clean-env.test.js", "scripts/build/gate-hold.test.js", "scripts/build/push-std.test.js", "scripts/verify/check-formal-model.test.js", "scripts/verify/check-shell-pipefail.test.js", "scripts/verify/check-test-hygiene.test.js", "scripts/verify/check-test-no-skip.test.js", "scripts/verify/preflight-doctor-digest-inputs.test.js", "scripts/verify/preflight-doctor-digest.test.js", "scripts/verify/preflight-doctor.test.js"];
+const SCANNERS = ["scripts/build/clean-env.test.js", "scripts/build/gate-hold.test.js", "scripts/build/push-std.test.js", "scripts/verify/check-formal-model.test.js", "scripts/verify/check-shell-pipefail.test.js", "scripts/verify/check-test-hygiene.test.js", "scripts/verify/check-test-no-skip.test.js", "scripts/verify/lib/changed-paths-harness.test.js", "scripts/verify/preflight-doctor-digest-inputs.test.js", "scripts/verify/preflight-doctor-digest.test.js", "scripts/verify/preflight-doctor.test.js"];
 const DEPS_LISTING = "scripts/verify/script-test-deps.txt";
 const WHOLE_TREE_INPUTS = ["*", "scripts/", "parentodo-ios/scripts/"];
 const SCAN = { cmd: "node --test {scanners}" };
