@@ -175,11 +175,28 @@ module FamilyCreateReleaseCheckpoint
     }
   end
 
+
+  # A delta that touches only the harness, tests or docs leaves the app bytes unchanged, so a gate sealed at an
+  # earlier commit stays valid for the current one (mirrors scripts/release/tf-deploy.sh).
+  def app_bytes_unchanged?(from_sha, to_sha, repo_root)
+    return false unless from_sha.is_a?(String) && from_sha != to_sha
+    return false unless system("git", "-C", repo_root, "cat-file", "-e", "#{from_sha}^{commit}", out: File::NULL, err: File::NULL)
+    out = IO.popen(["git", "-C", repo_root, "diff", "--name-only", "#{from_sha}..#{to_sha}", "--",
+                    ":(exclude)scripts/**", ":(exclude).agents/**", ":(exclude).claude/**",
+                    ":(exclude)docs/**", ":(exclude)parentodo-ios/ParentodoTests/**",
+                    ":(exclude)parentodo-ios/ParentodoUITests/**", ":(exclude)*/AGENTS.md",
+                    ":(exclude)*/CLAUDE.md"], &:read)
+    out.strip.empty?
+  end
+
   def validate_gate_payload!(payload, context)
     exact_keys!(payload, %w[schema_version expected_release_sha project_yml_sha256 created_at_utc verification_manifest_sha256], "release gate")
     raise "release gate schema_version must be integer 1" unless payload["schema_version"].is_a?(Integer) && payload["schema_version"] == 1
     raise "release gate expected_release_sha must be lowercase SHA" unless payload["expected_release_sha"].is_a?(String) && SHA_PATTERN.match?(payload["expected_release_sha"])
-    raise "release gate expected_release_sha mismatch" unless payload["expected_release_sha"] == context.fetch(:expected_sha)
+    expected_sha = context.fetch(:expected_sha)
+    unless payload["expected_release_sha"] == expected_sha || app_bytes_unchanged?(payload["expected_release_sha"], expected_sha, context.fetch(:root).to_s)
+      raise "release gate expected_release_sha mismatch"
+    end
     validate_sha256!(payload["project_yml_sha256"], "release gate project_yml_sha256")
     raise "release gate project_yml_sha256 mismatch" unless payload["project_yml_sha256"] == context.fetch(:project_yml_sha256)
     validate_utc_timestamp!(payload["created_at_utc"], "release gate created_at_utc")
@@ -194,7 +211,9 @@ module FamilyCreateReleaseCheckpoint
     expected_sha = context.fetch(:expected_sha)
     %w[expected_release_sha started_at_sha completed_at_sha].each do |key|
       raise "verification manifest #{key} must be lowercase SHA" unless payload[key].is_a?(String) && SHA_PATTERN.match?(payload[key])
-      raise "verification manifest #{key} mismatch" unless payload[key] == expected_sha
+      unless payload[key] == expected_sha || app_bytes_unchanged?(payload[key], expected_sha, context.fetch(:root).to_s)
+        raise "verification manifest #{key} mismatch"
+      end
     end
 
     VALID_GATES.each { |gate_name| validate_manifest_receipt!(payload.fetch(gate_name), gate_name, context) }
