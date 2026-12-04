@@ -5,8 +5,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { TOOL, git, scratch, runTool, fields, change } = require("./risk-tier.fixture.js");
+const { TOOL, git, gitEnv, scratch, runTool, fields, change } = require("./risk-tier.fixture.js");
 const tool = require("./risk-tier.js");
 
 const one = (status, file, facts) => tool.judge([change(status, file)], facts);
@@ -411,6 +412,20 @@ test("--plan: a t0 or t1 gate also runs the script tests that scan every test, l
   assert.ok(tool.SCANNERS.includes("scripts/verify/preflight-doctor.test.js"));
 });
 
+// The base pin runs this test from the BASE copy against the HEAD tree, so a lister the head added after the base
+// cannot be in the base SCANNERS. The pin reads the head's own SCANNERS for that upward addition; the base list stays a
+// floor, so a head that drops a base scanner from SCANNERS, or deletes one, still fails.
+function headScanners(repo) {
+  const file = path.join(repo, "scripts/verify/risk-tier.js");
+  const line = fs.existsSync(file) && /const SCANNERS = (\[[^\]]*\]);/.exec(fs.readFileSync(file, "utf8"));
+  if (!line) return null;
+  try {
+    return JSON.parse(line[1]);
+  } catch {
+    return null;
+  }
+}
+
 // A cheap sign of a scanner: the test lists tracked files. Each such test is in SCANNERS or named here with the reason.
 test("a script test that lists tracked files is a listed scanner or a named exception", () => {
   const NOT_SCANNERS = {
@@ -425,6 +440,46 @@ test("a script test that lists tracked files is a listed scanner or a named exce
   const { REPO } = require("./risk-tier.fixture.js");
   const tests = git(REPO, ["ls-files", "-z", "scripts", "parentodo-ios/scripts"]).split("\0").filter((file) => file.endsWith(".test.js") && fs.existsSync(path.join(REPO, file)));
   const listers = tests.filter((file) => fs.readFileSync(path.join(REPO, file), "utf8").includes('"ls-files"'));
-  assert.deepEqual(listers.filter((file) => !tool.SCANNERS.includes(file) && !(file in NOT_SCANNERS)), [], "add it to SCANNERS in risk-tier.js, or here with the reason it cannot fail on a new test or doc");
+  const head = headScanners(REPO);
+  assert.ok(Array.isArray(head), "the head tree has no readable SCANNERS in scripts/verify/risk-tier.js, so the pin cannot see its additions");
+  const dropped = tool.SCANNERS.filter((file) => !head.includes(file));
+  assert.deepEqual(dropped, [], "the head drops base scanner(s) from SCANNERS: " + dropped.join(", "));
+  assert.deepEqual(listers.filter((file) => !tool.SCANNERS.includes(file) && !head.includes(file) && !(file in NOT_SCANNERS)), [], "add it to SCANNERS in risk-tier.js, or here with the reason it cannot fail on a new test or doc");
   for (const file of tool.SCANNERS) assert.ok(tests.includes(file), file + " is tracked");
+});
+
+// The pin's evidence, built here: a scratch base copy runs the test above on a scratch head tree, the way
+// two-track-gate.js --pins does. The head's SCANNERS is the only input the base copy reads from the head.
+test("the scanner pin allows a head-added lister and refuses a head that drops a base scanner", (t) => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "risk-tier-pin-")));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  for (const rel of ["risk-tier.js", "risk-tier.test.js", "risk-tier.fixture.js"]) {
+    fs.mkdirSync(path.dirname(path.join(base, "scripts/verify", rel)), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, rel), path.join(base, "scripts/verify", rel));
+  }
+  const source = fs.readFileSync(path.join(__dirname, "risk-tier.js"), "utf8");
+  const headTree = (scanners, extra = {}) => {
+    const repo = scratch(t);
+    const tracked = Object.fromEntries(tool.SCANNERS.map((file) => [file, "test\n"]));
+    repo.commit({ ...tracked, ...extra, "scripts/verify/risk-tier.js": source.replace(/^const SCANNERS = \[[^\n]*\];$/m, "const SCANNERS = " + JSON.stringify(scanners) + ";") });
+    return repo.dir;
+  };
+  const pin = (repo) => {
+    const env = { ...gitEnv(), PARENTODO_PIN_ROOT: repo };
+    delete env.NODE_TEST_CONTEXT;
+    return spawnSync(process.execPath, ["--test", "--test-name-pattern", "lists tracked files", path.join(base, "scripts/verify/risk-tier.test.js")], { cwd: repo, env, encoding: "utf8" });
+  };
+
+  const lister = "scripts/verify/new-lister.test.js";
+  const added = pin(headTree([...tool.SCANNERS, lister], { [lister]: 'require("node:child_process").spawnSync("git", ["ls-files"]);\n' }));
+  assert.equal(added.status, 0, added.stdout + added.stderr);
+
+  const weakened = "scripts/verify/check-test-hygiene.test.js";
+  const dropped = pin(headTree(tool.SCANNERS.filter((file) => file !== weakened)));
+  assert.equal(dropped.status, 1, dropped.stdout + dropped.stderr);
+  assert.match(dropped.stdout, /drops base scanner/);
+
+  const deleted = pin(headTree([...tool.SCANNERS], { [weakened]: null }));
+  assert.equal(deleted.status, 1, deleted.stdout + deleted.stderr);
+  assert.match(deleted.stdout, /is tracked/);
 });
