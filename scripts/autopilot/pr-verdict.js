@@ -2,8 +2,6 @@
 "use strict";
 
 const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { buildCard, renderCard } = require("./lib/verdict-card");
 
@@ -37,10 +35,7 @@ function tryGit(args) {
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-function defaultHoldPath() {
-  const dir = process.env.PARENTODO_AUTOPILOT_DIR || path.join(os.homedir(), ".claude", "orchestrate", "parentodo-autopilot");
-  return path.join(dir, "HOLD");
-}
+const { holdPath: defaultHoldPath } = require("./lib/hold-path.js");
 
 function parseArgs(argv) {
   const options = { json: false };

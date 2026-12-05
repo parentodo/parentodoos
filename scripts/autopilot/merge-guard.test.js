@@ -463,11 +463,29 @@ test("B1: a full stamp whose recorded range starts above the card base blocks pr
   const view = { headRefOid: repo.head, author: { login: OWNER }, labels: [], comments: [{ author: { login: OWNER }, createdAt: PRE_AT, body }] };
   const bin = fakeGhView(repo.dir, view);
   writeStamp(repo, stampRef, repo.head, { base: repo.head });
-  assert.equal(gateStamp.state(repo.dir, stampRef), "stamp");
-  assert.equal(gateStamp.recordCovers(repo.dir, stampRef, repo.base), false);
   const result = runGuard(repo, bin, ["--pr", String(PR), "--as", OWNER, "--no-comment"]);
   assert.equal(result.status, 3, result.out + result.err);
   assert.match(result.out, /^BLOCKED$/m);
+  assert.equal(gateStamp.state(repo.dir, stampRef), "stamp");
+  assert.equal(gateStamp.recordDeltaCovers(repo.dir, stampRef, repo.base), false);
+});
+
+// A legacy record with no base is a stamp to merge-gate.covered() and to the train, so the guard must read it the
+// same way; otherwise the train can label a card MERGE-READY on a stamp the guard calls missing.
+test("a legacy gate record with no base is a stamp to the guard and the train alike", (t) => {
+  const repo = guardRepo(t);
+  fakeReceiptVerifier(repo.dir);
+  const tree = mergeTree(repo.dir, repo.base, repo.head).tree;
+  const stampRef = "refs/gates/full/" + tree;
+  const gate = "full pass stamp=" + stampRef;
+  const body = verdictCard({ pr: PR, base: repo.base, head: repo.head, tree, gate, receipt: receiptLine(repo) });
+  const view = { headRefOid: repo.head, author: { login: OWNER }, labels: [], comments: [{ author: { login: OWNER }, createdAt: PRE_AT, body }] };
+  const bin = fakeGhView(repo.dir, view);
+  writeStamp(repo, stampRef, repo.head, { base: undefined });
+  assert.equal(gateStamp.read(repo.dir, stampRef).base, "");
+  const result = runGuard(repo, bin, ["--pr", String(PR), "--as", OWNER, "--no-comment"]);
+  assert.equal(result.status, 0, result.out + result.err);
+  assert.match(result.out, /^MERGE-READY$/m);
 });
 
 // S2: the HOLD path is one source across the landing path, checked in this order: an explicit file, the autopilot

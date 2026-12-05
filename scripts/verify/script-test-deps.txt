@@ -13,15 +13,19 @@ scripts/autopilot/autopilot.test.js	scripts/autopilot/autopilot.js
 scripts/autopilot/autopilot.test.js	scripts/autopilot/autopilot.test.js
 scripts/autopilot/autopilot.test.js	scripts/autopilot/lib/backlog
 scripts/autopilot/autopilot.test.js	scripts/autopilot/lib/backlog.js
+scripts/autopilot/autopilot.test.js	scripts/autopilot/lib/hold-path.js
 scripts/autopilot/autopilot.test.js	scripts/autopilot/lib/next
 scripts/autopilot/autopilot.test.js	scripts/autopilot/lib/next.js
 scripts/autopilot/backlog.test.js	scripts/autopilot/backlog.test.js
 scripts/autopilot/backlog.test.js	scripts/autopilot/lib/backlog
 scripts/autopilot/backlog.test.js	scripts/autopilot/lib/backlog.js
 scripts/autopilot/merge-guard.test.js	*
+scripts/autopilot/merge-guard.test.js	scripts/autopilot/lib/hold-path.js
 scripts/autopilot/merge-guard.test.js	scripts/autopilot/merge-guard.js
 scripts/autopilot/merge-guard.test.js	scripts/autopilot/merge-guard.test.js
+scripts/autopilot/merge-guard.test.js	scripts/verify/lib/gate-stamp.js
 scripts/autopilot/pr-verdict.cli.test.js	*
+scripts/autopilot/pr-verdict.cli.test.js	scripts/autopilot/lib/hold-path.js
 scripts/autopilot/pr-verdict.cli.test.js	scripts/autopilot/lib/pr-conditions
 scripts/autopilot/pr-verdict.cli.test.js	scripts/autopilot/lib/pr-conditions.js
 scripts/autopilot/pr-verdict.cli.test.js	scripts/autopilot/lib/verdict-card
@@ -400,6 +404,7 @@ scripts/build/clean-env.test.js	scripts/a.sh
 scripts/build/clean-env.test.js	scripts/accessibility-audit.sh
 scripts/build/clean-env.test.js	scripts/autopilot/autopilot.js
 scripts/build/clean-env.test.js	scripts/autopilot/lib/backlog.js
+scripts/build/clean-env.test.js	scripts/autopilot/lib/hold-path.js
 scripts/build/clean-env.test.js	scripts/autopilot/lib/next.js
 scripts/build/clean-env.test.js	scripts/autopilot/lib/pr-conditions.js
 scripts/build/clean-env.test.js	scripts/autopilot/lib/verdict-card.js
@@ -989,6 +994,7 @@ scripts/build/clean-env.test.js	scripts/verify/lib/test-events-reporter.mjs
 scripts/build/clean-env.test.js	scripts/verify/lib/tla-toolchain.sh
 scripts/build/clean-env.test.js	scripts/verify/lib/track-select.sh
 scripts/build/clean-env.test.js	scripts/verify/lib/train-manifest.js
+scripts/build/clean-env.test.js	scripts/verify/lib/train-receipt.js
 scripts/build/clean-env.test.js	scripts/verify/lib/tree-bytes.js
 scripts/build/clean-env.test.js	scripts/verify/lib/}/${env.PARENTODO_CHECK_NAME}.sh
 scripts/build/clean-env.test.js	scripts/verify/local-build.sh
@@ -1592,6 +1598,7 @@ scripts/build/lib/test-env.test.js	parentodo-ios/scripts/test.sh
 scripts/build/lib/test-env.test.js	scripts/AGENTS.md
 scripts/build/lib/test-env.test.js	scripts/autopilot/autopilot.js
 scripts/build/lib/test-env.test.js	scripts/autopilot/lib/backlog.js
+scripts/build/lib/test-env.test.js	scripts/autopilot/lib/hold-path.js
 scripts/build/lib/test-env.test.js	scripts/autopilot/lib/next.js
 scripts/build/lib/test-env.test.js	scripts/autopilot/lib/pr-conditions.js
 scripts/build/lib/test-env.test.js	scripts/autopilot/lib/verdict-card.js
@@ -1875,6 +1882,7 @@ scripts/build/lib/test-env.test.js	scripts/verify/lib/test-events-reporter.mjs
 scripts/build/lib/test-env.test.js	scripts/verify/lib/tla-toolchain.sh
 scripts/build/lib/test-env.test.js	scripts/verify/lib/track-select.sh
 scripts/build/lib/test-env.test.js	scripts/verify/lib/train-manifest.js
+scripts/build/lib/test-env.test.js	scripts/verify/lib/train-receipt.js
 scripts/build/lib/test-env.test.js	scripts/verify/lib/tree-bytes.js
 scripts/build/lib/test-env.test.js	scripts/verify/merge-gate.js
 scripts/build/lib/test-env.test.js	scripts/verify/nightly-replays.sh
@@ -2306,6 +2314,7 @@ scripts/build/push-std.test.js	scripts/verify/lib/tree-bytes.js
 scripts/build/push-std.test.js	scripts/verify/lib/tree-bytes.test.js
 scripts/build/push-std.test.js	scripts/verify/merge-gate-admission.test.js
 scripts/build/push-std.test.js	scripts/verify/merge-gate-calendar.test.js
+scripts/build/push-std.test.js	scripts/verify/merge-gate-delta.test.js
 scripts/build/push-std.test.js	scripts/verify/merge-gate-impact.test.js
 scripts/build/push-std.test.js	scripts/verify/merge-gate-track.test.js
 scripts/build/push-std.test.js	scripts/verify/merge-gate.fixture.js
@@ -2337,6 +2346,7 @@ scripts/build/push-std.test.js	scripts/verify/run-checks-range.test.js
 scripts/build/push-std.test.js	scripts/verify/run-checks-track.test.js
 scripts/build/push-std.test.js	scripts/verify/run-checks.test.js
 scripts/build/push-std.test.js	scripts/verify/run-functions-emulator-suite.test.js
+scripts/build/push-std.test.js	scripts/verify/run-merge-gate-delta.test.js
 scripts/build/push-std.test.js	scripts/verify/run-merge-gate.fixture.js
 scripts/build/push-std.test.js	scripts/verify/run-merge-gate.test.js
 scripts/build/push-std.test.js	scripts/verify/run-rules-suite.test.js
@@ -2349,6 +2359,8 @@ scripts/build/push-std.test.js	scripts/verify/sync-replay-full.test.js
 scripts/build/push-std.test.js	scripts/verify/tests-checks-wiring.test.js
 scripts/build/push-std.test.js	scripts/verify/track-split.test.js
 scripts/build/push-std.test.js	scripts/verify/track.test.js
+scripts/build/push-std.test.js	scripts/verify/train-trust.test.js
+scripts/build/push-std.test.js	scripts/verify/train.fixture.js
 scripts/build/push-std.test.js	scripts/verify/train.test.js
 scripts/build/push-std.test.js	scripts/verify/two-track-gate.test.js
 scripts/build/push-std.test.js	scripts/verify/two-track-live.test.js
@@ -2651,8 +2663,9 @@ scripts/setup.test.js	scripts/setup.sh
 scripts/setup.test.js	scripts/setup.test.js
 scripts/setup.test.js	scripts/verify/checks.d/
 scripts/tools/backfill-family-tombstones.test.js	docs/policies/operations/firebase-deploy.md
-scripts/tools/backfill-family-tombstones.test.js	functions/index.js
-scripts/tools/backfill-family-tombstones.test.js	functions/src/
+scripts/tools/backfill-family-tombstones.test.js	functions/src/index-account.js
+scripts/tools/backfill-family-tombstones.test.js	functions/src/lifecycle-retention
+scripts/tools/backfill-family-tombstones.test.js	functions/src/lifecycle-retention.js
 scripts/tools/backfill-family-tombstones.test.js	scripts/tools/backfill-family-tombstones
 scripts/tools/backfill-family-tombstones.test.js	scripts/tools/backfill-family-tombstones.js
 scripts/tools/backfill-family-tombstones.test.js	scripts/tools/backfill-family-tombstones.test.js
@@ -2993,6 +3006,10 @@ scripts/verify/agent-command-redirects.test.js	scripts/verify/agent-command-rule
 scripts/verify/agent-command-redirects.test.js	scripts/verify/agent-command-shell
 scripts/verify/agent-command-redirects.test.js	scripts/verify/agent-command-shell.js
 scripts/verify/agentguard-checks.test.js	*
+scripts/verify/agentguard-checks.test.js	scripts/autopilot/lib/hold-path.js
+scripts/verify/agentguard-checks.test.js	scripts/autopilot/merge-guard.js
+scripts/verify/agentguard-checks.test.js	scripts/autopilot/merge-guard.test.js
+scripts/verify/agentguard-checks.test.js	scripts/autopilot/pr-verdict.js
 scripts/verify/agentguard-checks.test.js	scripts/build/lib/test-env
 scripts/verify/agentguard-checks.test.js	scripts/build/lib/test-env.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/agentguard-checks.test.js
@@ -3009,6 +3026,9 @@ scripts/verify/agentguard-checks.test.js	scripts/verify/lane-clone.fixture.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/lib/changed-paths
 scripts/verify/agentguard-checks.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/lib/train-manifest.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/split-equivalence-renames.json
+scripts/verify/agentguard-checks.test.js	scripts/verify/train-trust.test.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/train.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/train.test.js
 scripts/verify/arch-baseline-sites.test.js	*
 scripts/verify/arch-baseline-sites.test.js	scripts/verify/arch-baseline-sites.test.js
@@ -3962,6 +3982,7 @@ scripts/verify/check-lock-hermeticity.test.js	scripts/verify/lib/select.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/lib/tree-bytes.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/merge-gate-admission.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/merge-gate-calendar.test.js
+scripts/verify/check-lock-hermeticity.test.js	scripts/verify/merge-gate-delta.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/merge-gate-impact.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/merge-gate-track.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/merge-gate.test.js
@@ -3989,6 +4010,7 @@ scripts/verify/check-lock-hermeticity.test.js	scripts/verify/run-checks-range.te
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/run-checks-track.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/run-checks.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/run-functions-emulator-suite.test.js
+scripts/verify/check-lock-hermeticity.test.js	scripts/verify/run-merge-gate-delta.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/run-merge-gate.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/run-rules-suite.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/script-test-deps.test.js
@@ -4001,6 +4023,7 @@ scripts/verify/check-lock-hermeticity.test.js	scripts/verify/test-hygiene-lib.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/tests-checks-wiring.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/track-split.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/track.test.js
+scripts/verify/check-lock-hermeticity.test.js	scripts/verify/train-trust.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/train.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/two-track-gate.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/two-track-live.test.js
@@ -4163,6 +4186,7 @@ scripts/verify/check-raw-xcodebuild.test.js	parentodo-ios/scripts/gate-stamp.sh
 scripts/verify/check-raw-xcodebuild.test.js	parentodo-ios/scripts/test.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/autopilot/autopilot.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/autopilot/lib/backlog.js
+scripts/verify/check-raw-xcodebuild.test.js	scripts/autopilot/lib/hold-path.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/autopilot/lib/next.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/autopilot/lib/pr-conditions.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/autopilot/lib/verdict-card.js
@@ -4388,6 +4412,7 @@ scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/lib/test-events-repor
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/lib/tla-toolchain.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/lib/track-select.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/lib/train-manifest.js
+scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/lib/train-receipt.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/lib/tree-bytes.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/merge-gate.fixture.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/merge-gate.js
@@ -4437,6 +4462,7 @@ scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/sync-replay-full.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/test-firestore-rules.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/test-hygiene-lib.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/test-line-scan.js
+scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/train.fixture.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/train.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/two-track-base-check.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/two-track-gate.js
@@ -4452,6 +4478,10 @@ scripts/verify/check-raw-xcodebuild.test.js	tools/ds-measure/figma-values.sh
 scripts/verify/check-raw-xcodebuild.test.js	tools/ds-measure/figma_nodes.py
 scripts/verify/check-raw-xcodebuild.test.js	tools/ds-measure/measure.sh
 scripts/verify/check-red-fixtures.test.js	*
+scripts/verify/check-red-fixtures.test.js	scripts/autopilot/lib/hold-path.js
+scripts/verify/check-red-fixtures.test.js	scripts/autopilot/merge-guard.js
+scripts/verify/check-red-fixtures.test.js	scripts/autopilot/merge-guard.test.js
+scripts/verify/check-red-fixtures.test.js	scripts/autopilot/pr-verdict.js
 scripts/verify/check-red-fixtures.test.js	scripts/build/lib/test-env
 scripts/verify/check-red-fixtures.test.js	scripts/build/lib/test-env.js
 scripts/verify/check-red-fixtures.test.js	scripts/verify/check-red-fixtures.test.js
@@ -4460,6 +4490,9 @@ scripts/verify/check-red-fixtures.test.js	scripts/verify/lane-clone.fixture.js
 scripts/verify/check-red-fixtures.test.js	scripts/verify/lib/changed-paths
 scripts/verify/check-red-fixtures.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/check-red-fixtures.test.js	scripts/verify/lib/train-manifest.js
+scripts/verify/check-red-fixtures.test.js	scripts/verify/split-equivalence-renames.json
+scripts/verify/check-red-fixtures.test.js	scripts/verify/train-trust.test.js
+scripts/verify/check-red-fixtures.test.js	scripts/verify/train.sh
 scripts/verify/check-red-fixtures.test.js	scripts/verify/train.test.js
 scripts/verify/check-repo-guards.test.js	*
 scripts/verify/check-repo-guards.test.js	scripts/build/git-hooks/commit-msg
@@ -4615,6 +4648,7 @@ scripts/verify/check-repo-guards.test.js	scripts/verify/lib/shell-ast.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/lib/tla-toolchain.sh
 scripts/verify/check-repo-guards.test.js	scripts/verify/lib/track-select.sh
 scripts/verify/check-repo-guards.test.js	scripts/verify/lib/train-manifest.js
+scripts/verify/check-repo-guards.test.js	scripts/verify/lib/train-receipt.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/lib/tree-bytes.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/merge-gate.fixture.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/merge-gate.js
@@ -4663,6 +4697,7 @@ scripts/verify/check-repo-guards.test.js	scripts/verify/sync-replay-full.sh
 scripts/verify/check-repo-guards.test.js	scripts/verify/test-firestore-rules.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/test-hygiene-lib.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/test-line-scan.js
+scripts/verify/check-repo-guards.test.js	scripts/verify/train.fixture.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/train.sh
 scripts/verify/check-repo-guards.test.js	scripts/verify/two-track-base-check.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/two-track-gate.js
@@ -7310,6 +7345,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/autopilot/autopilot.js
 scripts/verify/check-shell-pipefail.test.js	scripts/autopilot/autopilot.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/autopilot/backlog.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/autopilot/lib/backlog.js
+scripts/verify/check-shell-pipefail.test.js	scripts/autopilot/lib/hold-path.js
 scripts/verify/check-shell-pipefail.test.js	scripts/autopilot/lib/next.js
 scripts/verify/check-shell-pipefail.test.js	scripts/autopilot/lib/pr-conditions.js
 scripts/verify/check-shell-pipefail.test.js	scripts/autopilot/lib/verdict-card.js
@@ -7875,10 +7911,12 @@ scripts/verify/check-shell-pipefail.test.js	scripts/verify/lib/test-events-repor
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/lib/tla-toolchain.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/lib/track-select.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/lib/train-manifest.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/lib/train-receipt.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/lib/tree-bytes.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/lib/tree-bytes.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/merge-gate-admission.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/merge-gate-calendar.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/merge-gate-delta.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/merge-gate-impact.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/merge-gate-track.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/merge-gate.fixture.js
@@ -7947,6 +7985,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/verify/run-checks.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/run-functions-emulator-suite.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/run-functions-emulator-suite.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/run-lifecycle-equivalence.sh
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/run-merge-gate-delta.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/run-merge-gate.fixture.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/run-merge-gate.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/run-merge-gate.test.js
@@ -7976,6 +8015,8 @@ scripts/verify/check-shell-pipefail.test.js	scripts/verify/test-skip-baseline.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/tests-checks-wiring.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/track-split.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/track.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/train-trust.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/train.fixture.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/train.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/train.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/two-track-base-check.js
@@ -8830,6 +8871,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/verify/lib/select.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/lib/tree-bytes.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/merge-gate-admission.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/merge-gate-calendar.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/merge-gate-delta.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/merge-gate-impact.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/merge-gate-track.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/merge-gate.test.js
@@ -8870,6 +8912,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/verify/run-checks-range.test.j
 scripts/verify/check-test-hygiene.test.js	scripts/verify/run-checks-track.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/run-checks.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/run-functions-emulator-suite.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/run-merge-gate-delta.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/run-merge-gate.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/run-rules-suite.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/script-references-allowlist.json
@@ -8885,6 +8928,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/verify/test-line-scan.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/tests-checks-wiring.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/track-split.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/track.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/train-trust.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/train.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/two-track-gate.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/two-track-live.test.js
@@ -9570,6 +9614,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/verify/lib/select.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/lib/tree-bytes.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/merge-gate-admission.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/merge-gate-calendar.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/merge-gate-delta.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/merge-gate-impact.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/merge-gate-track.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/merge-gate.test.js
@@ -9610,6 +9655,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/verify/run-checks-range.test.j
 scripts/verify/check-test-no-skip.test.js	scripts/verify/run-checks-track.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/run-checks.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/run-functions-emulator-suite.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/run-merge-gate-delta.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/run-merge-gate.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/run-rules-suite.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/script-test-deps.test.js
@@ -9623,6 +9669,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/verify/test-skip-baseline.json
 scripts/verify/check-test-no-skip.test.js	scripts/verify/tests-checks-wiring.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/track-split.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/track.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/train-trust.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/train.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/two-track-gate.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/two-track-live.test.js
@@ -9665,6 +9712,10 @@ scripts/verify/check-verify-arch-parity.test.js	scripts/verify/checks.d/10-swift
 scripts/verify/check-verify-arch-parity.test.js	scripts/verify/checks.d/11-architecture.sh
 scripts/verify/check-verify-arch-parity.test.js	scripts/verify/verify-arch.sh
 scripts/verify/checks-red-fixtures.test.js	*
+scripts/verify/checks-red-fixtures.test.js	scripts/autopilot/lib/hold-path.js
+scripts/verify/checks-red-fixtures.test.js	scripts/autopilot/merge-guard.js
+scripts/verify/checks-red-fixtures.test.js	scripts/autopilot/merge-guard.test.js
+scripts/verify/checks-red-fixtures.test.js	scripts/autopilot/pr-verdict.js
 scripts/verify/checks-red-fixtures.test.js	scripts/build/lib/test-env
 scripts/verify/checks-red-fixtures.test.js	scripts/build/lib/test-env.js
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/checks-red-fixtures.test.js
@@ -9689,6 +9740,9 @@ scripts/verify/checks-red-fixtures.test.js	scripts/verify/lib/test-events-report
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/lib/train-manifest.js
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/red-fixtures
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/red-fixtures.js
+scripts/verify/checks-red-fixtures.test.js	scripts/verify/split-equivalence-renames.json
+scripts/verify/checks-red-fixtures.test.js	scripts/verify/train-trust.test.js
+scripts/verify/checks-red-fixtures.test.js	scripts/verify/train.sh
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/train.test.js
 scripts/verify/claude-hooks-env.test.js	*
 scripts/verify/claude-hooks-env.test.js	.claude/hooks/
@@ -10180,10 +10234,14 @@ scripts/verify/lib/tree-bytes.test.js	*
 scripts/verify/lib/tree-bytes.test.js	scripts/verify/lib/tree-bytes.js
 scripts/verify/lib/tree-bytes.test.js	scripts/verify/lib/tree-bytes.test.js
 scripts/verify/merge-gate-admission.test.js	*
+scripts/verify/merge-gate-admission.test.js	scripts/build/lib/clean-env.allow
+scripts/verify/merge-gate-admission.test.js	scripts/build/lib/clean-env.js
 scripts/verify/merge-gate-admission.test.js	scripts/build/lib/lock-fixture
 scripts/verify/merge-gate-admission.test.js	scripts/build/lib/lock-fixture.js
 scripts/verify/merge-gate-admission.test.js	scripts/verify/diff-risk
 scripts/verify/merge-gate-admission.test.js	scripts/verify/diff-risk.js
+scripts/verify/merge-gate-admission.test.js	scripts/verify/gate-runner
+scripts/verify/merge-gate-admission.test.js	scripts/verify/gate-runner.js
 scripts/verify/merge-gate-admission.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/merge-gate-admission.test.js	scripts/verify/lib/flaky-quarantine.js
 scripts/verify/merge-gate-admission.test.js	scripts/verify/lib/gate-stamp
@@ -10191,6 +10249,7 @@ scripts/verify/merge-gate-admission.test.js	scripts/verify/lib/gate-stamp.js
 scripts/verify/merge-gate-admission.test.js	scripts/verify/lib/impact-manifest.js
 scripts/verify/merge-gate-admission.test.js	scripts/verify/lib/merge-gate-harness
 scripts/verify/merge-gate-admission.test.js	scripts/verify/lib/merge-gate-harness.js
+scripts/verify/merge-gate-admission.test.js	scripts/verify/lib/tree-bytes.js
 scripts/verify/merge-gate-admission.test.js	scripts/verify/merge-gate
 scripts/verify/merge-gate-admission.test.js	scripts/verify/merge-gate-admission.test.js
 scripts/verify/merge-gate-admission.test.js	scripts/verify/merge-gate.js
@@ -10574,6 +10633,7 @@ scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/lib/repo-fi
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/lib/tree-bytes.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/merge-gate-admission.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/merge-gate-calendar.test.js
+scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/merge-gate-delta.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/merge-gate-impact.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/merge-gate-track.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/merge-gate.test.js
@@ -10603,6 +10663,7 @@ scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/run-checks-
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/run-checks-track.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/run-checks.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/run-functions-emulator-suite.test.js
+scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/run-merge-gate-delta.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/run-merge-gate.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/run-rules-suite.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/script-test-deps.test.js
@@ -10614,6 +10675,7 @@ scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/sync-replay
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/tests-checks-wiring.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/track-split.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/track.test.js
+scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/train-trust.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/train.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/two-track-gate.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/two-track-live.test.js
@@ -10864,6 +10926,7 @@ scripts/verify/preflight-doctor-digest.test.js	scripts/verify/lib/repo-files.tes
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/lib/tree-bytes.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/merge-gate-admission.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/merge-gate-calendar.test.js
+scripts/verify/preflight-doctor-digest.test.js	scripts/verify/merge-gate-delta.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/merge-gate-impact.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/merge-gate-track.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/merge-gate.test.js
@@ -10895,6 +10958,7 @@ scripts/verify/preflight-doctor-digest.test.js	scripts/verify/run-checks-range.t
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/run-checks-track.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/run-checks.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/run-functions-emulator-suite.test.js
+scripts/verify/preflight-doctor-digest.test.js	scripts/verify/run-merge-gate-delta.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/run-merge-gate.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/run-rules-suite.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/script-test-deps.test.js
@@ -10906,6 +10970,7 @@ scripts/verify/preflight-doctor-digest.test.js	scripts/verify/sync-replay-full.t
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/tests-checks-wiring.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/track-split.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/track.test.js
+scripts/verify/preflight-doctor-digest.test.js	scripts/verify/train-trust.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/train.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/two-track-gate.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/two-track-live.test.js
@@ -11197,6 +11262,7 @@ scripts/verify/risk-tier.test.js	scripts/verify/lib/repo-files.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/lib/tree-bytes.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/merge-gate-admission.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/merge-gate-calendar.test.js
+scripts/verify/risk-tier.test.js	scripts/verify/merge-gate-delta.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/merge-gate-impact.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/merge-gate-track.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/merge-gate.test.js
@@ -11226,6 +11292,7 @@ scripts/verify/risk-tier.test.js	scripts/verify/run-checks-range.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/run-checks-track.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/run-checks.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/run-functions-emulator-suite.test.js
+scripts/verify/risk-tier.test.js	scripts/verify/run-merge-gate-delta.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/run-merge-gate.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/run-rules-suite.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/script-test-deps.test.js
@@ -11237,6 +11304,7 @@ scripts/verify/risk-tier.test.js	scripts/verify/sync-replay-full.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/tests-checks-wiring.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/track-split.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/track.test.js
+scripts/verify/risk-tier.test.js	scripts/verify/train-trust.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/train.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/two-track-gate.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/two-track-live.test.js
@@ -11393,10 +11461,12 @@ scripts/verify/run-merge-gate.test.js	scripts/verify/gate-quarantine-record.test
 scripts/verify/run-merge-gate.test.js	scripts/verify/gate-runner.js
 scripts/verify/run-merge-gate.test.js	scripts/verify/land-ff.sh
 scripts/verify/run-merge-gate.test.js	scripts/verify/lib/
+scripts/verify/run-merge-gate.test.js	scripts/verify/merge-gate-delta.test.js
 scripts/verify/run-merge-gate.test.js	scripts/verify/merge-gate.js
 scripts/verify/run-merge-gate.test.js	scripts/verify/nightly-status.sh
 scripts/verify/run-merge-gate.test.js	scripts/verify/risk-tier.fixture.js
 scripts/verify/run-merge-gate.test.js	scripts/verify/risk-tier.js
+scripts/verify/run-merge-gate.test.js	scripts/verify/run-merge-gate-delta.test.js
 scripts/verify/run-merge-gate.test.js	scripts/verify/run-merge-gate.fixture.js
 scripts/verify/run-merge-gate.test.js	scripts/verify/run-merge-gate.sh
 scripts/verify/run-merge-gate.test.js	scripts/verify/run-merge-gate.test.js
@@ -11605,6 +11675,7 @@ scripts/verify/train-trust.test.js	scripts/verify/risk-tier.js
 scripts/verify/train-trust.test.js	scripts/verify/train-trust.test.js
 scripts/verify/train-trust.test.js	scripts/verify/train.fixture.js
 scripts/verify/train.test.js	*
+scripts/verify/train.test.js	scripts/autopilot/lib/hold-path.js
 scripts/verify/train.test.js	scripts/autopilot/lib/pr-conditions
 scripts/verify/train.test.js	scripts/autopilot/lib/pr-conditions.js
 scripts/verify/train.test.js	scripts/autopilot/lib/verdict-card

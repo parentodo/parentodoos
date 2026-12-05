@@ -249,9 +249,9 @@ test("a moved base marks the card stale", (t) => {
   assert.equal(git(wt, "ls-remote", "origin", "refs/heads/integ/train-T1"), "");
 });
 
-// B2: origin/dev/build behind the recorded base is not a moved base. start takes the local dev/build, and landing
-// proceeds while origin is still an ancestor of D.
-test("B2: origin behind the recorded base is not stale, and land proceeds", (t) => {
+// B2: origin/dev/build behind the recorded base is not a moved base. start takes the local dev/build, the card is
+// not stale, and land names the push that makes the base reach origin rather than the wrong rebuild remedy.
+test("B2: origin behind the recorded base is not stale, and land names the reach-origin action", (t) => {
   const f = fixture(t);
   const later = commit(f.repo, "docs/later.md", "later\n", "docs: later");
   const one = lane(f, "one", "docs/one.md", "one\n");
@@ -264,8 +264,9 @@ test("B2: origin behind the recorded base is not stale, and land proceeds", (t) 
   approve(f.repo, later, git(wt, "rev-parse", "HEAD"));
   assert.equal(f.train(wt, "review").status, 0);
   const r = f.train(wt, "land", "--attestation", attestation(f));
-  assert.equal(r.status, 0, r.stderr);
-  assert.doesNotMatch(r.stderr, /expired|stale/i);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /base must reach origin\/dev\/build/);
+  assert.doesNotMatch(r.stderr, /expired|rebuild/, "an ancestor origin is not a moved base");
 });
 
 test("close verifies the merged tree and closes the issues", (t) => {

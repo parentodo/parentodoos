@@ -323,10 +323,10 @@ test("B1: a full stamp whose recorded range starts above the train base does not
   const base = JSON.parse(f.train(wt, "manifest").stdout).base.sha;
   const stampRef = "refs/gates/full/" + tree;
   gateStamp.write(wt, stampRef, "HEAD", { base: one.head });
-  assert.equal(gateStamp.state(wt, stampRef), "stamp");
-  assert.equal(gateStamp.recordDeltaCovers(wt, stampRef, base), false);
   const covered = spawnSync("node", [path.join(__dirname, "lib", "train-manifest.js"), "--covered", tree, base], { cwd: wt, encoding: "utf8", env: f.env() });
   assert.equal(covered.status, 1, "the train's --covered rejects the record the way merge-gate.covered() does");
+  assert.equal(gateStamp.state(wt, stampRef), "stamp");
+  assert.equal(gateStamp.recordDeltaCovers(wt, stampRef, base), false);
   const manifest = JSON.parse(f.train(wt, "manifest").stdout);
   assert.deepEqual(manifest.gate.stamps, []);
   assert.equal(manifest.state, "collecting");

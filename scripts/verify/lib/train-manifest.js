@@ -281,9 +281,9 @@ function buildManifest(cwd) {
       if (originTrainExists(cwd, branch)) state = "landed";
     }
   }
-  // A moved origin dev/build expires every card that has not landed: D is the branch point, and the criterion is
-  // that origin has not advanced past it. A base cut from a local dev/build ahead of origin is not stale while
-  // origin is still an ancestor of D.
+  // A card expires when origin/dev/build has advanced past D, because the branch point moved. A base cut from a
+  // local dev/build ahead of origin is not stale while origin is still an ancestor of D; land then names the
+  // push that makes the base reach origin.
   const originTip = git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/dev/build"], { allowFail: true });
   const stale = originTip && !fullShaAncestor(cwd, originTip, base) ? originTip : false;
 

@@ -324,7 +324,7 @@ function runPreflight(cwd, options) {
     current: { base, head },
     tree: tree.tree,
     gateState,
-    gateKnown: gateState === "stamp" && gateStamp.recordCovers(cwd, card.gate.stamp, card.base),
+    gateKnown: gateState === "stamp" && gateStamp.recordDeltaCovers(cwd, card.gate.stamp, card.base),
     receiptVerified: card ? receiptVerified(cwd, card) : false,
     hold: fs.existsSync(holdPath()),
     allowedActors: allowedActorsFor(view.author && view.author.login, (view.labels || []).map((label) => label.name)),

@@ -80,8 +80,8 @@ cmd_start() {
       *) usage ;;
     esac
   done
-  # The local dev/build is the base when it exists: it can be ahead of origin/dev/build, and a stale origin base
-  # would make the train judge a range the lanes did not branch from. Fall back to origin, then fail.
+  # The local dev/build is the base when it exists, because it can be ahead of origin/dev/build and a stale origin
+  # base would make the train judge a range the lanes did not branch from. Fall back to origin, then fail.
   if [ -z "$base" ]; then
     if git rev-parse --verify --quiet refs/heads/dev/build >/dev/null; then
       base="refs/heads/dev/build"
@@ -281,7 +281,16 @@ cmd_land() {
   local stale
   stale="$(node "$manifest_js" --json | json_field stale)"
   if [ "$stale" != "false" ]; then
-    echo "train: origin/dev/build $stale is not an ancestor of the train base D, so the base no longer reaches origin and the card expired. Fix: make the base reach origin/dev/build (merge origin/dev/build into the train), then gate the combined tree and review it again." >&2
+    echo "train: origin/dev/build $stale is not an ancestor of the train base D, so the card expired. Fix: rebuild the train on origin/dev/build, gate the new merge tree and review it again." >&2
+    exit 2
+  fi
+  # The guard fixes D as origin/dev/build, and the policy makes it the only integration line. A base cut from a local
+  # dev/build ahead of origin has not reached origin yet, so the card would name a D the guard does not see.
+  local base origin
+  base="$(node "$manifest_js" --json | json_field base.sha)"
+  origin="$(git rev-parse --verify refs/remotes/origin/dev/build)"
+  if [ "$origin" != "$base" ]; then
+    echo "train: the train base D $base is not origin/dev/build ($origin). The base must reach origin/dev/build first. Fix: push D to origin/dev/build (owner, release only), then rerun land." >&2
     exit 2
   fi
   local push gh branch id manifest card recommendation view created num issues issue stamp rc=0
