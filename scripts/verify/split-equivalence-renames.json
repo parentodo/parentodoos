@@ -1446,6 +1446,6 @@
     "from": "js: B2: origin behind the recorded base is not stale, and land proceeds",
     "to": "js: B2: origin behind the recorded base is not stale, and land names the reach-origin action",
     "reason": "The pre-review attack proved land cannot post a card whose D is not origin/dev/build, because the guard expires it. The test still pins origin behind as not stale, and now pins the reach-origin action land prints instead of a false MERGE-READY.",
-    "commit": "0000000"
+    "commit": "035379ebe08c07e5b9702833de5f5684c65a18a5"
   }
 ]
