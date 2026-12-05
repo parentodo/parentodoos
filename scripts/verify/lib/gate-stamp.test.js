@@ -36,6 +36,15 @@ function legacyTag(r, ref) {
   return tag.stdout.trim();
 }
 
+// A tag with the exact lines a caller names, so a test can write a record no current writer produces.
+function rawTag(r, ref, lines) {
+  const text = [stamp.MARK, "ref=" + ref, "pid=1", ...lines].join("\n");
+  const tag = spawnSync("git", ["mktag"], { cwd: r.dir, env: ENV, encoding: "utf8", input: "object " + r.head() + "\ntype commit\ntag gate-record\ntagger merge-gate <merge-gate@parentodo.invalid> 1 +0000\n\n" + text + "\n" });
+  assert.equal(tag.status, 0, tag.stderr);
+  r.git("update-ref", ref, tag.stdout.trim());
+  return tag.stdout.trim();
+}
+
 test("a stamp names its track, and a legacy tag with no track still passes for a product ref", (t) => {
   const r = repo(t);
   const full = "refs/gates/full/" + r.tree();
@@ -99,4 +108,37 @@ test("expectedTrack names the family of a ref, and a gate row trusts no stamp", 
 test("write refuses a track other than A or B", (t) => {
   const r = repo(t);
   assert.equal(stamp.write(r.dir, "refs/gates/full/" + r.tree(), "HEAD", { track: "C" }), null);
+});
+
+test("a delta record is self-contained: it carries its base, rows and skipped reasons, and a delta tag without them is foreign", (t) => {
+  const r = repo(t);
+  const evidence = {
+    parent: r.head(), parentStamp: "refs/gates/full/" + r.tree(), wholeGate: "full", fallback: null,
+    base: r.head(), head: r.head(), tree: r.tree(), rows: ["echo docs-row"], skipped: [{ row: "echo full-row", reason: "the parent stamp covers the parent tree" }],
+  };
+  const ref = "refs/gates/full/" + r.tree();
+  const tag = stamp.write(r.dir, ref, "HEAD", { base: r.head(), delta: { parent: r.head(), stamp: evidence.parentStamp, base: r.head(), evidence } });
+  assert.ok(tag, "a complete delta record was refused");
+  const text = r.git("cat-file", "tag", tag);
+  assert.match(text, new RegExp("^base=" + r.head() + "$", "m"));
+  assert.match(text, new RegExp("^delta-base=" + r.head() + "$", "m"));
+  const line = text.split("\n").find((l) => l.startsWith("delta-evidence="));
+  assert.ok(line, "the record carries no evidence line");
+  assert.deepEqual(JSON.parse(line.slice("delta-evidence=".length)).skipped, evidence.skipped);
+  assert.equal(stamp.state(r.dir, ref), "stamp");
+  const read = stamp.read(r.dir, ref);
+  assert.equal(read.base, r.head());
+  assert.equal(read.delta.base, r.head());
+  assert.deepEqual(read.delta.evidence.rows, evidence.rows);
+  assert.deepEqual(read.delta.evidence.skipped, evidence.skipped);
+
+  // A delta tag that names its parent but not its whole-range base and evidence is not a stamp: a reviewer on another
+  // Mac could not see what it skipped.
+  const bare = "refs/gates/design/" + r.tree();
+  rawTag(r, bare, ["track=A", "delta=" + r.head(), "delta-stamp=refs/gates/full/" + r.tree()]);
+  assert.equal(stamp.state(r.dir, bare), "foreign", "a delta tag with no evidence passed as a stamp");
+  assert.equal(stamp.read(r.dir, bare), null);
+
+  const noEvidence = "refs/gates/t1/" + r.tree() + "/" + r.head();
+  assert.equal(stamp.write(r.dir, noEvidence, "HEAD", { track: "A", base: r.head(), delta: { parent: r.head(), stamp: evidence.parentStamp } }), null, "a delta write without a base or evidence");
 });

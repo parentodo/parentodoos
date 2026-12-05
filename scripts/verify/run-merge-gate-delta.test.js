@@ -52,13 +52,14 @@ test("a docs delta on a gated parent runs only the docs row, records the t0 stam
   const r = runGate(l, ["--delta", parent]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const refs = git(l.repo, "for-each-ref", "--format=%(refname)", "refs/gates/").split("\n");
-  assert.ok(refs.includes("refs/gates/t0/" + tree(l) + "/" + parent), r.stdout + r.stderr);
+  const base = git(l.repo, "rev-parse", "dev/build");
+  assert.ok(refs.includes("refs/gates/t0/" + tree(l) + "/" + base), r.stdout + r.stderr);
   assert.match(r.stdout, /\[gate\] passed +1\/1 echo docs-row/);
   assert.doesNotMatch(r.stdout, /\[gate\] (start|passed) .*echo full-row/);
   const reason = "the delta's T0 gate does not run it; the parent stamp refs/gates/full/" + parentTree + " covers the parent tree";
   assert.match(r.stdout, new RegExp("\\[gate\\] skip +echo full-row +" + reason.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.match(r.stdout, new RegExp("run-merge-gate: delta " + parent.slice(0, 12) + "\\.\\." + deltaHead.slice(0, 12) + " parent=refs/gates/full/" + parentTree + " rows=1 skipped=1"));
-  const manifest = JSON.parse(fs.readFileSync(impact.manifestPath(l.repo, "t0", tree(l), parent), "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(impact.manifestPath(l.repo, "t0", tree(l), base), "utf8"));
   assert.equal(manifest.base, parent);
   assert.equal(manifest.head, deltaHead);
   assert.equal(manifest.tree, tree(l));
@@ -70,9 +71,11 @@ test("a docs delta on a gated parent runs only the docs row, records the t0 stam
   assert.equal(manifest.delta.base, git(l.repo, "rev-parse", "dev/build"));
   assert.deepEqual(manifest.delta.rows, ["echo docs-row"]);
   assert.deepEqual(manifest.delta.skipped, [{ row: "echo full-row", reason }]);
-  const tag = git(l.repo, "cat-file", "tag", git(l.repo, "rev-parse", "refs/gates/t0/" + tree(l) + "/" + parent));
+  const tag = git(l.repo, "cat-file", "tag", git(l.repo, "rev-parse", "refs/gates/t0/" + tree(l) + "/" + base));
   assert.match(tag, new RegExp("^delta=" + parent + "$", "m"));
   assert.match(tag, /^delta-stamp=refs\/gates\/full\/.+$/m);
+  assert.match(tag, new RegExp("^delta-base=" + base + "$", "m"));
+  assert.match(tag, /^delta-evidence=.+$/m);
 });
 
 test("a head that plants a zero-row selector and a marker runner still runs the parent copy's full rows", (t) => {
