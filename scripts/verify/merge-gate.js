@@ -28,14 +28,12 @@ const path = require("node:path");
 const { afterFor, neededRows, GATES, classify, HARNESS_BUILD_ROW, HARNESS_BUILD_NEEDS } = require("./diff-risk.js");
 const { changedPaths, symlinks } = require("./lib/changed-paths.js");
 const gateRecord = require("./lib/gate-stamp.js");
+const { stampRef, noReplace, recordCovers, covered, recordRangeBase, graftProblem, SHORT, KINDS, RANGE_BOUND } = gateRecord;
 const impact = require("./lib/impact-manifest.js");
+const recordStamp = (cwd, kind, base, manifest = null, skipped, track, extra = {}) => gateRecord.recordStamp(cwd, kind, base, manifest, skipped, track, extra, impact);
 
 const INTEGRATION = "dev/build";
 const TIER_TOOL = "scripts/verify/risk-tier.js";
-const SHORT = ["t0", "t1", "t2"];
-// A harness landing runs the harness rows and its stamp is range-bound like a short one, refs/gates/harness/<tree>/<base>.
-const KINDS = [...SHORT, "design", "full", "calendar", "harness"];
-const RANGE_BOUND = SHORT.concat("harness");
 const TRACKS = ["A", "B", "MIXED"];
 // The kinds a stamp of each gate must name: risk-tier.js COVERS, spelled here so this file needs no copy of the tier
 // tool to answer it (the base plan carries the same answer in ACCEPTS=; this table is for a raise and for land-ff).
@@ -64,7 +62,7 @@ function deltaForbidden({ paths = [], tokens = [], track = "A", links = [] } = {
 }
 
 function git(cwd, args, allowFail = false, env = process.env) {
-  const result = spawnSync("git", args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync("git", args, { cwd, env: { ...env, GIT_NO_REPLACE_OBJECTS: "1" }, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (result.status !== 0) {
     if (allowFail) return null;
     throw new Error("git " + args.join(" ") + " failed: " + result.stderr.trim());
@@ -72,7 +70,9 @@ function git(cwd, args, allowFail = false, env = process.env) {
   return result.stdout.trim();
 }
 
-const paths = (cwd, a, b) => changedPaths({ root: cwd, from: a + "..." + b });
+// A read that runs git itself (changed-paths.js, symlinks) with the caller's process env, so the switch is set there
+// for the synchronous call and the caller's value is restored after it.
+const paths = (cwd, a, b) => noReplace(() => changedPaths({ root: cwd, from: a + "..." + b }));
 const treeOf = (cwd, rev) => git(cwd, ["rev-parse", rev + "^{tree}"]);
 
 // The plan lines of base..head from the tier tool as base holds it, or the reason there are none. A replace ref is
@@ -154,7 +154,9 @@ const invalidTrack = (base, track) =>
 
 // What base..head needs. Anything the base's tool does not say stays at the full gate. manifest: build the impact
 // evidence too. Admission paths (checkStaged, checkPush) leave it off, so no selector or manifest runs before a landing.
-function planOf(cwd, base, head, { manifest = false } = {}) {
+function planOfUnchecked(cwd, base, head, { manifest = false } = {}) {
+  const graft = graftProblem(cwd);
+  if (graft) return { tier: "T3", gate: "full", track: "A", accepts: ACCEPTS.full, reason: graft, steps: [], where: "", empty: false, lines: [], invalid: graft };
   // The manifest names commits, not a ref: resolve HEAD and a branch name once, and judge the same pair.
   const baseSha = git(cwd, ["rev-parse", "--verify", "--quiet", base + "^{commit}"], true) || base;
   const headSha = git(cwd, ["rev-parse", "--verify", "--quiet", head + "^{commit}"], true) || head;
@@ -203,7 +205,11 @@ function planOf(cwd, base, head, { manifest = false } = {}) {
   return plan;
 }
 
-const stampRef = (kind, tree, base) => "refs/gates/" + kind + "/" + tree + (RANGE_BOUND.includes(kind) ? "/" + base : "");
+// The plan's git reads run with replace refs off: a replaced base or head must not size a different gate.
+function planOf(cwd, base, head, options) {
+  return noReplace(() => planOfUnchecked(cwd, base, head, options));
+}
+
 // The kinds whose stamp is present on tree for a range from base. Any kind counts as present; whether it covers the
 // gate is a separate question, asked by deltaPlan.
 const stampsOnTree = (cwd, tree, base) => KINDS.filter((kind) => gateRecord.state(cwd, stampRef(kind, tree, base)) === "stamp");
@@ -227,6 +233,8 @@ function skippedRows(delta, whole, parentStamp) {
 // and runs the delta plan's rows; a fallback runs the whole-range plan, and never a short gate. The parent's copy of
 // this file and of diff-risk.js answers, so a head cannot lower its own selection.
 function deltaPlanUnchecked(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION) {
+  const graft = graftProblem(cwd);
+  if (graft) return { error: graft };
   const parent = git(cwd, ["rev-parse", "--verify", "--quiet", parentRev + "^{commit}"], true);
   if (!parent) return { error: "DELTA: " + parentRev + " is not a commit here. Fix: git fetch, or name the gated parent commit." };
   const headSha = git(cwd, ["rev-parse", "--verify", "--quiet", head + "^{commit}"], true);
@@ -250,8 +258,9 @@ function deltaPlanUnchecked(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION
   const whole = planOf(cwd, base, headSha);
   if (whole.invalid) return { error: whole.invalid };
   const wholeGate = whole.gate;
-  const covering = kinds.find((kind) => (ACCEPTS[wholeGate] || []).includes(kind));
-  const parentStamp = stampRef(covering || kinds[0], tree, base);
+  const coveringKind = kinds.find((kind) => (ACCEPTS[wholeGate] || []).includes(kind));
+  const parentStamp = stampRef(coveringKind || kinds[0], tree, base);
+  const covering = recordCovers(cwd, parentStamp, base);
   const delta = planOf(cwd, parent, headSha);
   const changed = changedPaths({ root: cwd, from: parent + ".." + headSha });
   const tokenLine = delta.lines.find((line) => line.startsWith("TOKENS="));
@@ -263,10 +272,11 @@ function deltaPlanUnchecked(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION
   else {
     const forbidden = deltaForbidden({ paths: changed, tokens, track: delta.track, links });
     if (forbidden) fallback = forbidden;
-    else if (!covering) fallback = "the parent stamp " + parentStamp + " does not cover the " + wholeGate + " gate";
+    else if (!coveringKind) fallback = "the parent stamp " + parentStamp + " does not cover the " + wholeGate + " gate";
+    else if (!covering) fallback = "the parent stamp " + parentStamp + " was gated from " + (recordRangeBase(cwd, parentStamp) || "an unknown base") + ", which does not reach the whole-range base " + base;
   }
   const run = fallback ? whole : delta;
-  const stampBase = fallback ? base : parent;
+  const stampBase = base;
   if (fallback && SHORT.includes(run.gate)) {
     run.gate = "full";
     run.accepts = ACCEPTS.full;
@@ -293,37 +303,6 @@ function deltaPlan(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION) {
   finally {
     if (saved === undefined) delete process.env.GIT_NO_REPLACE_OBJECTS; else process.env.GIT_NO_REPLACE_OBJECTS = saved;
   }
-}
-
-// A ref on its own is no stamp: gate-stamp.js reads "stamp" only for the annotated tag the gate wrote for this exact
-// ref, "foreign" for anything else, and "none" under MERGE_GATE (a gate row trusts no stamp). rev-parse would also
-// find a branch named refs/gates/<tier>/<tree> (refs/heads/refs/gates/...), which anyone can make.
-const covered = (cwd, kinds, tree, base) => kinds.some((kind) => gateRecord.state(cwd, stampRef(kind, tree, base)) === "stamp");
-
-/** Records that the gate of this kind passed on HEAD's tree for the range that starts at base. track: A, B or MIXED.
- *  extra.delta ({ parent, stamp }) names the gated parent a delta run reused; the tag carries both. */
-function recordStamp(cwd, kind, base, manifest = null, skipped, track, extra = {}) {
-  if (!KINDS.includes(kind)) throw new Error("merge-gate.js: '" + kind + "' is not a gate kind (" + KINDS.join(", ") + ")");
-  const chosen = track === undefined ? (kind === "harness" ? "B" : "A") : track;
-  if (!TRACKS.includes(chosen)) throw new Error("merge-gate.js: '" + chosen + "' is not a track (A, B or MIXED)");
-  // A product gate serves track A only; the harness gate serves B and MIXED.
-  if (kind === "harness" ? !["B", "MIXED"].includes(chosen) : chosen !== "A") {
-    throw new Error("merge-gate.js: the " + kind + " gate takes " + (kind === "harness" ? "track B or MIXED" : "track A") + ", not " + chosen);
-  }
-  // A harness record describes what ran: without the manifest its impact sha is missing, so it would not be a stamp.
-  if (kind === "harness" && !manifest) throw new Error("merge-gate.js: a harness record needs an impact manifest");
-  const tree = treeOf(cwd, "HEAD");
-  const ref = stampRef(kind, tree, base);
-  const meta = { track: chosen };
-  if (manifest) {
-    const written = impact.write(cwd, kind, tree, base, manifest);
-    if (!written) throw new Error("the impact manifest of " + ref + " could not be written");
-    meta.impact = written.sha;
-  }
-  if (skipped !== undefined) meta.skipped = [...skipped].sort();
-  if (extra && extra.delta !== undefined) meta.delta = extra.delta;
-  if (!gateRecord.write(cwd, ref, "HEAD", meta)) throw new Error("the gate record " + ref + " could not be written");
-  return ref;
 }
 
 // land-ff.sh asks this for a fast-forward landing of dev/build: does a stamp of a kind that covers this gate exist on
@@ -388,6 +367,8 @@ function stagedTree(cwd) {
 const WHO = { GIT_AUTHOR_NAME: "merge-gate", GIT_AUTHOR_EMAIL: "merge-gate@localhost", GIT_COMMITTER_NAME: "merge-gate", GIT_COMMITTER_EMAIL: "merge-gate@localhost" };
 
 function checkStaged(cwd) {
+  const graft = graftProblem(cwd);
+  if (graft) return [graft];
   if (git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], true) !== INTEGRATION || !carriesGate(cwd)) return [];
   // A clean "git merge" deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha> for each merged head.
   const mergeHead = git(cwd, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], true);
@@ -446,6 +427,8 @@ const DIRECT = "commits on dev/build that came in without a merge (a fast-forwar
 function checkPush(cwd, env = process.env) {
   const target = pushTarget(cwd, env);
   if (!target) return [];
+  const graft = graftProblem(cwd);
+  if (graft) return [graft];
   const baseGated = Boolean(target.base) && carriesGate(cwd, target.base);
   if (!baseGated && !carriesGate(cwd)) return [];
   if (!target.base) return [NO_BASE];

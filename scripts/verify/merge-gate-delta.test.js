@@ -1,3 +1,5 @@
+// The run-merge-gate.sh names below are expected message text; this file starts no lock taker, so it needs no
+// PARENTODO_DEV_LOCK_PATH of its own.
 "use strict";
 // The delta gate's selection: which head a gated parent can narrow, which changes forbid narrowing, what runs and
 // what the record says. The parent's stamp and the whole-range gate are decided by the tools at the parent and base
@@ -8,7 +10,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { git, put, GATE, repoWithLane, stamp } = require("./lib/merge-gate-harness.js");
-const { deltaPlan, deltaForbidden, stampsOnTree, recordStamp } = require("./merge-gate.js");
+const { deltaPlan, deltaForbidden, stampsOnTree, recordStamp, gatePassed } = require("./merge-gate.js");
 const gateStamp = require("./lib/gate-stamp.js");
 const impact = require("./lib/impact-manifest.js");
 const { changedPaths } = require("./lib/changed-paths.js");
@@ -27,8 +29,10 @@ function gatedLane(t, { parentFiles = ["functions/src/change.js"], card = "full"
   git(repo, "checkout", "-q", "lane");
   const parent = git(repo, "rev-parse", "HEAD");
   const base = git(repo, "rev-parse", "dev/build");
-  // A short or harness stamp names its base in the ref; a product stamp does not (merge-gate.js stampRef).
-  stamp(repo, card, parent, ["t0", "t1", "t2", "harness"].includes(card) ? base : "");
+  // A short or harness stamp names its base in the ref; a product stamp does not (merge-gate.js stampRef). The record
+  // also names the range it was gated from, which is what lets a delta check the parent covered the whole-range base.
+  const ref = "refs/gates/" + card + "/" + treeOf(repo, parent) + (["t0", "t1", "t2", "harness"].includes(card) ? "/" + base : "");
+  assert.ok(gateStamp.write(repo, ref, "HEAD", { base }), "no parent stamp written");
   for (const [rel, text] of Object.entries(deltaFiles)) put(repo, rel, text);
   const head = commit(repo, "delta");
   return { repo, parent, head, base };
@@ -83,7 +87,7 @@ test("a gated parent plus a docs delta narrows to the t0 rows and lists the whol
   assert.ok(plan.steps.length > 0, "the delta plan ran no row");
   assert.equal(plan.parent, parent);
   assert.equal(plan.base, base);
-  assert.equal(plan.stampBase, parent);
+  assert.equal(plan.stampBase, base);
   assert.equal(plan.wholeGate, "full");
   assert.equal(plan.fallback, null);
   assert.equal(plan.parentStamp, "refs/gates/full/" + parentTree);
@@ -135,7 +139,7 @@ test("a fallback over a short whole-range gate forces the full rows, never a sho
 });
 
 test("deltaForbidden names every trust-chain and policy owner, and leaves docs and test files alone", () => {
-  for (const file of ["scripts/verify/merge-gate.js", "scripts/verify/risk-tier.js", "scripts/verify/two-track-gate.js", "scripts/verify/lib/gate-stamp.js", "scripts/build/git-hooks/pre-commit", "scripts/build/push-std.sh", ".githooks/pre-commit", "functions/tools/x.js"]) {
+  for (const file of ["scripts/verify/merge-gate.js", "scripts/verify/risk-tier.js", "scripts/verify/two-track-gate.js", "scripts/verify/lib/gate-stamp.js", "scripts/build/git-hooks/pre-commit", "scripts/build/build-paths.sh", ".githooks/pre-commit", "functions/tools/x.js"]) {
     assert.match(deltaForbidden({ paths: [file] }), /trust chain: /, file);
   }
   for (const file of ["docs/agents/issue-tracker.md", "docs/.obsidian/app.json", "parentodo-ios/.claude/settings.json", "some/skills/x/SKILL.md", "a/hooks/x.sh", ".agents/playbooks/x.md", "AGENTS.md", "parentodo-ios/CLAUDE.md", "README.md", "GLOSSARY.md"]) {
@@ -189,7 +193,7 @@ test("the delta manifest is reproducible, carries the delta object, and the tag 
   assert.equal(plan.error, undefined);
   const tree = treeOf(repo, head);
   const changed = changedPaths({ root: repo, from: parent + ".." + head });
-  const build = () => impact.build({ root: repo, base: plan.stampBase, head, tree, tier: plan.tier, gate: plan.gate, track: plan.track, rows: plan.steps, delta: plan, changed });
+  const build = () => impact.build({ root: repo, base: parent, head, tree, tier: plan.tier, gate: plan.gate, track: plan.track, rows: plan.steps, delta: plan, changed });
   const first = build();
   const second = build();
   assert.equal(first.sha, second.sha, "the same input gave another sha");
@@ -204,15 +208,25 @@ test("the delta manifest is reproducible, carries the delta object, and the tag 
   assert.equal(first.manifest.delta.tree, tree);
   assert.deepEqual(first.manifest.delta.rows, plan.steps);
   assert.deepEqual(first.manifest.delta.skipped, plan.skipped.map((skip) => ({ row: skip.row, reason: skip.reason })));
-  const plain = impact.build({ root: repo, base: plan.stampBase, head, tree, tier: plan.tier, gate: plan.gate, track: plan.track, rows: plan.steps });
+  const plain = impact.build({ root: repo, base: parent, head, tree, tier: plan.tier, gate: plan.gate, track: plan.track, rows: plan.steps });
   assert.equal("delta" in plain.manifest, false, "a non-delta manifest gained the delta key");
 
   const ref = recordStamp(repo, plan.gate, plan.stampBase, first.manifest, [], plan.track, { delta: { parent, stamp: plan.parentStamp } });
-  assert.equal(ref, "refs/gates/t0/" + tree + "/" + parent);
+  assert.equal(ref, "refs/gates/t0/" + tree + "/" + base);
   assert.equal(gateStamp.state(repo, ref), "stamp");
   const tag = git(repo, "cat-file", "tag", git(repo, "rev-parse", ref));
   assert.match(tag, new RegExp("^delta=" + parent + "$", "m"));
   assert.match(tag, new RegExp("^delta-stamp=" + plan.parentStamp.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "m"));
+  // The record is self-contained: a reviewer on another Mac reads the rows and the skipped reasons from the tag alone,
+  // with the local impact manifest gone.
+  assert.match(tag, new RegExp("^delta-base=" + base + "$", "m"));
+  const line = tag.split("\n").find((l) => l.startsWith("delta-evidence="));
+  assert.ok(line, "the delta record carries no evidence line");
+  const evidence = JSON.parse(line.slice("delta-evidence=".length));
+  assert.deepEqual(evidence.rows, plan.steps);
+  assert.deepEqual(evidence.skipped, plan.skipped.map((skip) => ({ row: skip.row, reason: skip.reason })));
+  fs.rmSync(impact.manifestPath(repo, plan.gate, tree, plan.stampBase), { force: true });
+  assert.equal(gateStamp.read(repo, ref).delta.evidence.skipped.length, plan.skipped.length, "the skipped reasons live only in the local manifest");
 });
 
 // A replace ref is local state that swaps one object for another, and every trust-chain reader disables it. The delta
@@ -251,4 +265,93 @@ test("a replace ref cannot swap the parent tree, its stamp or the delta paths", 
   git(bare, "replace", "-f", bareParent, bareDecoy);
   const refused = deltaPlan(bare, bareParent, "HEAD", "dev/build");
   assert.match(refused.error || "", new RegExp("has no passing gate stamp on its tree " + bareTree));
+});
+
+// dev/build B -> C (a server change) -> P (Models, full tier but no server path) -> H (Models). The parent was gated
+// C..P by default, so its rows never saw C's server change; the whole range B..H needs the emulator because of C.
+// gatedFrom "whole" stamps the parent as gated from B instead.
+function rangeDeltaLane(gatedFrom = "short") {
+  const repo = repoWithLane(["docs/pre.md"], GATE);
+  git(repo, "checkout", "-q", "lane");
+  const base = git(repo, "rev-parse", "dev/build");
+  put(repo, "functions/src/emulator.js", "1\n");
+  const shortBase = commit(repo, "server change before the parent's gate base");
+  put(repo, "parentodo-ios/Parentodo/Sources/Models/ScheduleShift.swift", "shift\n");
+  const parent = commit(repo, "models");
+  const parentStamp = "refs/gates/full/" + treeOf(repo, parent);
+  const parentBase = gatedFrom === "whole" ? base : shortBase;
+  assert.ok(gateStamp.write(repo, parentStamp, "HEAD", { base: parentBase }), "no parent stamp written");
+  put(repo, "parentodo-ios/Parentodo/Sources/Models/OtherShift.swift", "other\n");
+  const head = commit(repo, "models delta");
+  return { repo, base, shortBase, parent, parentBase, parentStamp, head, tree: treeOf(repo, head) };
+}
+
+const shortParentLane = () => rangeDeltaLane();
+
+test("a delta falls back when the parent stamp's range does not reach the whole-range base", (t) => {
+  const { repo, base, shortBase, parent } = shortParentLane();
+  const plan = deltaPlan(repo, parent, "HEAD", "dev/build");
+  assert.equal(plan.error, undefined, plan.error);
+  assert.equal(plan.wholeGate, "full");
+  assert.match(plan.fallback || "", new RegExp("was gated from " + shortBase + ", which does not reach the whole-range base " + base));
+  assert.equal(plan.gate, "full");
+  assert.ok(plan.steps.some((row) => /run-functions-emulator-suite/.test(row)), "the fallback dropped the emulator row the whole range needs");
+  assert.deepEqual(plan.skipped, []);
+  assert.equal(plan.stampBase, base);
+});
+
+const deltaManifest = ({ base, parent, parentStamp, head, tree }) => ({
+  base: parent, head, tree, tier: "T3", gate: "full", track: "A", rows: [], checks: [], functionsTests: [], pins: [], quarantine: [],
+  delta: { parent, parentStamp, wholeGate: "full", fallback: null, base, head, tree, rows: [], skipped: [] },
+});
+
+test("admission refuses a delta whose parent stamp's range does not reach the whole-range base", (t) => {
+  const { repo, base, parent, parentStamp, head, tree } = shortParentLane();
+  const manifest = deltaManifest({ base, parent, parentStamp, head, tree });
+  const ref = recordStamp(repo, "full", base, manifest, [], "A", { delta: { parent, stamp: parentStamp } });
+  assert.equal(ref, "refs/gates/full/" + tree);
+  assert.equal(gatePassed(repo, "full", tree, base), false, "a delta whose parent was gated above the whole-range base landed");
+});
+
+test("admission refuses a delta whose named parent stamp is not a passing record", (t) => {
+  const repo = repoWithLane(["functions/src/change.js"], GATE);
+  git(repo, "checkout", "-q", "lane");
+  const base = git(repo, "rev-parse", "dev/build");
+  put(repo, "docs/note.md", "a note\n");
+  const head = commit(repo, "delta");
+  const tree = treeOf(repo, head);
+  const parent = git(repo, "rev-parse", "HEAD^");
+  const parentStamp = "refs/gates/full/" + treeOf(repo, parent);
+  const manifest = deltaManifest({ base, parent, parentStamp, head, tree });
+  assert.equal(recordStamp(repo, "full", base, manifest, [], "A", { delta: { parent, stamp: parentStamp } }), "refs/gates/full/" + tree);
+  assert.equal(gatePassed(repo, "full", tree, base), false, "a delta with no parent record landed");
+});
+
+test("admission accepts a full delta whose parent stamp covers the whole-range base", (t) => {
+  const { repo, base, parent, parentStamp, head, tree } = rangeDeltaLane("whole");
+  const manifest = deltaManifest({ base, parent, parentStamp, head, tree });
+  const ref = recordStamp(repo, "full", base, manifest, [], "A", { delta: { parent, stamp: parentStamp } });
+  assert.equal(ref, "refs/gates/full/" + tree);
+  assert.equal(gatePassed(repo, "full", tree, base), true);
+});
+
+test("a delta record is refused without the impact manifest that names the rows it ran", () => {
+  const repo = repoWithLane(["functions/src/change.js"], GATE);
+  git(repo, "checkout", "-q", "lane");
+  const base = git(repo, "rev-parse", "dev/build");
+  assert.throws(
+    () => recordStamp(repo, "full", base, null, [], "A", { delta: { parent: base, stamp: "refs/gates/full/" + "0".repeat(40) } }),
+    /impact manifest/,
+    "a product delta record was written with no manifest",
+  );
+});
+
+test("a grafts file refuses the delta plan", (t) => {
+  const { repo, parent } = gatedLane(t);
+  const base = git(repo, "rev-parse", "dev/build");
+  const graft = path.join(repo, ".git", "info", "grafts");
+  fs.mkdirSync(path.dirname(graft), { recursive: true });
+  fs.writeFileSync(graft, base + " " + parent + "\n");
+  const plan = deltaPlan(repo, parent, "HEAD", "dev/build");
+  assert.match(plan.error || "", /rewrites commit parents, so the gate cannot trust ancestry/);
 });

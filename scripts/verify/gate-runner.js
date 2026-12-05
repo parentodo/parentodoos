@@ -36,8 +36,19 @@ const rowEnv = (env, configHome) => {
 };
 
 function sh(cwd, cmd, args, env = process.env) {
-  const r = spawnSync(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(cmd, args, { cwd, env: { ...env, GIT_NO_REPLACE_OBJECTS: "1" }, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return r.status === 0 ? r.stdout.trim() : null;
+}
+
+// The gate's changed-path read runs git itself (changed-paths.js), so the switch is set for the synchronous call.
+function changedForGate(root, base, head) {
+  const saved = process.env.GIT_NO_REPLACE_OBJECTS;
+  process.env.GIT_NO_REPLACE_OBJECTS = "1";
+  try {
+    return changedPaths({ root, from: base + ".." + head });
+  } finally {
+    if (saved === undefined) delete process.env.GIT_NO_REPLACE_OBJECTS; else process.env.GIT_NO_REPLACE_OBJECTS = saved;
+  }
 }
 
 // The quarantine entries active on this run, from the tree under check. Throws on a malformed registry.
@@ -94,12 +105,13 @@ function parsePlan(text) {
 // HEAD's tree at the start. clean: no uncommitted change. unchanged(): HEAD still has that tree and no tracked file
 // differs from it; the tier stamp is written only then.
 function headTree(cwd, env = process.env) {
-  const tree = sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env);
+  const safe = { ...env, GIT_NO_REPLACE_OBJECTS: "1" };
+  const tree = sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], safe);
   const holds = (untracked) => {
-    const changes = treeChanges(cwd, env, { untracked });
+    const changes = treeChanges(cwd, safe, { untracked });
     return changes !== null && changes.length === 0;
   };
-  const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && holds("no");
+  const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], safe) === tree && holds("no");
   return { tree, unchanged, clean: holds("normal") };
 }
 
@@ -250,7 +262,7 @@ async function main(argv) {
   nightlyStatus();
   const cwd = sh(process.cwd(), "git", ["rev-parse", "--show-toplevel"]);
   const mergeGate = (...args) => {
-    const r = spawnSync("node", [path.join(__dirname, "merge-gate.js"), ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+    const r = spawnSync("node", [path.join(__dirname, "merge-gate.js"), ...args], { cwd, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" }, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
     return r.status === 0 ? r.stdout.trim() : null;
   };
   const planText = deltaParent ? mergeGate("--delta-plan", deltaParent, "--base", base) : mergeGate("--plan", base);
@@ -265,7 +277,6 @@ async function main(argv) {
     if (plan.delta) {
       if (!plan.delta.parent || !plan.delta.parentStamp || !plan.base || !plan.delta.wholeGate) throw new Error("merge-gate.js --delta-plan printed no DELTA-PARENT, DELTA-STAMP, BASE or DELTA-WHOLE-GATE line, so the delta cannot be recorded");
       plan.delta.base = plan.base;
-      plan.delta.stampBase = plan.delta.fallback ? plan.delta.base : plan.delta.parent;
     }
     const trackProblem = planTrackProblem(plan);
     if (trackProblem) {
@@ -330,28 +341,29 @@ async function main(argv) {
     console.error("run-merge-gate: the quarantine registry could not be read (" + String(error.message).split("\n")[0] + "); no tier record was written. Fix: repair scripts/verify/flaky-quarantine.txt, then rerun.");
     return 1;
   }
-  const recordedBase = plan.delta ? plan.delta.stampBase : plan.base;
+  const recordedBase = plan.delta ? plan.delta.base : plan.base;
+  const manifestBase = plan.delta && !plan.delta.fallback ? plan.delta.parent : recordedBase;
   try {
     const headSha = sh(cwd, "git", ["rev-parse", "HEAD"]);
-    const changed = plan.delta ? changedPaths({ root: cwd, from: recordedBase + ".." + headSha }) : undefined;
-    manifest = impact.build({ root: cwd, base: recordedBase, head: headSha, tree: sh(cwd, "git", ["rev-parse", "HEAD^{tree}"]), tier: plan.tier, gate: plan.gate, track: plan.track || "A", rows: plan.steps, delta: plan.delta || undefined, changed }).manifest;
+    const changed = changedForGate(cwd, manifestBase, headSha);
+    manifest = impact.build({ root: cwd, base: manifestBase, head: headSha, tree: sh(cwd, "git", ["rev-parse", "HEAD^{tree}"]), tier: plan.tier, gate: plan.gate, track: plan.track || "A", rows: plan.steps, delta: plan.delta || undefined, changed }).manifest;
   } catch (error) {
     console.error("run-merge-gate: warning: the impact manifest could not be built (" + String(error.message).split("\n")[0] + "); the tier record has no impact line.");
   }
-  // A harness record is defined by its manifest; a product record still stands without one. Traced by review: a cheap
-  // unit cannot reach main here without a full gate run, so this branch has no driven test.
-  if (plan.gate === "harness" && !manifest) {
-    console.error("run-merge-gate: the harness gate's record needs the impact manifest, and it could not be built; no tier record was written. Fix: repair scripts/verify/lib/impact-manifest.js, then rerun.");
+  // A harness record and a delta record are defined by their manifest: the delta record's tag carries that evidence so
+  // a reviewer on another Mac reads what it skipped. A product record that is not a delta still stands without one.
+  if ((plan.gate === "harness" || (plan.delta && !plan.delta.fallback)) && !manifest) {
+    console.error("run-merge-gate: the " + (plan.delta && !plan.delta.fallback ? "delta" : "harness") + " record needs the impact manifest, and it could not be built; no tier record was written. Fix: repair scripts/verify/lib/impact-manifest.js, then rerun.");
     return 1;
   }
   if (skipped !== undefined) console.log("run-merge-gate: skipped " + (skipped.length ? skipped.join(",") : "none"));
-  const deltaMeta = plan.delta ? { delta: { parent: plan.delta.parent, stamp: plan.delta.parentStamp } } : undefined;
+  const deltaMeta = plan.delta ? (plan.delta.fallback ? undefined : { delta: { parent: plan.delta.parent, stamp: plan.delta.parentStamp } }) : undefined;
   const ref = recordStamp(cwd, plan.gate, recordedBase, manifest, skipped, plan.track, deltaMeta);
   console.log("run-merge-gate: recorded " + ref + (manifest ? " (impact " + impact.digest(manifest) + ")" : ""));
   if (argv.includes("--record-out")) fs.writeFileSync(argv[argv.indexOf("--record-out") + 1], ref + "\n");
   return 0;
 }
 
-module.exports = { planTrackProblem, parsePlan, headTree, runRows };
+module.exports = { planTrackProblem, parsePlan, headTree, changedForGate, runRows };
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code));
