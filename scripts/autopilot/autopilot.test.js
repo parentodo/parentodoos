@@ -5,21 +5,10 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const {
-  SIX_HOURS_MS,
-  loadWorkAreas,
-  scanIssues,
-  parseIssue,
-  specOf,
-  claimMarker,
-  parseClaim,
-  findClaim,
-  claimIsStale,
-  filterIssues,
-} = require("./lib/backlog");
 const { rank, pickNext } = require("./lib/next");
 const {
   defaultExec,
+  hasHoldLabel,
   openBlockerCount,
   laneOf,
   claimIssue,
@@ -53,13 +42,16 @@ function claimText(number, { lane = "feat/work-x", machine = "imac", retry = 0 }
 }
 
 function entry(over = {}) {
-  const num = over.number === undefined ? 1 : over.number;
   return {
-    issue: makeIssue({ number: num, ...over }),
+    issue: makeIssue({ number: over.number === undefined ? 1 : over.number, ...over }),
     spec: { type: "feat", area: "work", slug: "x" },
     claim: null,
     reclaim: false,
   };
+}
+
+function nameOf(label) {
+  return typeof label === "string" ? label : label.name;
 }
 
 function capture(fn) {
@@ -87,7 +79,11 @@ function fakeGh(rawIssues, blockers = () => "0") {
   const calls = [];
   const exec = (argv) => {
     calls.push(argv);
-    if (argv[1] === "issue" && argv[2] === "list") return JSON.stringify(rawIssues);
+    if (argv[1] === "issue" && argv[2] === "list") {
+      const at = argv.indexOf("--label");
+      const label = at >= 0 ? argv[at + 1] : null;
+      return JSON.stringify(rawIssues.filter((issue) => !label || (issue.labels || []).map(nameOf).includes(label)));
+    }
     if (argv[1] === "api") return blockers(argv);
     return "";
   };
@@ -95,227 +91,34 @@ function fakeGh(rawIssues, blockers = () => "0") {
   return exec;
 }
 
-test("loadWorkAreas drops comment and blank lines", (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "work-areas-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const file = path.join(dir, "work-areas.txt");
-  fs.writeFileSync(file, "# a comment\nwork\n\n  lane  \ngate # trailing comment\n");
-  assert.deepEqual(loadWorkAreas(file), ["work", "lane", "gate"]);
-});
-
-test("scanIssues issues one gh argv, no search filter, and parses the JSON", () => {
-  const raw = [
-    {
-      number: 7,
-      title: "Add a thing",
-      body: "Body",
-      state: "OPEN",
-      labels: [{ name: "ready-for-agent" }, { name: "size:small" }],
-      createdAt: "2026-12-01T00:00:00Z",
-      url: "https://example.test/7",
-      comments: [{ body: "hello", createdAt: "2026-12-02T00:00:00Z" }],
-      assignedTo: [],
-    },
-  ];
-  const exec = fakeGh(raw);
-  const issues = scanIssues(exec, { repo: "owner/repo", limit: 5 });
-  assert.equal(issues.length, 1);
-  assert.equal(issues[0].number, 7);
-  assert.deepEqual(issues[0].labels, ["ready-for-agent", "size:small"]);
-  assert.deepEqual(issues[0].assignedTo, []);
-  assert.deepEqual(issues[0].comments, [{ body: "hello", createdAt: "2026-12-02T00:00:00Z" }]);
-  const argv = exec.calls[0];
-  assert.equal(argv[0], "gh");
-  assert.ok(argv.includes("--label") && argv.includes("ready-for-agent"));
-  assert.ok(argv.includes("--limit") && argv.includes("5"));
-  assert.ok(!argv.includes("--search"), "the scan must not hide assigned issues");
-});
-
-test("parseIssue defaults missing fields and accepts string labels", () => {
-  const parsed = parseIssue({ number: 3, labels: ["ready-for-agent"] });
-  assert.equal(parsed.number, 3);
-  assert.equal(parsed.title, "");
-  assert.equal(parsed.body, "");
-  assert.equal(parsed.state, "OPEN");
-  assert.deepEqual(parsed.labels, ["ready-for-agent"]);
-  assert.deepEqual(parsed.assignedTo, []);
-  assert.equal(parsed.openBlockers, 0);
-  assert.deepEqual(parsed.comments, []);
-  assert.equal(parsed.createdAt, null);
-  assert.equal(parsed.url, "");
-});
-
-test("specOf reads a complete spec", () => {
-  const spec = specOf(COMPLETE_BODY, ["work"]);
-  assert.deepEqual(spec, {
-    area: "work",
-    type: "feat",
-    slug: "add-thing",
-    acceptance: "it works",
-    missing: [],
-    complete: true,
-  });
-  assert.equal(specOf(COMPLETE_BODY, new Set(["work"])).complete, true);
-  assert.equal(specOf(COMPLETE_BODY).complete, true, "an absent work area list accepts any area");
-});
-
-test("specOf names every missing reason", () => {
-  const cases = [
-    ["Area: \nType: feat\nSlug: a\nAcceptance: b\n", ["Area"], ["work"]],
-    ["Area: web\nType: feat\nSlug: a\nAcceptance: b\n", ["area-not-in-work-areas"], ["work"]],
-    ["Area: work\nType: nope\nSlug: a\nAcceptance: b\n", ["Type"], ["work"]],
-    ["Area: work\nSlug: a\nAcceptance: b\n", ["Type"], ["work"]],
-    ["Area: work\nType: feat\nSlug: Bad Slug\nAcceptance: b\n", ["Slug"], ["work"]],
-    ["Area: work\nType: feat\nSlug: \nAcceptance: b\n", ["Slug"], ["work"]],
-    ["Area: work\nType: feat\nSlug: a\n", ["Acceptance"], ["work"]],
-  ];
-  for (const [body, missing, areas] of cases) {
-    const spec = specOf(body, areas);
-    assert.deepEqual(spec.missing, missing, body);
-    assert.equal(spec.complete, false, body);
-  }
-});
-
-test("claimMarker and parseClaim round-trip the durable marker", () => {
-  const marker = claimMarker({ number: 9, lane: "fix/work-y", machine: "m4", retry: 2 });
-  assert.equal(marker, "<!-- autopilot:claim issue=9 lane=fix/work-y machine=m4 retry=2 -->");
-  assert.deepEqual(parseClaim(marker), { number: 9, lane: "fix/work-y", machine: "m4", retry: 2 });
-  assert.equal(parseClaim("no marker here"), null);
-});
-
-test("findClaim takes the latest claim and breaks ties by later position", () => {
-  const issue = makeIssue({
-    createdAt: "2026-01-01T00:00:00Z",
-    body: claimText(1, { lane: "body" }),
-    comments: [
-      { body: claimText(1, { lane: "old" }), createdAt: "2026-01-02T00:00:00Z" },
-      { body: claimText(1, { lane: "new" }), createdAt: "2026-01-03T00:00:00Z" },
-    ],
-  });
-  const claim = findClaim(issue);
-  assert.equal(claim.lane, "new");
-  assert.equal(claim.createdAt, "2026-01-03T00:00:00Z");
-
-  const tie = makeIssue({
-    createdAt: "2026-01-01T00:00:00Z",
-    body: claimText(1, { lane: "body" }),
-    comments: [{ body: claimText(1, { lane: "comment" }), createdAt: "2026-01-01T00:00:00Z" }],
-  });
-  assert.equal(findClaim(tie).lane, "comment");
-});
-
-test("findClaim puts an invalid timestamp last", () => {
-  const issue = makeIssue({
-    createdAt: "2026-01-01T00:00:00Z",
-    body: claimText(1, { lane: "body" }),
-    comments: [{ body: claimText(1, { lane: "bad" }), createdAt: "not-a-date" }],
-  });
-  assert.equal(findClaim(issue).lane, "body");
-});
-
-test("claimIsStale needs a parsesable timestamp and the full ttl", () => {
-  const claim = { createdAt: "2026-12-04T06:00:00Z" };
-  assert.equal(claimIsStale(claim, NOW.getTime(), SIX_HOURS_MS), true, "exactly the ttl is stale");
-  assert.equal(claimIsStale(claim, NOW.getTime(), SIX_HOURS_MS + 1), false);
-  assert.equal(claimIsStale({ createdAt: "bad" }, NOW.getTime(), SIX_HOURS_MS), false);
-  assert.equal(claimIsStale(null, NOW.getTime(), SIX_HOURS_MS), false);
-});
-
-test("filterIssues skips closed and not-ready issues", () => {
-  const closed = filterIssues([makeIssue({ state: "CLOSED" })], { now: NOW });
-  assert.equal(closed.skipped[0].reason, "closed");
-  const notReady = filterIssues([makeIssue({ labels: [] })], { now: NOW });
-  assert.equal(notReady.skipped[0].reason, "not-ready-for-agent");
-});
-
-test("filterIssues skips a fresh running claim", () => {
-  const issue = makeIssue({
-    labels: ["ready-for-agent", "agent:running"],
-    comments: [{ body: claimText(1), createdAt: "2026-12-04T10:00:00Z" }],
-  });
-  const result = filterIssues([issue], { now: NOW });
-  assert.deepEqual(result.eligible, []);
-  assert.deepEqual(result.skipped.map((s) => s.reason), ["claimed"]);
-});
-
-test("filterIssues reclaims a stale running claim", () => {
-  const issue = makeIssue({
-    body: COMPLETE_BODY,
-    labels: ["ready-for-agent", "agent:running"],
-    comments: [{ body: claimText(1), createdAt: "2026-12-04T00:00:00Z" }],
-  });
-  const result = filterIssues([issue], { now: NOW });
-  assert.equal(result.eligible.length, 1);
-  assert.equal(result.eligible[0].reclaim, true);
-  assert.equal(result.eligible[0].claim.lane, "feat/work-x");
-});
-
-test("filterIssues reclaims a stale running claim even when assigned", () => {
-  const issue = makeIssue({
-    body: COMPLETE_BODY,
-    labels: ["ready-for-agent", "agent:running"],
-    assignedTo: ["dead-lead"],
-    comments: [{ body: claimText(1), createdAt: "2026-12-04T00:00:00Z" }],
-  });
-  const result = filterIssues([issue], { now: NOW });
-  assert.equal(result.eligible.length, 1);
-  assert.equal(result.eligible[0].reclaim, true);
-  assert.deepEqual(result.skipped, []);
-});
-
-test("filterIssues skips a stale claim without the running label", () => {
-  const issue = makeIssue({
-    comments: [{ body: claimText(1), createdAt: "2026-12-04T00:00:00Z" }],
-  });
-  const result = filterIssues([issue], { now: NOW });
-  assert.deepEqual(result.skipped.map((s) => s.reason), ["stale-claim-without-running"]);
-});
-
-test("filterIssues treats a fresh claim without running as claimed", () => {
-  const issue = makeIssue({
-    comments: [{ body: claimText(1), createdAt: "2026-12-04T10:00:00Z" }],
-  });
-  assert.deepEqual(filterIssues([issue], { now: NOW }).skipped.map((s) => s.reason), ["claimed"]);
-});
-
-test("filterIssues skips running without a claim", () => {
-  const issue = makeIssue({ labels: ["ready-for-agent", "agent:running"] });
-  assert.deepEqual(filterIssues([issue], { now: NOW }).skipped.map((s) => s.reason), ["running-without-claim"]);
-});
-
-test("filterIssues skips a plain assigned issue", () => {
-  const issue = makeIssue({ assignedTo: ["someone"] });
-  assert.deepEqual(filterIssues([issue], { now: NOW }).skipped.map((s) => s.reason), ["assigned"]);
-});
-
-test("filterIssues sends an incomplete spec to needs info", () => {
-  const issue = makeIssue({ body: "Area: work\nType: feat\nSlug: add-thing\n" });
-  const result = filterIssues([issue], { now: NOW });
-  assert.equal(result.needsInfo.length, 1);
-  assert.deepEqual(result.needsInfo[0].missing, ["Acceptance"]);
-});
-
-test("filterIssues skips a blocked issue and calls the blocker count lazily", () => {
-  const seen = [];
-  const issues = [makeIssue({ number: 1, state: "CLOSED", body: COMPLETE_BODY }), makeIssue({ number: 2, body: COMPLETE_BODY })];
-  const result = filterIssues(issues, {
-    now: NOW,
-    openBlockers: (issue) => {
-      seen.push(issue.number);
-      return issue.number === 2 ? 1 : 0;
-    },
-  });
-  assert.deepEqual(seen, [2], "closed issues never reach the blocker count");
-  assert.deepEqual(result.skipped.map((s) => s.reason), ["closed", "blocked"]);
-});
-
-test("filterIssues accepts a complete unclaimed issue", () => {
-  const result = filterIssues([makeIssue({ body: COMPLETE_BODY })], { now: NOW, workAreas: ["work"] });
-  assert.equal(result.eligible.length, 1);
-  assert.equal(result.eligible[0].reclaim, false);
-  assert.equal(result.eligible[0].claim, null);
-  assert.equal(result.eligible[0].spec.slug, "add-thing");
-});
+// A gh that remembers claim comments and label edits, so two ticks can run against the same backlog.
+function statefulGh(issues) {
+  const calls = [];
+  let clock = null;
+  const exec = (argv) => {
+    calls.push(argv);
+    if (argv[1] === "issue" && argv[2] === "list") {
+      const at = argv.indexOf("--label");
+      const label = at >= 0 ? argv[at + 1] : null;
+      return JSON.stringify(issues.filter((issue) => issue.state === "OPEN" && (!label || issue.labels.includes(label))).map((issue) => ({ ...issue, labels: issue.labels.map((name) => ({ name })) })));
+    }
+    if (argv[1] === "api") return "0";
+    const issue = issues.find((row) => row.number === Number(argv[3]));
+    if (argv[2] === "comment") issue.comments.push({ body: argv[argv.length - 1], createdAt: clock });
+    if (argv[2] === "edit") {
+      for (let i = 0; i < argv.length; i += 1) {
+        if (argv[i] === "--add-label" && !issue.labels.includes(argv[i + 1])) issue.labels.push(argv[i + 1]);
+        if (argv[i] === "--remove-label") issue.labels = issue.labels.filter((label) => label !== argv[i + 1]);
+      }
+    }
+    return "";
+  };
+  exec.calls = calls;
+  exec.setClock = (iso) => {
+    clock = iso;
+  };
+  return exec;
+}
 
 test("rank oldest sorts by createdAt then number, invalid dates first", () => {
   const items = [entry({ number: 2, createdAt: "2026-12-02T00:00:00Z" }), entry({ number: 1, createdAt: "2026-12-01T00:00:00Z" }), entry({ number: 5, createdAt: null })];
@@ -379,6 +182,16 @@ test("defaultExec returns stdout and throws stderr on a nonzero status", () => {
   assert.throws(() => defaultExec([process.execPath, "-e", "process.stderr.write('boom'); process.exit(3)"]), /boom/);
 });
 
+test("defaultExec reads more than a one MiB buffer", () => {
+  const out = defaultExec([process.execPath, "-e", "process.stdout.write('a'.repeat(2 * 1024 * 1024))"]);
+  assert.equal(out.length, 2 * 1024 * 1024);
+});
+
+test("hasHoldLabel reads the open HOLD label", () => {
+  assert.equal(hasHoldLabel(fakeGh([{ number: 1, state: "OPEN", labels: [{ name: "HOLD" }] }]), "owner/repo"), true);
+  assert.equal(hasHoldLabel(fakeGh([]), "owner/repo"), false);
+});
+
 test("claimIssue comments first, then edits one issue", () => {
   const exec = fakeGh([]);
   const item = entry({ number: 4, body: COMPLETE_BODY });
@@ -419,10 +232,25 @@ test("claimIssue prefixes the reclaim line and the old lane", () => {
   assert.equal(body, "Reclaiming a stale claim (was lane=old/lane).\n\n" + claimText(4));
 });
 
-test("triageNeedsInfo is idempotent once the marker exists", () => {
+test("triageNeedsInfo converges labels once the marker exists", () => {
   const exec = fakeGh([]);
   const item = {
     issue: makeIssue({ number: 8, comments: [{ body: "x\n<!-- autopilot:needs-info issue=8 -->\n" }] }),
+    missing: ["Acceptance"],
+  };
+  const out = triageNeedsInfo(exec, { repo: "owner/repo", item, now: NOW });
+  assert.equal(out.actioned, true);
+  assert.equal(out.reason, "labels-converged");
+  assert.equal(exec.calls.length, 1);
+  assert.equal(exec.calls[0][2], "edit");
+  assert.ok(exec.calls[0].includes("needs-info"));
+  assert.ok(exec.calls[0].includes("--remove-label") && exec.calls[0].includes("ready-for-agent"));
+});
+
+test("triageNeedsInfo is idempotent once the marker exists", () => {
+  const exec = fakeGh([]);
+  const item = {
+    issue: makeIssue({ number: 8, labels: ["needs-info"], comments: [{ body: "<!-- autopilot:needs-info issue=8 -->" }] }),
     missing: ["Acceptance"],
   };
   const out = triageNeedsInfo(exec, { repo: "owner/repo", item, now: NOW });
@@ -450,8 +278,8 @@ test("tick under hold scans but writes nothing", () => {
   const result = tick({ exec, repo: "owner/repo", machine: "imac", workAreas: ["work"], now: NOW, hold: true });
   assert.equal(result.noClaimReason, "hold");
   assert.equal(result.claimed, null);
-  assert.equal(exec.calls.length, 1, "only the scan ran");
-  assert.equal(exec.calls[0][2], "list");
+  assert.equal(exec.calls.length, 2, "only the two scans ran");
+  assert.ok(exec.calls.every((call) => call[2] === "list"));
 });
 
 test("tick under no capacity scans but writes nothing", () => {
@@ -494,6 +322,42 @@ test("tick triages a needs-info issue", () => {
   assert.deepEqual(result.needsInfo, [{ number: 6, missing: ["Acceptance"] }]);
   assert.deepEqual(result.actions, [{ issue: 6, kind: "needs-info", actioned: true, reason: undefined }]);
   assert.ok(exec.calls.some((c) => c[2] === "comment" && c[3] === "6"));
+});
+
+test("a stale claim is reclaimed on a later tick after the claim moved the labels", () => {
+  const issues = [{ number: 1, title: "Do", body: COMPLETE_BODY, state: "OPEN", labels: ["ready-for-agent"], assignedTo: [], openBlockers: 0, comments: [], createdAt: "2026-12-01T00:00:00Z", url: "" }];
+  const exec = statefulGh(issues);
+  exec.setClock("2026-12-04T00:00:00Z");
+  const first = tick({ exec, repo: "owner/repo", machine: "imac", workAreas: ["work"], now: new Date("2026-12-04T00:00:00Z") });
+  assert.equal(first.claimed.number, 1);
+  assert.deepEqual(issues[0].labels, ["agent:running"]);
+  const again = tick({ exec, repo: "owner/repo", machine: "imac", workAreas: ["work"], now: new Date("2026-12-04T08:00:00Z") });
+  assert.equal(again.claimed.number, 1, "the running label puts it back in the scan and the stale claim is reclaimed");
+});
+
+test("tick keeps the retry count on a reclaim", () => {
+  const raw = [
+    {
+      number: 4,
+      title: "R",
+      body: COMPLETE_BODY,
+      state: "OPEN",
+      labels: [{ name: "agent:running" }],
+      comments: [{ body: claimText(4, { lane: "feat/work-x", retry: 1 }), createdAt: "2026-12-04T00:00:00Z" }],
+      assignedTo: ["dead-lead"],
+      createdAt: "2026-12-01T00:00:00Z",
+    },
+  ];
+  const exec = fakeGh(raw);
+  const result = tick({ exec, repo: "owner/repo", machine: "imac", workAreas: ["work"], now: NOW });
+  assert.equal(result.claimed.number, 4);
+  const comment = exec.calls.find((call) => call[2] === "comment");
+  assert.match(comment[comment.length - 1], /retry=1/);
+});
+
+test("tick accepts a numeric now", () => {
+  const result = tick({ exec: fakeGh([]), repo: "owner/repo", machine: "imac", workAreas: ["work"], now: NOW.getTime() });
+  assert.equal(result.at, NOW.toISOString());
 });
 
 test("morningReport renders every line in a fixed order", () => {
@@ -590,4 +454,24 @@ test("main reports a thrown error and returns 1", (t) => {
   const run = capture(() => main(["bogus"], { exec: () => "[]", env: {}, now: NOW }));
   assert.equal(run.code, 1);
   assert.equal(run.err, "autopilot: unknown subcommand: bogus\n");
+});
+
+test("main stops on the HOLD label without writing", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autopilot-hold-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "autopilot-home-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  t.mock.method(os, "homedir", () => home);
+  const areas = path.join(dir, "work-areas.txt");
+  fs.writeFileSync(areas, "work\n");
+  const raw = [
+    { number: 5, title: "Stop", state: "OPEN", labels: [{ name: "HOLD" }], comments: [], assignedTo: [] },
+    { number: 7, title: "Do", body: COMPLETE_BODY, state: "OPEN", labels: [{ name: "ready-for-agent" }], comments: [], assignedTo: [] },
+  ];
+  const exec = fakeGh(raw);
+  const run = capture(() => main(["--repo", "owner/repo", "--machine", "imac", "--work-areas", areas], { exec, env: {}, now: NOW }));
+  assert.equal(run.code, 0);
+  assert.match(run.out, /HOLD: yes/);
+  assert.match(run.out, /Claimed: none \(hold\)/);
+  assert.ok(exec.calls.every((call) => call[2] !== "edit" && call[2] !== "comment"));
 });

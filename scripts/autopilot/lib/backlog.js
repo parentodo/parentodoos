@@ -14,9 +14,21 @@ function loadWorkAreas(file) {
     .filter(Boolean);
 }
 
+function listArgv(repo, label, limit) {
+  return ["gh","issue","list","--repo",repo,"--state","open","--label",label,"--json","number,title,body,state,labels,createdAt,url,comments,assignees","--jq","map({number,title,body,state,labels:[.labels[].name],createdAt,url,comments:[.comments[]|{body,createdAt}],assignedTo:[.assignees[].login]})","--limit",String(limit)];
+}
+
 function scanIssues(exec, { repo, limit = 100 }) {
-  const argv = ["gh","issue","list","--repo",repo,"--state","open","--label","ready-for-agent","--json","number,title,body,state,labels,createdAt,url,comments,assignees","--jq","map({number,title,body,state,labels:[.labels[].name],createdAt,url,comments:[.comments[]|{body,createdAt}],assignedTo:[.assignees[].login]})","--limit",String(limit)];
-  return JSON.parse(exec(argv)).map(parseIssue);
+  // A claim removes ready-for-agent, so a running issue leaves the ready list; scan both or a stale claim could never
+  // come back into view to be reclaimed.
+  const byNumber = new Map();
+  for (const label of ["ready-for-agent", "agent:running"]) {
+    for (const raw of JSON.parse(exec(listArgv(repo, label, limit)))) {
+      const issue = parseIssue(raw);
+      if (!byNumber.has(issue.number)) byNumber.set(issue.number, issue);
+    }
+  }
+  return [...byNumber.values()];
 }
 
 function parseIssue(raw) {
@@ -35,6 +47,20 @@ function parseIssue(raw) {
   };
 }
 
+function unfenced(body) {
+  let fenced = false;
+  return String(body || "")
+    .split("\n")
+    .filter((line) => {
+      if (/^\s*```/.test(line)) {
+        fenced = !fenced;
+        return false;
+      }
+      return !fenced;
+    })
+    .join("\n");
+}
+
 function field(body, name) {
   const pattern = new RegExp(`^${name}:\\s*(.*)$`);
   let value = "";
@@ -45,11 +71,25 @@ function field(body, name) {
   return value;
 }
 
+function acceptanceBlock(body) {
+  const lines = String(body || "").split("\n");
+  const start = lines.findIndex((line) => line.trim() === "Acceptance:");
+  if (start < 0) return "";
+  const block = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i].trim();
+    if (/^[A-Za-z][\w -]*:\s*/.test(line) || /^#{1,6}\s/.test(line)) break;
+    if (line) block.push(line);
+  }
+  return block.join("\n");
+}
+
 function specOf(body, workAreas) {
-  const area = field(body, "Area");
-  const type = field(body, "Type");
-  const slug = field(body, "Slug");
-  const acceptance = field(body, "Acceptance");
+  const spec = unfenced(body);
+  const area = field(spec, "Area");
+  const type = field(spec, "Type");
+  const slug = field(spec, "Slug");
+  const acceptance = field(spec, "Acceptance") || acceptanceBlock(spec);
   const missing = [];
   if (!area) missing.push("Area");
   else if (workAreas && !(workAreas instanceof Set ? workAreas.has(area) : workAreas.includes(area))) missing.push("area-not-in-work-areas");
@@ -114,24 +154,25 @@ function filterIssues(issues, { workAreas, now = new Date(), claimTtlMs = SIX_HO
       result.skipped.push({ issue, reason: "closed" });
       continue;
     }
-    if (!issue.labels.includes("ready-for-agent")) {
-      result.skipped.push({ issue, reason: "not-ready-for-agent" });
-      continue;
-    }
     const claim = findClaim(issue);
     const running = issue.labels.includes("agent:running");
+    const ready = issue.labels.includes("ready-for-agent");
     let reclaim = false;
-    if (claim && running) {
+    if (claim) {
       if (!claimIsStale(claim, nowMs, claimTtlMs)) {
         result.skipped.push({ issue, reason: "claimed" });
         continue;
       }
+      if (!running && !ready) {
+        result.skipped.push({ issue, reason: "stale-claim-without-running" });
+        continue;
+      }
       reclaim = true;
-    } else if (claim && !running) {
-      result.skipped.push({ issue, reason: claimIsStale(claim, nowMs, claimTtlMs) ? "stale-claim-without-running" : "claimed" });
-      continue;
-    } else if (!claim && running) {
+    } else if (running) {
       result.skipped.push({ issue, reason: "running-without-claim" });
+      continue;
+    } else if (!ready) {
+      result.skipped.push({ issue, reason: "not-ready-for-agent" });
       continue;
     }
     if (!reclaim && issue.assignedTo.length > 0) {

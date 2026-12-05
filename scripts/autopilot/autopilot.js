@@ -8,12 +8,18 @@ const { SIX_HOURS_MS, loadWorkAreas, scanIssues, filterIssues, claimMarker } = r
 const { pickNext } = require("./lib/next");
 
 function defaultExec(argv) {
-  const result = spawnSync(argv[0], argv.slice(1), { encoding: "utf8" });
+  const result = spawnSync(argv[0], argv.slice(1), { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (result.status !== 0) {
     const stderr = (result.stderr || "").trim();
-    throw new Error(stderr || `exit ${result.status}`);
+    const cause = result.error ? result.error.code || result.error.message : `exit ${result.status}`;
+    throw new Error(stderr ? `${cause}: ${stderr}` : cause);
   }
   return result.stdout;
+}
+
+function hasHoldLabel(exec, repo) {
+  const argv = ["gh","issue","list","--repo",repo,"--state","open","--label","HOLD","--json","number","--limit","1"];
+  return JSON.parse(exec(argv)).length > 0;
 }
 
 function openBlockerCount(exec, { repo, number }) {
@@ -39,27 +45,32 @@ function claimIssue(exec, { repo, item, lane, machine, retry = 0 }) {
 function triageNeedsInfo(exec, { repo, item }) {
   const number = item.issue.number;
   const marker = `<!-- autopilot:needs-info issue=${number} -->`;
-  if ((item.issue.comments || []).some((comment) => (comment.body || "").includes(marker))) {
-    return { actioned: false, reason: "already-triaged", actions: [] };
+  const triaged = (item.issue.comments || []).some((comment) => (comment.body || "").includes(marker));
+  const edit = ["gh","issue","edit",String(number),"--repo",repo,"--add-label","needs-info"];
+  if (item.issue.labels.includes("ready-for-agent")) edit.push("--remove-label","ready-for-agent");
+  const labelsConverged = item.issue.labels.includes("needs-info") && !item.issue.labels.includes("ready-for-agent");
+  if (triaged) {
+    if (labelsConverged) return { actioned: false, reason: "already-triaged", actions: [] };
+    exec(edit);
+    return { actioned: true, reason: "labels-converged", actions: [{ kind: "edit" }] };
   }
   const body = `Autopilot cannot start: the issue spec is incomplete.\n\nMissing: ${item.missing.join(", ")}\n\n${marker}`;
   exec(["gh","issue","comment",String(number),"--repo",repo,"--body",body]);
-  const edit = ["gh","issue","edit",String(number),"--repo",repo,"--add-label","needs-info"];
-  if (item.issue.labels.includes("ready-for-agent")) edit.push("--remove-label","ready-for-agent");
   exec(edit);
   return { actioned: true, actions: [{ kind: "comment" }, { kind: "edit" }] };
 }
 
 function tick({ exec, repo, machine, workAreas, now = new Date(), order = "oldest", claimTtlMs = SIX_HOURS_MS, hold = false, capacity = true, dryRun = false, limit = 100 }) {
+  const at = now instanceof Date ? now : new Date(now);
   const issues = scanIssues(exec, { repo, limit });
   const filtered = filterIssues(issues, {
     workAreas,
-    now,
+    now: at,
     claimTtlMs,
     openBlockers: (issue) => openBlockerCount(exec, { repo, number: issue.number }),
   });
   const result = {
-    at: now.toISOString(),
+    at: at.toISOString(),
     repo,
     machine,
     hold,
@@ -98,7 +109,7 @@ function tick({ exec, repo, machine, workAreas, now = new Date(), order = "oldes
     result.claimed = { number: choice.issue.number, title: choice.issue.title, lane, dryRun: true };
     return result;
   }
-  const out = claimIssue(exec, { repo, item: choice, lane, machine });
+  const out = claimIssue(exec, { repo, item: choice, lane, machine, retry: choice.claim ? choice.claim.retry : 0 });
   if (!out.claimed) {
     result.noClaimReason = out.reason;
     return result;
@@ -155,10 +166,11 @@ function main(argv, { exec = defaultExec, env = process.env, now = new Date() } 
     const machine = args["--machine"] || os.hostname();
     const order = args["--order"] || env.AUTOPILOT_ORDER || "oldest";
     const ttlHours = Number(args["--ttl-hours"] || env.AUTOPILOT_CLAIM_TTL || 6);
-    const workAreasPath = args["--work-areas"] || path.resolve(process.cwd(), "scripts/dev/work-areas.txt");
+    const workAreasPath = args["--work-areas"] || path.resolve(__dirname, "..", "..", "scripts/dev/work-areas.txt");
     let hold = Boolean(args["--hold"]) || truthy(env.AUTOPILOT_HOLD);
     if (args["--hold-file"] && fs.existsSync(args["--hold-file"])) hold = true;
     if (fs.existsSync(path.join(os.homedir(), ".claude/orchestrate/parentodo-autopilot/HOLD"))) hold = true;
+    if (!hold) hold = hasHoldLabel(exec, repo);
     const result = tick({
       exec,
       repo,
@@ -182,4 +194,4 @@ function main(argv, { exec = defaultExec, env = process.env, now = new Date() } 
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { defaultExec, openBlockerCount, laneOf, claimIssue, triageNeedsInfo, tick, morningReport, main };
+module.exports = { defaultExec, hasHoldLabel, openBlockerCount, laneOf, claimIssue, triageNeedsInfo, tick, morningReport, main };
