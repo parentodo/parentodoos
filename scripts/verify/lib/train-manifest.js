@@ -28,6 +28,7 @@ process.env.GIT_NO_REPLACE_OBJECTS = "1";
 
 const gateStamp = require("./gate-stamp.js");
 const { changedPaths } = require("./changed-paths.js");
+const { approval, fullShaAncestor } = require("./train-receipt.js");
 const { cardId: sharedCardId } = require("../../autopilot/lib/verdict-card");
 const { COVERS } = require("../risk-tier.js");
 
@@ -40,16 +41,12 @@ const BASED_KINDS = new Set(["t0", "t1", "t2", "harness"]);
 const BASE_FILE = "parentodo-train-base";
 const REVIEW_FILE = "parentodo-train-review.json";
 
-// The reviewer shapes review-receipt.sh record accepts (scripts/review/lib/report-rules.sh).
-const AGENT_ID = /^agent:[a-z0-9][a-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]{5,}$/;
-const HUMAN_ID = /^human:[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const validIdentity = (id) => typeof id === "string" && (AGENT_ID.test(id) || HUMAN_ID.test(id));
-
 // A train touching one of these changes the gate, tiers, base, hooks or trust set, so its tip review is interrogate.
 const TRUST_PATH = [
   /^scripts\//, /^\.githooks\//, /^functions\/tools\//, /^parentodo-ios\/scripts\//,
   /^\.claude\//, /^\.agents\//, /(^|\/)(AGENTS|CLAUDE)\.md$/, /^(README|GLOSSARY)\.md$/,
   /^\.github\//, /^docs\/(policies|adr|agents)\//, /(^|\/)package(-lock)?\.json$/,
+  /(^|\/)(yarn\.lock|pnpm-lock\.yaml|npm-shrinkwrap\.json|Gemfile\.lock|Package\.resolved)$/,
   /^parentodo-ios\/project\.yml$/, /^Makefile$/,
 ];
 const isTrustPath = (rel) => TRUST_PATH.some((re) => re.test(rel));
@@ -137,7 +134,12 @@ function recordedBase(cwd) {
 // train started before this record falls back to the merge base, and once landed walks back over its lane merges.
 function baseSha(cwd, branch) {
   const recorded = recordedBase(cwd);
-  if (recorded) return recorded;
+  if (recorded) {
+    if (!fullShaAncestor(cwd, recorded, git(cwd, ["rev-parse", "HEAD"]))) {
+      fail("the recorded base " + recorded + " is not an ancestor of HEAD, so the base record is stale. Fix: rebuild the train from its base.", 2);
+    }
+    return recorded;
+  }
   const result = run(cwd, "git", ["merge-base", branch, baseRef(cwd)]);
   if (result.status !== 0) fail("cannot find the merge base of " + branch + " and dev/build", 2);
   const mergeBase = result.stdout.trim();
@@ -151,96 +153,6 @@ function baseSha(cwd, branch) {
     commit = parent;
   }
   return base;
-}
-
-function commonDir(cwd) {
-  const result = run(cwd, "git", ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  if (result.status !== 0) throw new Error("cannot find the git common dir");
-  const out = result.stdout.trim();
-  return path.isAbsolute(out) ? out : path.resolve(cwd, out);
-}
-
-function receiptsDir(cwd) {
-  return process.env.PARENTODO_REVIEW_RECEIPTS_DIR || path.join(commonDir(cwd), "parentodo-review-receipts");
-}
-
-function readReceipt(file) {
-  let text;
-  try {
-    text = fs.readFileSync(file, "utf8");
-  } catch {
-    return null;
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    fail("malformed receipt JSON at " + file, 3);
-  }
-}
-
-function fullShaAncestor(cwd, ancestor, commit) {
-  if (!/^[0-9a-f]{40}$/.test(ancestor || "") || !/^[0-9a-f]{40}$/.test(commit || "")) return false;
-  return run(cwd, "git", ["merge-base", "--is-ancestor", ancestor, commit]).status === 0;
-}
-
-// A self receipt covers only what review-receipt.sh's self_eligible accepts: docs or tests, no policy path, no removed test.
-function selfEligible(cwd, from, to) {
-  const lib = path.resolve(__dirname, "../../review/lib/self-eligible.sh");
-  const splitCheck = path.resolve(__dirname, "../check-split-equivalence.js");
-  if (!fs.existsSync(lib)) return { ok: false, reason: "independent receipt is required: " + lib + " is missing" };
-  const script = 'source "$SELF_ELIGIBLE"; SPLIT_CHECK="$SELF_SPLIT"; if self_eligible "$1" "$2"; then exit 0; else printf "%s" "$SELF_REASON" >&2; exit 1; fi';
-  const result = spawnSync("bash", ["-c", script, "self-eligible", from, to], {
-    cwd,
-    env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1", SELF_ELIGIBLE: lib, SELF_SPLIT: splitCheck },
-    encoding: "utf8",
-  });
-  if (result.status === 0) return { ok: true };
-  const why = String(result.stderr || result.stdout || "").trim();
-  return { ok: false, reason: why || "not self-eligible" };
-}
-
-// The APPROVE receipt at sha, judged as review-receipt.sh verify does: it names this head and a reviewer, and a self
-// receipt covers only a docs-or-tests range (issue #167). An independent receipt is read first, so an independent
-// REQUEST_CHANGES is not bypassed by a self APPROVE; its range must start at or below the train base.
-function receiptProblem(cwd, receipt, file, sha, base, kind) {
-  if (receipt.verdict !== "APPROVE") return "the " + kind + " receipt at " + file + " is " + (receipt.verdict || "not APPROVE");
-  if (!/^[0-9a-f]{40}$/.test(receipt.headSha || "")) {
-    return "the " + kind + " receipt at " + file + " has no full headSha";
-  }
-  if (receipt.headSha !== sha) return "the " + kind + " receipt at " + file + " names head " + receipt.headSha + ", not " + sha;
-  if (typeof receipt.reviewer !== "string" || !receipt.reviewer.trim()) {
-    return "the " + kind + " receipt at " + file + " names no reviewer";
-  }
-  if (kind === "independent" && !validIdentity(receipt.reviewer)) {
-    return "the independent receipt at " + file + " names reviewer " + receipt.reviewer + ", not agent:<runtime>:<id> or human:<name>";
-  }
-  if (!fullShaAncestor(cwd, receipt.baseSha, sha) || !fullShaAncestor(cwd, receipt.baseSha, base)) {
-    return "the " + kind + " receipt base " + (receipt.baseSha || "(none)") + " does not reach from " + base + " to " + sha;
-  }
-  if (kind === "self") {
-    const eligible = selfEligible(cwd, receipt.baseSha, sha);
-    if (!eligible.ok) return "BLOCKED: independent review: " + eligible.reason;
-  }
-  return null;
-}
-
-function approval(cwd, sha, base) {
-  const independentFile = path.join(receiptsDir(cwd), sha + ".json");
-  const independent = readReceipt(independentFile);
-  if (independent && typeof independent === "object") {
-    const kind = independent.kind === "self" ? "self" : "independent";
-    const problem = receiptProblem(cwd, independent, independentFile, sha, base, kind);
-    if (problem) return { ok: false, reason: problem };
-    return { ok: true, path: independentFile, kind, data: independent };
-  }
-  const selfFile = path.join(receiptsDir(cwd), sha + ".self.json");
-  const selfReceipt = readReceipt(selfFile);
-  if (selfReceipt && typeof selfReceipt === "object") {
-    const problem = receiptProblem(cwd, selfReceipt, selfFile, sha, base, "self");
-    if (problem) return { ok: false, reason: problem };
-    return { ok: true, path: selfFile, kind: "self", data: selfReceipt };
-  }
-  return { ok: false, reason: "no receipt at " + sha + " (" + independentFile + " or " + selfFile + ")" };
 }
 
 // The gate kind the base's tier tool asks of the range. The tool comes from the base commit, so a lane cannot lower
@@ -316,8 +228,12 @@ function originTrainExists(cwd, branch) {
   return run(cwd, "git", ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + branch]).status === 0;
 }
 
+// A new top-level folder or lockfile is a trust path too: the policy names both, and pr-conditions treats them so.
 function touchesTrustPaths(cwd, base, head) {
-  return changedPaths({ root: cwd, from: base, to: head }).some(isTrustPath);
+  const changed = changedPaths({ root: cwd, from: base, to: head });
+  if (changed.some(isTrustPath)) return true;
+  const top = new Set((git(cwd, ["ls-tree", "--name-only", base]) || "").split("\n").filter(Boolean));
+  return changed.some((rel) => !top.has(rel.split("/")[0]));
 }
 
 function reviewRecordPath(cwd) {
@@ -358,7 +274,7 @@ function buildManifest(cwd) {
   let state = "collecting";
   if (lanes.length > 0 && covers(required, stamps)) {
     state = "gated";
-    if (receipt && receipt.verdict === "APPROVE" && reviewSatisfied(requiredReview.kind, recordedReview)) {
+    if (receipt && receipt.verdict === "APPROVE" && tip.kind !== "self" && reviewSatisfied(requiredReview.kind, recordedReview)) {
       state = "reviewed";
       if (originTrainExists(cwd, branch)) state = "landed";
     }
@@ -538,9 +454,14 @@ function main() {
         const [mergedArg] = rest;
         if (!mergedArg) fail("usage: --close <merged>", 2);
         const merged = resolveCommit(cwd, mergedArg);
-        const base = baseSha(cwd, trainBranch(cwd));
+        const branch = trainBranch(cwd);
+        const base = baseSha(cwd, branch);
+        const branchTip = git(cwd, ["rev-parse", "refs/heads/" + branch]);
         const parents = parentShas(cwd, merged);
         const trainTip = parents.length === 2 ? parents[1] : merged;
+        if (trainTip !== branchTip) {
+          fail("the merged commit " + merged + " lands " + trainTip + ", not this train's tip " + branchTip + ", so the merged tree is not this train's tree", 1);
+        }
         const t2 = git(cwd, ["rev-parse", trainTip + "^{tree}"]);
         const mergedTree = git(cwd, ["rev-parse", merged + "^{tree}"]);
         if (mergedTree !== t2) {
@@ -552,6 +473,13 @@ function main() {
         }
         const receipt = approval(cwd, trainTip, base);
         if (!receipt.ok) fail("the merged train tip " + trainTip + " is not reviewed: " + receipt.reason, 1);
+        if (receipt.kind === "self") fail("the merged train tip " + trainTip + " carries only a self receipt, and the train tip needs an independent review", 1);
+        const requiredKind = touchesTrustPaths(cwd, base, trainTip) ? "interrogate" : "independent";
+        const recorded = readReviewRecord(cwd);
+        const recordedReview = recorded && recorded.head === trainTip ? { kind: recorded.kind, scope: recorded.scope } : null;
+        if (!reviewSatisfied(requiredKind, recordedReview)) {
+          fail("this train touches the trust paths, so its tip needs an interrogate review, but its review kind is " + ((recordedReview && recordedReview.kind) || "none"), 1);
+        }
         process.stdout.write(merged + "\n");
         return 0;
       }

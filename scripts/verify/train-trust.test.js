@@ -203,3 +203,122 @@ test("a train that touches no trust path reviews with one independent review", (
   assert.equal(done.status, 0, done.stderr);
   assert.match(f.train(wt, "status").stdout, /state=reviewed /);
 });
+
+// Pre-review finding: `git merge` honors a replace ref, so a decoy tree that adds scripts/decoy.sh could land while the
+// gate-row diff and the receipt judge the real lane head. train.sh now ignores replace refs for its own reads.
+test("#169: a replace ref on the lane head does not let git merge land a decoy tree", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "app", "parentodo-ios/Parentodo/Sources/A.swift", "struct A {}\n", { message: "feat: app" });
+  const wt = startTrain(f);
+  const idx = path.join(f.dir, "decoy.index");
+  const blob = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: f.repo, input: "evil\n", encoding: "utf8" }).stdout.trim();
+  const env = { ...process.env, GIT_INDEX_FILE: idx };
+  assert.equal(spawnSync("git", ["read-tree", one.head], { cwd: f.repo, env }).status, 0);
+  assert.equal(spawnSync("git", ["update-index", "--add", "--cacheinfo", "100644," + blob + ",scripts/decoy.sh"], { cwd: f.repo, env }).status, 0);
+  const decoyTree = spawnSync("git", ["write-tree"], { cwd: f.repo, env, encoding: "utf8" }).stdout.trim();
+  const decoy = git(f.repo, "commit-tree", decoyTree, "-p", one.base, "-m", "decoy");
+  git(f.repo, "replace", "-f", one.head, decoy);
+  const r = f.train(wt, "add", one.ref, "--issue", "42");
+  assert.equal(r.status, 0, r.stderr);
+  assert.notEqual(spawnSync("git", ["cat-file", "-e", "HEAD:scripts/decoy.sh"], { cwd: wt, encoding: "utf8" }).status, 0, "the decoy tree must not land");
+  git(f.repo, "replace", "-d", one.head);
+});
+
+// Pre-review finding: --close checked the merge's second parent but never bound it to this train, so another train's
+// merged PR "closed" this train.
+test("#174: close refuses a PR that lands another train", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const two = lane(f, "two", "docs/two.md", "two\n");
+  const wt1 = startTrain(f, "T1");
+  assert.equal(f.train(wt1, "add", one.ref, "--issue", "41").status, 0);
+  const wt2 = startTrain(f, "T2");
+  assert.equal(f.train(wt2, "add", two.ref, "--issue", "42").status, 0);
+  assert.equal(f.train(wt2, "gate").status, 0);
+  approve(f.repo, JSON.parse(f.train(wt2, "manifest").stdout).base.sha, git(wt2, "rev-parse", "HEAD"));
+  git(f.repo, "fetch", "-q", "origin");
+  git(f.repo, "checkout", "-q", "dev/build");
+  git(f.repo, "merge", "--no-ff", "-q", "integ/train-T2", "-m", "chore(train): land T2");
+  const landed = git(f.repo, "rev-parse", "HEAD");
+  git(f.repo, "push", "-q", "origin", "dev/build");
+  fs.writeFileSync(f.ghView, JSON.stringify({ state: "MERGED", mergeCommit: { oid: landed } }));
+  const r = f.train(wt1, "close", "--pr", "7");
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /tip|tree|train/i);
+});
+
+// Pre-review finding: a merge-scope receipt reviews a merge, not the lane's range, so it must not cover a lane that
+// merged dev/build into itself with unreviewed app code.
+test("#167: a merge-scope receipt does not review a lane", (t) => {
+  const f = fixture(t);
+  git(f.repo, "checkout", "-q", "-b", "feat/lane", "dev/build");
+  commit(f.repo, "parentodo-ios/Parentodo/Sources/A.swift", "struct A {}\n", "feat: app");
+  git(f.repo, "checkout", "-q", "dev/build");
+  const m = commit(f.repo, "docs/m.md", "m\n", "docs: m");
+  git(f.repo, "checkout", "-q", "feat/lane");
+  git(f.repo, "merge", "--no-ff", "-q", "-m", "merge dev/build", "dev/build");
+  const l = git(f.repo, "rev-parse", "HEAD");
+  git(f.repo, "checkout", "-q", "dev/build");
+  fs.mkdirSync(receiptsDir(f.repo), { recursive: true });
+  fs.writeFileSync(path.join(receiptsDir(f.repo), l + ".json"), JSON.stringify({ baseSha: m, headSha: l, scope: "merge", reviewer: "human:r", verdict: "APPROVE" }));
+  const r = f.train(f.repo, "start", "--id", "T1", "--base", "dev/build");
+  assert.equal(r.status, 0, r.stderr);
+  const wt = r.stdout.trim().split("\n").pop();
+  const add = f.train(wt, "add", "feat/lane", "--issue", "42");
+  assert.equal(add.status, 3, add.stderr);
+  assert.match(add.stderr, /scope|merge-only|full-range/i);
+});
+
+// Pre-review finding: the train tip must be an independent review, not a self receipt relabelled interrogate.
+test("a self tip receipt does not review the train tip", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n", { receipt: false });
+  approve(f.repo, one.base, one.head, { kind: "self" });
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  assert.equal(f.train(wt, "gate").status, 0);
+  approve(f.repo, JSON.parse(f.train(wt, "manifest").stdout).base.sha, git(wt, "rev-parse", "HEAD"), { kind: "self" });
+  const r = f.train(wt, "review");
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stderr, /self|independent/i);
+});
+
+// Pre-review finding: close did not enforce the review tier, so a trust-path train could close without the interrogate review.
+test("close refuses a trust-path train whose tip review is not interrogate", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "policy", "docs/adr/0006-train.md", "# adr\n");
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  assert.equal(f.train(wt, "gate").status, 0);
+  approve(f.repo, JSON.parse(f.train(wt, "manifest").stdout).base.sha, git(wt, "rev-parse", "HEAD"));
+  git(f.repo, "fetch", "-q", "origin");
+  git(f.repo, "checkout", "-q", "dev/build");
+  git(f.repo, "merge", "--no-ff", "-q", "integ/train-T1", "-m", "chore(train): land T1");
+  const landed = git(f.repo, "rev-parse", "HEAD");
+  git(f.repo, "push", "-q", "origin", "dev/build");
+  fs.writeFileSync(f.ghView, JSON.stringify({ state: "MERGED", mergeCommit: { oid: landed } }));
+  const r = f.train(wt, "close", "--pr", "7");
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /interrogate|trust/i);
+});
+
+// Pre-review finding: the trust matcher missed a brand-new top-level folder.
+test("a new top-level folder makes the train tip an interrogate review", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "area", "newarea/x.md", "x\n");
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  assert.equal(JSON.parse(f.train(wt, "manifest").stdout).review.required.kind, "interrogate");
+});
+
+// Pre-review finding: a grafts file forges ancestry, so no receipt ancestry can be trusted.
+test("a grafts file is refused because no receipt ancestry can be trusted", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const wt = startTrain(f);
+  fs.mkdirSync(path.join(f.repo, ".git", "info"), { recursive: true });
+  fs.writeFileSync(path.join(f.repo, ".git", "info", "grafts"), one.base + " " + one.head + "\n");
+  const r = f.train(wt, "add", one.ref, "--issue", "42");
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stderr, /grafts/i);
+});

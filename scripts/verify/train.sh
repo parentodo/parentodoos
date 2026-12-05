@@ -16,6 +16,9 @@
 # missing receipt, pending gate, already gated, unmerged PR); 4 a conflict returned to the lane; 1 a check failed
 # after acting.
 set -euo pipefail
+# Replace refs would let local state choose another ancestry, tree or stamp than the commit that lands, including the
+# tree a `git merge` checks out. No train command needs them, so ignore them for every read.
+export GIT_NO_REPLACE_OBJECTS=1
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 manifest_js="$here/lib/train-manifest.js"
@@ -211,7 +214,7 @@ cmd_review() {
     interrogate|independent) ;;
     *) echo "train: --kind is interrogate or independent, not '$kind'." >&2; exit 2 ;;
   esac
-  local state d0 tip path required rc=0
+  local state d0 tip path required tipkind rc=0
   state="$(node "$manifest_js" --json | json_field state)"
   case "$state" in
     gated|reviewed|landed) ;;
@@ -225,6 +228,12 @@ cmd_review() {
       printf 'train: no APPROVE receipt at %s. Fix: record one with:\n' "$tip"
       printf 'scripts/review/review-receipt.sh record --range %s..%s --reviewer <agent:<runtime>:<session>|human:<name>> --author <author id> --verdict APPROVE --report <review report> --evidence <lane report>\n' "$d0" "$tip"
     } >&2
+    exit 3
+  fi
+  # The train tip is an independent review of the integration; a lane self receipt cannot stand for it.
+  tipkind="$(node "$manifest_js" --json | json_field receipt.kind 2>/dev/null || true)"
+  if [ "$tipkind" = "self" ]; then
+    echo "train: the tip receipt is a self receipt, and the train tip needs an independent review. Fix: get an independent review receipt at the tip." >&2
     exit 3
   fi
   # A train that touches the gate, tier, base, hook or trust paths needs an interrogate-panel tip review, not one
@@ -334,16 +343,20 @@ cmd_drop() {
   hold drop
   [ $# -eq 1 ] && [ -n "$1" ] || usage
   require_clean
-  local needle="$1" raw merge issue tip rc=0
+  local needle="$1" raw merge issue label tip rc=0
   raw="$(node "$manifest_js" --json | pick_lane "$needle")" || rc=$?
   if [ "$rc" -ne 0 ] || [ -z "$raw" ]; then
-    echo "train: no lane matches '$needle' by issue number or head prefix. Fix: read 'train.sh manifest'." >&2
+    echo "train: no lane matches '$needle' by issue number, name or head prefix. Fix: read 'train.sh manifest'." >&2
     exit 2
   fi
   read -r merge _ issue <<<"$raw"
+  case "$issue" in
+    ''|*[!0-9]*) label="$issue" ;;
+    *) label="#$issue" ;;
+  esac
   tip="$(git rev-parse HEAD)"
   if [ "$merge" != "$tip" ]; then
-    echo "train: lane #$issue is not the last lane, and only the last lane can be dropped. Fix: drop lanes from the end, or rebuild the train." >&2
+    echo "train: lane $label is not the last lane, and only the last lane can be dropped. Fix: drop lanes from the end, or rebuild the train." >&2
     exit 2
   fi
   git reset --hard HEAD^1 >/dev/null

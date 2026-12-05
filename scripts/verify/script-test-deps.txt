@@ -11600,6 +11600,7 @@ scripts/verify/train-trust.test.js	scripts/autopilot/lib/verdict-card.js
 scripts/verify/train-trust.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/train-trust.test.js	scripts/verify/lib/gate-stamp.js
 scripts/verify/train-trust.test.js	scripts/verify/lib/train-manifest.js
+scripts/verify/train-trust.test.js	scripts/verify/lib/train-receipt.js
 scripts/verify/train-trust.test.js	scripts/verify/risk-tier.js
 scripts/verify/train-trust.test.js	scripts/verify/train-trust.test.js
 scripts/verify/train-trust.test.js	scripts/verify/train.fixture.js
@@ -11612,6 +11613,7 @@ scripts/verify/train.test.js	scripts/autopilot/merge-guard.js
 scripts/verify/train.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/train.test.js	scripts/verify/lib/gate-stamp.js
 scripts/verify/train.test.js	scripts/verify/lib/train-manifest.js
+scripts/verify/train.test.js	scripts/verify/lib/train-receipt.js
 scripts/verify/train.test.js	scripts/verify/risk-tier.js
 scripts/verify/train.test.js	scripts/verify/train.fixture.js
 scripts/verify/train.test.js	scripts/verify/train.test.js
