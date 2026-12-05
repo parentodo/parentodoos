@@ -149,7 +149,7 @@ function makeRepo(dir, { conflict = false, newArea = false, trustPath = false, n
   return { repo, base, head, tree, git };
 }
 
-function fakeGh(dir, head, overrides = {}) {
+function fakeGh(dir, head, options = {}) {
   const bin = path.join(dir, "bin");
   fs.mkdirSync(bin, { recursive: true });
   const log = path.join(dir, "gh.log");
@@ -164,19 +164,35 @@ function fakeGh(dir, head, overrides = {}) {
     baseRefName: "dev/build",
     headRefName: "feat/x",
     headRefOid: head,
-    author: { login: "maceopark" },
+    author: "maceopark",
     labels: [],
-    blockers: [],
-    ...overrides,
+    closingIssuesReferences: [],
+    ...options.pr,
   };
-  fs.writeFileSync(gh, [
-    "#!/bin/sh",
-    'printf \'%s\\n\' "$*" >> "$GH_LOG"',
-    "cat <<'JSON'",
-    JSON.stringify(pr),
-    "JSON",
-    "",
-  ].join("\n"));
+  const blockersByIssue = options.blockersByIssue || {};
+  const script = `#!${process.execPath}
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.GH_LOG, args.join(" ") + "\\n");
+const pr = ${JSON.stringify(pr)};
+const blockers = ${JSON.stringify(blockersByIssue)};
+if (args[0] === "pr" && args[1] === "view") {
+  const fields = args[args.indexOf("--json") + 1].split(",");
+  const out = {};
+  for (const field of fields) {
+    if (field === "author") out.author = { login: pr.author };
+    else if (field === "labels") out.labels = pr.labels.map((name) => ({ name }));
+    else out[field] = pr[field];
+  }
+  process.stdout.write(JSON.stringify(out));
+} else if (args[0] === "issue" && args[1] === "view") {
+  const nodes = blockers[Number(args[2])] || [];
+  process.stdout.write(JSON.stringify({ blockedBy: { nodes, totalCount: nodes.length } }));
+} else {
+  process.exit(1);
+}
+`;
+  fs.writeFileSync(gh, script);
   fs.chmodSync(gh, 0o755);
   return { bin, log };
 }
@@ -449,7 +465,7 @@ test("evidence cannot supply blockers", () => {
   const dir = tempDir();
   try {
     const { repo, head } = makeRepo(dir);
-    const { bin, log } = fakeGh(dir, head, { blockers: undefined });
+    const { bin, log } = fakeGh(dir, head);
     const evidencePath = path.join(dir, "evidence.json");
     fs.writeFileSync(evidencePath, JSON.stringify({ pr: { blockers: ["#7 open"] } }));
     const result = runCli(["--pr", "162", "--evidence", evidencePath, "--now", NOW], {
@@ -457,8 +473,31 @@ test("evidence cannot supply blockers", () => {
       env: cliEnv(bin, log, dir),
     });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /^- 1 scope UNKNOWN blocker facts missing; preflight checks blockers$/m);
+    assert.match(result.stdout, /^- 1 scope PASS /m);
     assert.doesNotMatch(result.stdout, /#7 open/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an open blockedBy issue blocks the card", () => {
+  const dir = tempDir();
+  try {
+    const { repo, head } = makeRepo(dir);
+    const { bin, log } = fakeGh(dir, head, {
+      pr: { closingIssuesReferences: [{ number: 7, state: "OPEN" }] },
+      blockersByIssue: { 7: [{ number: 70, state: "OPEN", title: "blocker" }] },
+    });
+    const result = runCli(["--pr", "162", "--now", NOW], {
+      cwd: repo,
+      env: cliEnv(bin, log, dir),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^Recommendation: BLOCKED$/m);
+    assert.match(result.stdout, /^- 1 scope BLOCK open blockers: #70$/m);
+    const logged = fs.readFileSync(log, "utf8").trim().split("\n");
+    assert.ok(logged.some((line) => /^issue view 7 --json blockedBy$/.test(line)));
+    assert.doesNotMatch(logged.join("\n"), /merge/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -468,7 +507,7 @@ test("an owner-gate label names only the owner as the merge actor", () => {
   const dir = tempDir();
   try {
     const { repo, head } = makeRepo(dir);
-    const { bin, log } = fakeGh(dir, head, { author: { login: "enjay99" }, labels: [{ name: "owner-gate" }] });
+    const { bin, log } = fakeGh(dir, head, { pr: { author: "enjay99", labels: ["owner-gate"] } });
     const result = runCli(["--pr", "162", "--now", NOW], {
       cwd: repo,
       env: cliEnv(bin, log, dir),

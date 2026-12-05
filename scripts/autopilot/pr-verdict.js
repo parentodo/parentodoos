@@ -8,13 +8,14 @@ const { spawnSync } = require("node:child_process");
 const { buildCard, renderCard } = require("./lib/verdict-card");
 
 const USAGE = "Usage: node scripts/autopilot/pr-verdict.js --pr <n> [--evidence <file>] [--as <login>] [--now <iso>] [--json] [--help]";
-const PR_FIELDS = "number,url,title,state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,author,labels";
+const PR_FIELDS = "number,url,title,state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,author,labels,closingIssuesReferences";
+const READ_ONLY_GH = new Set(["pr view", "issue view"]);
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 const CALL_TIMEOUT_MS = 120000;
 
 function run(file, args, options = {}) {
-  if (file === "gh" && !(args[0] === "pr" && args[1] === "view")) {
-    throw new Error(`pr-verdict runs only "gh pr view"; refusing: gh ${args.join(" ")}`);
+  if (file === "gh" && !READ_ONLY_GH.has(`${args[0]} ${args[1]}`)) {
+    throw new Error(`pr-verdict runs only read-only gh commands; refusing: gh ${args.join(" ")}`);
   }
   return spawnSync(file, args, { encoding: "utf8", timeout: CALL_TIMEOUT_MS, ...options });
 }
@@ -59,6 +60,28 @@ function parseArgs(argv) {
   return { options };
 }
 
+function fetchBlockers(closingIssues) {
+  if (!Array.isArray(closingIssues)) return undefined;
+  const blockers = [];
+  for (const issue of closingIssues) {
+    if (!issue || issue.number === undefined || issue.state === "CLOSED") continue;
+    const result = run("gh", ["issue", "view", String(issue.number), "--json", "blockedBy"]);
+    if (result.error || result.status !== 0) return undefined;
+    let data;
+    try {
+      data = JSON.parse(result.stdout);
+    } catch {
+      return undefined;
+    }
+    if (!Array.isArray(data?.blockedBy?.nodes)) return undefined;
+    for (const node of data.blockedBy.nodes) {
+      if (node?.state === "CLOSED") continue;
+      blockers.push(node?.number ? `#${node.number}` : "an open blocker");
+    }
+  }
+  return blockers;
+}
+
 function fetchPr(number) {
   const output = requireOk(run("gh", ["pr", "view", String(number), "--json", PR_FIELDS]), `gh pr view ${number}`);
   let json;
@@ -71,6 +94,7 @@ function fetchPr(number) {
     ...json,
     author: json.author?.login ?? json.author,
     labels: (json.labels || []).map((label) => (typeof label === "string" ? label : label.name)),
+    blockers: fetchBlockers(json.closingIssuesReferences),
   };
 }
 

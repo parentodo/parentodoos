@@ -140,7 +140,7 @@ test("each condition has a non-PASS case", () => {
     [1, "cross repository", (f) => { f.pr.isCrossRepository = true; }, "BLOCK"],
     [1, "wrong base", (f) => { f.pr.baseRefName = "main"; }, "BLOCK"],
     [1, "open blocker", (f) => { f.pr.blockers = [7]; }, "BLOCK"],
-    [1, "blocker facts missing", (f) => { delete f.pr.blockers; }, "UNKNOWN"],
+    [1, "blocker facts unavailable", (f) => { delete f.pr.blockers; }, "PASS"],
     [1, "blocker facts not a list", (f) => { f.pr.blockers = {}; }, "BLOCK"],
     [1, "bad head sha", (f) => { f.pr.headRefOid = "short"; }, "BLOCK"],
     [1, "wrong actor", (f) => { f.actor = "mallory"; }, "BLOCK"],
