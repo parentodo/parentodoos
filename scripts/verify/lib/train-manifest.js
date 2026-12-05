@@ -8,7 +8,8 @@
 //   node lib/train-manifest.js --card
 //   node lib/train-manifest.js --issues
 //   node lib/train-manifest.js --check-lane <head> <base>     exit 0 with the receipt path, else 3 with why
-//   node lib/train-manifest.js --stamp-exists <tree> <base>   exit 0 printing the stamp refs, else 1
+//   node lib/train-manifest.js --covered <tree> <base>        exit 0 printing the stamps that cover the gate, else 1
+//   node lib/train-manifest.js --stamps                       the stamp refs of this train, one per line
 //   node lib/train-manifest.js --pr-number                    a gh JSON object on stdin -> the number, else 3
 //   node lib/train-manifest.js --pr-merged                    a gh JSON object on stdin -> the merge sha, else 3
 // It reads the repo from the working directory, never from its own path.
@@ -128,26 +129,27 @@ function fullShaAncestor(cwd, ancestor, commit) {
 }
 
 // The APPROVE receipt at sha, independent first: an independent REQUEST_CHANGES is not bypassed by a self APPROVE.
-function approval(cwd, sha) {
+// Its range must start at or below the train base, or it reviewed a part of the lane the merge brings.
+function approval(cwd, sha, base) {
   const independentFile = path.join(receiptsDir(cwd), sha + ".json");
   const independent = readReceipt(independentFile);
-  if (independent) {
+  if (independent && typeof independent === "object") {
     if (independent.verdict !== "APPROVE") {
       return { ok: false, reason: "the independent receipt at " + independentFile + " is " + (independent.verdict || "not APPROVE") };
     }
-    if (!fullShaAncestor(cwd, independent.baseSha, sha)) {
-      return { ok: false, reason: "the independent receipt base " + (independent.baseSha || "(none)") + " is not an ancestor of " + sha };
+    if (!fullShaAncestor(cwd, independent.baseSha, sha) || !fullShaAncestor(cwd, independent.baseSha, base)) {
+      return { ok: false, reason: "the independent receipt base " + (independent.baseSha || "(none)") + " does not reach from " + base + " to " + sha };
     }
     return { ok: true, path: independentFile, kind: independent.kind || "independent", data: independent };
   }
   const selfFile = path.join(receiptsDir(cwd), sha + ".self.json");
   const selfReceipt = readReceipt(selfFile);
-  if (selfReceipt) {
+  if (selfReceipt && typeof selfReceipt === "object") {
     if (selfReceipt.verdict !== "APPROVE") {
       return { ok: false, reason: "the self receipt at " + selfFile + " is " + (selfReceipt.verdict || "not APPROVE") };
     }
-    if (!fullShaAncestor(cwd, selfReceipt.baseSha, sha)) {
-      return { ok: false, reason: "the self receipt base " + (selfReceipt.baseSha || "(none)") + " is not an ancestor of " + sha };
+    if (!fullShaAncestor(cwd, selfReceipt.baseSha, sha) || !fullShaAncestor(cwd, selfReceipt.baseSha, base)) {
+      return { ok: false, reason: "the self receipt base " + (selfReceipt.baseSha || "(none)") + " does not reach from " + base + " to " + sha };
     }
     return { ok: true, path: selfFile, kind: "self", data: selfReceipt };
   }
@@ -214,7 +216,7 @@ function lanesOf(cwd, base, head) {
     const message = git(cwd, ["log", "-1", "--format=%B", commit]);
     const match = message.match(/^Issue: #([0-9]+)$/m);
     if (!match) continue;
-    const receipt = approval(cwd, parents[1]);
+    const receipt = approval(cwd, parents[1], base);
     lanes.push({
       issue: Number(match[1]),
       head: parents[1],
@@ -238,7 +240,7 @@ function buildManifest(cwd) {
   const lanes = lanesOf(cwd, base, head);
   const required = requiredGate(cwd, base, head);
   const stamps = stampRefs(cwd, tree, base);
-  const tip = approval(cwd, head);
+  const tip = approval(cwd, head, base);
   const receipt = tip.ok ? { ...tip.data, path: tip.path } : null;
 
   let state = "collecting";
@@ -341,17 +343,23 @@ function main() {
         const [head, base] = rest;
         if (!head || !base) fail("usage: --check-lane <head> <base>", 2);
         const sha = resolveCommit(cwd, head);
-        const receipt = approval(cwd, sha);
+        const receipt = approval(cwd, sha, base);
         if (!receipt.ok) fail(receipt.reason + " (lane base " + base + ")", 3);
         process.stdout.write(receipt.path);
         return 0;
       }
-      case "--stamp-exists": {
+      case "--stamps": {
+        const manifest = buildManifest(cwd);
+        process.stdout.write(manifest.gate.stamps.join("\n"));
+        return 0;
+      }
+      case "--covered": {
         const [tree, base] = rest;
-        if (!tree || !base) fail("usage: --stamp-exists <tree> <base>", 2);
-        const refs = stampRefs(cwd, tree, base);
-        if (!refs.length) return 1;
-        process.stdout.write(refs.join("\n"));
+        if (!tree || !base) fail("usage: --covered <tree> <base>", 2);
+        const head = git(cwd, ["rev-parse", "HEAD"]);
+        const stamps = stampRefs(cwd, tree, base);
+        if (!covers(requiredGate(cwd, base, head), stamps)) return 1;
+        process.stdout.write(stamps.join("\n"));
         return 0;
       }
       case "--issues": {
@@ -372,7 +380,7 @@ function main() {
         return 0;
       }
       default:
-        fail("usage: train-manifest.js --json | --status | --card | --issues | --check-lane <head> <base> | --stamp-exists <tree> <base> | --pr-number | --pr-merged", 2);
+        fail("usage: train-manifest.js --json | --status | --card | --issues | --stamps | --check-lane <head> <base> | --covered <tree> <base> | --pr-number | --pr-merged", 2);
     }
     return 0;
   } catch (error) {

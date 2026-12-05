@@ -170,7 +170,7 @@ cmd_gate() {
   local d0 tree gate rc=0
   d0="$(node "$manifest_js" --json | json_field base.sha)"
   tree="$(git rev-parse 'HEAD^{tree}')"
-  if node "$manifest_js" --stamp-exists "$tree" "$d0" >/dev/null; then
+  if node "$manifest_js" --covered "$tree" "$d0" >/dev/null; then
     echo "train: the gate already passed for tree $tree and base $d0. Fix: change the tree and gate again, or run 'train.sh review'." >&2
     exit 3
   fi
@@ -181,7 +181,7 @@ cmd_gate() {
     "$gate" --base "$d0" || rc=$?
   fi
   [ "$rc" -eq 0 ] || exit "$rc"
-  if ! node "$manifest_js" --stamp-exists "$tree" "$d0" >/dev/null; then
+  if ! node "$manifest_js" --covered "$tree" "$d0" >/dev/null; then
     echo "train: the gate exited 0 but wrote no stamp for tree $tree and base $d0, so the tree is not gated. Fix: rerun the gate, or check its stamp record." >&2
     exit 1
   fi
@@ -226,21 +226,24 @@ cmd_land() {
   require_clean
   local state
   state="$(node "$manifest_js" --json | json_field state)"
-  if [ "$state" != "reviewed" ]; then
-    echo "train: the train is $state. Fix: run the gate ('train.sh gate') and get the tip review ('train.sh review') before landing." >&2
-    exit 3
-  fi
-  local push gh branch id card view created num issues issue rc=0
+  case "$state" in
+    reviewed|landed) ;;
+    *) echo "train: the train is $state. Fix: run the gate ('train.sh gate') and get the tip review ('train.sh review') before landing." >&2; exit 3 ;;
+  esac
+  local push gh branch id card view created num issues issue stamp rc=0
   push="${PARENTODO_TRAIN_PUSH:-scripts/build/push-std.sh}"
   gh="${PARENTODO_TRAIN_GH:-gh}"
   "$push" -u origin HEAD
+  for stamp in $(node "$manifest_js" --stamps); do
+    "$push" origin "$stamp"
+  done
   branch="$(node "$manifest_js" --json | json_field branch)"
   id="$(node "$manifest_js" --json | json_field id)"
   card="$(node "$manifest_js" --card)"
   view="$("$gh" pr view "$branch" --json number,url 2>/dev/null)" || rc=$?
   num=""
   if [ "$rc" -eq 0 ]; then
-    num="$(printf '%s' "$view" | node "$manifest_js" --pr-number)" || num=""
+    num="$(printf '%s' "$view" | node "$manifest_js" --pr-number 2>/dev/null)" || num=""
   fi
   if [ -z "$num" ]; then
     rc=0
@@ -249,7 +252,13 @@ cmd_land() {
       echo "train: gh pr create failed for $branch." >&2
       exit 1
     fi
-    num="$(printf '%s' "$created" | node "$manifest_js" --pr-number)" || { echo "train: gh pr create printed no pull request number." >&2; exit 1; }
+    num="$(printf '%s' "$created" | node "$manifest_js" --pr-number 2>/dev/null)" || num=""
+    if [ -z "$num" ]; then
+      num="${created##*/}"
+      case "$num" in
+        ''|*[!0-9]*) echo "train: gh pr create printed no pull request number: $created" >&2; exit 1 ;;
+      esac
+    fi
   fi
   printf '%s\n' "$card" | "$gh" pr comment "$num" --body-file - || { echo "train: gh pr comment failed for PR $num." >&2; exit 1; }
   issues="$(node "$manifest_js" --issues)"
@@ -262,7 +271,7 @@ cmd_land() {
 
 cmd_drop() {
   hold drop
-  [ $# -eq 1 ] || usage
+  [ $# -eq 1 ] && [ -n "$1" ] || usage
   require_clean
   local needle="$1" raw merge issue tip rc=0
   raw="$(node "$manifest_js" --json | pick_lane "$needle")" || rc=$?
@@ -281,9 +290,12 @@ cmd_drop() {
 }
 
 cmd_bisect() {
+  hold bisect
   [ $# -eq 0 ] || usage
-  local branch id k=0 line merge issue name
-  branch="$(node "$manifest_js" --json | json_field branch)"
+  local branch id k=0 line merge issue name manifest rows
+  manifest="$(node "$manifest_js" --json)"
+  rows="$(printf '%s' "$manifest" | lane_rows)"
+  branch="$(printf '%s' "$manifest" | json_field branch)"
   id="${branch#integ/train-}"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -297,7 +309,7 @@ cmd_bisect() {
     fi
     git branch "$name" "$merge"
     echo "$name $merge #$issue"
-  done < <(node "$manifest_js" --json | lane_rows)
+  done <<<"$rows"
 }
 
 cmd_close() {

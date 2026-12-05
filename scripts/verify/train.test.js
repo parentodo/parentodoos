@@ -9,6 +9,7 @@ const HERE = __dirname;
 const TRAIN = path.join(HERE, "train.sh");
 const RISK_TIER = path.join(HERE, "risk-tier.js");
 const GATE_STAMP = path.join(HERE, "lib", "gate-stamp.js");
+const gateStamp = require(GATE_STAMP);
 
 function run(cwd, argv, env) {
   return spawnSync("bash", [TRAIN, ...argv], { cwd, encoding: "utf8", env });
@@ -59,14 +60,14 @@ function fixture(t) {
   git(repo, "push", "-q", "-u", "origin", "dev/build");
 
   const push = path.join(dir, "push.sh");
-  fs.writeFileSync(push, '#!/bin/sh\nexec git push "$@"\n', { mode: 0o755 });
+  fs.writeFileSync(push, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$PUSH_LOG"\nexec git push "$@"\n', { mode: 0o755 });
   const gh = path.join(dir, "gh.sh");
   fs.writeFileSync(gh, [
     "#!/bin/sh",
     'printf "%s\\n" "$*" >> "$GH_LOG"',
     'case "$1 $2" in',
     '  "pr view") [ ! -f "$GH_VIEW" ] || cat "$GH_VIEW" ;;',
-    '  "pr create") printf \'{"number":7,"url":"https://example.invalid/pr/7"}\\n\' ;;',
+    '  "pr create") printf \'{"number":7,"url":"https://example.invalid/pr/7"}\\n\' > "$GH_VIEW"; printf "https://example.invalid/pr/7\\n" ;;',
     '  "pr comment"|"issue comment") cat >> "$GH_BODY" ;;',
     "esac",
     "exit 0",
@@ -97,10 +98,11 @@ function fixture(t) {
       GH_LOG: path.join(dir, "gh.log"),
       GH_BODY: path.join(dir, "gh.body"),
       GH_VIEW: path.join(dir, "gh.view.json"),
+      PUSH_LOG: path.join(dir, "push.log"),
     };
   };
   const train = (cwd, ...argv) => run(cwd, argv, env());
-  return { dir, origin, repo, root, gateLog, train, env, ghLog: path.join(dir, "gh.log"), ghBody: path.join(dir, "gh.body"), ghView: path.join(dir, "gh.view.json") };
+  return { dir, origin, repo, root, gateLog, train, env, ghLog: path.join(dir, "gh.log"), ghBody: path.join(dir, "gh.body"), ghView: path.join(dir, "gh.view.json"), pushLog: path.join(dir, "push.log") };
 }
 
 function lane(f, name, file, text, { message = "feat: " + name, receipt = true } = {}) {
@@ -336,7 +338,86 @@ test("HOLD blocks add, gate, review, land and close", (t) => {
     assert.equal(r.status, 3, argv[0] + ": " + r.stderr);
     assert.match(r.stderr, /HOLD/);
   }
+  const start = f.train(f.repo, "start", "--id", "T2");
+  assert.equal(start.status, 3, start.stderr);
+  assert.match(start.stderr, /HOLD/);
   assert.equal(git(wt, "rev-parse", "HEAD"), git(wt, "rev-parse", "integ/train-T1"));
+});
+
+test("add refuses a receipt whose range starts above the train base", (t) => {
+  const f = fixture(t);
+  const base = git(f.repo, "rev-parse", "dev/build");
+  git(f.repo, "checkout", "-q", "-b", "feat/two", "dev/build");
+  const first = commit(f.repo, "docs/one.md", "one\n", "feat: one");
+  const second = commit(f.repo, "docs/two.md", "two\n", "feat: two");
+  git(f.repo, "checkout", "-q", "dev/build");
+  approve(f.repo, first, second);
+  const wt = startTrain(f);
+  const r = f.train(wt, "add", "feat/two", "--issue", "42");
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stderr, /receipt/);
+  assert.equal(git(wt, "rev-parse", "HEAD"), base);
+});
+
+test("an independent REQUEST_CHANGES at the head is not bypassed by a self APPROVE", (t) => {
+  const f = fixture(t);
+  const base = git(f.repo, "rev-parse", "dev/build");
+  const one = lane(f, "one", "docs/one.md", "one\n", { receipt: false });
+  approve(f.repo, base, one.head, { kind: "independent", verdict: "REQUEST_CHANGES" });
+  approve(f.repo, base, one.head, { kind: "self" });
+  const wt = startTrain(f);
+  const r = f.train(wt, "add", one.ref, "--issue", "42");
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stderr, /REQUEST_CHANGES/);
+});
+
+test("land reuses the open PR on a second run and creates no second one", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  assert.equal(f.train(wt, "gate").status, 0);
+  approve(f.repo, JSON.parse(f.train(wt, "manifest").stdout).base.sha, git(wt, "rev-parse", "HEAD"));
+  assert.equal(f.train(wt, "land").status, 0);
+  const second = f.train(wt, "land");
+  assert.equal(second.status, 0, second.stderr);
+  const log = fs.readFileSync(f.ghLog, "utf8");
+  assert.equal(log.match(/^pr create /gm).length, 1);
+  assert.equal(log.match(/^pr comment 7 /gm).length, 2);
+  assert.match(fs.readFileSync(f.pushLog, "utf8"), /^-u origin HEAD$/m);
+});
+
+test("a short gate stamp names its base and a plain ref is not a stamp", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  const tree = git(wt, "rev-parse", "HEAD^{tree}");
+  const base = JSON.parse(f.train(wt, "manifest").stdout).base.sha;
+  gateStamp.write(wt, "refs/gates/t0/" + tree + "/" + base, "HEAD");
+  const stamped = JSON.parse(f.train(wt, "manifest").stdout);
+  assert.deepEqual(stamped.gate.stamps, ["refs/gates/t0/" + tree + "/" + base]);
+  assert.equal(stamped.state, "gated");
+  git(wt, "update-ref", "refs/gates/t0/" + tree + "/" + base, "HEAD");
+  const foreign = JSON.parse(f.train(wt, "manifest").stdout);
+  assert.deepEqual(foreign.gate.stamps, []);
+  assert.equal(foreign.state, "collecting");
+});
+
+test("close refuses a merged commit that is not on origin/dev/build", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  assert.equal(f.train(wt, "gate").status, 0);
+  approve(f.repo, JSON.parse(f.train(wt, "manifest").stdout).base.sha, git(wt, "rev-parse", "HEAD"));
+  assert.equal(f.train(wt, "land").status, 0);
+  git(f.repo, "fetch", "-q", "origin");
+  const orphan = git(f.repo, "commit-tree", git(wt, "rev-parse", "HEAD^{tree}"), "-p", git(f.repo, "rev-parse", "origin/dev/build"), "-m", "chore: same tree off the line");
+  fs.writeFileSync(f.ghView, JSON.stringify({ state: "MERGED", mergeCommit: { oid: orphan } }));
+  const r = f.train(wt, "close", "--pr", "7");
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /ancestor/);
 });
 
 test("the train's covering table is the tier tool's COVERS", () => {
