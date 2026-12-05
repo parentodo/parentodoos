@@ -226,7 +226,7 @@ function skippedRows(delta, whole, parentStamp) {
 // What parent..head may run against the whole-range gate base..head. A narrowed run reuses the parent's passing stamp
 // and runs the delta plan's rows; a fallback runs the whole-range plan, and never a short gate. The parent's copy of
 // this file and of diff-risk.js answers, so a head cannot lower its own selection.
-function deltaPlan(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION) {
+function deltaPlanUnchecked(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION) {
   const parent = git(cwd, ["rev-parse", "--verify", "--quiet", parentRev + "^{commit}"], true);
   if (!parent) return { error: "DELTA: " + parentRev + " is not a commit here. Fix: git fetch, or name the gated parent commit." };
   const headSha = git(cwd, ["rev-parse", "--verify", "--quiet", head + "^{commit}"], true);
@@ -283,6 +283,16 @@ function deltaPlan(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION) {
     tier: run.tier, gate: run.gate, accepts: run.accepts || ACCEPTS[run.gate] || [], track: run.track,
     reason: oneLine(run.reason), tokens, steps: run.steps, after: run.after, skipped, stampBase,
   };
+}
+
+// The delta's git reads run with replace refs off; the caller's value is restored after this synchronous call.
+function deltaPlan(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION) {
+  const saved = process.env.GIT_NO_REPLACE_OBJECTS;
+  process.env.GIT_NO_REPLACE_OBJECTS = "1";
+  try { return deltaPlanUnchecked(cwd, parentRev, head, baseRev); }
+  finally {
+    if (saved === undefined) delete process.env.GIT_NO_REPLACE_OBJECTS; else process.env.GIT_NO_REPLACE_OBJECTS = saved;
+  }
 }
 
 // A ref on its own is no stamp: gate-stamp.js reads "stamp" only for the annotated tag the gate wrote for this exact

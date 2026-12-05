@@ -214,3 +214,41 @@ test("the delta manifest is reproducible, carries the delta object, and the tag 
   assert.match(tag, new RegExp("^delta=" + parent + "$", "m"));
   assert.match(tag, new RegExp("^delta-stamp=" + plan.parentStamp.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "m"));
 });
+
+// A replace ref is local state that swaps one object for another, and every trust-chain reader disables it. The delta
+// decides the parent's stamp, ancestry, tree and changed paths, so it must read the real objects too.
+test("a replace ref cannot swap the parent tree, its stamp or the delta paths", (t) => {
+  const { repo, parent } = gatedLane(t);
+  const realTree = treeOf(repo, parent);
+  const before = deltaPlan(repo, parent, "HEAD", "dev/build");
+  assert.equal(before.error, undefined, before.error);
+  git(repo, "checkout", "-q", "-b", "decoy", "dev/build");
+  put(repo, "functions/src/decoy.js", "2\n");
+  const decoy = commit(repo, "a decoy tree without a stamp");
+  git(repo, "checkout", "-q", "lane");
+  git(repo, "replace", "-f", parent, decoy);
+  const after = deltaPlan(repo, parent, "HEAD", "dev/build");
+  assert.equal(after.error, undefined, after.error);
+  assert.equal(after.tree, realTree, "the replaced parent tree was used");
+  assert.equal(after.parentStamp, "refs/gates/full/" + realTree);
+  assert.equal(after.gate, before.gate);
+  assert.deepEqual(after.steps, before.steps);
+  assert.deepEqual(after.skipped, before.skipped);
+
+  // The inverse. The real parent tree has no stamp and the decoy tree does. A replace-aware read would accept the
+  // decoy stamp; the delta must refuse on the real tree.
+  const bare = repoWithLane(["functions/src/change.js"], GATE);
+  git(bare, "checkout", "-q", "lane");
+  const bareParent = git(bare, "rev-parse", "HEAD");
+  const bareTree = treeOf(bare, bareParent);
+  put(bare, "docs/note.md", "a note\n");
+  commit(bare, "delta");
+  git(bare, "checkout", "-q", "-b", "decoy", "dev/build");
+  put(bare, "functions/src/decoy.js", "2\n");
+  const bareDecoy = commit(bare, "a decoy tree with a stamp");
+  git(bare, "checkout", "-q", "lane");
+  stamp(bare, "full", bareDecoy);
+  git(bare, "replace", "-f", bareParent, bareDecoy);
+  const refused = deltaPlan(bare, bareParent, "HEAD", "dev/build");
+  assert.match(refused.error || "", new RegExp("has no passing gate stamp on its tree " + bareTree));
+});
