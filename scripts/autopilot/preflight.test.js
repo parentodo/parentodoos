@@ -1,6 +1,4 @@
 "use strict";
-// The designer's pre-merge check (scripts/autopilot/preflight.sh): every exit branch of the contract, driven through
-// a real bash process with a fixture merge-guard.js beside a copy of the script.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -18,7 +16,7 @@ function guard(lines) {
   return `"use strict";\nprocess.stdout.write(${card});\nprocess.stdout.write("Args: " + process.argv.slice(2).join(" ") + "\\n");\n`;
 }
 
-function ready(extra = []) {
+function ready() {
   return [
     "Recommendation: MERGE-READY",
     "Card-Id: 0123456789abcdef",
@@ -27,7 +25,6 @@ function ready(extra = []) {
     `Merge tree T2: ${T2}`,
     "Stale: no",
     "Hold: none",
-    ...extra,
   ];
 }
 
@@ -38,7 +35,7 @@ function blocked(...reasons) {
 function lane(t, source, { missingGuard = false, fakeGh = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "preflight-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  if (fs.existsSync(PREFLIGHT)) fs.copyFileSync(PREFLIGHT, path.join(dir, "preflight.sh"));
+  fs.copyFileSync(PREFLIGHT, path.join(dir, "preflight.sh"));
   if (!missingGuard) fs.writeFileSync(path.join(dir, "merge-guard.js"), source);
 
   const env = { ...process.env };

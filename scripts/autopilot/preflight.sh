@@ -66,7 +66,7 @@ case "$pr" in
   *[!0-9]*) usage_error "PR number must be numeric: $pr" ;;
 esac
 
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 guard="$script_dir/merge-guard.js"
 
 if [ ! -f "$guard" ]; then
