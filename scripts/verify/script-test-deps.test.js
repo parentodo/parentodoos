@@ -70,6 +70,8 @@ function record(root, only = []) {
   return result;
 }
 
+const manifestEntry = (root, test) => fs.readFileSync(path.join(root, MANIFEST), "utf8").split("\n").filter((line) => line.startsWith(test + "\t")).map((line) => line.split("\t")[1]);
+
 function commitAll(root, message) {
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", message);
@@ -86,6 +88,7 @@ test("a change to one input runs the covering tests plus every * test, and says 
   assert.equal(plan.status, 0, plan.stderr);
   assert.deepEqual(kinds(plan), ["some", "scripts/a.test.js", "scripts/blind.test.js"]);
   assert.match(plan.stderr, /2 of 3 test files selected .*a\.test\.js reads scripts\/fixtures\/a\.txt/);
+  assert.match(plan.stderr, /selected=2 unselectable=1 skipped=1/);
 });
 
 test("a change no entry covers runs no test and states why", (t) => {
@@ -95,6 +98,7 @@ test("a change no entry covers runs no test and states why", (t) => {
   assert.equal(plan.status, 0, plan.stderr);
   assert.deepEqual(kinds(plan), ["none"]);
   assert.match(plan.stderr, /no script test reads a changed file \(1 changed\), 0 of 2 run/);
+  assert.match(plan.stderr, /selected=0 unselectable=0 skipped=2/);
 });
 
 test("a selector harness file and a package file run the full set", (t) => {
@@ -290,4 +294,99 @@ test("--run --gate --every runs every test and writes a full closure", (t) => {
   assert.equal(closure.mode, "full");
   assert.equal(closure.executed, "scripts/a.test.js scripts/b.test.js scripts/blind.test.js");
   assert.equal(fs.existsSync(path.join(gitDir(root), STAMP)), false);
+});
+
+// A child that runs outside the repo and names no repo path cannot read it, so it leaves its test selectable. A child
+// that names a repo path, or a test that declares inputs for a child, is the evidence that decides the entry.
+const SPAWN = 'const { spawnSync } = require("node:child_process");\nconst test = require("node:test");\n';
+
+function outsideDir(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "script-test-outside-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("a command that runs outside the repo and names no repo path leaves its test selectable", (t) => {
+  const root = fixture(t, { blind: false });
+  const outside = outsideDir(t);
+  fs.writeFileSync(path.join(root, "scripts/contained.test.js"),
+    SPAWN + 'test("contained", () => { spawnSync("sh", ["-c", "true"], { cwd: ' + JSON.stringify(outside) + ' }); });\n');
+  record(root);
+  const entry = manifestEntry(root, "scripts/contained.test.js");
+  assert.ok(!entry.includes("*"), "a contained command leaves no *: " + entry.join(", "));
+  assert.deepEqual(kinds(select(root, ["scripts/fixtures/other.txt"])), ["none"]);
+});
+
+test("a command that names a repo path stays always selected, and the counts say so", (t) => {
+  const root = fixture(t, { blind: false });
+  const outside = outsideDir(t);
+  const read = path.join(root, "scripts/fixtures/a.txt");
+  fs.writeFileSync(path.join(root, "scripts/names.test.js"),
+    SPAWN + 'test("names", () => { spawnSync("sh", ["-c", ' + JSON.stringify("cat " + JSON.stringify(read)) + '], { cwd: ' + JSON.stringify(outside) + ' }); });\n');
+  record(root);
+  assert.ok(manifestEntry(root, "scripts/names.test.js").includes("*"), "a repo path in the command keeps the *");
+  const plan = select(root, ["scripts/fixtures/other.txt"]);
+  assert.deepEqual(kinds(plan), ["some", "scripts/names.test.js"]);
+  assert.match(plan.stderr, /selected=1 unselectable=1 skipped=2/);
+});
+
+test("a script outside the repo that reads a repo path keeps its test always selected", (t) => {
+  const root = fixture(t, { blind: false });
+  const outside = outsideDir(t);
+  const script = path.join(outside, "read-repo.sh");
+  fs.writeFileSync(script, "cat " + JSON.stringify(path.join(root, "scripts/fixtures/a.txt")) + "\n");
+  fs.writeFileSync(path.join(root, "scripts/script.test.js"),
+    SPAWN + 'test("script", () => { spawnSync("bash", [' + JSON.stringify(script) + '], { cwd: ' + JSON.stringify(outside) + ' }); });\n');
+  record(root);
+  assert.ok(manifestEntry(root, "scripts/script.test.js").includes("*"), "a script that names the repo keeps the *");
+});
+
+test("a declared input makes a test selectable, and a change under it selects the test", (t) => {
+  const root = fixture(t, { blind: false });
+  fs.writeFileSync(path.join(root, "scripts/declared.test.js"),
+    "// script-test-inputs: scripts/fixtures/\n" + SPAWN + 'test("declared", () => { spawnSync("sh", ["-c", "true"]); });\n');
+  record(root);
+  const entry = manifestEntry(root, "scripts/declared.test.js");
+  assert.ok(entry.includes("scripts/fixtures/"), entry.join(", "));
+  assert.ok(!entry.includes("*"), "a covered declaration leaves no *: " + entry.join(", "));
+  assert.deepEqual(kinds(select(root, ["scripts/fixtures/other.txt"])), ["some", "scripts/declared.test.js"]);
+  assert.deepEqual(kinds(select(root, ["scripts/fixtures/a.txt"])), ["some", "scripts/a.test.js", "scripts/declared.test.js"]);
+});
+
+test("a test that starts an untraceable command with no declaration stays always selected", (t) => {
+  const root = fixture(t);
+  record(root);
+  assert.ok(manifestEntry(root, "scripts/blind.test.js").includes("*"));
+  assert.deepEqual(kinds(select(root, ["scripts/fixtures/other.txt"])), ["some", "scripts/blind.test.js"]);
+});
+
+test("a declaration that misses a path its command names keeps the test always selected and fails the check", (t) => {
+  const root = fixture(t, { blind: false });
+  fs.writeFileSync(path.join(root, "scripts/run.sh"), "#!/bin/bash\ntrue\n");
+  fs.writeFileSync(path.join(root, "scripts/half.test.js"),
+    "// script-test-inputs: scripts/fixtures/\n" + SPAWN + 'test("half", () => { spawnSync("bash", ["scripts/run.sh"]); });\n');
+  const recorded = node(root, ["--record"]);
+  assert.equal(recorded.status, 1, recorded.stdout + recorded.stderr);
+  assert.match(recorded.stderr, /DEPS_DECLARATION: scripts\/half\.test\.js starts a command .* names scripts\/run\.sh/);
+  assert.ok(manifestEntry(root, "scripts/half.test.js").includes("*"));
+  const check = node(root, ["--check"]);
+  assert.equal(check.status, 1, check.stdout + check.stderr);
+  assert.match(check.stderr, /DEPS_DECLARATION: scripts\/half\.test\.js/);
+});
+
+test("a declaration outside the repo or naming nothing fails the record and stays always selected", (t) => {
+  const root = fixture(t, { blind: false });
+  const bad = { "scripts/bad-dots.test.js": "../outside", "scripts/bad-gone.test.js": "scripts/fixtures/gone.txt" };
+  for (const [file, word] of Object.entries(bad)) {
+    fs.writeFileSync(path.join(root, file),
+      "// script-test-inputs: " + word + "\n" + SPAWN + 'test("bad", () => { spawnSync("sh", ["-c", "true"]); });\n');
+  }
+  const recorded = node(root, ["--record"]);
+  assert.equal(recorded.status, 1, recorded.stdout + recorded.stderr);
+  assert.match(recorded.stderr, /scripts\/bad-dots\.test\.js declares an input that cannot be used \(\.\.\/outside is not a repo path/);
+  assert.match(recorded.stderr, /scripts\/bad-gone\.test\.js declares an input that cannot be used \(scripts\/fixtures\/gone\.txt names no file/);
+  for (const file of Object.keys(bad)) assert.ok(manifestEntry(root, file).includes("*"), file);
+  const check = node(root, ["--check"]);
+  assert.equal(check.status, 1, check.stdout + check.stderr);
+  assert.match(check.stderr, /DEPS_DECLARATION: scripts\/bad-dots\.test\.js/);
 });
