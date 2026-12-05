@@ -83,7 +83,6 @@ function capture(fn) {
   }
 }
 
-// A fake gh: issue list returns the given raw JSON, api returns the blocker count.
 function fakeGh(rawIssues, blockers = () => "0") {
   const calls = [];
   const exec = (argv) => {
