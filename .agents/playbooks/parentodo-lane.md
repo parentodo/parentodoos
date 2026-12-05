@@ -60,7 +60,7 @@ Do these in order.
 2. Run /deslop and /no-comments, then the gate tier for the diff (`scripts/verify/run-merge-gate.sh`).
 3. Pre-review attack: ONE fresh opus reviewer subagent attacks the diff. Fix or answer each finding. Your own pass does not count. A docs lane that changes one or two lines skips this step.
 4. Write the **Lane report**.
-5. Get the APPROVE receipt. It must be an independent receipt, unless every landed path is self-eligible. A reviewer who judged only a later merge of `dev/build` into the lane records with `--merge-only`. See the review receipt part of scripts/AGENTS.md. The train tip review is not the lane's: the train gets one integration-scoped independent review, and an interrogate panel only when it touches the gate, tier, base, hook or trust paths (docs/policies/operations/autopilot-train.md).
+5. Get the APPROVE receipt. It must be an independent receipt, unless every landed path is self-eligible. This step gives only the lane's own exception. See the review receipt part of scripts/AGENTS.md, and docs/policies/operations/autopilot-train.md for the review tiers.
 6. Hand the lane to the lead for a train into `dev/build`, then stop.
 
 Do not open a PR to `main`. Do not deploy without a new order from the owner in the same session.
