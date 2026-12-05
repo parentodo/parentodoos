@@ -163,6 +163,23 @@ test("specOf keeps Given/When/Then and URL lines in an Acceptance block", () => 
   assert.equal(spec.complete, true);
 });
 
+test("specOf does not take a later section as the Acceptance", () => {
+  for (const tail of ["Notes: fill this in later", "Context: this issue tracks the poller work"]) {
+    const body = `Area: work\nType: feat\nSlug: a\nAcceptance:\n\n${tail}\n`;
+    assert.deepEqual(specOf(body, ["work"]).missing, ["Acceptance"], tail);
+  }
+});
+
+test("specOf keeps a sentence-like Acceptance line", () => {
+  const body = "Area: work\nType: feat\nSlug: a\nAcceptance:\nThe command exits 0: see the log\n";
+  assert.equal(specOf(body, ["work"]).acceptance, "The command exits 0: see the log");
+});
+
+test("specOf does not start an Acceptance block inside a fenced example", () => {
+  const body = "Area: work\nType: feat\nSlug: a\n\nSample example:\n```text\nArea: work\nType: feat\nSlug: slug\nAcceptance:\n- describe the criteria\n```\n";
+  assert.deepEqual(specOf(body, ["work"]).missing, ["Acceptance"]);
+});
+
 test("specOf keeps a fenced Acceptance block without the fence lines", () => {
   const body = "Area: work\nType: feat\nSlug: a\nAcceptance:\n```text\nnpm test passes\n```\n";
   assert.equal(specOf(body, ["work"]).acceptance, "npm test passes");

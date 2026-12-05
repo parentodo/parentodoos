@@ -72,17 +72,34 @@ function field(body, name) {
 }
 
 const SPEC_KEYS = /^(Area|Type|Slug|Acceptance|Blocked by|Part of):/;
+const SECTION_KEY = /^[A-Z][A-Za-z ]*:/;
+const GIVEN_WHEN_THEN = /^(Given|When|Then|And|But)\b/;
 
 function acceptanceBlock(body) {
   const lines = String(body || "").split("\n");
-  const start = lines.findIndex((line) => line.trim() === "Acceptance:");
+  let fenced = false;
+  let start = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (/^\s*```/.test(lines[i])) {
+      fenced = !fenced;
+      continue;
+    }
+    if (!fenced && lines[i].trim() === "Acceptance:") {
+      start = i;
+      break;
+    }
+  }
   if (start < 0) return "";
+  fenced = false;
   const block = [];
   for (let i = start + 1; i < lines.length; i += 1) {
     const line = lines[i].trim();
-    if (SPEC_KEYS.test(line) || /^#{1,6}\s/.test(line)) break;
-    if (!line || /^```/.test(line)) continue;
-    block.push(line);
+    if (/^\s*```/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (!fenced && (SPEC_KEYS.test(line) || /^#{1,6}\s/.test(line) || (SECTION_KEY.test(line) && !GIVEN_WHEN_THEN.test(line)))) break;
+    if (line) block.push(line);
   }
   return block.join("\n");
 }
