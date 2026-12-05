@@ -17,6 +17,10 @@ const SEALED = [
   // script tests: a fixture's unit pass would get the longer limit and TEST_RUNNER_FSCHED_GRAPH_SHARDS=all.
   "FSCHED_GRAPH_SHARDS",
   "PARENTODO_AUDIT_ATTEMPTS",
+  // The autopilot loop's state folder and HOLD file: a test child that inherited either would read or honour the
+  // caller's loop instead of its fixture.
+  "PARENTODO_AUTOPILOT_DIR",
+  "PARENTODO_AUTOPILOT_HOLD",
   "PARENTODO_AXIOM_GATE",
   "PARENTODO_BUILD_LOG",
   "PARENTODO_BUILD_NO_SLOT",
@@ -96,6 +100,12 @@ const SEALED = [
   "PARENTODO_TRACE_DIR",
   "PARENTODO_TRACE_ROOT",
   "PARENTODO_TRACE_TEST",
+  // The train's root, gate, gh and push substitutes: a test child that inherited one would run the caller's loop
+  // instead of its fixture.
+  "PARENTODO_TRAIN_GATE",
+  "PARENTODO_TRAIN_GH",
+  "PARENTODO_TRAIN_PUSH",
+  "PARENTODO_TRAIN_ROOT",
   "PARENTODO_UI_RUN_TICKET",
   // firebase-tools reads it on every emulator start; a caller's value made the 450 s emulator-start cases see 900.
   "FUNCTIONS_DISCOVERY_TIMEOUT",
