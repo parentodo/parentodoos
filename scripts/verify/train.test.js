@@ -222,6 +222,8 @@ test("a BLOCKED card gets no merge-ready label", (t) => {
   assert.doesNotMatch(log, /--add-label merge-ready/);
 });
 
+// B2: the base actually moved when a real merge advances origin/dev/build past D; the card expires and landing stops
+// with the action the operator can take.
 test("a moved base marks the card stale", (t) => {
   const f = fixture(t);
   const one = lane(f, "one", "docs/one.md", "one\n");
@@ -229,8 +231,11 @@ test("a moved base marks the card stale", (t) => {
   assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
   assert.equal(f.train(wt, "gate").status, 0);
   approve(f.repo, JSON.parse(f.train(wt, "manifest").stdout).base.sha, git(wt, "rev-parse", "HEAD"));
+  git(f.repo, "checkout", "-q", "-b", "feat/later", "dev/build");
+  commit(f.repo, "docs/later.md", "later\n", "docs: later");
   git(f.repo, "checkout", "-q", "dev/build");
-  const moved = commit(f.repo, "docs/later.md", "later\n", "docs: later");
+  git(f.repo, "merge", "--no-ff", "-q", "-m", "docs: land later", "feat/later");
+  const moved = git(f.repo, "rev-parse", "HEAD");
   git(f.repo, "push", "-q", "origin", "dev/build");
   const manifest = JSON.parse(f.train(wt, "manifest").stdout);
   assert.equal(manifest.stale, moved);
@@ -240,7 +245,27 @@ test("a moved base marks the card stale", (t) => {
   const land = f.train(wt, "land", "--attestation", attestation(f));
   assert.equal(land.status, 2, land.stderr);
   assert.match(land.stderr, /expired/);
+  assert.match(land.stderr, /not an ancestor|reach origin/, "the remedy names making the base reach origin/dev/build");
   assert.equal(git(wt, "ls-remote", "origin", "refs/heads/integ/train-T1"), "");
+});
+
+// B2: origin/dev/build behind the recorded base is not a moved base. start takes the local dev/build, and landing
+// proceeds while origin is still an ancestor of D.
+test("B2: origin behind the recorded base is not stale, and land proceeds", (t) => {
+  const f = fixture(t);
+  const later = commit(f.repo, "docs/later.md", "later\n", "docs: later");
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const wt = startTrain(f);
+  const manifest = JSON.parse(f.train(wt, "manifest").stdout);
+  assert.equal(manifest.base.sha, later, "start records the local dev/build it branched from");
+  assert.equal(manifest.stale, false);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  assert.equal(f.train(wt, "gate").status, 0);
+  approve(f.repo, later, git(wt, "rev-parse", "HEAD"));
+  assert.equal(f.train(wt, "review").status, 0);
+  const r = f.train(wt, "land", "--attestation", attestation(f));
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /expired|stale/i);
 });
 
 test("close verifies the merged tree and closes the issues", (t) => {
@@ -403,4 +428,18 @@ test("the train card names the stamp's kind, so a raised docs gate passes the gu
   assert.ok(parsed, "the card parses");
   assert.equal(parsed.gate.kind, "full");
   assert.equal(gateStampOk(parsed), true);
+});
+
+// Nit: the card named stamps[0], which can be a kind that does not cover the required gate even when another stamp
+// does. Name the covering stamp, and derive the Card-Id from the same stamp the card writes.
+test("the card names the stamp that covers the required gate, not the first stamp", () => {
+  const { card } = require("./lib/train-manifest.js");
+  const { parseCard, cardId } = require("../autopilot/merge-guard.js");
+  const BASE = "1".repeat(40), HEAD = "2".repeat(40), TREE = "3".repeat(40);
+  const covering = "refs/gates/full/" + TREE;
+  const manifest = { branch: "integ/train-x", base: { sha: BASE }, head: { sha: HEAD, tree: TREE }, state: "reviewed", stale: false, lanes: [], gate: { required: "full", stamps: ["refs/gates/t0/" + TREE + "/" + BASE, covering] }, receipt: { path: "reviews/7.md", reviewer: "human:r", verdict: "APPROVE" } };
+  const attestation = { angles: { "correctness/domain": "pass", "security/data": "pass", "tests/evidence": "pass", "ui/ux/a11y": "pass", "design/docs": "pass" }, independentTest: { session: "s", cmd: "c", output: "o" }, liveProof: "p" };
+  const parsed = parseCard(card(manifest, attestation, 7));
+  assert.equal(parsed.gate.stamp, covering);
+  assert.equal(parsed.cardId, cardId(7, BASE, HEAD, TREE, covering, "reviews/7.md"));
 });

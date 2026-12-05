@@ -475,3 +475,23 @@ test("main stops on the HOLD label without writing", (t) => {
   assert.match(run.out, /Claimed: none \(hold\)/);
   assert.ok(exec.calls.every((call) => call[2] !== "edit" && call[2] !== "comment"));
 });
+
+// S2: the autopilot honors the same HOLD file train.sh and the guard read, including a relocated autopilot dir.
+test("main stops on a HOLD file in PARENTODO_AUTOPILOT_DIR", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autopilot-dirhold-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "autopilot-home-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  t.mock.method(os, "homedir", () => home);
+  const areas = path.join(dir, "work-areas.txt");
+  fs.writeFileSync(areas, "work\n");
+  const auto = path.join(dir, "auto");
+  fs.mkdirSync(auto);
+  fs.writeFileSync(path.join(auto, "HOLD"), "stop\n");
+  const raw = [{ number: 7, title: "Do", body: COMPLETE_BODY, state: "OPEN", labels: [{ name: "ready-for-agent" }], comments: [], assignedTo: [] }];
+  const exec = fakeGh(raw);
+  const run = capture(() => main(["--repo", "owner/repo", "--machine", "imac", "--work-areas", areas], { exec, env: { PARENTODO_AUTOPILOT_DIR: auto }, now: NOW }));
+  assert.equal(run.code, 0);
+  assert.match(run.out, /HOLD: yes/);
+  assert.ok(exec.calls.every((call) => call[2] !== "edit" && call[2] !== "comment"));
+});

@@ -311,6 +311,52 @@ test("a new top-level folder makes the train tip an interrogate review", (t) => 
   assert.equal(JSON.parse(f.train(wt, "manifest").stdout).review.required.kind, "interrogate");
 });
 
+// B1: the train's stamp test must apply the record's own range, as merge-gate.covered() does. A full stamp whose
+// recorded range starts above the train base gated some other range, so the train must gate again rather than report
+// gated and skip the combined-tree gate.
+test("B1: a full stamp whose recorded range starts above the train base does not gate the train", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  const tree = git(wt, "rev-parse", "HEAD^{tree}");
+  const base = JSON.parse(f.train(wt, "manifest").stdout).base.sha;
+  const stampRef = "refs/gates/full/" + tree;
+  gateStamp.write(wt, stampRef, "HEAD", { base: one.head });
+  assert.equal(gateStamp.state(wt, stampRef), "stamp");
+  assert.equal(gateStamp.recordDeltaCovers(wt, stampRef, base), false);
+  const covered = spawnSync("node", [path.join(__dirname, "lib", "train-manifest.js"), "--covered", tree, base], { cwd: wt, encoding: "utf8", env: f.env() });
+  assert.equal(covered.status, 1, "the train's --covered rejects the record the way merge-gate.covered() does");
+  const manifest = JSON.parse(f.train(wt, "manifest").stdout);
+  assert.deepEqual(manifest.gate.stamps, []);
+  assert.equal(manifest.state, "collecting");
+  const gate = f.train(wt, "gate");
+  assert.equal(gate.status, 0, gate.stderr);
+  assert.match(fs.readFileSync(f.gateLog, "utf8"), /--base /, "the gate runs instead of saying already passed");
+});
+
+// S1: a receipt covers one merged lane per merge, so review-receipt.sh verify refuses a receipt that covers an octopus
+// head. The train applies the same rule instead of certifying a lane the repo's verifier rejects.
+test("S1: a receipt does not cover an octopus head", (t) => {
+  const f = fixture(t);
+  const base = git(f.repo, "rev-parse", "dev/build");
+  git(f.repo, "checkout", "-q", "-b", "feat/a", "dev/build");
+  commit(f.repo, "docs/a.md", "a\n", "docs: a");
+  git(f.repo, "checkout", "-q", "-b", "feat/b", "dev/build");
+  commit(f.repo, "docs/b.md", "b\n", "docs: b");
+  git(f.repo, "checkout", "-q", "-b", "feat/octopus", "dev/build");
+  git(f.repo, "merge", "--no-ff", "-q", "-m", "feat: octopus", "feat/a", "feat/b");
+  const octo = git(f.repo, "rev-parse", "HEAD");
+  assert.equal(git(f.repo, "rev-list", "--min-parents=3", "-n", "1", octo), octo, "the head is an octopus");
+  git(f.repo, "checkout", "-q", "dev/build");
+  approve(f.repo, base, octo);
+  const wt = startTrain(f);
+  const r = f.train(wt, "add", "feat/octopus", "--issue", "42");
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stderr, /OCTOPUS|two parents|merged lane/i);
+  assert.equal(git(wt, "rev-parse", "HEAD"), base);
+});
+
 // Pre-review finding: a grafts file forges ancestry, so no receipt ancestry can be trusted.
 test("a grafts file is refused because no receipt ancestry can be trusted", (t) => {
   const f = fixture(t);

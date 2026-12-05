@@ -10,7 +10,7 @@ const { spawnSync } = require("node:child_process");
 
 const {
   cardId, parseCard, latestCard, expiry, preflight, audit, parsePreflightComment, gateStampOk,
-  mergeTree, mergeFacts, prFromMerge, assertGitRead, assertGhAllowed,
+  mergeTree, mergeFacts, prFromMerge, assertGitRead, assertGhAllowed, holdPath,
   OWNER, PREFLIGHT_TTL_MINUTES,
 } = require("./merge-guard.js");
 const gateStamp = require("../verify/lib/gate-stamp.js");
@@ -133,13 +133,14 @@ function fakeReceiptVerifier(dir) {
   fs.writeFileSync(verifier, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 }
 
-// Writes a real gate record through gate-stamp.js, with the scratch repo's git settings.
-function writeStamp(repo, ref, sha) {
+// Writes a real gate record through gate-stamp.js, with the scratch repo's git settings. A real gate writes the range
+// base into the record, so the record reaches the card base unless a test names another base.
+function writeStamp(repo, ref, sha, meta = {}) {
   const names = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"];
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   for (const name of names) process.env[name] = repo.env[name];
   try {
-    const tag = gateStamp.write(repo.dir, ref, sha);
+    const tag = gateStamp.write(repo.dir, ref, sha, { base: repo.base, ...meta });
     assert.ok(tag, "gate stamp was not written: " + ref);
     return tag;
   } finally {
@@ -448,6 +449,34 @@ test("preflight counts a gate stamp only when gate-stamp.js reads it as a stamp 
   assert.equal(result.status, 3, result.out + result.err);
   assert.match(result.out, /^BLOCKED$/m, "a deleted stamp ref is missing, not a pass");
   assert.match(result.out, /gate stamp is missing/, result.out);
+});
+
+// B1: the guard's gate check must apply the record's own range, as merge-gate.covered() does. A full stamp whose
+// recorded range starts above the card base gated some other range, so preflight blocks the card.
+test("B1: a full stamp whose recorded range starts above the card base blocks preflight", (t) => {
+  const repo = guardRepo(t);
+  fakeReceiptVerifier(repo.dir);
+  const tree = mergeTree(repo.dir, repo.base, repo.head).tree;
+  const stampRef = "refs/gates/full/" + tree;
+  const gate = "full pass stamp=" + stampRef;
+  const body = verdictCard({ pr: PR, base: repo.base, head: repo.head, tree, gate, receipt: receiptLine(repo) });
+  const view = { headRefOid: repo.head, author: { login: OWNER }, labels: [], comments: [{ author: { login: OWNER }, createdAt: PRE_AT, body }] };
+  const bin = fakeGhView(repo.dir, view);
+  writeStamp(repo, stampRef, repo.head, { base: repo.head });
+  assert.equal(gateStamp.state(repo.dir, stampRef), "stamp");
+  assert.equal(gateStamp.recordCovers(repo.dir, stampRef, repo.base), false);
+  const result = runGuard(repo, bin, ["--pr", String(PR), "--as", OWNER, "--no-comment"]);
+  assert.equal(result.status, 3, result.out + result.err);
+  assert.match(result.out, /^BLOCKED$/m);
+});
+
+// S2: the HOLD path is one source across the landing path, checked in this order: an explicit file, the autopilot
+// dir, then the default dir.
+test("holdPath resolves the explicit file, then the autopilot dir, then the default", () => {
+  const home = "/home/x";
+  assert.equal(holdPath({}, home), path.join(home, ".claude/orchestrate/parentodo-autopilot", "HOLD"));
+  assert.equal(holdPath({ PARENTODO_AUTOPILOT_DIR: "/tmp/auto" }, home), "/tmp/auto/HOLD");
+  assert.equal(holdPath({ PARENTODO_AUTOPILOT_DIR: "/tmp/auto", PARENTODO_AUTOPILOT_HOLD: "/tmp/stop" }, home), "/tmp/stop");
 });
 
 test("audit fails closed when origin/dev/build cannot be fetched, instead of reading a stale ref", (t) => {
