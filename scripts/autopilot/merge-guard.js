@@ -103,7 +103,7 @@ function parseCard(text) {
 }
 
 /** Pure. The newest verdict card the lead wrote, or null. A card by anyone else is ignored. @returns {Card|null} */
-function latestCard(comments) {
+function latestCard(comments, before) {
   let best = null;
   let bestAt = "";
   for (const comment of comments) {
@@ -112,6 +112,7 @@ function latestCard(comments) {
     const card = parseCard(typeof comment === "string" ? comment : comment.body || "");
     if (!card) continue;
     const at = (comment && comment.createdAt) || "";
+    if (before && at && at > before) continue;
     if (!best || at >= bestAt) {
       best = card;
       bestAt = at;
@@ -150,7 +151,7 @@ function preflight(input) {
     return { verdict, exit: 3, reasons: ["card recommendation is " + card.recommendation + ", not MERGE-READY"] };
   }
   const reasons = [];
-  const expected = cardId(input.pr, card.base, card.head, card.tree, card.gate.raw, card.receipt.raw);
+  const expected = cardId(input.pr, card.base, card.head, card.tree, card.gate.stamp, card.receipt.path);
   if (expected !== card.cardId) reasons.push("card id mismatch: card says " + card.cardId + ", recomputed " + expected);
   const stale = expiry(card, input.current);
   if (stale.expired) for (const reason of stale.reasons) reasons.push("card expired: " + reason);
@@ -178,7 +179,7 @@ function audit(input) {
   if (!card) {
     mismatches.push("no verdict card on the PR");
   } else {
-    const expected = cardId(input.pr, card.base, card.head, card.tree, card.gate.raw, card.receipt.raw);
+    const expected = cardId(input.pr, card.base, card.head, card.tree, card.gate.stamp, card.receipt.path);
     if (expected !== card.cardId) mismatches.push("card id mismatch: card says " + card.cardId + ", recomputed " + expected);
     if (card.recommendation !== "MERGE-READY") mismatches.push("card recommendation is " + card.recommendation + ", not MERGE-READY (a non-ready card was merged)");
     if (card.stale && !/^no$/i.test(card.stale.trim())) mismatches.push("card was stale when merged: " + card.stale);
@@ -326,7 +327,7 @@ function runPreflight(cwd, options) {
     allowedActors: allowedActorsFor(view.author && view.author.login, (view.labels || []).map((label) => label.name)),
   });
   if (result.exit === 0 && !options["no-comment"]) postPreflight(cwd, options.pr, options.as, new Date().toISOString());
-  return result;
+  return { ...result, card, hold: fs.existsSync(holdPath()) };
 }
 
 function runAudit(cwd, options) {
@@ -342,7 +343,7 @@ function runAudit(cwd, options) {
   return audit({
     pr,
     merge: { sha, tree: facts.tree, parents: facts.parents },
-    card: latestCard(view.comments || []),
+    card: latestCard(view.comments || [], view.mergedAt || ""),
     actor,
     preflight: parsePreflightComment(view.comments || [], pr, actor),
     mergedAt: view.mergedAt || "",
@@ -391,6 +392,19 @@ function main(argv = process.argv.slice(2), cwd = process.cwd()) {
       result = runPreflight(cwd, options);
     } catch (error) {
       result = { verdict: "BLOCKED", exit: 3, reasons: ["preflight could not run: " + firstLine(error)] };
+    }
+    if (result.card) {
+      const c = result.card;
+      console.log("Recommendation: " + c.recommendation);
+      console.log("Card-Id: " + c.cardId);
+      console.log("Base D: " + c.base);
+      console.log("Head H: " + c.head);
+      console.log("Merge tree T2: " + c.tree);
+      console.log("Card time: " + c.cardTime);
+      console.log("Stale: " + c.stale);
+      console.log("Gate: " + c.gate.raw);
+      console.log("Independent review: " + c.receipt.raw);
+      console.log("Hold: " + (result.hold ? "HOLD is set" : "none"));
     }
     console.log(result.verdict);
     for (const reason of result.reasons) console.log("- " + reason);

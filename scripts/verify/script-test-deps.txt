@@ -2651,9 +2651,8 @@ scripts/setup.test.js	scripts/setup.sh
 scripts/setup.test.js	scripts/setup.test.js
 scripts/setup.test.js	scripts/verify/checks.d/
 scripts/tools/backfill-family-tombstones.test.js	docs/policies/operations/firebase-deploy.md
-scripts/tools/backfill-family-tombstones.test.js	functions/src/index-account.js
-scripts/tools/backfill-family-tombstones.test.js	functions/src/lifecycle-retention
-scripts/tools/backfill-family-tombstones.test.js	functions/src/lifecycle-retention.js
+scripts/tools/backfill-family-tombstones.test.js	functions/index.js
+scripts/tools/backfill-family-tombstones.test.js	functions/src/
 scripts/tools/backfill-family-tombstones.test.js	scripts/tools/backfill-family-tombstones
 scripts/tools/backfill-family-tombstones.test.js	scripts/tools/backfill-family-tombstones.js
 scripts/tools/backfill-family-tombstones.test.js	scripts/tools/backfill-family-tombstones.test.js
@@ -2994,6 +2993,8 @@ scripts/verify/agent-command-redirects.test.js	scripts/verify/agent-command-rule
 scripts/verify/agent-command-redirects.test.js	scripts/verify/agent-command-shell
 scripts/verify/agent-command-redirects.test.js	scripts/verify/agent-command-shell.js
 scripts/verify/agentguard-checks.test.js	*
+scripts/verify/agentguard-checks.test.js	scripts/autopilot/merge-guard.js
+scripts/verify/agentguard-checks.test.js	scripts/autopilot/merge-guard.test.js
 scripts/verify/agentguard-checks.test.js	scripts/build/lib/test-env
 scripts/verify/agentguard-checks.test.js	scripts/build/lib/test-env.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/agentguard-checks.test.js
@@ -3009,6 +3010,8 @@ scripts/verify/agentguard-checks.test.js	scripts/verify/lane-clone.fixture
 scripts/verify/agentguard-checks.test.js	scripts/verify/lane-clone.fixture.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/lib/changed-paths
 scripts/verify/agentguard-checks.test.js	scripts/verify/lib/changed-paths.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/lib/train-manifest.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/train.sh
 scripts/verify/arch-baseline-sites.test.js	*
 scripts/verify/arch-baseline-sites.test.js	scripts/verify/arch-baseline-sites.test.js
 scripts/verify/arch-baseline-sites.test.js	scripts/verify/lib/changed-paths.js
@@ -4451,6 +4454,8 @@ scripts/verify/check-raw-xcodebuild.test.js	tools/ds-measure/figma-values.sh
 scripts/verify/check-raw-xcodebuild.test.js	tools/ds-measure/figma_nodes.py
 scripts/verify/check-raw-xcodebuild.test.js	tools/ds-measure/measure.sh
 scripts/verify/check-red-fixtures.test.js	*
+scripts/verify/check-red-fixtures.test.js	scripts/autopilot/merge-guard.js
+scripts/verify/check-red-fixtures.test.js	scripts/autopilot/merge-guard.test.js
 scripts/verify/check-red-fixtures.test.js	scripts/build/lib/test-env
 scripts/verify/check-red-fixtures.test.js	scripts/build/lib/test-env.js
 scripts/verify/check-red-fixtures.test.js	scripts/verify/check-red-fixtures.test.js
@@ -4458,6 +4463,8 @@ scripts/verify/check-red-fixtures.test.js	scripts/verify/lane-clone.fixture
 scripts/verify/check-red-fixtures.test.js	scripts/verify/lane-clone.fixture.js
 scripts/verify/check-red-fixtures.test.js	scripts/verify/lib/changed-paths
 scripts/verify/check-red-fixtures.test.js	scripts/verify/lib/changed-paths.js
+scripts/verify/check-red-fixtures.test.js	scripts/verify/lib/train-manifest.js
+scripts/verify/check-red-fixtures.test.js	scripts/verify/train.sh
 scripts/verify/check-repo-guards.test.js	*
 scripts/verify/check-repo-guards.test.js	scripts/build/git-hooks/commit-msg
 scripts/verify/check-repo-guards.test.js	scripts/build/git-hooks/post-merge
@@ -9662,6 +9669,8 @@ scripts/verify/check-verify-arch-parity.test.js	scripts/verify/checks.d/10-swift
 scripts/verify/check-verify-arch-parity.test.js	scripts/verify/checks.d/11-architecture.sh
 scripts/verify/check-verify-arch-parity.test.js	scripts/verify/verify-arch.sh
 scripts/verify/checks-red-fixtures.test.js	*
+scripts/verify/checks-red-fixtures.test.js	scripts/autopilot/merge-guard.js
+scripts/verify/checks-red-fixtures.test.js	scripts/autopilot/merge-guard.test.js
 scripts/verify/checks-red-fixtures.test.js	scripts/build/lib/test-env
 scripts/verify/checks-red-fixtures.test.js	scripts/build/lib/test-env.js
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/checks-red-fixtures.test.js
@@ -9683,8 +9692,10 @@ scripts/verify/checks-red-fixtures.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/lib/red-proof
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/lib/red-proof.js
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/lib/test-events-reporter.mjs
+scripts/verify/checks-red-fixtures.test.js	scripts/verify/lib/train-manifest.js
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/red-fixtures
 scripts/verify/checks-red-fixtures.test.js	scripts/verify/red-fixtures.js
+scripts/verify/checks-red-fixtures.test.js	scripts/verify/train.sh
 scripts/verify/claude-hooks-env.test.js	*
 scripts/verify/claude-hooks-env.test.js	.claude/hooks/
 scripts/verify/claude-hooks-env.test.js	scripts/verify/claude-hooks-env.test.js
@@ -11538,6 +11549,10 @@ scripts/verify/track.test.js	*
 scripts/verify/track.test.js	scripts/verify/risk-tier.js
 scripts/verify/track.test.js	scripts/verify/track.test.js
 scripts/verify/train.test.js	*
+scripts/verify/train.test.js	scripts/autopilot/lib/pr-conditions
+scripts/verify/train.test.js	scripts/autopilot/lib/pr-conditions.js
+scripts/verify/train.test.js	scripts/autopilot/lib/verdict-card
+scripts/verify/train.test.js	scripts/autopilot/lib/verdict-card.js
 scripts/verify/train.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/train.test.js	scripts/verify/lib/gate-stamp.js
 scripts/verify/train.test.js	scripts/verify/lib/train-manifest.js

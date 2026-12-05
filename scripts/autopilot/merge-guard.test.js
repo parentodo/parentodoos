@@ -29,7 +29,9 @@ const MERGED_AT = "2026-12-04T00:05:00Z";
 // A full verdict card, issue #146 criterion 10 plus Card-Id and Stale.
 function cardText(over = {}) {
   const fields = { pr: PR, base: BASE, head: HEAD, tree: TREE, gate: GATE, receipt: RECEIPT, recommendation: "MERGE-READY", stale: "no", ...over };
-  const id = over.cardId || cardId(fields.pr, fields.base, fields.head, fields.tree, fields.gate, fields.receipt);
+  const stamp = (fields.gate.match(/stamp=(\S+)/) || [])[1] || "";
+  const receipt = (fields.receipt.match(/receipt=(\S+)/) || [])[1] || "";
+  const id = over.cardId || cardId(fields.pr, fields.base, fields.head, fields.tree, stamp, receipt);
   return [
     "Autopilot verdict",
     "Recommendation: " + fields.recommendation,

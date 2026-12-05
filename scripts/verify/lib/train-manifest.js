@@ -22,6 +22,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const gateStamp = require("./gate-stamp.js");
+const { cardId: sharedCardId } = require("../../autopilot/lib/verdict-card");
 const { COVERS } = require("../risk-tier.js");
 
 const STAMP_KINDS = ["t0", "t1", "t2", "design", "full", "calendar", "harness"];
@@ -260,7 +261,7 @@ function buildManifest(cwd) {
   }
   // A moved origin dev/build expires every card that has not landed: D is the branch point, and the criterion is
   // that D is still the remote tip.
-  const originTip = state === "landed" ? null : git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/dev/build"], { allowFail: true });
+  const originTip = git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/dev/build"], { allowFail: true });
   const stale = originTip && originTip !== base ? originTip : false;
 
   return {
@@ -291,10 +292,15 @@ function statusLine(manifest) {
   ].join(" ");
 }
 
-function cardId(manifest) {
-  const receipt = manifest.receipt ? (manifest.receipt.kind || "independent") + ":" + manifest.receipt.verdict : "none";
-  const seed = [manifest.id, manifest.base.sha, manifest.head.sha, manifest.head.tree, manifest.gate.stamps.join(","), receipt].join("|");
-  return crypto.createHash("sha256").update(seed).digest("hex").slice(0, 16);
+function cardId(manifest, pr) {
+  return sharedCardId({
+    pr,
+    base: manifest.base.sha,
+    head: manifest.head.sha,
+    tree: manifest.head.tree,
+    gate: manifest.gate.stamps[0] || "",
+    receipt: manifest.receipt ? manifest.receipt.path || "" : "",
+  });
 }
 
 const ANGLES = ["correctness/domain", "security/data", "tests/evidence", "ui/ux/a11y", "design/docs"];
@@ -309,30 +315,28 @@ function readiness(manifest, attestation) {
 
 // The issue #146 criterion 10 card. The five angle lanes, the live proof and the independent test come from the
 // autopilot lane as an attestation; the train alone cannot supply them, and an unattested card blocks.
-function card(manifest, attestation = null) {
+function card(manifest, attestation = null, pr = "") {
   const angles = attestation && attestation.angles ? attestation.angles : {};
   const test = attestation && attestation.independentTest;
   const live = attestation && typeof attestation.liveProof === "string" && attestation.liveProof.trim();
   const verdict = readiness(manifest, attestation) ? "MERGE-READY" : "BLOCKED";
   const gate = manifest.gate.required === null ? "unknown" : manifest.gate.required;
-  const stamps = manifest.gate.stamps.length ? manifest.gate.stamps.join(", ") : "no stamp";
-  const review = manifest.receipt
-    ? (manifest.receipt.kind || "independent") + " " + manifest.receipt.verdict + " receipt " + (manifest.receipt.path || "") + " for " + manifest.head.sha
-    : "missing";
   const text = (value, absent) => (value ? value : "UNKNOWN (" + absent + ")");
+  const receipt = manifest.receipt || {};
   return [
-    "Autopilot verdict: " + verdict,
+    "Autopilot verdict",
     "Recommendation: " + verdict,
-    "Card-Id: " + cardId(manifest),
+    "Card-Id: " + cardId(manifest, pr),
     "Train: " + manifest.branch,
     "Base D: " + manifest.base.sha,
     "Head H: " + manifest.head.sha,
     "Merge tree T2: " + manifest.head.tree,
     "Card time: " + new Date().toISOString(),
-    "Gate: " + gate + " (" + stamps + ")",
+    "Gate: " + gate + " " + (manifest.gate.stamps.length ? "pass" : "fail") + " stamp=" + (manifest.gate.stamps[0] || "none"),
     "Skip: " + (attestation && attestation.skip ? attestation.skip : "none recorded by the train"),
     "Independent test: " + (test ? "session=" + test.session + " cmd=" + test.cmd + " output=" + test.output : "UNKNOWN (no attestation)"),
-    "Independent review: " + review,
+    "Independent review: reviewer=" + (receipt.reviewer || "none") + " receipt=" + (receipt.path || "none") + " range=" + manifest.base.sha + ".." + manifest.head.sha + " verdict=" + (receipt.verdict || "none"),
+    "Hold: none",
     "Live proof: " + (live ? attestation.liveProof : "UNKNOWN (no attestation)"),
     "Angles:",
     ...ANGLES.map((key) => "- " + key + ": " + text(angles[key], "no attestation")),
@@ -419,7 +423,13 @@ function main() {
         return 0;
       }
       case "--card": {
-        process.stdout.write(card(buildManifest(cwd), attestationAt(rest[0])));
+        let attestation = null;
+        let pr = "";
+        for (let i = 0; i < rest.length; i += 1) {
+          if (rest[i] === "--pr") { pr = rest[i + 1] || ""; i += 1; }
+          else if (attestation === null) attestation = rest[i];
+        }
+        process.stdout.write(card(buildManifest(cwd), attestationAt(attestation), pr));
         return 0;
       }
       case "--recommendation": {

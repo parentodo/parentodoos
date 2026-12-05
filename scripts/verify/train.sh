@@ -236,6 +236,7 @@ cmd_land() {
     esac
   done
   require_clean
+  git fetch --quiet origin dev/build || { echo "train: cannot fetch origin/dev/build, so the base and the stale check cannot be trusted. Fix: check the network and the remote, then rerun." >&2; exit 1; }
   local state
   state="$(node "$manifest_js" --json | json_field state)"
   case "$state" in
@@ -264,10 +265,8 @@ cmd_land() {
   id="$(node "$manifest_js" --json | json_field id)"
   manifest="$(node "$manifest_js" --json)"
   if [ -n "$attestation" ]; then
-    card="$(node "$manifest_js" --card "$attestation")"
     recommendation="$(node "$manifest_js" --recommendation "$attestation")"
   else
-    card="$(node "$manifest_js" --card)"
     recommendation="$(node "$manifest_js" --recommendation)"
   fi
   view="$("$gh" pr view "$branch" --json number,url 2>/dev/null)" || rc=$?
@@ -290,6 +289,11 @@ cmd_land() {
       esac
     fi
   fi
+  if [ -n "$attestation" ]; then
+    card="$(node "$manifest_js" --card "$attestation" --pr "$num")"
+  else
+    card="$(node "$manifest_js" --card --pr "$num")"
+  fi
   printf '%s\n' "$card" | "$gh" pr comment "$num" --body-file - || { echo "train: gh pr comment failed for PR $num." >&2; exit 1; }
   issues="$(node "$manifest_js" --issues)"
   while IFS= read -r issue; do
@@ -299,6 +303,7 @@ cmd_land() {
   if [ "$recommendation" = "MERGE-READY" ]; then
     "$gh" pr edit "$num" --add-label merge-ready || { echo "train: gh pr edit failed for PR $num." >&2; exit 1; }
   else
+    "$gh" pr edit "$num" --remove-label merge-ready >/dev/null 2>&1 || true
     echo "train: the card is BLOCKED, so the PR gets no merge-ready label; read its fields before merging." >&2
   fi
 }
