@@ -7,7 +7,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { buildCard, renderCard } = require("./lib/verdict-card");
 
-const USAGE = "Usage: node scripts/autopilot/pr-verdict.js --pr <n> [--evidence <file>] [--hold <path>] [--as <login>] [--now <iso>] [--json] [--help]";
+const USAGE = "Usage: node scripts/autopilot/pr-verdict.js --pr <n> [--evidence <file>] [--as <login>] [--now <iso>] [--json] [--help]";
 const PR_FIELDS = "number,url,title,state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,author,labels";
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 const CALL_TIMEOUT_MS = 120000;
@@ -47,7 +47,7 @@ function parseArgs(argv) {
     const arg = argv[index];
     if (arg === "--help" || arg === "-h") options.help = true;
     else if (arg === "--json") options.json = true;
-    else if (arg === "--pr" || arg === "--evidence" || arg === "--hold" || arg === "--as" || arg === "--now") {
+    else if (arg === "--pr" || arg === "--evidence" || arg === "--as" || arg === "--now") {
       const value = argv[index + 1];
       if (value === undefined) return { error: `${arg} needs a value` };
       options[arg.slice(2)] = value;
@@ -75,19 +75,18 @@ function fetchPr(number) {
 }
 
 function parseNameStatus(text) {
-  return text
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [status, ...rest] = line.split("\t");
-      return { status: status[0], path: rest.join("\t") };
-    });
+  const parts = text.split("\0").filter(Boolean);
+  const changes = [];
+  for (let index = 0; index + 1 < parts.length; index += 2) {
+    changes.push({ status: parts[index][0], path: parts[index + 1] });
+  }
+  return changes;
 }
 
 function newTopLevelPaths(base, head) {
-  const before = new Set(git(["ls-tree", "-d", "--name-only", base]).split("\n").filter(Boolean));
-  return git(["ls-tree", "-d", "--name-only", head])
-    .split("\n")
+  const before = new Set(git(["ls-tree", "-d", "--name-only", "-z", base]).split("\0").filter(Boolean));
+  return git(["ls-tree", "-d", "--name-only", "-z", head])
+    .split("\0")
     .filter(Boolean)
     .filter((name) => !before.has(name));
 }
@@ -98,25 +97,29 @@ function gatherFacts(number, evidence, now, as) {
     throw new Error(`evidence pr.number ${supplied.number} does not match --pr ${number}`);
   }
   const facts = { ...evidence };
+  delete facts.actor;
   facts.pr = { ...fetchPr(number), number };
-  if (supplied.blockers !== undefined) facts.pr.blockers = supplied.blockers;
   if (as) facts.actor = as;
 
-  const base = git(["rev-parse", "--verify", "origin/dev/build"]);
+  const liveBase = git(["rev-parse", "--verify", "origin/dev/build"]);
+  const recordedBase = evidence.base?.expected;
+  if (recordedBase !== undefined && !FULL_SHA.test(recordedBase)) throw new Error("evidence base.expected is not a full 40-hex sha");
+  if (!FULL_SHA.test(liveBase)) throw new Error("cannot resolve origin/dev/build to a commit");
+  const base = recordedBase || liveBase;
+
   const headRef = `refs/pull/${number}/head`;
   const head = tryGit(["rev-parse", "--verify", headRef]);
-  if (!FULL_SHA.test(base)) throw new Error("cannot resolve origin/dev/build to a commit");
   if (!head || !FULL_SHA.test(head)) throw new Error(`cannot resolve ${headRef}; fetch refs/pull/${number}/head and retry`);
 
   facts.range = {
     base,
     head,
     headRef,
-    paths: parseNameStatus(git(["diff", "--name-status", "--no-renames", base, head])),
+    paths: parseNameStatus(git(["diff", "--name-status", "-z", "--no-renames", base, head])),
     newTopLevel: newTopLevelPaths(base, head),
     newTargets: evidence.range?.newTargets || [],
   };
-  facts.base = { expected: base, current: tryGit(["rev-parse", "--verify", "origin/dev/build"]) };
+  facts.base = { expected: base, current: liveBase };
 
   const result = run("git", ["merge-tree", "--write-tree", base, head]);
   const stdout = result.stdout.trim();
@@ -147,7 +150,7 @@ function main(argv) {
   }
   const number = Number(options.pr);
 
-  const holdPath = options.hold || defaultHoldPath();
+  const holdPath = defaultHoldPath();
   if (fs.existsSync(holdPath)) {
     process.stderr.write(`HOLD: ${holdPath} exists; pr-verdict writes no card\n`);
     return 3;

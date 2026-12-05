@@ -47,6 +47,8 @@ function mergeActor(facts) {
   if (facts.pr?.author !== "enjay99") return owner;
   if (trustHits(facts).length) return owner;
   if (facts.stop?.ownerGate) return owner;
+  const labels = facts.pr?.labels || [];
+  if (labels.includes("owner-gate") || labels.includes("HOLD")) return owner;
   return `${owner} | designer (enjay99)`;
 }
 

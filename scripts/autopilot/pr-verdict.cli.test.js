@@ -94,7 +94,7 @@ function runCli(args, options = {}) {
   return spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", ...options });
 }
 
-function makeRepo(dir, { conflict = false, newArea = false, trustPath = false } = {}) {
+function makeRepo(dir, { conflict = false, newArea = false, trustPath = false, nonAscii = false } = {}) {
   const repo = path.join(dir, "repo");
   fs.mkdirSync(repo);
   const git = (args) => {
@@ -106,6 +106,10 @@ function makeRepo(dir, { conflict = false, newArea = false, trustPath = false } 
   fs.mkdirSync(path.join(repo, "docs"));
   fs.writeFileSync(path.join(repo, "docs", "README.md"), "base\n");
   fs.writeFileSync(path.join(repo, "README.md"), "base\n");
+  if (nonAscii) {
+    fs.mkdirSync(path.join(repo, "scripts"));
+    fs.writeFileSync(path.join(repo, "scripts", "ok.sh"), "ok\n");
+  }
   git(["add", "."]);
   git(["commit", "-q", "-m", "base"]);
   let base;
@@ -132,6 +136,7 @@ function makeRepo(dir, { conflict = false, newArea = false, trustPath = false } 
       fs.mkdirSync(path.join(repo, "scripts"));
       fs.writeFileSync(path.join(repo, "scripts", "x.sh"), "x\n");
     }
+    if (nonAscii) fs.writeFileSync(path.join(repo, "scripts", "é.sh"), "x\n");
     git(["add", "."]);
     git(["commit", "-q", "-m", "head"]);
     head = git(["rev-parse", "HEAD"]);
@@ -161,6 +166,7 @@ function fakeGh(dir, head, overrides = {}) {
     headRefOid: head,
     author: { login: "maceopark" },
     labels: [],
+    blockers: [],
     ...overrides,
   };
   fs.writeFileSync(gh, [
@@ -175,8 +181,8 @@ function fakeGh(dir, head, overrides = {}) {
   return { bin, log };
 }
 
-function cliEnv(bin, log) {
-  return { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log };
+function cliEnv(bin, log, dir) {
+  return { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, PARENTODO_AUTOPILOT_DIR: dir };
 }
 
 test("the CLI calls only gh pr view and never a merge", () => {
@@ -184,9 +190,9 @@ test("the CLI calls only gh pr view and never a merge", () => {
   try {
     const { repo, head } = makeRepo(dir);
     const { bin, log } = fakeGh(dir, head);
-    const result = runCli(["--pr", "162", "--hold", path.join(dir, "no-hold"), "--now", NOW], {
+    const result = runCli(["--pr", "162", "--now", NOW], {
       cwd: repo,
-      env: cliEnv(bin, log),
+      env: cliEnv(bin, log, dir),
     });
     assert.equal(result.status, 0, result.stderr);
     const logged = fs.readFileSync(log, "utf8").trim().split("\n");
@@ -220,7 +226,7 @@ test("the CLI exits 3 on a HOLD file and writes no card", () => {
   try {
     const hold = path.join(dir, "HOLD");
     fs.writeFileSync(hold, "stop\n");
-    const result = runCli(["--pr", "162", "--hold", hold]);
+    const result = runCli(["--pr", "162"], { env: { ...process.env, PARENTODO_AUTOPILOT_DIR: dir } });
     assert.equal(result.status, 3);
     assert.match(result.stderr, new RegExp(`HOLD: ${hold} exists; pr-verdict writes no card`));
     assert.doesNotMatch(result.stdout, /Autopilot verdict/);
@@ -234,7 +240,7 @@ test("the CLI exits 2 on unreadable evidence", () => {
   try {
     const bad = path.join(dir, "evidence.json");
     fs.writeFileSync(bad, "{");
-    const result = runCli(["--pr", "162", "--evidence", bad, "--hold", path.join(dir, "no-hold")]);
+    const result = runCli(["--pr", "162", "--evidence", bad], { env: { ...process.env, PARENTODO_AUTOPILOT_DIR: dir } });
     assert.equal(result.status, 2);
     assert.match(result.stderr, /cannot read evidence/);
   } finally {
@@ -248,13 +254,14 @@ test("the CLI renders a full MERGE-READY card from evidence", () => {
     const { repo, base, head, tree } = makeRepo(dir);
     const { bin, log } = fakeGh(dir, head);
     const evidence = facts();
+    evidence.base = { expected: base };
     evidence.gate = { ...evidence.gate, stamp: `refs/gates/full/${tree}` };
     evidence.review = { ...evidence.review, range: `${base}..${head}` };
     const evidencePath = path.join(dir, "evidence.json");
     fs.writeFileSync(evidencePath, JSON.stringify(evidence));
-    const result = runCli(["--pr", "162", "--evidence", evidencePath, "--hold", path.join(dir, "no-hold"), "--now", NOW], {
+    const result = runCli(["--pr", "162", "--evidence", evidencePath, "--now", NOW], {
       cwd: repo,
-      env: cliEnv(bin, log),
+      env: cliEnv(bin, log, dir),
     });
     assert.equal(result.status, 0, result.stderr);
     const text = result.stdout;
@@ -296,9 +303,9 @@ test("the CLI derives D, H, T2, and new top-level folders from git when evidence
   try {
     const { repo, base, head } = makeRepo(dir, { newArea: true });
     const { bin, log } = fakeGh(dir, head);
-    const result = runCli(["--pr", "162", "--hold", path.join(dir, "no-hold"), "--now", NOW], {
+    const result = runCli(["--pr", "162", "--now", NOW], {
       cwd: repo,
-      env: cliEnv(bin, log),
+      env: cliEnv(bin, log, dir),
     });
     assert.equal(result.status, 0, result.stderr);
     const text = result.stdout;
@@ -318,9 +325,9 @@ test("a real merge conflict blocks the card", () => {
   try {
     const { repo, head } = makeRepo(dir, { conflict: true });
     const { bin, log } = fakeGh(dir, head);
-    const result = runCli(["--pr", "162", "--hold", path.join(dir, "no-hold"), "--now", NOW], {
+    const result = runCli(["--pr", "162", "--now", NOW], {
       cwd: repo,
-      env: cliEnv(bin, log),
+      env: cliEnv(bin, log, dir),
     });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^Recommendation: BLOCKED$/m);
@@ -337,9 +344,9 @@ test("evidence cannot relabel the PR", () => {
     const { bin, log } = fakeGh(dir, head);
     const evidencePath = path.join(dir, "evidence.json");
     fs.writeFileSync(evidencePath, JSON.stringify({ pr: { number: 999 } }));
-    const result = runCli(["--pr", "162", "--evidence", evidencePath, "--hold", path.join(dir, "no-hold")], {
+    const result = runCli(["--pr", "162", "--evidence", evidencePath], {
       cwd: repo,
-      env: cliEnv(bin, log),
+      env: cliEnv(bin, log, dir),
     });
     assert.equal(result.status, 2);
     assert.match(result.stderr, /does not match --pr 162/);
@@ -356,9 +363,9 @@ test("evidence cannot redirect git or write a file", () => {
     const target = path.join(dir, "injected");
     const evidencePath = path.join(dir, "evidence.json");
     fs.writeFileSync(evidencePath, JSON.stringify({ range: { base: `--output=${target}`, head: "--output", paths: [] } }));
-    const result = runCli(["--pr", "162", "--evidence", evidencePath, "--hold", path.join(dir, "no-hold")], {
+    const result = runCli(["--pr", "162", "--evidence", evidencePath], {
       cwd: repo,
-      env: cliEnv(bin, log),
+      env: cliEnv(bin, log, dir),
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.existsSync(target), false);
@@ -374,13 +381,102 @@ test("evidence cannot hide changed paths from the trust boundary", () => {
     const { bin, log } = fakeGh(dir, head);
     const evidencePath = path.join(dir, "evidence.json");
     fs.writeFileSync(evidencePath, JSON.stringify({ range: { paths: [] } }));
-    const result = runCli(["--pr", "162", "--evidence", evidencePath, "--hold", path.join(dir, "no-hold"), "--now", NOW], {
+    const result = runCli(["--pr", "162", "--evidence", evidencePath, "--now", NOW], {
       cwd: repo,
-      env: cliEnv(bin, log),
+      env: cliEnv(bin, log, dir),
     });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^Recommendation: OWNER-GATE$/m);
     assert.match(result.stdout, /^- 2 trust-boundary OWNER-GATE owner-only paths: scripts\/x\.sh, scripts$/m);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a trust path with a non-ASCII name is still a trust hit", () => {
+  const dir = tempDir();
+  try {
+    const { repo, head } = makeRepo(dir, { nonAscii: true });
+    const { bin, log } = fakeGh(dir, head);
+    const result = runCli(["--pr", "162", "--now", NOW], {
+      cwd: repo,
+      env: cliEnv(bin, log, dir),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^Recommendation: OWNER-GATE$/m);
+    assert.match(result.stdout, /^- 2 trust-boundary OWNER-GATE owner-only paths: scripts\/é\.sh$/m);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a recorded base that moved after the card is STALE", () => {
+  const dir = tempDir();
+  try {
+    const { repo, base, head, tree, git } = makeRepo(dir);
+    const { bin, log } = fakeGh(dir, head);
+    const evidence = facts();
+    evidence.base = { expected: base };
+    evidence.gate = { ...evidence.gate, stamp: `refs/gates/full/${tree}` };
+    evidence.review = { ...evidence.review, range: `${base}..${head}` };
+    const evidencePath = path.join(dir, "evidence.json");
+    fs.writeFileSync(evidencePath, JSON.stringify(evidence));
+    const env = cliEnv(bin, log, dir);
+
+    const fresh = runCli(["--pr", "162", "--evidence", evidencePath, "--now", NOW], { cwd: repo, env });
+    assert.equal(fresh.status, 0, fresh.stderr);
+    assert.match(fresh.stdout, /^Recommendation: MERGE-READY$/m);
+    assert.match(fresh.stdout, /^Stale: no$/m);
+
+    git(["checkout", "-q", base]);
+    fs.writeFileSync(path.join(repo, "docs", "MOVED.md"), "moved\n");
+    git(["add", "."]);
+    git(["commit", "-q", "-m", "move base"]);
+    const moved = git(["rev-parse", "HEAD"]);
+    git(["update-ref", "refs/remotes/origin/dev/build", moved]);
+
+    const stale = runCli(["--pr", "162", "--evidence", evidencePath, "--now", NOW], { cwd: repo, env });
+    assert.equal(stale.status, 0, stale.stderr);
+    assert.match(stale.stdout, /^Recommendation: UNKNOWN$/m);
+    assert.match(stale.stdout, new RegExp(`^Stale: base moved to ${moved}$`, "m"));
+    assert.match(stale.stdout, /^- 11 stale STALE base moved to /m);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("evidence cannot supply blockers", () => {
+  const dir = tempDir();
+  try {
+    const { repo, head } = makeRepo(dir);
+    const { bin, log } = fakeGh(dir, head, { blockers: undefined });
+    const evidencePath = path.join(dir, "evidence.json");
+    fs.writeFileSync(evidencePath, JSON.stringify({ pr: { blockers: ["#7 open"] } }));
+    const result = runCli(["--pr", "162", "--evidence", evidencePath, "--now", NOW], {
+      cwd: repo,
+      env: cliEnv(bin, log, dir),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^- 1 scope UNKNOWN blocker facts missing; preflight checks blockers$/m);
+    assert.doesNotMatch(result.stdout, /#7 open/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an owner-gate label names only the owner as the merge actor", () => {
+  const dir = tempDir();
+  try {
+    const { repo, head } = makeRepo(dir);
+    const { bin, log } = fakeGh(dir, head, { author: { login: "enjay99" }, labels: [{ name: "owner-gate" }] });
+    const result = runCli(["--pr", "162", "--now", NOW], {
+      cwd: repo,
+      env: cliEnv(bin, log, dir),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^Recommendation: OWNER-GATE$/m);
+    assert.match(result.stdout, /^Merge actor: owner \(maceopark\)$/m);
+    assert.doesNotMatch(result.stdout, /designer \(enjay99\)/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -391,13 +487,18 @@ test("--as checks the merge actor named for the card", () => {
   try {
     const { repo, head } = makeRepo(dir);
     const { bin, log } = fakeGh(dir, head);
-    const result = runCli(["--pr", "162", "--as", "mallory", "--hold", path.join(dir, "no-hold"), "--now", NOW], {
-      cwd: repo,
-      env: cliEnv(bin, log),
-    });
+    const env = cliEnv(bin, log, dir);
+    const result = runCli(["--pr", "162", "--as", "mallory", "--now", NOW], { cwd: repo, env });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^Recommendation: BLOCKED$/m);
     assert.match(result.stdout, /^- 1 scope BLOCK actor mallory may not merge a PR by maceopark$/m);
+
+    const sneaky = path.join(dir, "evidence.json");
+    fs.writeFileSync(sneaky, JSON.stringify({ actor: "enjay99" }));
+    const ignored = runCli(["--pr", "162", "--evidence", sneaky, "--now", NOW], { cwd: repo, env });
+    assert.equal(ignored.status, 0, ignored.stderr);
+    assert.doesNotMatch(ignored.stdout, /actor enjay99/);
+    assert.match(ignored.stdout, /^- 1 scope PASS open, not draft, dev\/build base; actor checked at preflight \(criterion 13\)$/m);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -91,8 +91,9 @@ const CONDITIONS = [
         const allowed = facts.actor === "maceopark" || (pr.author === "enjay99" && facts.actor === "enjay99");
         if (!allowed) return block(`actor ${facts.actor} may not merge a PR by ${pr.author}`);
       }
-      if (pr.blockers === undefined) return unknown("open blocker facts missing; supply pr.blockers");
-      if ((pr.blockers || []).length) return block(`open blockers: ${pr.blockers.join(", ")}`);
+      if (pr.blockers === undefined) return unknown("blocker facts missing; preflight checks blockers");
+      if (!Array.isArray(pr.blockers)) return block("blocker facts are not a list");
+      if (pr.blockers.length) return block(`open blockers: ${pr.blockers.join(", ")}`);
       return pass(facts.actor ? `open, not draft, dev/build base, actor ${facts.actor}` : "open, not draft, dev/build base; actor checked at preflight (criterion 13)");
     },
   },
@@ -156,7 +157,8 @@ const CONDITIONS = [
       if (!COVERS[gate.kind].includes(gate.required)) return block(`gate ${gate.kind} does not cover ${gate.required}`);
       const tree = facts.merge?.tree;
       if (!tree) return unknown("the gate stamp cannot be bound because the merge tree is unknown");
-      if (String(gate.stamp).split("/")[3] !== tree) return block(`gate stamp ${gate.stamp} does not name the merge tree ${tree}`);
+      const parts = String(gate.stamp).split("/");
+      if (parts[2] !== gate.kind || parts[3] !== tree) return block(`gate stamp ${gate.stamp} does not name ${gate.kind} at ${tree}`);
       return pass(`${gate.kind} covers ${gate.required} at ${gate.stamp}`);
     },
   },

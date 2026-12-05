@@ -141,6 +141,7 @@ test("each condition has a non-PASS case", () => {
     [1, "wrong base", (f) => { f.pr.baseRefName = "main"; }, "BLOCK"],
     [1, "open blocker", (f) => { f.pr.blockers = [7]; }, "BLOCK"],
     [1, "blocker facts missing", (f) => { delete f.pr.blockers; }, "UNKNOWN"],
+    [1, "blocker facts not a list", (f) => { f.pr.blockers = {}; }, "BLOCK"],
     [1, "bad head sha", (f) => { f.pr.headRefOid = "short"; }, "BLOCK"],
     [1, "wrong actor", (f) => { f.actor = "mallory"; }, "BLOCK"],
     [1, "designer actor on owner PR", (f) => { f.actor = "enjay99"; }, "BLOCK"],
@@ -159,6 +160,7 @@ test("each condition has a non-PASS case", () => {
     [5, "gate soft failure", (f) => { f.gate.softFail = ["render"]; }, "BLOCK"],
     [5, "gate kind does not cover required", (f) => { f.gate.kind = "design"; }, "BLOCK"],
     [5, "stamp names another tree", (f) => { f.gate.stamp = `refs/gates/full/${MOVED}`; }, "BLOCK"],
+    [5, "stamp names another kind", (f) => { f.gate.stamp = `refs/gates/design/${T2}`; }, "BLOCK"],
     [5, "missing gate", (f) => { delete f.gate; }, "UNKNOWN"],
     [6, "test session is the author", (f) => { f.test.session = f.test.author; }, "BLOCK"],
     [6, "test failed", (f) => { f.test.result = "fail"; }, "BLOCK"],
@@ -368,6 +370,11 @@ test("the designer merge actor is appended only for the designer author without 
   gated.pr.author = "enjay99";
   gated.stop.ownerGate = true;
   assert.equal(buildCard(gated).mergeActor, "owner (maceopark)");
+
+  const labelled = facts();
+  labelled.pr.author = "enjay99";
+  labelled.pr.labels = ["owner-gate"];
+  assert.equal(buildCard(labelled).mergeActor, "owner (maceopark)");
 });
 
 test("renderDesignerBlock writes the four designer lines", () => {
