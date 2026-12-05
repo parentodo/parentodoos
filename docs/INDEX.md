@@ -61,6 +61,7 @@
 - [[policies/operations/domain-split-program]] — 도메인 분할 프로그램 마감 기록(분할 목록·가드 5개·예외 6개·함정)
 - [[policies/operations/firebase-deploy]] — Firebase 프로젝트·Rules 배포와 Firestore REST 직접 조회
 - [[policies/operations/review-receipts]] — 리뷰 영수증(독립·self) 판정 범위, 테스트 제거 검사, 훅, Docs Bot 절차
+- [[policies/operations/autopilot-train]] — 오토파일럿 통합 줄, 판정 기준 1-14, 디자이너 머지, imac 야간 리드, 라벨
 - [[policies/operations/local-build-deploy]] — 로컬 빌드·배포 명령, 빌드 슬롯(build-slot.sh), 디스크 여유 규칙, 완료 보고 정확성
 - [[policies/operations/firebase-emulator]] — 에뮬레이터 실행·로그인·알려진 함정
 - [[policies/operations/firebase-emulator-testing]] — 에뮬레이터 기반 테스트 작성·실행 규칙
