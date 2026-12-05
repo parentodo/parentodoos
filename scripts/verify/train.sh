@@ -39,10 +39,12 @@ EOF
   exit 2
 }
 
+# One HOLD source, in the same order merge-guard and the autopilot resolve it: an explicit file, then the autopilot
+# dir, then the default dir.
 hold() {
-  local dir="${PARENTODO_AUTOPILOT_DIR:-$HOME/.claude/orchestrate/parentodo-autopilot}"
-  if [ -e "$dir/HOLD" ]; then
-    echo "train: HOLD is set at $dir/HOLD, so '$1' refuses to act. Fix: remove the HOLD file when the owner lets the train move." >&2
+  local file="${PARENTODO_AUTOPILOT_HOLD:-${PARENTODO_AUTOPILOT_DIR:-$HOME/.claude/orchestrate/parentodo-autopilot}/HOLD}"
+  if [ -e "$file" ]; then
+    echo "train: HOLD is set at $file, so '$1' refuses to act. Fix: remove the HOLD file when the owner lets the train move." >&2
     exit 3
   fi
 }
@@ -78,11 +80,13 @@ cmd_start() {
       *) usage ;;
     esac
   done
+  # The local dev/build is the base when it exists: it can be ahead of origin/dev/build, and a stale origin base
+  # would make the train judge a range the lanes did not branch from. Fall back to origin, then fail.
   if [ -z "$base" ]; then
-    if git rev-parse --verify --quiet refs/remotes/origin/dev/build >/dev/null; then
-      base="refs/remotes/origin/dev/build"
-    elif git rev-parse --verify --quiet refs/heads/dev/build >/dev/null; then
+    if git rev-parse --verify --quiet refs/heads/dev/build >/dev/null; then
       base="refs/heads/dev/build"
+    elif git rev-parse --verify --quiet refs/remotes/origin/dev/build >/dev/null; then
+      base="refs/remotes/origin/dev/build"
     else
       echo "train: this clone has no dev/build to branch from." >&2
       exit 2
@@ -277,7 +281,7 @@ cmd_land() {
   local stale
   stale="$(node "$manifest_js" --json | json_field stale)"
   if [ "$stale" != "false" ]; then
-    echo "train: origin dev/build moved to $stale after D, so the card expired. Fix: rebuild the train on origin/dev/build, gate the new merge tree and review it again." >&2
+    echo "train: origin/dev/build $stale is not an ancestor of the train base D, so the base no longer reaches origin and the card expired. Fix: make the base reach origin/dev/build (merge origin/dev/build into the train), then gate the combined tree and review it again." >&2
     exit 2
   fi
   local push gh branch id manifest card recommendation view created num issues issue stamp rc=0

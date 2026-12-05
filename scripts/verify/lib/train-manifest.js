@@ -179,11 +179,13 @@ function requiredGate(cwd, base, head) {
   }
 }
 
+// A stamp counts only when its own recorded range reaches the admission base, the same test merge-gate.covered()
+// applies. A full, design or calendar record whose range starts above this train's base gated some other range.
 function stampRefs(cwd, tree, base) {
   const refs = [];
   for (const kind of STAMP_KINDS) {
     const ref = "refs/gates/" + kind + "/" + tree + (BASED_KINDS.has(kind) ? "/" + base : "");
-    if (gateStamp.state(cwd, ref) === "stamp") refs.push(ref);
+    if (gateStamp.state(cwd, ref) === "stamp" && gateStamp.recordDeltaCovers(cwd, ref, base)) refs.push(ref);
   }
   return refs;
 }
@@ -280,9 +282,10 @@ function buildManifest(cwd) {
     }
   }
   // A moved origin dev/build expires every card that has not landed: D is the branch point, and the criterion is
-  // that D is still the remote tip.
+  // that origin has not advanced past it. A base cut from a local dev/build ahead of origin is not stale while
+  // origin is still an ancestor of D.
   const originTip = git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/dev/build"], { allowFail: true });
-  const stale = originTip && originTip !== base ? originTip : false;
+  const stale = originTip && !fullShaAncestor(cwd, originTip, base) ? originTip : false;
 
   return {
     id,
@@ -316,13 +319,19 @@ function statusLine(manifest) {
   ].join(" ");
 }
 
+// The card names and hashes the stamp that covers the required gate, not merely the first kind in order.
+function coveringStamp(manifest) {
+  const stamps = manifest.gate.stamps || [];
+  return stamps.find((ref) => covers(manifest.gate.required, [ref])) || stamps[0] || "";
+}
+
 function cardId(manifest, pr) {
   return sharedCardId({
     pr,
     base: manifest.base.sha,
     head: manifest.head.sha,
     tree: manifest.head.tree,
-    gate: manifest.gate.stamps[0] || "",
+    gate: coveringStamp(manifest),
     receipt: manifest.receipt ? manifest.receipt.path || "" : "",
   });
 }
@@ -344,7 +353,7 @@ function card(manifest, attestation = null, pr = "") {
   const test = attestation && attestation.independentTest;
   const live = attestation && typeof attestation.liveProof === "string" && attestation.liveProof.trim();
   const verdict = readiness(manifest, attestation) ? "MERGE-READY" : "BLOCKED";
-  const stamp = manifest.gate.stamps[0] || "";
+  const stamp = coveringStamp(manifest);
   const gate = (stamp.match(/^refs\/gates\/([^/]+)\//) || [])[1] || (manifest.gate.required === null ? "unknown" : manifest.gate.required);
   const text = (value, absent) => (value ? value : "UNKNOWN (" + absent + ")");
   const receipt = manifest.receipt || {};

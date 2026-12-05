@@ -6,6 +6,7 @@ const { spawnSync } = require("node:child_process");
 
 const { SIX_HOURS_MS, loadWorkAreas, scanIssues, filterIssues, claimMarker } = require("./lib/backlog");
 const { pickNext } = require("./lib/next");
+const { holdPath } = require("./lib/hold-path.js");
 
 function defaultExec(argv) {
   const result = spawnSync(argv[0], argv.slice(1), { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -169,7 +170,7 @@ function main(argv, { exec = defaultExec, env = process.env, now = new Date() } 
     const workAreasPath = args["--work-areas"] || path.resolve(__dirname, "..", "..", "scripts/dev/work-areas.txt");
     let hold = Boolean(args["--hold"]) || truthy(env.AUTOPILOT_HOLD);
     if (args["--hold-file"] && fs.existsSync(args["--hold-file"])) hold = true;
-    if (fs.existsSync(path.join(os.homedir(), ".claude/orchestrate/parentodo-autopilot/HOLD"))) hold = true;
+    if (fs.existsSync(holdPath(env))) hold = true;
     if (!hold) hold = hasHoldLabel(exec, repo);
     const result = tick({
       exec,

@@ -60,6 +60,15 @@ function selfEligible(cwd, from, to) {
   return { ok: false, reason: why || "not self-eligible" };
 }
 
+// A receipt covers one merged lane per merge, so it cannot cover a range with a commit of more than two parents.
+// review-receipt.sh verify runs the same walk and names the commit.
+function octopusProblem(cwd, sha, base) {
+  const octopus = git(cwd, ["rev-list", "--min-parents=3", "-n", "1", sha, "^" + base]);
+  if (octopus === null) return "the receipt range " + base + ".." + sha + " cannot be walked, so no merge of more than two parents in it can be ruled out";
+  if (octopus) return "OCTOPUS: commit " + octopus + " has more than two parents, and a receipt covers one merged lane per merge";
+  return null;
+}
+
 function receiptProblem(cwd, receipt, file, sha, base, kind) {
   if (receipt.verdict !== "APPROVE") return "the " + kind + " receipt at " + file + " is " + (receipt.verdict || "not APPROVE");
   if (!/^[0-9a-f]{40}$/.test(receipt.headSha || "")) return "the " + kind + " receipt at " + file + " has no full headSha";
@@ -74,6 +83,8 @@ function receiptProblem(cwd, receipt, file, sha, base, kind) {
   if (!fullShaAncestor(cwd, receipt.baseSha, sha) || !fullShaAncestor(cwd, receipt.baseSha, base)) {
     return "the " + kind + " receipt base " + (receipt.baseSha || "(none)") + " does not reach from " + base + " to " + sha;
   }
+  const octopus = octopusProblem(cwd, sha, base);
+  if (octopus) return octopus;
   if (kind === "self") {
     const eligible = selfEligible(cwd, receipt.baseSha, sha);
     if (!eligible.ok) return "BLOCKED: independent review: " + eligible.reason;

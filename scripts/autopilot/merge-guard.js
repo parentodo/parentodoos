@@ -18,10 +18,10 @@
 // by the executor no earlier and no more than 30 minutes before the merge.
 const crypto = require("node:crypto");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const gateStamp = require("../verify/lib/gate-stamp.js");
+const { holdPath } = require("./lib/hold-path.js");
 
 /** @typedef {{kind:string, result:string, stamp:string, raw:string}} Gate */
 /** @typedef {{reviewer:string, path:string, range:string, verdict:string, raw:string}} Receipt */
@@ -278,8 +278,6 @@ function receiptVerified(cwd, card) {
 
 const isAncestor = (cwd, maybeAncestor, descendant) => runGit(cwd, ["merge-base", "--is-ancestor", maybeAncestor, descendant]).status === 0;
 
-const holdPath = () => process.env.PARENTODO_AUTOPILOT_HOLD || path.join(os.homedir(), ".claude/orchestrate/parentodo-autopilot", "HOLD");
-
 /** Boundary. The executors criterion 1 allows: the owner, and a designer only on a PR that carries no owner-gate. */
 function allowedActorsFor(author, labels) {
   const actors = [OWNER];
@@ -326,7 +324,7 @@ function runPreflight(cwd, options) {
     current: { base, head },
     tree: tree.tree,
     gateState,
-    gateKnown: gateState === "stamp",
+    gateKnown: gateState === "stamp" && gateStamp.recordCovers(cwd, card.gate.stamp, card.base),
     receiptVerified: card ? receiptVerified(cwd, card) : false,
     hold: fs.existsSync(holdPath()),
     allowedActors: allowedActorsFor(view.author && view.author.login, (view.labels || []).map((label) => label.name)),

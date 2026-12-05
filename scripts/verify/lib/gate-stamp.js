@@ -224,7 +224,7 @@ function recordStamp(cwd, kind, base, manifest = null, skipped, track, extra = {
   return ref;
 }
 
-module.exports = { MARK, expectedTrack, write, state, read, recordStamp, stampRef, noReplace, recordCovers, covered, recordRangeBase, graftProblem, SHORT, KINDS, RANGE_BOUND };
+module.exports = { MARK, expectedTrack, write, state, read, recordStamp, stampRef, noReplace, recordCovers, recordDeltaCovers, covered, recordRangeBase, graftProblem, SHORT, KINDS, RANGE_BOUND };
 
 if (require.main === module) {
   const [verb, ref, object] = process.argv.slice(2);
