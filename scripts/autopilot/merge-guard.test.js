@@ -13,6 +13,7 @@ const {
   mergeTree, mergeFacts, prFromMerge, assertGitRead, assertGhAllowed,
   OWNER, PREFLIGHT_TTL_MINUTES,
 } = require("./merge-guard.js");
+const gateStamp = require("../verify/lib/gate-stamp.js");
 
 const BASE = "1".repeat(40);
 const HEAD = "2".repeat(40);
@@ -87,6 +88,94 @@ function scratch(t) {
   };
   return { dir, commit, git };
 }
+
+// A scratch repo with a base commit on dev/build, a feature head, and origin pointing at the repo itself, so the
+// guard's `git fetch origin dev/build` refreshes from a real remote.
+function guardRepo(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "merge-guard-cli-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t.test", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t.test" };
+  const git = (args) => {
+    const result = spawnSync("git", args, { cwd: dir, env, encoding: "utf8" });
+    assert.equal(result.status, 0, "git " + args.join(" ") + ": " + result.stderr);
+    return result.stdout.trim();
+  };
+  git(["init", "-q", "-b", "dev/build"]);
+  fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
+  const base = git(["rev-parse", "HEAD"]);
+  git(["checkout", "-q", "-b", "feature"]);
+  fs.writeFileSync(path.join(dir, "b.txt"), "b\n");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "feature"]);
+  const head = git(["rev-parse", "HEAD"]);
+  git(["checkout", "-q", "dev/build"]);
+  git(["remote", "add", "origin", dir]);
+  git(["fetch", "-q", "origin", "dev/build"]);
+  return { dir, env, git, base, head };
+}
+
+// A read-only gh that prints one canned `pr view` body, whatever subcommand it gets.
+function fakeGhView(dir, view) {
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  const file = path.join(dir, "gh-view.json");
+  fs.writeFileSync(file, JSON.stringify(view));
+  fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\nexec cat " + JSON.stringify(file) + "\n", { mode: 0o755 });
+  return bin;
+}
+
+// A receipt verifier that accepts every receipt, so the fixture tests the gate stamp alone.
+function fakeReceiptVerifier(dir) {
+  const verifier = path.join(dir, "scripts", "review", "review-receipt.sh");
+  fs.mkdirSync(path.dirname(verifier), { recursive: true });
+  fs.writeFileSync(verifier, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+}
+
+// Writes a real gate record through gate-stamp.js, with the scratch repo's git settings.
+function writeStamp(repo, ref, sha) {
+  const names = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"];
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  for (const name of names) process.env[name] = repo.env[name];
+  try {
+    const tag = gateStamp.write(repo.dir, ref, sha);
+    assert.ok(tag, "gate stamp was not written: " + ref);
+    return tag;
+  } finally {
+    for (const name of names) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+  }
+}
+
+function verdictCard({ pr, base, head, tree, gate, receipt }) {
+  const stamp = (gate.match(/stamp=(\S+)/) || [])[1] || "";
+  const receiptPath = (receipt.match(/receipt=(\S+)/) || [])[1] || "";
+  const id = cardId(pr, base, head, tree, stamp, receiptPath);
+  return [
+    "Autopilot verdict",
+    "Recommendation: MERGE-READY",
+    "Card-Id: " + id,
+    "Base D: " + base,
+    "Head H: " + head,
+    "Merge tree T2: " + tree,
+    "Card time: " + PRE_AT,
+    "Gate: " + gate,
+    "Independent review: " + receipt,
+    "Stale: no",
+  ].join("\n");
+}
+
+function runGuard(repo, bin, args) {
+  const env = { ...repo.env, PATH: bin + ":" + (repo.env.PATH || ""), PARENTODO_AUTOPILOT_HOLD: path.join(repo.dir, "no-hold-file") };
+  delete env.MERGE_GATE;
+  const result = spawnSync(process.execPath, [path.join(__dirname, "merge-guard.js"), ...args], { cwd: repo.dir, env, encoding: "utf8" });
+  return { status: result.status, out: result.stdout, err: result.stderr };
+}
+
+const receiptLine = (repo, verdict = "APPROVE") => "reviewer=human:x receipt=reviews/7.md range=" + repo.base.slice(0, 7) + ".." + repo.head.slice(0, 7) + " verdict=" + verdict;
 
 test("cardId is 16 hex and changes when any input changes", () => {
   const id = cardId(PR, BASE, HEAD, TREE, GATE, RECEIPT);
@@ -326,3 +415,66 @@ test("prFromMerge reads only the canonical GitHub merge subject", (t) => {
   repo.git(["commit", "--allow-empty", "-m", "fix #160 (#161)"]);
   assert.equal(prFromMerge(repo.dir, "HEAD"), null);
 });
+
+test("preflight counts a gate stamp only when gate-stamp.js reads it as a stamp for that ref", (t) => {
+  const repo = guardRepo(t);
+  fakeReceiptVerifier(repo.dir);
+  const tree = mergeTree(repo.dir, repo.base, repo.head).tree;
+  const stampRef = "refs/gates/full/" + tree;
+  const gate = "full pass stamp=" + stampRef;
+  const body = verdictCard({ pr: PR, base: repo.base, head: repo.head, tree, gate, receipt: receiptLine(repo) });
+  const view = { headRefOid: repo.head, author: { login: OWNER }, labels: [], comments: [{ author: { login: OWNER }, createdAt: PRE_AT, body }] };
+  const bin = fakeGhView(repo.dir, view);
+  const args = ["--pr", String(PR), "--as", OWNER, "--no-comment"];
+
+  writeStamp(repo, stampRef, repo.head);
+  let result = runGuard(repo, bin, args);
+  assert.equal(result.status, 0, result.out + result.err);
+  assert.match(result.out, /^MERGE-READY$/m);
+
+  repo.git(["update-ref", stampRef, repo.head]);
+  result = runGuard(repo, bin, args);
+  assert.equal(result.status, 3, result.out + result.err);
+  assert.match(result.out, /^BLOCKED$/m, "a plain update-ref is not a gate stamp");
+
+  const design = writeStamp(repo, "refs/gates/design/" + tree, repo.head);
+  repo.git(["update-ref", stampRef, design]);
+  result = runGuard(repo, bin, args);
+  assert.equal(result.status, 3, result.out + result.err);
+  assert.match(result.out, /^BLOCKED$/m, "a design stamp copied to the full name is not a full stamp");
+});
+
+test("audit fails closed when origin/dev/build cannot be fetched, instead of reading a stale ref", (t) => {
+  const repo = guardRepo(t);
+  repo.git(["merge", "--no-ff", "-m", "Merge feature", "feature"]);
+  const merge = repo.git(["rev-parse", "HEAD"]);
+  const tree = repo.git(["rev-parse", merge + "^{tree}"]);
+  repo.git(["fetch", "-q", "origin", "dev/build"]);
+  const gate = "full pass stamp=refs/gates/full/" + tree;
+  const card = verdictCard({ pr: PR, base: repo.base, head: repo.head, tree, gate, receipt: receiptLine(repo) });
+  const preflightBody = "Autopilot preflight\n<!-- autopilot:preflight pr=" + PR + " as=" + OWNER + " at=" + PRE_AT + " -->\nResult: MERGE-READY";
+  const view = {
+    state: "MERGED",
+    author: { login: OWNER },
+    labels: [],
+    comments: [
+      { author: { login: OWNER }, createdAt: PRE_AT, body: card },
+      { author: { login: OWNER }, createdAt: PRE_AT, body: preflightBody },
+    ],
+    mergedBy: { login: OWNER },
+    mergedAt: MERGED_AT,
+  };
+  const bin = fakeGhView(repo.dir, view);
+  const args = ["--audit", merge, "--pr", String(PR)];
+
+  let result = runGuard(repo, bin, args);
+  assert.equal(result.status, 0, result.out + result.err);
+  assert.match(result.out, /^AUDIT-OK$/m);
+
+  repo.git(["remote", "set-url", "origin", path.join(repo.dir, "broken-remote")]);
+  result = runGuard(repo, bin, args);
+  assert.equal(result.status, 3, result.out + result.err);
+  assert.match(result.out, /^AUDIT-MISMATCH$/m);
+  assert.match(result.out, /Action: stop/);
+});
+

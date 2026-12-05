@@ -15,7 +15,7 @@ const CONTEXT = [
   "PARENTODO_HOOK_SLOTS_LONG", "PARENTODO_HOOK_SLOTS_SHORT", "PARENTODO_HOOK_SLOT_DIR", "PARENTODO_HOOK_WAIT", "PARENTODO_NIGHTLY_BRANCH", "PARENTODO_NIGHTLY_BUILDSLOT",
   "PARENTODO_NIGHTLY_DIR", "PARENTODO_NIGHTLY_WORKTREE", "PARENTODO_RECORD_ROOT", "PARENTODO_REPLAY_SIMULATOR_IDS",
   "PARENTODO_SOURCE_REPO", "PARENTODO_WORKTREE_ROOT",
-  "PARENTODO_REVIEW_RECEIPTS_DIR", "PARENTODO_RULES_PROJECT", "PARENTODO_SIM_DEVICES_DIR", "PARENTODO_SIMULATOR_GUI",
+  "PARENTODO_RULES_PROJECT", "PARENTODO_SIM_DEVICES_DIR", "PARENTODO_SIMULATOR_GUI",
   "PARENTODO_SIMULATOR_ID", "PARENTODO_SIMULATOR_MENU_CALL_SECONDS", "PARENTODO_SIMULATOR_WINDOW_SECONDS",
   "PARENTODO_UI_TEST_MAX_CONCURRENT", "PARENTODO_UI_TEST_WAIT_POLL_SECONDS", "PARENTODO_UI_TEST_WAIT_SECONDS", "PARENTODO_VIEWER_POLL_MS",
 ];
@@ -62,16 +62,49 @@ test("sealedEnv drops every git config variable of the caller and lets extra set
   assert.equal(process.env.GIT_CONFIG_NOSYSTEM, "1", "sealedEnv changed the caller's own environment");
 });
 
-test("every PARENTODO_ variable a script reads is either sealed from test children or named as context", () => {
-  const files = execFileSync("git", ["ls-files", "scripts", "parentodo-ios/scripts"], { cwd: REPO, encoding: "utf8" }).split("\n")
-    // Data files are not scripts: a rename that records an old test title, or a baseline, names no variable it reads.
+test("sealedEnv drops the caller's autopilot repo, order, claim ttl and hold", (t) => {
+  const saved = { ...process.env };
+  t.after(() => { for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name]; Object.assign(process.env, saved); });
+  Object.assign(process.env, { AUTOPILOT_REPO: "attacker/other-repo", AUTOPILOT_ORDER: "newest", AUTOPILOT_CLAIM_TTL: "99", AUTOPILOT_HOLD: "1" });
+
+  const env = sealedEnv();
+  for (const name of ["AUTOPILOT_REPO", "AUTOPILOT_ORDER", "AUTOPILOT_CLAIM_TTL", "AUTOPILOT_HOLD"]) assert.equal(env[name], undefined, name);
+  assert.equal(process.env.AUTOPILOT_REPO, "attacker/other-repo", "sealedEnv changed the caller's own environment");
+});
+
+test("sealedEnv drops the caller's review receipts dir so a child reads its own store", (t) => {
+  const saved = { ...process.env };
+  t.after(() => { for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name]; Object.assign(process.env, saved); });
+  process.env.PARENTODO_REVIEW_RECEIPTS_DIR = "/caller/receipts";
+
+  const env = sealedEnv();
+  assert.equal(env.PARENTODO_REVIEW_RECEIPTS_DIR, undefined);
+  assert.equal(sealedEnv({ PARENTODO_REVIEW_RECEIPTS_DIR: "/own/receipts" }).PARENTODO_REVIEW_RECEIPTS_DIR, "/own/receipts");
+  assert.equal(process.env.PARENTODO_REVIEW_RECEIPTS_DIR, "/caller/receipts", "sealedEnv changed the caller's own environment");
+});
+
+// The script files both completeness scans read. Data files are not scripts: a rename that records an old test title,
+// or a baseline, names no variable it reads.
+function scriptFiles() {
+  return execFileSync("git", ["ls-files", "scripts", "parentodo-ios/scripts"], { cwd: REPO, encoding: "utf8" }).split("\n")
     .filter((file) => file && !/\.(test|fixture)\.js$/.test(file) && !file.includes("/fixtures/") && !/\.json$/.test(file) && fs.existsSync(path.join(REPO, file)));
-  const read = new Set(files.flatMap((file) => fs.readFileSync(path.join(REPO, file), "utf8").match(/PARENTODO_[A-Z0-9_]*[A-Z0-9]/g) ?? []));
+}
+
+test("every PARENTODO_ variable a script reads is either sealed from test children or named as context", () => {
+  const read = new Set(scriptFiles().flatMap((file) => fs.readFileSync(path.join(REPO, file), "utf8").match(/PARENTODO_[A-Z0-9_]*[A-Z0-9]/g) ?? []));
   // A TEST_RUNNER_<NAME> switch is sealed under its full name; the scan also sees <NAME> inside it.
   const sealed = (name) => SEALED.includes(name) || SEALED.includes("TEST_RUNNER_" + name) || name.startsWith(SEALED_PREFIX);
   const unclassified = [...read].filter((name) => !sealed(name) && !CONTEXT.includes(name)).sort();
   assert.deepEqual(unclassified, [], "add each to SEALED in scripts/build/lib/test-env.js when it changes what a run skips, caches or owns, else to CONTEXT here");
   assert.deepEqual(CONTEXT.filter((name) => !read.has(name)), [], "CONTEXT names a variable no script reads any more; delete it");
+});
+
+test("every AUTOPILOT_ variable a script reads is sealed from test children", () => {
+  // Only at the start of a name, so PARENTODO_AUTOPILOT_DIR does not also read as the unprefixed AUTOPILOT_DIR.
+  const read = new Set(scriptFiles().flatMap((file) => fs.readFileSync(path.join(REPO, file), "utf8").match(/(?<![A-Z0-9_])AUTOPILOT_[A-Z0-9_]*[A-Z0-9]/g) ?? []));
+  assert.ok(read.size > 0, "the scan found no AUTOPILOT_ variable");
+  const unclassified = [...read].filter((name) => !SEALED.includes(name) && !CONTEXT.includes(name)).sort();
+  assert.deepEqual(unclassified, [], "add each to SEALED in scripts/build/lib/test-env.js when a caller's value would reach the autopilot loop");
 });
 
 // The gate of 2026-11-24 ran preflight's script tests with these switches set; the render-stamp cases failed.

@@ -36,6 +36,11 @@ function blocked(...reasons) {
   return ["Recommendation: BLOCKED", "Hold: none", "Stale: no", ...reasons.map((r) => `Reason: ${r}`)];
 }
 
+function guardExit(lines, code) {
+  const card = JSON.stringify(lines.join("\n") + "\n");
+  return `"use strict";\nprocess.stdout.write(${card});\nprocess.exit(${code});\n`;
+}
+
 function lane(t, source, { missingGuard = false, fakeGh = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "preflight-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -195,7 +200,7 @@ test("a guard crash is an error with its exit code", (t) => {
   const { run } = lane(t, '"use strict";\nprocess.stderr.write("boom\\n");\nprocess.exit(7);\n');
   const r = run(["146", "--as", "enjay99"]);
   assert.equal(r.status, 3, r.stderr);
-  assert.match(r.stdout, /^preflight: ERROR$/m);
+  assert.match(r.stdout, /^preflight: UNKNOWN$/m);
   assert.match(r.stdout, /exited 7/);
 });
 
@@ -204,7 +209,34 @@ test("a verdict followed by a nonzero exit is an error", (t) => {
   const { run } = lane(t, `"use strict";\nprocess.stdout.write(${card});\nprocess.exit(4);\n`);
   const r = run(["146", "--as", "enjay99"]);
   assert.equal(r.status, 3, r.stderr);
-  assert.match(r.stdout, /^preflight: ERROR$/m);
+  assert.match(r.stdout, /^preflight: UNKNOWN$/m);
+});
+
+test("the guard's BLOCKED verdict is shown as BLOCKED with its reasons", (t) => {
+  const { run } = lane(t, guardExit(["Autopilot verdict", "Recommendation: BLOCKED", "BLOCKED", "- card expired: base moved"], 3));
+  const r = run(["146", "--as", "enjay99"]);
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stdout, /^preflight: BLOCKED$/m);
+  assert.match(r.stdout, /^- card expired: base moved$/m);
+  assert.doesNotMatch(r.stdout, /preflight: ERROR/);
+});
+
+test("the guard's UNKNOWN verdict is shown as UNKNOWN with its reasons", (t) => {
+  const { run } = lane(t, guardExit(["Recommendation: UNKNOWN", "UNKNOWN", "- cannot compute T2: the merge conflicts"], 3));
+  const r = run(["146", "--as", "enjay99"]);
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stdout, /^preflight: UNKNOWN$/m);
+  assert.match(r.stdout, /^- cannot compute T2: the merge conflicts$/m);
+  assert.doesNotMatch(r.stdout, /preflight: ERROR/);
+});
+
+test("the guard's OWNER-GATE verdict is shown as OWNER-GATE with its reasons", (t) => {
+  const { run } = lane(t, guardExit(["Recommendation: OWNER-GATE", "OWNER-GATE", "- owner-gate label is set"], 3));
+  const r = run(["146", "--as", "enjay99"]);
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stdout, /^preflight: OWNER-GATE$/m);
+  assert.match(r.stdout, /^- owner-gate label is set$/m);
+  assert.doesNotMatch(r.stdout, /preflight: ERROR/);
 });
 
 test("a card printed only on stderr is not a verdict", (t) => {
