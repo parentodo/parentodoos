@@ -8,9 +8,22 @@ parentodo-ios/scripts/gate-stamp.test.js	parentodo-ios/scripts/gate-stamp.test.j
 parentodo-ios/scripts/project-yml-resources.test.js	*
 parentodo-ios/scripts/project-yml-resources.test.js	parentodo-ios/project.yml
 parentodo-ios/scripts/project-yml-resources.test.js	parentodo-ios/scripts/project-yml-resources.test.js
+<<<<<<< HEAD
 scripts/autopilot/merge-guard.test.js	*
 scripts/autopilot/merge-guard.test.js	scripts/autopilot/merge-guard.js
 scripts/autopilot/merge-guard.test.js	scripts/autopilot/merge-guard.test.js
+=======
+scripts/autopilot/autopilot.test.js	scripts/autopilot/autopilot
+scripts/autopilot/autopilot.test.js	scripts/autopilot/autopilot.js
+scripts/autopilot/autopilot.test.js	scripts/autopilot/autopilot.test.js
+scripts/autopilot/autopilot.test.js	scripts/autopilot/lib/backlog
+scripts/autopilot/autopilot.test.js	scripts/autopilot/lib/backlog.js
+scripts/autopilot/autopilot.test.js	scripts/autopilot/lib/next
+scripts/autopilot/autopilot.test.js	scripts/autopilot/lib/next.js
+scripts/autopilot/backlog.test.js	scripts/autopilot/backlog.test.js
+scripts/autopilot/backlog.test.js	scripts/autopilot/lib/backlog
+scripts/autopilot/backlog.test.js	scripts/autopilot/lib/backlog.js
+>>>>>>> origin/feat/scripts-autopilot
 scripts/build/build-paths.test.js	*
 scripts/build/build-paths.test.js	scripts/build/build-paths.test.js
 scripts/build/build-slot.test.js	*
