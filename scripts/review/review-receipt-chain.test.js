@@ -334,3 +334,30 @@ test("R3b record --self may still record its own REQUEST_CHANGES beside an indep
   ok(link(repo, `${d0}..${a}`, { verdict: "REQUEST_CHANGES" }));
   ok(link(repo, `${d0}..${a}`, { self: true, verdict: "REQUEST_CHANGES" }));
 });
+
+// The delta gate reuses a gated parent's rows, and its evidence is two independent receipts: the parent's landing and
+// the delta on top of it. The chain must accept that pair, and must still refuse a delta that stands alone.
+test("C6 an independent parent receipt plus an independent delta receipt lands, hook and range", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const parent = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${parent}`));
+  const head = commitFiles(repo, "B code, the delta", { "functions/src/b.js": "1\n" });
+  ok(link(repo, `${parent}..${head}`));
+  git(repo, "checkout", "-q", "dev/build");
+  commit(repo, "dev/build moved");
+  const hook = landsEverywhere(repo, "fix/lane");
+  assert.match(outputOf(hook), /receipt chain of 2 links/);
+});
+
+test("C7 the delta receipt alone refuses in the hook and the range, naming the gap at the parent", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  git(repo, "checkout", "-q", "-b", "fix/lane");
+  const parent = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  const head = commitFiles(repo, "B code, the delta", { "functions/src/b.js": "1\n" });
+  ok(link(repo, `${parent}..${head}`));
+  git(repo, "checkout", "-q", "dev/build");
+  commit(repo, "dev/build moved");
+  refusedEverywhere(repo, "fix/lane", new RegExp(`no receipt ends at ${parent.slice(0, 12)}, so the chain has a gap`));
+});

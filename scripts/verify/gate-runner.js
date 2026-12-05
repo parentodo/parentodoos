@@ -9,7 +9,8 @@
 // only the caller variables scripts/build/lib/clean-env.allow passes, its credential fence, and PATH and HOME from this
 // Mac, so what it runs (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the
 // passes lane builds read.
-//   node scripts/verify/gate-runner.js --base <branch> [--record-out <file>]     run-merge-gate.sh calls this on a clean tree
+//   node scripts/verify/gate-runner.js --base <branch> [--delta <gated-head>] [--record-out <file>]
+//     run-merge-gate.sh calls this on a clean tree; --delta reuses the parent's stamp and runs the delta plan's rows
 // --record-out: the file that gets the name of the recorded tier ref; run-merge-gate.sh --push pushes that ref.
 "use strict";
 const { spawn, spawnSync } = require("node:child_process");
@@ -21,6 +22,7 @@ const impact = require("./lib/impact-manifest.js");
 const quarantine = require("./lib/flaky-quarantine.js");
 const { cleanEnv } = require("../build/lib/clean-env.js");
 const { treeChanges } = require("./lib/tree-bytes.js");
+const { changedPaths } = require("./lib/changed-paths.js");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
@@ -63,8 +65,12 @@ function planTrackProblem(plan) {
 }
 
 function parsePlan(text) {
-  const plan = { tier: null, gate: null, track: null, base: null, reasons: [], steps: [], after: {} };
+  const plan = { tier: null, gate: null, track: null, base: null, reasons: [], steps: [], after: {}, delta: null };
+  const delta = { parent: null, parentStamp: null, wholeGate: null, fallback: null, base: null, skipped: [] };
+  let deltaLine = false;
+  let skipRow = null;
   for (const line of text.split("\n")) {
+    if (line.startsWith("DELTA-") || line.startsWith("SKIP-")) deltaLine = true;
     if (line.startsWith("TIER=")) plan.tier = line.slice(5);
     else if (line.startsWith("TRACK=")) plan.track = line.slice(6);
     else if (line.startsWith("GATE=")) plan.gate = line.slice(5);
@@ -74,8 +80,14 @@ function parsePlan(text) {
     else if (line.startsWith("AFTER=")) {
       if (!plan.steps.length) throw new Error("merge-gate.js --plan printed an AFTER line before any STEP line");
       plan.after[plan.steps[plan.steps.length - 1]] = line.slice(6);
-    }
+    } else if (line.startsWith("DELTA-PARENT=")) delta.parent = line.slice("DELTA-PARENT=".length);
+    else if (line.startsWith("DELTA-STAMP=")) delta.parentStamp = line.slice("DELTA-STAMP=".length);
+    else if (line.startsWith("DELTA-WHOLE-GATE=")) delta.wholeGate = line.slice("DELTA-WHOLE-GATE=".length);
+    else if (line.startsWith("DELTA-FALLBACK=")) delta.fallback = line.slice("DELTA-FALLBACK=".length);
+    else if (line.startsWith("SKIP-ROW=")) skipRow = line.slice("SKIP-ROW=".length);
+    else if (line.startsWith("SKIP-WHY=")) delta.skipped.push({ row: skipRow, reason: line.slice("SKIP-WHY=".length) });
   }
+  if (deltaLine) plan.delta = delta;
   return plan;
 }
 
@@ -222,7 +234,13 @@ function nightlyStatus() {
 async function main(argv) {
   const base = argv[argv.indexOf("--base") + 1];
   if (!argv.includes("--base") || !base) {
-    console.error("usage: gate-runner.js --base <branch> [--record-out <file>]");
+    console.error("usage: gate-runner.js --base <branch> [--delta <gated-head>] [--record-out <file>]");
+    return 2;
+  }
+  const deltaAt = argv.indexOf("--delta");
+  const deltaParent = deltaAt >= 0 ? argv[deltaAt + 1] : null;
+  if (deltaAt >= 0 && !deltaParent) {
+    console.error("usage: gate-runner.js --base <branch> [--delta <gated-head>] [--record-out <file>]");
     return 2;
   }
   if (argv.includes("--push")) {
@@ -235,14 +253,20 @@ async function main(argv) {
     const r = spawnSync("node", [path.join(__dirname, "merge-gate.js"), ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
     return r.status === 0 ? r.stdout.trim() : null;
   };
-  const planText = mergeGate("--plan", base);
+  const planText = deltaParent ? mergeGate("--delta-plan", deltaParent, "--base", base) : mergeGate("--plan", base);
   if (planText === null) {
-    console.error("run-merge-gate: merge-gate.js --plan " + base + " failed (see above), at scripts/verify/merge-gate.js:1. Fix: check that " + base + " exists here (git fetch), then rerun.");
+    const what = deltaParent ? "--delta-plan " + deltaParent + " --base " + base : "--plan " + base;
+    console.error("run-merge-gate: merge-gate.js " + what + " failed (see above), at scripts/verify/merge-gate.js:1. Fix: check that the parent and the base exist here (git fetch), then rerun.");
     return 2;
   }
   let plan;
   try {
     plan = parsePlan(planText);
+    if (plan.delta) {
+      if (!plan.delta.parent || !plan.delta.parentStamp || !plan.base || !plan.delta.wholeGate) throw new Error("merge-gate.js --delta-plan printed no DELTA-PARENT, DELTA-STAMP, BASE or DELTA-WHOLE-GATE line, so the delta cannot be recorded");
+      plan.delta.base = plan.base;
+      plan.delta.stampBase = plan.delta.fallback ? plan.delta.base : plan.delta.parent;
+    }
     const trackProblem = planTrackProblem(plan);
     if (trackProblem) {
       console.error(trackProblem);
@@ -256,6 +280,12 @@ async function main(argv) {
     return 2;
   }
   console.log("run-merge-gate: tier=" + plan.tier + " gate=" + plan.gate + " base=" + plan.base.slice(0, 12) + (plan.reasons.length ? ": " + plan.reasons.join(" ") : ""));
+  if (plan.delta) {
+    for (const skip of plan.delta.skipped) console.log("[gate] skip    " + skip.row + "  " + skip.reason);
+    const headSha = sh(cwd, "git", ["rev-parse", "HEAD"]) || "";
+    console.log("run-merge-gate: delta " + plan.delta.parent.slice(0, 12) + ".." + headSha.slice(0, 12) + " parent=" + plan.delta.parentStamp + " rows=" + plan.steps.length + " skipped=" + plan.delta.skipped.length);
+    if (plan.delta.fallback) console.log("run-merge-gate: delta fallback: " + plan.delta.fallback + "; the whole-range gate runs.");
+  }
   // A doc that adds or changes its cites-at marker leaves the drift check; the gate log names it for the reviewer.
   const policy = spawnSync("node", [path.join(__dirname, "check-doc-line-cites.js"), "--policy", base], { cwd, encoding: "utf8" });
   for (const line of (policy.stdout || "").split("\n").filter(Boolean)) console.log("run-merge-gate: " + line);
@@ -300,9 +330,11 @@ async function main(argv) {
     console.error("run-merge-gate: the quarantine registry could not be read (" + String(error.message).split("\n")[0] + "); no tier record was written. Fix: repair scripts/verify/flaky-quarantine.txt, then rerun.");
     return 1;
   }
+  const recordedBase = plan.delta ? plan.delta.stampBase : plan.base;
   try {
     const headSha = sh(cwd, "git", ["rev-parse", "HEAD"]);
-    manifest = impact.build({ root: cwd, base: plan.base, head: headSha, tree: sh(cwd, "git", ["rev-parse", "HEAD^{tree}"]), tier: plan.tier, gate: plan.gate, track: plan.track || "A", rows: plan.steps }).manifest;
+    const changed = plan.delta ? changedPaths({ root: cwd, from: recordedBase + ".." + headSha }) : undefined;
+    manifest = impact.build({ root: cwd, base: recordedBase, head: headSha, tree: sh(cwd, "git", ["rev-parse", "HEAD^{tree}"]), tier: plan.tier, gate: plan.gate, track: plan.track || "A", rows: plan.steps, delta: plan.delta || undefined, changed }).manifest;
   } catch (error) {
     console.error("run-merge-gate: warning: the impact manifest could not be built (" + String(error.message).split("\n")[0] + "); the tier record has no impact line.");
   }
@@ -313,7 +345,8 @@ async function main(argv) {
     return 1;
   }
   if (skipped !== undefined) console.log("run-merge-gate: skipped " + (skipped.length ? skipped.join(",") : "none"));
-  const ref = recordStamp(cwd, plan.gate, plan.base, manifest, skipped, plan.track);
+  const deltaMeta = plan.delta ? { delta: { parent: plan.delta.parent, stamp: plan.delta.parentStamp } } : undefined;
+  const ref = recordStamp(cwd, plan.gate, recordedBase, manifest, skipped, plan.track, deltaMeta);
   console.log("run-merge-gate: recorded " + ref + (manifest ? " (impact " + impact.digest(manifest) + ")" : ""));
   if (argv.includes("--record-out")) fs.writeFileSync(argv[argv.indexOf("--record-out") + 1], ref + "\n");
   return 0;

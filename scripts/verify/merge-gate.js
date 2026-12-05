@@ -18,6 +18,8 @@
 //                                                    PARENTODO_PUSH_REF and PARENTODO_PUSH_BASE for each pushed ref)
 //   node scripts/verify/merge-gate.js --plan [base]  BASE=<sha>, the tier tool's lines for base..HEAD and the gate's
 //                                                    STEP lines, each followed by AFTER=<row> when it waits for that row
+//   --delta-plan <parent> [<head>] [--base <base>]   the plan for parent..HEAD against the whole-range gate base..HEAD:
+//                                                    the rows to run and the whole-range rows it may skip, or a fallback
 "use strict";
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -39,6 +41,27 @@ const TRACKS = ["A", "B", "MIXED"];
 // tool to answer it (the base plan carries the same answer in ACCEPTS=; this table is for a raise and for land-ff).
 // A harness stamp covers only a harness gate.
 const ACCEPTS = { t0: SHORT.concat("full", "calendar"), t1: ["t1", "t2", "full", "calendar"], t2: ["t2", "full", "calendar"], design: ["design", "full", "calendar"], full: ["full", "calendar"], calendar: ["calendar"], harness: ["harness"] };
+
+// The paths a delta may not change: the gate's own trust chain and the policy or agent configuration that decides how
+// every check runs. A test or fixture of the gate is data a harness row needs, not the selector itself.
+const DELTA_TRUST = /^(scripts\/verify\/|scripts\/build\/|\.githooks\/|functions\/tools\/)/;
+const DELTA_DATA = /\.(test|fixture)\.js$/;
+const DELTA_POLICY = /^(docs\/agents\/|docs\/\.obsidian\/)|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)[^/]*\.md$|^README\.md$|^GLOSSARY\.md$/;
+const oneLine = (text) => String(text || "").replace(/\s*\n\s*/g, " ");
+
+// Why the delta may not narrow, or null when it may. The plan's token and track come from the parent's tier tool; the
+// paths and symlinks from the range the delta adds.
+function deltaForbidden({ paths = [], tokens = [], track = "A", links = [] } = {}) {
+  if (tokens.includes("unknown")) return "the delta plan names an unknown path, a gitlink or a case clash";
+  if (track !== "A") return "the delta plan is a harness change (track " + track + ")";
+  const linked = new Set(links);
+  for (const file of paths) {
+    if (linked.has(file)) return "the delta changes a symlink: " + file;
+    if (DELTA_TRUST.test(file) && !DELTA_DATA.test(file)) return "the delta changes the gate's trust chain: " + file;
+    if (DELTA_POLICY.test(file)) return "the delta changes policy or agent configuration: " + file;
+  }
+  return null;
+}
 
 function git(cwd, args, allowFail = false, env = process.env) {
   const result = spawnSync("git", args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -181,13 +204,105 @@ function planOf(cwd, base, head, { manifest = false } = {}) {
 }
 
 const stampRef = (kind, tree, base) => "refs/gates/" + kind + "/" + tree + (RANGE_BOUND.includes(kind) ? "/" + base : "");
+// The kinds whose stamp is present on tree for a range from base. Any kind counts as present; whether it covers the
+// gate is a separate question, asked by deltaPlan.
+const stampsOnTree = (cwd, tree, base) => KINDS.filter((kind) => gateRecord.state(cwd, stampRef(kind, tree, base)) === "stamp");
+
+// The rows of the whole-range plan and of the delta's own gate that the delta plan drops, with the reason each drops.
+function skippedRows(delta, whole, parentStamp) {
+  const running = new Set(delta.steps);
+  const seen = new Set();
+  const out = [];
+  const add = (row, reason) => {
+    if (running.has(row) || seen.has(row)) return;
+    seen.add(row);
+    out.push({ row, reason });
+  };
+  for (const row of GATES[delta.gate] || []) add(row, "the delta leaves its inputs untouched");
+  for (const row of whole.steps) add(row, "the delta's " + delta.tier + " gate does not run it; the parent stamp " + parentStamp + " covers the parent tree");
+  return out;
+}
+
+// What parent..head may run against the whole-range gate base..head. A narrowed run reuses the parent's passing stamp
+// and runs the delta plan's rows; a fallback runs the whole-range plan, and never a short gate. The parent's copy of
+// this file and of diff-risk.js answers, so a head cannot lower its own selection.
+function deltaPlanUnchecked(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION) {
+  const parent = git(cwd, ["rev-parse", "--verify", "--quiet", parentRev + "^{commit}"], true);
+  if (!parent) return { error: "DELTA: " + parentRev + " is not a commit here. Fix: git fetch, or name the gated parent commit." };
+  const headSha = git(cwd, ["rev-parse", "--verify", "--quiet", head + "^{commit}"], true);
+  if (!headSha) return { error: "DELTA: '" + head + "' is not a commit here, at scripts/verify/merge-gate.js:1. Fix: name the head to judge, or omit it for HEAD." };
+  if (parent === headSha) {
+    return { error: "DELTA: the parent " + parent + " is the head, so parent..HEAD is empty. Fix: name the gated parent commit before the delta, or run the full gate: scripts/verify/run-merge-gate.sh --base dev/build." };
+  }
+  if (git(cwd, ["merge-base", "--is-ancestor", parent, headSha], true) === null) {
+    return { error: "DELTA: the parent " + parent + " is not an ancestor of HEAD, so parent..HEAD is not a delta. Fix: run the gate over base..HEAD instead: scripts/verify/run-merge-gate.sh --base dev/build." };
+  }
+  const base = git(cwd, ["rev-parse", "--verify", "--quiet", baseRev + "^{commit}"], true);
+  if (!base) return { error: "DELTA: " + baseRev + " is not a commit here. Fix: git fetch, or name the base the lane branched from." };
+  if (git(cwd, ["merge-base", "--is-ancestor", base, parent], true) === null) {
+    return { error: "DELTA: " + baseRev + " is not an ancestor of the parent " + parent + ", so the parent is not inside base..HEAD. Fix: name the base the lane branched from." };
+  }
+  const tree = treeOf(cwd, parent);
+  const kinds = stampsOnTree(cwd, tree, base);
+  if (!kinds.length) {
+    return { error: "DELTA: the parent " + parent + " has no passing gate stamp on its tree " + tree + ". Fix: gate the parent first, or run the full gate: scripts/verify/run-merge-gate.sh --base dev/build." };
+  }
+  const whole = planOf(cwd, base, headSha);
+  if (whole.invalid) return { error: whole.invalid };
+  const wholeGate = whole.gate;
+  const covering = kinds.find((kind) => (ACCEPTS[wholeGate] || []).includes(kind));
+  const parentStamp = stampRef(covering || kinds[0], tree, base);
+  const delta = planOf(cwd, parent, headSha);
+  const changed = changedPaths({ root: cwd, from: parent + ".." + headSha });
+  const tokenLine = delta.lines.find((line) => line.startsWith("TOKENS="));
+  const tokens = tokenLine ? tokenLine.slice("TOKENS=".length).split(",").filter(Boolean) : [];
+  const links = [...new Set([...symlinks(cwd, parent), ...symlinks(cwd, headSha)].map((link) => link.rel))];
+  let fallback = null;
+  if (!delta.lines.length) fallback = "the delta plan could not be computed: the tier tool of the parent " + parent.slice(0, 12) + " gave no verdict";
+  else if (delta.invalid) fallback = "the delta plan is invalid: " + delta.invalid;
+  else {
+    const forbidden = deltaForbidden({ paths: changed, tokens, track: delta.track, links });
+    if (forbidden) fallback = forbidden;
+    else if (!covering) fallback = "the parent stamp " + parentStamp + " does not cover the " + wholeGate + " gate";
+  }
+  const run = fallback ? whole : delta;
+  const stampBase = fallback ? base : parent;
+  if (fallback && SHORT.includes(run.gate)) {
+    run.gate = "full";
+    run.accepts = ACCEPTS.full;
+    run.steps = GATES.full;
+    run.track = "A";
+    run.reason = (run.reason ? run.reason + " " : "") + "The fallback runs the full rows, because a delta fallback never runs a short gate.";
+  }
+  const gateRows = GATES[run.gate] || [];
+  const after = afterFor(run.gate);
+  run.after = Object.fromEntries(Object.entries(after).filter(([row, awaited]) => run.steps.includes(row) && !(gateRows.includes(awaited) && !run.steps.includes(awaited))));
+  const skipped = fallback ? [] : skippedRows(delta, whole, parentStamp);
+  return {
+    base, parent, head: headSha, tree, parentStamp, wholeGate, fallback,
+    tier: run.tier, gate: run.gate, accepts: run.accepts || ACCEPTS[run.gate] || [], track: run.track,
+    reason: oneLine(run.reason), tokens, steps: run.steps, after: run.after, skipped, stampBase,
+  };
+}
+
+// The delta's git reads run with replace refs off; the caller's value is restored after this synchronous call.
+function deltaPlan(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION) {
+  const saved = process.env.GIT_NO_REPLACE_OBJECTS;
+  process.env.GIT_NO_REPLACE_OBJECTS = "1";
+  try { return deltaPlanUnchecked(cwd, parentRev, head, baseRev); }
+  finally {
+    if (saved === undefined) delete process.env.GIT_NO_REPLACE_OBJECTS; else process.env.GIT_NO_REPLACE_OBJECTS = saved;
+  }
+}
+
 // A ref on its own is no stamp: gate-stamp.js reads "stamp" only for the annotated tag the gate wrote for this exact
 // ref, "foreign" for anything else, and "none" under MERGE_GATE (a gate row trusts no stamp). rev-parse would also
 // find a branch named refs/gates/<tier>/<tree> (refs/heads/refs/gates/...), which anyone can make.
 const covered = (cwd, kinds, tree, base) => kinds.some((kind) => gateRecord.state(cwd, stampRef(kind, tree, base)) === "stamp");
 
-/** Records that the gate of this kind passed on HEAD's tree for the range that starts at base. track: A, B or MIXED. */
-function recordStamp(cwd, kind, base, manifest = null, skipped, track) {
+/** Records that the gate of this kind passed on HEAD's tree for the range that starts at base. track: A, B or MIXED.
+ *  extra.delta ({ parent, stamp }) names the gated parent a delta run reused; the tag carries both. */
+function recordStamp(cwd, kind, base, manifest = null, skipped, track, extra = {}) {
   if (!KINDS.includes(kind)) throw new Error("merge-gate.js: '" + kind + "' is not a gate kind (" + KINDS.join(", ") + ")");
   const chosen = track === undefined ? (kind === "harness" ? "B" : "A") : track;
   if (!TRACKS.includes(chosen)) throw new Error("merge-gate.js: '" + chosen + "' is not a track (A, B or MIXED)");
@@ -206,6 +321,7 @@ function recordStamp(cwd, kind, base, manifest = null, skipped, track) {
     meta.impact = written.sha;
   }
   if (skipped !== undefined) meta.skipped = [...skipped].sort();
+  if (extra && extra.delta !== undefined) meta.delta = extra.delta;
   if (!gateRecord.write(cwd, ref, "HEAD", meta)) throw new Error("the gate record " + ref + " could not be written");
   return ref;
 }
@@ -381,7 +497,7 @@ function checkPush(cwd, env = process.env) {
   return [...out];
 }
 
-module.exports = { checkStaged, checkPush, planOf, recordStamp, covered, gatePassed, SHORT, KINDS, ACCEPTS };
+module.exports = { checkStaged, checkPush, planOf, deltaPlan, deltaForbidden, stampsOnTree, recordStamp, covered, gatePassed, SHORT, KINDS, ACCEPTS };
 
 if (require.main === module) {
   const [mode, arg, head = "HEAD"] = process.argv.slice(2);
@@ -390,6 +506,46 @@ if (require.main === module) {
     const violations = mode === "--staged" ? checkStaged(cwd) : checkPush(cwd);
     for (const v of violations) console.error(v);
     process.exit(violations.length ? 1 : 0);
+  } else if (mode === "--delta-plan") {
+    const args = process.argv.slice(2);
+    let parentRev = null;
+    let headRev = "HEAD";
+    let baseRev = INTEGRATION;
+    for (let i = 1; i < args.length; i++) {
+      if (args[i] === "--base") baseRev = args[++i];
+      else if (parentRev === null) parentRev = args[i];
+      else headRev = args[i];
+    }
+    if (!parentRev) {
+      console.error("usage: merge-gate.js --delta-plan <parent> [<head>] [--base <base>]");
+      process.exit(2);
+    }
+    const plan = deltaPlan(cwd, parentRev, headRev, baseRev);
+    if (plan.error) {
+      console.error(plan.error);
+      process.exit(2);
+    }
+    console.log("BASE=" + plan.base);
+    console.log("TIER=" + plan.tier);
+    console.log("TOKENS=" + plan.tokens.join(","));
+    console.log("TRACK=" + plan.track);
+    console.log("REASON=" + plan.reason);
+    console.log("GATE=" + plan.gate);
+    console.log("ACCEPTS=" + plan.accepts.join(","));
+    console.log("DELTA-PARENT=" + plan.parent);
+    console.log("DELTA-STAMP=" + plan.parentStamp);
+    // The record names the whole-range gate it did (or could not) cover; the plan protocol carries it so the manifest
+    // does not have to recompute the whole plan.
+    console.log("DELTA-WHOLE-GATE=" + plan.wholeGate);
+    if (plan.fallback) console.log("DELTA-FALLBACK=" + oneLine(plan.fallback));
+    for (const skip of plan.skipped) {
+      console.log("SKIP-ROW=" + skip.row);
+      console.log("SKIP-WHY=" + oneLine(skip.reason));
+    }
+    for (const step of plan.steps) {
+      console.log("STEP=" + step);
+      if (step in plan.after) console.log("AFTER=" + plan.after[step]);
+    }
   } else if (mode === "--plan") {
     const name = arg || INTEGRATION;
     const base = git(cwd, ["rev-parse", "--verify", "--quiet", name + "^{commit}"], true);
@@ -438,7 +594,7 @@ if (require.main === module) {
       }
     }
   } else {
-    console.error("usage: merge-gate.js --staged | --all | --plan [base]");
+    console.error("usage: merge-gate.js --staged | --all | --plan [base] | --delta-plan <parent> [<head>] [--base <base>]");
     process.exit(2);
   }
 }

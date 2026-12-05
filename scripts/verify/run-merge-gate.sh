@@ -3,7 +3,9 @@
 # calendar; a harness range takes the harness gate, a mixed range the harness plus product rows) and, when every row
 # passes, records the stamp for merge-gate.js: refs/gates/<kind>/<tree>, and for t0 to t2 and harness
 # refs/gates/<kind>/<tree>/<base sha>. A direct commit on dev/build is gated there with --base <its parent>.
-#   scripts/verify/run-merge-gate.sh [--base dev/build] [--push] [--session <label>]
+#   scripts/verify/run-merge-gate.sh [--base dev/build] [--delta <gated-head>] [--push] [--session <label>]
+# --delta <gated-head>: reuse the passing gate stamp of the parent commit (parent..HEAD is the delta) and run only the
+# rows the delta can affect. The selector and the runner come from the parent's copy of scripts/verify, never the head's.
 # Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows one at a
 # time, except a row diff-risk.js AFTER orders after another, and logs each row to its own
 # file. Every row runs, also one that passed on this tree before. It starts again in the runner env of
@@ -22,14 +24,16 @@ here="${0%/*}"
 clean_env runner "$0" "$@"
 
 base="dev/build"
+delta=""
 push=()
 session=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) base="${2:?--base needs a branch}"; shift 2 ;;
+    --delta) delta="${2:?--delta needs the gated parent commit}"; shift 2 ;;
     --push) push=(--push); shift ;;
     --session) session="${2:?--session needs the label of the gate session}"; shift 2 ;;
-    *) echo "run-merge-gate: unknown option '$1'. Fix: use --base <branch>, --push or --session <label>. To get the gate records another Mac pushed, run scripts/verify/fetch-gate-stamps.sh." >&2; exit 2 ;;
+    *) echo "run-merge-gate: unknown option '$1'. Fix: use --base <branch>, --delta <gated-head>, --push or --session <label>. To get the gate records another Mac pushed, run scripts/verify/fetch-gate-stamps.sh." >&2; exit 2 ;;
   esac
 done
 
@@ -52,12 +56,35 @@ if [ -f functions/package.json ] && ! PARENTODO_CHECK_ROOT="$root" scripts/verif
 fi
 
 tier_record="$(mktemp "${TMPDIR:-/tmp}/parentodo-gate-record.XXXXXX")"
-trap 'rm -f "$tier_record"' EXIT
+parent_copy=""
+trap 'rm -f "$tier_record"; [ -z "$parent_copy" ] || rm -rf "$parent_copy"' EXIT
+# The delta selector and runner must be the parent commit's own copy: a head that plants a weaker selector or runner
+# changes nothing here. The rows themselves run in this worktree. A copy that cannot be extracted, or that predates
+# --delta-plan or --delta, falls back to the whole-range plan from that copy when it is usable, else from this tree.
+gate_runner="scripts/verify/gate-runner.js"
+runner_args=(--base "$base")
+if [ -n "$delta" ]; then
+  parent_copy="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-delta-copy.XXXXXX")"
+  if GIT_NO_REPLACE_OBJECTS=1 git archive --format=tar "$delta" -- scripts/verify scripts/build/lib 2>/dev/null | tar -xf - -C "$parent_copy" 2>/dev/null \
+    && [ -f "$parent_copy/scripts/verify/merge-gate.js" ] && [ -f "$parent_copy/scripts/verify/gate-runner.js" ]; then
+    if grep -q -- '--delta-plan' "$parent_copy/scripts/verify/merge-gate.js" && grep -q -- '--delta' "$parent_copy/scripts/verify/gate-runner.js"; then
+      gate_runner="$parent_copy/scripts/verify/gate-runner.js"
+      runner_args=(--delta "$delta" --base "$base")
+    else
+      echo "run-merge-gate: delta selection unavailable: the parent copy at ${delta:0:12} lacks --delta-plan or --delta, so the whole-range gate runs from that copy."
+      gate_runner="$parent_copy/scripts/verify/gate-runner.js"
+    fi
+  else
+    rm -rf "$parent_copy"
+    parent_copy=""
+    echo "run-merge-gate: delta selection unavailable: the parent copy at ${delta:0:12} could not be extracted, so the whole-range gate runs from this tree."
+  fi
+fi
 # Not exec: this shell keeps the lock for the push of the tier record. gate-runner.js runs beside it, so that a signal sent to this
 # script reaches it at once (bash runs a trap only between commands). bash starts such a command with SIGINT and
 # SIGQUIT ignored, and the rows would inherit that, so perl sets them back before it becomes node.
 perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; exec @ARGV or die "run-merge-gate: cannot start node: $!\n"' \
-  node scripts/verify/gate-runner.js --base "$base" --record-out "$tier_record" &
+  node "$gate_runner" "${runner_args[@]}" --record-out "$tier_record" &
 runner=$!
 for sig in INT TERM HUP; do trap "kill -s $sig $runner 2>/dev/null || true" "$sig"; done
 rc=0
