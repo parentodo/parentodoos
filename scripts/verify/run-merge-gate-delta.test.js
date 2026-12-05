@@ -16,6 +16,7 @@ const commitAll = (repo, message) => {
   return git(repo, "rev-parse", "HEAD");
 };
 const runGate = (l, args) => spawnSync("scripts/verify/run-merge-gate.sh", args, { cwd: l.repo, env: l.env, encoding: "utf8" });
+// lane() seals PARENTODO_DEV_LOCK_PATH to a lock of this test's own, so the gate never waits on the real one.
 const head = (l) => git(l.repo, "rev-parse", "HEAD");
 const tree = (l) => git(l.repo, "rev-parse", "HEAD^{tree}");
 

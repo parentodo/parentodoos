@@ -1,3 +1,5 @@
+// The run-merge-gate.sh names below are expected message text; this file starts no lock taker, so it needs no
+// PARENTODO_DEV_LOCK_PATH of its own.
 "use strict";
 // The delta gate's selection: which head a gated parent can narrow, which changes forbid narrowing, what runs and
 // what the record says. The parent's stamp and the whole-range gate are decided by the tools at the parent and base
@@ -137,7 +139,7 @@ test("a fallback over a short whole-range gate forces the full rows, never a sho
 });
 
 test("deltaForbidden names every trust-chain and policy owner, and leaves docs and test files alone", () => {
-  for (const file of ["scripts/verify/merge-gate.js", "scripts/verify/risk-tier.js", "scripts/verify/two-track-gate.js", "scripts/verify/lib/gate-stamp.js", "scripts/build/git-hooks/pre-commit", "scripts/build/push-std.sh", ".githooks/pre-commit", "functions/tools/x.js"]) {
+  for (const file of ["scripts/verify/merge-gate.js", "scripts/verify/risk-tier.js", "scripts/verify/two-track-gate.js", "scripts/verify/lib/gate-stamp.js", "scripts/build/git-hooks/pre-commit", "scripts/build/build-paths.sh", ".githooks/pre-commit", "functions/tools/x.js"]) {
     assert.match(deltaForbidden({ paths: [file] }), /trust chain: /, file);
   }
   for (const file of ["docs/agents/issue-tracker.md", "docs/.obsidian/app.json", "parentodo-ios/.claude/settings.json", "some/skills/x/SKILL.md", "a/hooks/x.sh", ".agents/playbooks/x.md", "AGENTS.md", "parentodo-ios/CLAUDE.md", "README.md", "GLOSSARY.md"]) {
@@ -342,4 +344,14 @@ test("a delta record is refused without the impact manifest that names the rows 
     /impact manifest/,
     "a product delta record was written with no manifest",
   );
+});
+
+test("a grafts file refuses the delta plan", (t) => {
+  const { repo, parent } = gatedLane(t);
+  const base = git(repo, "rev-parse", "dev/build");
+  const graft = path.join(repo, ".git", "info", "grafts");
+  fs.mkdirSync(path.dirname(graft), { recursive: true });
+  fs.writeFileSync(graft, base + " " + parent + "\n");
+  const plan = deltaPlan(repo, parent, "HEAD", "dev/build");
+  assert.match(plan.error || "", /rewrites commit parents, so the gate cannot trust ancestry/);
 });

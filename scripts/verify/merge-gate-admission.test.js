@@ -5,7 +5,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { classify } = require("./diff-risk");
-const { checkStaged, checkPush, ACCEPTS, recordStamp } = require("./merge-gate");
+const { checkStaged, checkPush, ACCEPTS, recordStamp, gatePassed } = require("./merge-gate");
 const { headTree, changedForGate } = require("./gate-runner");
 const tool = require("./risk-tier");
 const gateStamp = require("./lib/gate-stamp");
@@ -255,4 +255,45 @@ test("a replace ref of HEAD cannot make the gate skip as another repo", (t) => {
   const violations = checkStaged(repo);
   assert.equal(violations.length, 1, "a replace ref made the gate read another repo and skip");
   assert.match(violations[0], /^MERGE-GATE: /);
+});
+
+// A non-delta record names its own base too, so one sized from a commit above the admission base cannot cover a row
+// the wider range needs. A legacy record with no base keeps the old kind-only answer.
+test("admission refuses a non-delta record whose own base is above the admission base", (t) => {
+  const repo = repoWithLane(["functions/src/index.js"]);
+  git(repo, "checkout", "-q", "lane");
+  const base = git(repo, "rev-parse", "dev/build");
+  put(repo, "functions/src/next.js", "next\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "next");
+  const narrow = git(repo, "rev-parse", "HEAD");
+  const tree = git(repo, "rev-parse", "HEAD^{tree}");
+  assert.ok(gateStamp.write(repo, "refs/gates/full/" + tree, "HEAD", { base: narrow }), "no record written");
+  assert.equal(gatePassed(repo, "full", tree, base), false, "a record gated from above the admission base landed");
+  assert.ok(gateStamp.write(repo, "refs/gates/full/" + tree, "HEAD", { base }));
+  assert.equal(gatePassed(repo, "full", tree, base), true);
+  assert.ok(gateStamp.write(repo, "refs/gates/full/" + tree, "HEAD"));
+  assert.equal(gatePassed(repo, "full", tree, base), true, "a legacy record with no base lost its answer");
+});
+
+// A grafts file or GIT_GRAFT_FILE rewrites commit parents, which the replace switch does not cover. The staged merge
+// and the delta plan refuse instead of trusting their ancestry.
+test("a grafts file or GIT_GRAFT_FILE refuses the staged merge", (t) => {
+  const repo = repoWithLane(["functions/src/index.js"]);
+  const devbuild = git(repo, "rev-parse", "dev/build");
+  const laneHead = git(repo, "rev-parse", "lane");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  assert.equal(checkStaged(repo).length, 1, "the staged merge was not judged");
+  const grafts = path.join(repo, ".git", "info", "grafts");
+  fs.mkdirSync(path.dirname(grafts), { recursive: true });
+  fs.writeFileSync(grafts, devbuild + " " + laneHead + "\n");
+  assert.match(checkStaged(repo)[0] || "", /rewrites commit parents, so the gate cannot trust ancestry/);
+  fs.rmSync(grafts);
+  assert.equal(checkStaged(repo).length, 1, "removing the grafts file did not restore the merge gate");
+  const alt = path.join(repo, "graft-file");
+  fs.writeFileSync(alt, devbuild + " " + laneHead + "\n");
+  const saved = process.env.GIT_GRAFT_FILE;
+  process.env.GIT_GRAFT_FILE = alt;
+  t.after(() => { if (saved === undefined) delete process.env.GIT_GRAFT_FILE; else process.env.GIT_GRAFT_FILE = saved; });
+  assert.match(checkStaged(repo)[0] || "", /GIT_GRAFT_FILE is set/);
 });

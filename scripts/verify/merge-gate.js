@@ -28,8 +28,9 @@ const path = require("node:path");
 const { afterFor, neededRows, GATES, classify, HARNESS_BUILD_ROW, HARNESS_BUILD_NEEDS } = require("./diff-risk.js");
 const { changedPaths, symlinks } = require("./lib/changed-paths.js");
 const gateRecord = require("./lib/gate-stamp.js");
-const { stampRef, noReplace, recordCovers, covered, recordRangeBase, recordStamp, SHORT, KINDS, RANGE_BOUND } = gateRecord;
+const { stampRef, noReplace, recordCovers, covered, recordRangeBase, graftProblem, SHORT, KINDS, RANGE_BOUND } = gateRecord;
 const impact = require("./lib/impact-manifest.js");
+const recordStamp = (cwd, kind, base, manifest = null, skipped, track, extra = {}) => gateRecord.recordStamp(cwd, kind, base, manifest, skipped, track, extra, impact);
 
 const INTEGRATION = "dev/build";
 const TIER_TOOL = "scripts/verify/risk-tier.js";
@@ -154,6 +155,8 @@ const invalidTrack = (base, track) =>
 // What base..head needs. Anything the base's tool does not say stays at the full gate. manifest: build the impact
 // evidence too. Admission paths (checkStaged, checkPush) leave it off, so no selector or manifest runs before a landing.
 function planOfUnchecked(cwd, base, head, { manifest = false } = {}) {
+  const graft = graftProblem(cwd);
+  if (graft) return { tier: "T3", gate: "full", track: "A", accepts: ACCEPTS.full, reason: graft, steps: [], where: "", empty: false, lines: [], invalid: graft };
   // The manifest names commits, not a ref: resolve HEAD and a branch name once, and judge the same pair.
   const baseSha = git(cwd, ["rev-parse", "--verify", "--quiet", base + "^{commit}"], true) || base;
   const headSha = git(cwd, ["rev-parse", "--verify", "--quiet", head + "^{commit}"], true) || head;
@@ -230,6 +233,8 @@ function skippedRows(delta, whole, parentStamp) {
 // and runs the delta plan's rows; a fallback runs the whole-range plan, and never a short gate. The parent's copy of
 // this file and of diff-risk.js answers, so a head cannot lower its own selection.
 function deltaPlanUnchecked(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION) {
+  const graft = graftProblem(cwd);
+  if (graft) return { error: graft };
   const parent = git(cwd, ["rev-parse", "--verify", "--quiet", parentRev + "^{commit}"], true);
   if (!parent) return { error: "DELTA: " + parentRev + " is not a commit here. Fix: git fetch, or name the gated parent commit." };
   const headSha = git(cwd, ["rev-parse", "--verify", "--quiet", head + "^{commit}"], true);
@@ -300,10 +305,6 @@ function deltaPlan(cwd, parentRev, head = "HEAD", baseRev = INTEGRATION) {
   }
 }
 
-// A ref on its own is no stamp: gate-stamp.js reads "stamp" only for the annotated tag the gate wrote for this exact
-// ref, "foreign" for anything else, and "none" under MERGE_GATE (a gate row trusts no stamp). rev-parse would also
-// find a branch named refs/gates/<tier>/<tree> (refs/heads/refs/gates/...), which anyone can make.
-
 // land-ff.sh asks this for a fast-forward landing of dev/build: does a stamp of a kind that covers this gate exist on
 // this tree, for a range that starts at base (a short stamp names its base). The covering kinds are the tier tool's
 // ACCEPTS answer for the gate (risk-tier.js COVERS), so a calendar stamp covers full, design, t2, t1 and t0, and a full
@@ -366,6 +367,8 @@ function stagedTree(cwd) {
 const WHO = { GIT_AUTHOR_NAME: "merge-gate", GIT_AUTHOR_EMAIL: "merge-gate@localhost", GIT_COMMITTER_NAME: "merge-gate", GIT_COMMITTER_EMAIL: "merge-gate@localhost" };
 
 function checkStaged(cwd) {
+  const graft = graftProblem(cwd);
+  if (graft) return [graft];
   if (git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], true) !== INTEGRATION || !carriesGate(cwd)) return [];
   // A clean "git merge" deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha> for each merged head.
   const mergeHead = git(cwd, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], true);
@@ -424,6 +427,8 @@ const DIRECT = "commits on dev/build that came in without a merge (a fast-forwar
 function checkPush(cwd, env = process.env) {
   const target = pushTarget(cwd, env);
   if (!target) return [];
+  const graft = graftProblem(cwd);
+  if (graft) return [graft];
   const baseGated = Boolean(target.base) && carriesGate(cwd, target.base);
   if (!baseGated && !carriesGate(cwd)) return [];
   if (!target.base) return [NO_BASE];

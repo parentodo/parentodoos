@@ -10,6 +10,8 @@
 "use strict";
 
 const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const MARK = "parentodo-gate-record 1";
 const HARNESS = /^refs\/gates\/harness\//;
@@ -55,7 +57,7 @@ function write(cwd, ref, commit = "HEAD", meta = {}) {
   if (meta.skipped !== undefined && (!Array.isArray(meta.skipped) || meta.skipped.some((id) => typeof id !== "string" || /[,\n\r]/.test(id)))) return null;
   if (meta.delta !== undefined) {
     const delta = meta.delta;
-    if (!delta || !SHA.test(delta.parent || "") || !/^refs\/\S+$/.test(delta.stamp || "")) return null;
+    if (!delta || !SHA.test(delta.parent || "") || !/^refs\/gates\/\S+$/.test(delta.stamp || "")) return null;
     if (!SHA.test(delta.base || "")) return null;
     if (!delta.evidence || typeof delta.evidence !== "object" || !Array.isArray(delta.evidence.rows) || !Array.isArray(delta.evidence.skipped)) return null;
   }
@@ -99,7 +101,7 @@ function state(cwd, ref, object = git(cwd, ["show-ref", "--verify", "--hash", re
     const dBase = field(text, "delta-base");
     const dEvidence = field(text, "delta-evidence");
     if (dRef.dup || dBase.dup || dEvidence.dup) return "foreign";
-    if (!SHA.test(deltas.value) || !dRef.value || !/^refs\/\S+$/.test(dRef.value) || !dBase.value || !SHA.test(dBase.value)) return "foreign";
+    if (!SHA.test(deltas.value) || !dRef.value || !/^refs\/gates\/\S+$/.test(dRef.value) || !dBase.value || !SHA.test(dBase.value)) return "foreign";
     if (!dEvidence.value || !evidenceOk(dEvidence.value)) return "foreign";
   }
   // A harness record carries the manifest's sha: without it the record does not describe what ran.
@@ -144,9 +146,22 @@ function noReplace(run) {
 
 const reachesBase = (cwd, from, base) => Boolean(from) && git(cwd, ["merge-base", "--is-ancestor", from, base]) !== null;
 
+// A grafts file, or GIT_GRAFT_FILE, rewrites commit parents and is local state an agent can create; the replace switch
+// does not cover it. Every deciding read refuses while one is present.
+function graftProblem(cwd) {
+  if (process.env.GIT_GRAFT_FILE) return "MERGE-GATE: GIT_GRAFT_FILE is set, so git may rewrite commit parents. Fix: unset it, then rerun.";
+  const file = git(cwd, ["rev-parse", "--git-path", "info/grafts"]);
+  if (!file) return "MERGE-GATE: git cannot name its grafts path, so the gate cannot trust ancestry. Fix: repair the checkout, then rerun.";
+  try {
+    if (fs.readFileSync(path.resolve(cwd, file), "utf8").trim()) return "MERGE-GATE: " + file + " rewrites commit parents, so the gate cannot trust ancestry. Fix: remove " + file + ", then rerun.";
+  } catch {}
+  return "";
+}
+
 // Whether the rows a recorded gate ran cover the range from base..head. The record's own range must start at or before
 // base; a delta record's rows count only when the parent record it names covers the delta's whole-range base too.
 function recordCovers(cwd, ref, base, seen = new Set()) {
+  if (graftProblem(cwd)) return false;
   if (seen.has(ref)) return false;
   seen.add(ref);
   const record = read(cwd, ref);
@@ -156,10 +171,14 @@ function recordCovers(cwd, ref, base, seen = new Set()) {
   return record.delta ? recordCovers(cwd, record.delta.ref, range, seen) : true;
 }
 
-// A record that is not a delta still covers by the kind alone; a delta record must show the chain that reached base.
+// A record without a delta covers by its kind, but its own `base=` must still reach the admission base; a legacy record
+// with no base keeps the old kind-only answer. A delta record must show the chain that reached base.
 function recordDeltaCovers(cwd, ref, base) {
+  if (graftProblem(cwd)) return false;
   const record = read(cwd, ref);
-  return !record || !record.delta || recordCovers(cwd, ref, base);
+  if (!record) return true;
+  if (record.delta) return recordCovers(cwd, ref, base);
+  return !record.base || reachesBase(cwd, record.base, base);
 }
 
 const covered = (cwd, kinds, tree, base) => kinds.some((kind) => state(cwd, stampRef(kind, tree, base)) === "stamp" && recordDeltaCovers(cwd, stampRef(kind, tree, base), base));
@@ -173,8 +192,9 @@ function recordRangeBase(cwd, ref) {
 
 /** Records that the gate of this kind passed on HEAD's tree for the range that starts at base. track: A, B or MIXED.
  *  extra.delta ({ parent, stamp }) names the gated parent a delta run reused; the record then needs the impact
- *  manifest, and the tag carries the parent, the whole-range base and the rows and skipped reasons. */
-function recordStamp(cwd, kind, base, manifest = null, skipped, track, extra = {}) {
+ *  manifest, and the tag carries the parent, the whole-range base and the rows and skipped reasons. manifestWriter is
+ *  the caller's impact module, passed in so a hook that carries only this file loads no other module. */
+function recordStamp(cwd, kind, base, manifest = null, skipped, track, extra = {}, manifestWriter = null) {
   if (!KINDS.includes(kind)) throw new Error("gate-stamp.js: '" + kind + "' is not a gate kind (" + KINDS.join(", ") + ")");
   const chosen = track === undefined ? (kind === "harness" ? "B" : "A") : track;
   if (!TRACKS.includes(chosen)) throw new Error("gate-stamp.js: '" + chosen + "' is not a track (A, B or MIXED)");
@@ -183,14 +203,15 @@ function recordStamp(cwd, kind, base, manifest = null, skipped, track, extra = {
   }
   // A harness record describes what ran, and a delta record carries the rows it ran: both need the manifest.
   if ((kind === "harness" || extra.delta !== undefined) && !manifest) throw new Error("gate-stamp.js: a " + (kind === "harness" ? "harness" : "delta") + " record needs an impact manifest");
+  const graft = graftProblem(cwd);
+  if (graft) throw new Error(graft);
   const tree = git(cwd, ["rev-parse", "HEAD^{tree}"]);
   if (!tree) throw new Error("gate-stamp.js: HEAD has no tree, so no record can be written");
   const ref = stampRef(kind, tree, base);
   const meta = { track: chosen, base };
   if (manifest) {
-    // Loaded here so a hook that only reads records needs no manifest module beside this file.
-    const impact = require("./impact-manifest.js");
-    const written = impact.write(cwd, kind, tree, base, manifest);
+    if (!manifestWriter) throw new Error("gate-stamp.js: the manifest of " + ref + " needs a writer; pass the impact module");
+    const written = manifestWriter.write(cwd, kind, tree, base, manifest);
     if (!written) throw new Error("the impact manifest of " + ref + " could not be written");
     meta.impact = written.sha;
   }
@@ -203,7 +224,7 @@ function recordStamp(cwd, kind, base, manifest = null, skipped, track, extra = {
   return ref;
 }
 
-module.exports = { MARK, expectedTrack, write, state, read, recordStamp, stampRef, noReplace, recordCovers, covered, recordRangeBase, SHORT, KINDS, RANGE_BOUND };
+module.exports = { MARK, expectedTrack, write, state, read, recordStamp, stampRef, noReplace, recordCovers, covered, recordRangeBase, graftProblem, SHORT, KINDS, RANGE_BOUND };
 
 if (require.main === module) {
   const [verb, ref, object] = process.argv.slice(2);
