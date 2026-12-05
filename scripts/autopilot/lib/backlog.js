@@ -71,6 +71,8 @@ function field(body, name) {
   return value;
 }
 
+const SPEC_KEYS = /^(Area|Type|Slug|Acceptance|Blocked by|Part of):/;
+
 function acceptanceBlock(body) {
   const lines = String(body || "").split("\n");
   const start = lines.findIndex((line) => line.trim() === "Acceptance:");
@@ -78,8 +80,9 @@ function acceptanceBlock(body) {
   const block = [];
   for (let i = start + 1; i < lines.length; i += 1) {
     const line = lines[i].trim();
-    if (/^[A-Za-z][\w -]*:\s*/.test(line) || /^#{1,6}\s/.test(line)) break;
-    if (line) block.push(line);
+    if (SPEC_KEYS.test(line) || /^#{1,6}\s/.test(line)) break;
+    if (!line || /^```/.test(line)) continue;
+    block.push(line);
   }
   return block.join("\n");
 }
@@ -89,7 +92,7 @@ function specOf(body, workAreas) {
   const area = field(spec, "Area");
   const type = field(spec, "Type");
   const slug = field(spec, "Slug");
-  const acceptance = field(spec, "Acceptance") || acceptanceBlock(spec);
+  const acceptance = field(spec, "Acceptance") || acceptanceBlock(body);
   const missing = [];
   if (!area) missing.push("Area");
   else if (workAreas && !(workAreas instanceof Set ? workAreas.has(area) : workAreas.includes(area))) missing.push("area-not-in-work-areas");

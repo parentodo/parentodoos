@@ -156,6 +156,18 @@ test("specOf reads an Acceptance block below an empty field", () => {
   assert.equal(spec.complete, true);
 });
 
+test("specOf keeps Given/When/Then and URL lines in an Acceptance block", () => {
+  const body = "Area: work\nType: feat\nSlug: a\nAcceptance:\nGiven: a user\nWhen: they tap\nThen: it works\nhttps://example.test/proof\n";
+  const spec = specOf(body, ["work"]);
+  assert.equal(spec.acceptance, "Given: a user\nWhen: they tap\nThen: it works\nhttps://example.test/proof");
+  assert.equal(spec.complete, true);
+});
+
+test("specOf keeps a fenced Acceptance block without the fence lines", () => {
+  const body = "Area: work\nType: feat\nSlug: a\nAcceptance:\n```text\nnpm test passes\n```\n";
+  assert.equal(specOf(body, ["work"]).acceptance, "npm test passes");
+});
+
 test("claimMarker and parseClaim round-trip the durable marker", () => {
   const marker = claimMarker({ number: 9, lane: "fix/work-y", machine: "m4", retry: 2 });
   assert.equal(marker, "<!-- autopilot:claim issue=9 lane=fix/work-y machine=m4 retry=2 -->");
