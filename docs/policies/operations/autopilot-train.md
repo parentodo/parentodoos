@@ -14,6 +14,7 @@
 - `main`은 릴리즈 포인터다([[adr/0004-branching-release]]).
 - 직접 push는 릴리즈 때만, 오너 지시로 한다.
 - 폴러는 imac의 프로세스 하나다. M4는 게이트 호스트다.
+- 오토파일럿 스크립트가 아직 없으므로 현재 레인 착지는 로컬 릴리즈 예외 경로를 쓴다. 원격 PR 경로가 켜지면 이 문장을 지운다.
 
 ## 역할
 
@@ -21,7 +22,7 @@
 |---|---|---|---|
 | 오너 | `maceopark` | M4 | 모든 PR 머지, 신뢰 경로, 릴리스, 배포 |
 | 디자이너 | `enjay99` | 디자이너 Mac | 제품·UI PR 작성, 자기 PR 머지 |
-| 리드 | `parentodo-autopilot` 또는 오너 토큰 | imac | 클레임, 검증, 게이트, 카드, 감사, 야간 |
+| 리드 | 오너 토큰(로컬 프로세스 이름 `parentodo-autopilot`) | imac | 클레임, 검증, 게이트, 카드, 감사, 야간 |
 | 독립 검증자 | `agent:<runtime>:<세션>` 또는 `human:<이름>` | opti·acer·andph·imac | 필수 테스트 실행, 각도 리뷰, 영수증 |
 | 머저 | 오너 또는 디자이너 | GitHub | 카드와 사전 점검 뒤 머지 버튼 |
 
@@ -54,12 +55,13 @@ base 커밋에서 읽는다.
 
 - `.githooks/**`는 목록에 없다. 그 디렉터리는 없다. 훅은 `scripts/build/git-hooks/**`이고 `scripts/**`에 든다.
 - 리드는 남의 브랜치를 고치지 않는다. 섞인 PR은 `owner-gate`를 달고 작성자가 쪼갠다.
-- `risk-tier.js`가 이 목록과 다르면 이슈 #146이 이기고, 같은 레인에서 등급을 고친다.
+- `risk-tier.js`는 영수증 하한을 정하는 별도 도구다. 이 신뢰 집합은 머지 권한을 정한다. 둘이 다르면 머지 권한에서 이슈 #146이 이기고, 등급 불일치는 follow-up이다.
 
 ## 디자이너 머지
 
 - `enjay99`는 자기 제품·UI PR을 머지한다.
-- `scripts/autopilot/preflight.sh <n> --as enjay99`가 exit 0일 때만 머지 버튼을 누른다.
+- `scripts/autopilot/preflight.sh <n> --as enjay99`가 exit 0일 때만 머지 버튼을 누른다. 스크립트가 아직 없으면 이 경로는 꺼져 있다. `not built`로 보고하고 머지하지 않는다.
+- 리드가 영수증을 export하고 디자이너 clone이 import한다. 게이트 스탬프는 `refs/gates`에서 fetch한다. 또는 preflight를 imac에서 돌리고 댓글을 남긴다.
 - 카드가 MERGE-READY이고 신선해야 한다. 신뢰 경로가 없어야 한다.
 - `parentodo-ios/Parentodo/Sources/**`의 새 Swift 파일은 허용된다. 폴더 소스라 `project.yml` 변경이 필요 없다.
 - 새 target, 새 최상위 폴더, 신뢰 경로는 오너 전용이다.
@@ -85,11 +87,11 @@ base 커밋에서 읽는다.
 ## 라벨과 작업 영역
 
 - `agent:running`, `agent:blocked`, `owner-gate`, `merge-ready`, `HOLD`.
-- `designer-ui`, `designer-product` in `scripts/dev/work-areas.txt`.
+- `designer-ui`, `designer-product` in `scripts/dev/work-areas.txt`. 디자이너 레인도 `scripts/work.sh start designer-ui ...`를 쓴다.
 
 ## 정지와 실패
 
-- `HOLD`는 새 클레임과 머지를 멈춘다. 레인은 현재 명령을 끝내고 `STOPPED head=<sha>`만 남긴다.
+- `HOLD`는 새 클레임, 머지, 게이트, add, close, 카드 생성을 멈춘다. 레인은 현재 명령을 끝내고 `STOPPED head=<sha>`만 남긴다.
 - 게이트 실패는 행과 로그를 남긴다. 인프라로 보이는 실패는 같은 트리에서 한 번만 재실행한다. 두 번째 실패는 block이다.
 - 수정 라운드는 1회다.
 - 카드 없는 머지, 만료 카드 머지, BLOCKED 머지는 사후 감사가 기록하고 오너에게 보고한다.

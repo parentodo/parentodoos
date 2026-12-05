@@ -28,6 +28,7 @@
 - 작업 브랜치 이름은 `(feat|fix|docs|chore|design)/<kebab-name>`이다. 레인은 자기 브랜치만 push한다. `dev/build`에는 랜딩 도구만 커밋을 만든다.
 - 여러 레인을 한 번에 모으는 트레인 브랜치는 `integ/<kebab-name>`이다. 레인을 트레인에 차례로 머지하고, 게이트와 리뷰는 트레인이 `dev/build`로 머지될 때 돈다.
 - `dev/build`는 아직 릴리즈하지 않은 변경을 담아도 된다. 브랜치 헤드는 릴리즈의 이름이 아니다.
+- 2026-12-04: 통합 `dev/build` 머지는 오너 또는 그 PR을 쓴 디자이너의 GitHub 머지다([[adr/0005-autopilot-integration-and-merge-actors]]). 로컬 랜딩 도구는 릴리즈 전용 경로다. 이 ADR의 릴리즈·태그 모델은 그대로다.
 
 ### `main`은 릴리즈 포인터다
 

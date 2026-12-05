@@ -129,7 +129,7 @@ loop:  scan ─▶ claim ─▶ dispatch ─▶ monitor ─▶ review ─▶ tra
   - F6 재개가 push할 수 있음 → 재개는 landed면 close만; push는 오너 지시.
   - F7 `isHarness`가 게이트·영수증 코드를 덮지 않음 → `risk-tier.js` gate 행(`scripts/**`, `.githooks/**`, `functions/tools/**`)을 `train.sh add`가 거부.
   - F8 RT 기록 전제(보고서·D0·TOOL-STALE) → `--report`+`--evidence`, bundle에 D0, 리뷰어 dev/build 조건 명시.
-  - F9 산출물 경계(2쪽·커밋 경로·실제 head·base) → 커밋본은 `docs/plans/process/autopilot-merge-train-2026-12-03.md`, base 76c4bdec4, 아래 실제 head; pre-review는 중간 draft(157줄)를 봤다.
+  - F9 산출물 경계(2쪽·커밋 경로·실제 head·base) → 커밋본은 `docs/plans/process/autopilot-merge-train-2026-12-03.md`, base 76c4bdec4, 아래 실제 head; pre-review는 중간 draft(157줄)를 봤다. 이 커밋본은 `formal-autopilot` 모델의 입력이라 내용을 바꾸지 않는다. 정책은 [[policies/operations/autopilot-train]]이고, 모델 재실행은 후속이다.
   - F10 `post-merge` checked-trees 단정 → 설계는 범위 재검사만 주장(조건부 기록은 주장하지 않음).
   - F11 `verify-report` 메커니즘 → commit 시 GITHEAD, 범위 검사 시 `landed_lane_head`.
   - F12 fixture 목록 과대 → 게이트 도구가 require할 때만 추가.

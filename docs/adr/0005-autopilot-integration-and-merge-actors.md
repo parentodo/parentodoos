@@ -22,7 +22,7 @@
 - 폴러는 imac의 프로세스 하나다. M4는 게이트 호스트다.
 - 판정 기준 1부터 14는 이슈 #146이 정본이다. 카드와 `preflight.sh`가 그 기준을 검사한다.
 - 무료 플랜의 강제력은 가드, 사후 감사, `HOLD`다. 유료 Team은 `autopilot/verdict`를 required check로 걸어 예방한다.
-- `main`은 릴리즈 포인터다. ADR 0004의 릴리즈 모델은 바뀌지 않는다.
+- `main`은 릴리즈 포인터다. ADR 0004의 릴리즈·태그 모델은 그대로다. 통합 줄의 머지 실행자와 착지 방식은 이 ADR이 ADR 0004를 개정한다.
 - 직접 push는 릴리즈 때만, 오너 지시로 한다.
 
 ## 결과
@@ -36,6 +36,9 @@
 ## 후속
 
 - `scripts/verify/train.sh`, `scripts/autopilot/pr-verdict.js`, `preflight.sh`, `merge-guard.js`를 구현한다.
-- 라벨 `agent:running`, `agent:blocked`, `owner-gate`, `merge-ready`, `HOLD`를 만든다.
+- 라벨 `agent:running`, `agent:blocked`, `owner-gate`, `merge-ready`, `HOLD`가 있는지 확인한다.
 - `CLAUDE.md`의 릴리즈 예외와 이 정책을 같은 레인에서 맞춘다.
 - `docs/plans/process/2026-12-03-autopilot-and-merge-train.md`는 폐기 표시하고 이 정책을 가리킨다.
+- `formal-autopilot` 모델과 `docs/plans/process/autopilot-merge-train-2026-12-03.md`는 로컬 착지 모델을 검증한다. 새 정책에 맞춰 재실행·갱신하는 것은 후속이다.
+- `scripts/AGENTS.md`와 `docs/policies/operations/local-build-deploy.md`의 로컬 착지 설명을 릴리즈 전용으로 고치는 것은 후속이다.
+- `risk-tier.js`의 `docs/policies`·`docs/adr` 하한과 죽은 `^\.githooks/` 대안을 정리하는 것은 후속이다.
