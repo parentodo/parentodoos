@@ -25,7 +25,7 @@ usage() {
 usage: train.sh start [--id <id>] [--base <ref>]
        train.sh add <rev> --issue <n>
        train.sh gate [--session <label>]
-       train.sh review
+       train.sh review [--kind <interrogate|independent>]
        train.sh manifest
        train.sh status
        train.sh land [--attestation <json>]
@@ -58,11 +58,11 @@ json_field() {
 }
 
 lane_rows() {
-  node -e 'let s="";process.stdin.on("data",d=>{s+=d}).on("end",()=>{for(const l of JSON.parse(s).lanes)process.stdout.write(l.merge+" "+l.issue+"\n")})'
+  node -e 'let s="";process.stdin.on("data",d=>{s+=d}).on("end",()=>{for(const l of JSON.parse(s).lanes)process.stdout.write(l.merge+" "+(l.issue!=null?l.issue:l.name)+"\n")})'
 }
 
 pick_lane() {
-  node -e 'let s="";process.stdin.on("data",d=>{s+=d}).on("end",()=>{const l=JSON.parse(s).lanes.find(x=>String(x.issue)===process.argv[1]||String(x.head).startsWith(process.argv[1]));if(!l)process.exit(3);process.stdout.write(l.merge+" "+l.head+" "+l.issue)})' "$1"
+  node -e 'let s="";process.stdin.on("data",d=>{s+=d}).on("end",()=>{const l=JSON.parse(s).lanes.find(x=>String(x.issue)===process.argv[1]||String(x.head).startsWith(process.argv[1])||x.name===process.argv[1]);if(!l)process.exit(3);process.stdout.write(l.merge+" "+l.head+" "+(l.issue!=null?l.issue:l.name))})' "$1"
 }
 
 cmd_start() {
@@ -109,15 +109,20 @@ cmd_start() {
     echo "train: branch $branch exists but has no worktree. Fix: pick another --id, or remove the branch." >&2
     exit 2
   fi
-  local root wt
+  local root wt base_sha gitdir
   if [ -n "${PARENTODO_TRAIN_ROOT:-}" ]; then
     root="$PARENTODO_TRAIN_ROOT"
   else
     root="$(bash "$here/../build/build-paths.sh" worktree-root)"
   fi
   wt="$root/train-$id"
+  base_sha="$(git rev-parse --verify "$base^{commit}")" || { echo "train: cannot resolve the base $base to a commit." >&2; exit 2; }
   mkdir -p "$root"
-  git worktree add -b "$branch" "$wt" "$base" >/dev/null
+  git worktree add -b "$branch" "$wt" "$base_sha" >/dev/null
+  # Record the base the train was cut at, so the manifest and the lane receipts judge one base (issue #173) instead of a
+  # merge base that moves with origin.
+  gitdir="$(git -C "$wt" rev-parse --path-format=absolute --git-dir)"
+  printf '%s\n' "$base_sha" > "$gitdir/parentodo-train-base"
   echo "$wt"
 }
 
@@ -195,8 +200,18 @@ cmd_gate() {
 
 cmd_review() {
   hold review
-  [ $# -eq 0 ] || usage
-  local state d0 tip path kind rc=0
+  local kind="independent"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --kind) [ $# -ge 2 ] || usage; kind="$2"; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  case "$kind" in
+    interrogate|independent) ;;
+    *) echo "train: --kind is interrogate or independent, not '$kind'." >&2; exit 2 ;;
+  esac
+  local state d0 tip path required rc=0
   state="$(node "$manifest_js" --json | json_field state)"
   case "$state" in
     gated|reviewed|landed) ;;
@@ -212,8 +227,15 @@ cmd_review() {
     } >&2
     exit 3
   fi
-  kind="$(node "$manifest_js" --json | json_field receipt.kind)"
-  echo "$kind APPROVE receipt $path for $tip"
+  # A train that touches the gate, tier, base, hook or trust paths needs an interrogate-panel tip review, not one
+  # reviewer; the manifest names which it is. The record ties the kind and scope to this head.
+  required="$(node "$manifest_js" --json | json_field review.required.kind)"
+  if [ "$required" = "interrogate" ] && [ "$kind" != "interrogate" ]; then
+    echo "train: this train touches the gate, tier, base, hook or trust paths, so its tip review is an interrogate panel, not one reviewer. Fix: run the interrogate panel, then 'train.sh review --kind interrogate'." >&2
+    exit 3
+  fi
+  node "$manifest_js" --record-review "$kind" "$tip" >/dev/null
+  echo "$kind APPROVE receipt $path for $tip (scope integration)"
 }
 
 cmd_manifest() {
@@ -331,7 +353,7 @@ cmd_drop() {
 cmd_bisect() {
   hold bisect
   [ $# -eq 0 ] || usage
-  local branch id k=0 line merge issue name manifest rows
+  local branch id k=0 line merge issue name label manifest rows
   manifest="$(node "$manifest_js" --json)"
   rows="$(printf '%s' "$manifest" | lane_rows)"
   branch="$(printf '%s' "$manifest" | json_field branch)"
@@ -340,6 +362,10 @@ cmd_bisect() {
     [ -n "$line" ] || continue
     merge="${line%% *}"
     issue="${line##* }"
+    case "$issue" in
+      ''|*[!0-9]*) label="$issue" ;;
+      *) label="#$issue" ;;
+    esac
     k=$((k + 1))
     name="integ/train-$id-p$k"
     if git rev-parse --verify --quiet "refs/heads/$name" >/dev/null; then
@@ -347,7 +373,7 @@ cmd_bisect() {
       exit 2
     fi
     git branch "$name" "$merge"
-    echo "$name $merge #$issue"
+    echo "$name $merge $label"
   done <<<"$rows"
 }
 
@@ -361,7 +387,7 @@ cmd_close() {
     esac
   done
   [ -n "$pr" ] || usage
-  local gh view merged t2 merged_tree manifest issues issue rc=0 mrc=0
+  local gh view merged manifest issues issue rc=0 mrc=0
   gh="${PARENTODO_TRAIN_GH:-gh}"
   if ! git fetch origin dev/build; then
     echo "train: git fetch origin dev/build failed, so the landed tree cannot be checked." >&2
@@ -385,10 +411,8 @@ cmd_close() {
     echo "train: the merged commit $merged is not an ancestor of origin/dev/build. Fix: check which branch landed." >&2
     exit 1
   fi
-  t2="$(git rev-parse 'HEAD^{tree}')"
-  merged_tree="$(git rev-parse "$merged^{tree}")"
-  if [ "$merged_tree" != "$t2" ]; then
-    echo "train: the merged commit $merged has tree $merged_tree, not the gated merge tree T2 $t2, so a different tree landed. Fix: investigate the merge, then re-gate the train." >&2
+  # The merged tree must be the tree the gate stamped and the tip review covered, whatever the live worktree now holds.
+  if ! node "$manifest_js" --close "$merged" >/dev/null; then
     exit 1
   fi
   manifest="$(node "$manifest_js" --json)"
