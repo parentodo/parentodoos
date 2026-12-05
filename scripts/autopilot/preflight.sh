@@ -106,9 +106,28 @@ status=0
 out="$(node "$guard" --pr "$pr" --as "$as")" || status=$?
 
 if [ "$status" -ne 0 ]; then
-  printf 'preflight: ERROR\n'
-  printf 'Reason: guard exited %s\n' "$status"
-  printf '%s\n' "$out"
+  verdict=""
+  while IFS= read -r guard_line; do
+    case "$guard_line" in
+      BLOCKED|UNKNOWN|OWNER-GATE) verdict="$guard_line" ;;
+    esac
+  done <<< "$out"
+  if [ -z "$verdict" ]; then
+    printf 'preflight: UNKNOWN\n'
+    printf 'Reason: guard exited %s with no readable verdict\n' "$status"
+    while IFS= read -r guard_line; do
+      case "$guard_line" in
+        "- "*|"Reason: "*) printf '%s\n' "$guard_line" ;;
+      esac
+    done <<< "$out"
+    exit 3
+  fi
+  printf 'preflight: %s\n' "$verdict"
+  while IFS= read -r guard_line; do
+    case "$guard_line" in
+      "- "*) printf '%s\n' "$guard_line" ;;
+    esac
+  done <<< "$out"
   exit 3
 fi
 

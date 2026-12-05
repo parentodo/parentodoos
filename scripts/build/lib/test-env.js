@@ -21,6 +21,12 @@ const SEALED = [
   // caller's loop instead of its fixture.
   "PARENTODO_AUTOPILOT_DIR",
   "PARENTODO_AUTOPILOT_HOLD",
+  // The autopilot loop's target repo, order, claim ttl and hold: a caller's value would point the loop at another
+  // repo, change which issue it claims, or honour a hold the test did not set (autopilot.js).
+  "AUTOPILOT_REPO",
+  "AUTOPILOT_ORDER",
+  "AUTOPILOT_CLAIM_TTL",
+  "AUTOPILOT_HOLD",
   "PARENTODO_AXIOM_GATE",
   "PARENTODO_BUILD_LOG",
   "PARENTODO_BUILD_NO_SLOT",
@@ -106,6 +112,9 @@ const SEALED = [
   "PARENTODO_TRAIN_GH",
   "PARENTODO_TRAIN_PUSH",
   "PARENTODO_TRAIN_ROOT",
+  // The train reads receipts from another checkout (train-manifest.js): a sealed child that inherited the caller's
+  // store would read receipts the test did not record.
+  "PARENTODO_REVIEW_RECEIPTS_DIR",
   "PARENTODO_UI_RUN_TICKET",
   // firebase-tools reads it on every emulator start; a caller's value made the 450 s emulator-start cases see 900.
   "FUNCTIONS_DISCOVERY_TIMEOUT",
