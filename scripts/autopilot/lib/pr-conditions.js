@@ -65,6 +65,7 @@ function trustHits(facts) {
 }
 
 function needsLiveProof(facts) {
+  if (facts.liveProof?.needed === true) return true;
   return changedPaths(facts).some((file) => LIVE_PROOF_PATHS.some((pattern) => pattern.test(file)));
 }
 
@@ -85,12 +86,14 @@ const CONDITIONS = [
       if (pr.isDraft) return block("pull request is a draft");
       if (pr.isCrossRepository) return block("pull request is from a fork");
       if (pr.baseRefName !== "dev/build") return block(`base is ${pr.baseRefName ?? "missing"}, not dev/build`);
-      if ((pr.blockers || []).length) return block(`open blockers: ${pr.blockers.join(", ")}`);
       if (!SHA.test(pr.headRefOid || "")) return block(`head ${pr.headRefOid ?? "missing"} is not a 40-hex sha`);
-      if (!facts.actor) return pass("actor checked at preflight (criterion 13)");
-      const allowed = facts.actor === "maceopark" || (pr.author === "enjay99" && facts.actor === "enjay99");
-      if (!allowed) return block(`actor ${facts.actor} may not merge a PR by ${pr.author}`);
-      return pass(`open, not draft, dev/build base, actor ${facts.actor}`);
+      if (facts.actor) {
+        const allowed = facts.actor === "maceopark" || (pr.author === "enjay99" && facts.actor === "enjay99");
+        if (!allowed) return block(`actor ${facts.actor} may not merge a PR by ${pr.author}`);
+      }
+      if (pr.blockers === undefined) return unknown("open blocker facts missing; supply pr.blockers");
+      if ((pr.blockers || []).length) return block(`open blockers: ${pr.blockers.join(", ")}`);
+      return pass(facts.actor ? `open, not draft, dev/build base, actor ${facts.actor}` : "open, not draft, dev/build base; actor checked at preflight (criterion 13)");
     },
   },
   {
@@ -117,6 +120,9 @@ const CONDITIONS = [
       if (!SHA.test(range.base) || !SHA.test(range.head)) return unknown("base or head is not a 40-hex sha");
       const expected = `refs/pull/${facts.pr.number}/head`;
       if (range.headRef !== expected) return block(`head pinned from a branch, not the PR ref (${range.headRef})`);
+      if (facts.pr.headRefOid && range.head !== facts.pr.headRefOid) {
+        return block(`head moved to ${facts.pr.headRefOid}; run the verdict again for the new head`);
+      }
       return pass(`${range.head} is ${expected}`);
     },
   },
@@ -128,6 +134,7 @@ const CONDITIONS = [
     evaluate(facts) {
       const merge = facts.merge;
       if (!merge) return unknown("merge facts missing");
+      if (merge.failed) return unknown(`merge tree could not be computed: ${merge.failed}`);
       if (merge.conflict) return block("merge would conflict");
       if (!SHA.test(merge.tree || "")) return unknown("merge tree missing or not a 40-hex sha");
       return pass(`merge tree ${merge.tree} with no conflict`);
@@ -147,6 +154,9 @@ const CONDITIONS = [
       if ((gate.softFail || []).length) return block(`gate soft failures: ${gate.softFail.join(", ")}`);
       if (!COVERS[gate.kind]) return block(`unknown gate kind ${gate.kind}`);
       if (!COVERS[gate.kind].includes(gate.required)) return block(`gate ${gate.kind} does not cover ${gate.required}`);
+      const tree = facts.merge?.tree;
+      if (!tree) return unknown("the gate stamp cannot be bound because the merge tree is unknown");
+      if (String(gate.stamp).split("/")[3] !== tree) return block(`gate stamp ${gate.stamp} does not name the merge tree ${tree}`);
       return pass(`${gate.kind} covers ${gate.required} at ${gate.stamp}`);
     },
   },
@@ -162,7 +172,8 @@ const CONDITIONS = [
       if (run.session === run.author) return block("test session is the author's session");
       if (!run.cmd || !run.output) return unknown("test command or output missing");
       if (run.result !== "pass") return block(`test result is ${run.result ?? "missing"}, not pass`);
-      if (run.ranAt !== "H" && run.ranAt !== "T2") return block(`test ran at ${run.ranAt ?? "missing"}, not H or T2`);
+      if (!run.ranAt) return unknown("test did not record whether it ran at H or T2");
+      if (run.ranAt !== "H" && run.ranAt !== "T2") return block(`test ran at ${run.ranAt}, not H or T2`);
       return pass(`session ${run.session} ran ${run.cmd} at ${run.ranAt}`);
     },
   },
@@ -178,6 +189,7 @@ const CONDITIONS = [
       if (!range?.base || !range?.head) return unknown("review range needs the PR base and head");
       if (!review.reviewer || !review.author) return unknown("review reviewer or author missing");
       if (review.reviewer === review.author) return block("reviewer is the author's session");
+      if (review.requestChangesOpen === undefined) return unknown("request-changes state is missing");
       if (review.requestChangesOpen) return block("request-changes thread is still open");
       if (!review.receipt) return unknown("review receipt missing");
       const expected = `${range.base}..${range.head}`;
@@ -206,9 +218,11 @@ const CONDITIONS = [
     phase: "pre-merge",
     evaluate(facts) {
       const stop = facts.stop || {};
-      if (stop.hold) return block("HOLD is set");
+      const labels = facts.pr?.labels;
+      if (!Array.isArray(labels)) return unknown("PR labels missing");
+      if (stop.hold || labels.includes("HOLD")) return block("HOLD is set");
       if (stop.gateBan) return block(`gate ban: ${stop.gateBan}`);
-      if (stop.ownerGate) return ownerGate("owner gate is set");
+      if (stop.ownerGate || labels.includes("owner-gate")) return ownerGate("owner gate is set");
       return pass("no HOLD, gate ban, or owner gate");
     },
   },

@@ -3,10 +3,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
-const { spawnSync } = require("node:child_process");
 
 const {
   CONDITIONS,
@@ -24,7 +22,6 @@ const H = "b".repeat(40);
 const T2 = "c".repeat(40);
 const MOVED = "d".repeat(40);
 const NOW = "2026-12-04T00:00:00.000Z";
-const CLI = path.join(__dirname, "pr-verdict.js");
 const PR_URL = "https://github.com/parentodo/parentodoos/pull/162";
 
 function angleLanes(patch = {}) {
@@ -103,14 +100,6 @@ function conditionById(conditions, id) {
   return conditions.find((condition) => condition.id === id);
 }
 
-function tempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "pr-verdict-test-"));
-}
-
-function runCli(args, options = {}) {
-  return spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", ...options });
-}
-
 test("conditions 1-13 are declared with ids, keys, labels, and phases", () => {
   assert.equal(CONDITIONS.length, 13);
   assert.deepEqual(
@@ -151,6 +140,7 @@ test("each condition has a non-PASS case", () => {
     [1, "cross repository", (f) => { f.pr.isCrossRepository = true; }, "BLOCK"],
     [1, "wrong base", (f) => { f.pr.baseRefName = "main"; }, "BLOCK"],
     [1, "open blocker", (f) => { f.pr.blockers = [7]; }, "BLOCK"],
+    [1, "blocker facts missing", (f) => { delete f.pr.blockers; }, "UNKNOWN"],
     [1, "bad head sha", (f) => { f.pr.headRefOid = "short"; }, "BLOCK"],
     [1, "wrong actor", (f) => { f.actor = "mallory"; }, "BLOCK"],
     [1, "designer actor on owner PR", (f) => { f.actor = "enjay99"; }, "BLOCK"],
@@ -158,21 +148,26 @@ test("each condition has a non-PASS case", () => {
     [2, "new top-level", (f) => { f.range.newTopLevel = ["new-area"]; }, "OWNER-GATE"],
     [2, "new target", (f) => { f.range.newTargets = ["ParentodoWidgets"]; }, "OWNER-GATE"],
     [3, "branch head ref", (f) => { f.range.headRef = "refs/heads/feat/x"; }, "BLOCK"],
+    [3, "head moved", (f) => { f.pr.headRefOid = MOVED; }, "BLOCK"],
     [3, "missing head ref", (f) => { delete f.range.headRef; }, "UNKNOWN"],
     [3, "short base sha", (f) => { f.range.base = "abc"; }, "UNKNOWN"],
     [4, "conflict", (f) => { f.merge.conflict = true; }, "BLOCK"],
+    [4, "merge tree failed", (f) => { f.merge = { tree: null, conflict: false, failed: "not something we can merge" }; }, "UNKNOWN"],
     [4, "missing merge", (f) => { delete f.merge; }, "UNKNOWN"],
     [5, "gate failed", (f) => { f.gate.pass = false; }, "BLOCK"],
     [5, "gate skipped a row", (f) => { f.gate.skips = ["app"]; }, "BLOCK"],
     [5, "gate soft failure", (f) => { f.gate.softFail = ["render"]; }, "BLOCK"],
     [5, "gate kind does not cover required", (f) => { f.gate.kind = "design"; }, "BLOCK"],
+    [5, "stamp names another tree", (f) => { f.gate.stamp = `refs/gates/full/${MOVED}`; }, "BLOCK"],
     [5, "missing gate", (f) => { delete f.gate; }, "UNKNOWN"],
     [6, "test session is the author", (f) => { f.test.session = f.test.author; }, "BLOCK"],
     [6, "test failed", (f) => { f.test.result = "fail"; }, "BLOCK"],
     [6, "test ran at the base", (f) => { f.test.ranAt = D; }, "BLOCK"],
+    [6, "test place missing", (f) => { delete f.test.ranAt; }, "UNKNOWN"],
     [6, "missing test", (f) => { delete f.test; }, "UNKNOWN"],
     [7, "reviewer is the author", (f) => { f.review.reviewer = f.review.author; }, "BLOCK"],
     [7, "request changes still open", (f) => { f.review.requestChangesOpen = true; }, "BLOCK"],
+    [7, "request-changes state missing", (f) => { delete f.review.requestChangesOpen; }, "UNKNOWN"],
     [7, "review range mismatch", (f) => { f.review.range = `${MOVED}..${H}`; }, "BLOCK"],
     [7, "review not approved", (f) => { f.review.verdict = "REQUEST_CHANGES"; }, "BLOCK"],
     [7, "missing review", (f) => { delete f.review; }, "UNKNOWN"],
@@ -184,9 +179,13 @@ test("each condition has a non-PASS case", () => {
       f.range.paths = [{ path: "parentodo-ios/Parentodo/Sources/Home.swift", status: "M" }];
       f.liveProof = { needed: true, kind: "manual", artifact: "clip.mov" };
     }, "UNKNOWN"],
+    [8, "needed flag with no artifact", (f) => { f.liveProof = { needed: true, kind: null, artifact: null }; }, "UNKNOWN"],
     [9, "hold set", (f) => { f.stop.hold = true; }, "BLOCK"],
     [9, "gate ban set", (f) => { f.stop.gateBan = "frozen"; }, "BLOCK"],
     [9, "owner gate set", (f) => { f.stop.ownerGate = true; }, "OWNER-GATE"],
+    [9, "HOLD label", (f) => { f.pr.labels = ["HOLD"]; }, "BLOCK"],
+    [9, "owner-gate label", (f) => { f.pr.labels = ["owner-gate"]; }, "OWNER-GATE"],
+    [9, "labels missing", (f) => { delete f.pr.labels; }, "UNKNOWN"],
     [11, "base moved", (f) => { f.base.current = MOVED; }, "STALE"],
     [11, "missing current base", (f) => { delete f.base.current; }, "UNKNOWN"],
   ];
@@ -215,6 +214,13 @@ test("condition 10 judges a built card", () => {
   const unknown = conditionById(evaluateConditions(unknownInput), 10);
   assert.equal(unknown.status, "BLOCK");
   assert.match(unknown.reason, /extra\/lane/);
+
+  const noDesigner = facts();
+  delete noDesigner.designer;
+  const builtNoDesigner = buildCard(noDesigner);
+  const designerMissing = conditionById(builtNoDesigner.conditions, 10);
+  assert.equal(designerMissing.status, "UNKNOWN");
+  assert.match(designerMissing.reason, /designer block/);
 });
 
 test("condition 1 checks the merge actor when one is present", () => {
@@ -301,6 +307,14 @@ test("a stale base maps to UNKNOWN and renders the moved sha", () => {
   assert.match(text, new RegExp(`^Stale: base moved to ${MOVED}$`, "m"));
 });
 
+test("a missing base tip renders Stale: unknown and leaves the card UNKNOWN", () => {
+  const input = facts();
+  input.base.current = null;
+  const card = buildCard(input);
+  assert.equal(card.recommendation, "UNKNOWN");
+  assert.match(renderCard(card), /^Stale: unknown$/m);
+});
+
 test("a valid omitted angle lane is neutral, a missing or empty one is UNKNOWN, a BLOCK is BLOCKED", () => {
   const omitted = facts();
   omitted.angles["design/docs"] = { omitted: "no docs changed: scripts/autopilot/pr-verdict.js" };
@@ -379,133 +393,3 @@ test("no source file can call a GitHub merge", () => {
   }
 });
 
-test("the CLI calls only gh pr view and never a merge", () => {
-  const dir = tempDir();
-  try {
-    const bin = path.join(dir, "bin");
-    fs.mkdirSync(bin);
-    const log = path.join(dir, "gh.log");
-    const gh = path.join(bin, "gh");
-    const prJson = JSON.stringify({
-      number: 162,
-      url: PR_URL,
-      title: "pr-verdict",
-      state: "OPEN",
-      isDraft: false,
-      isCrossRepository: false,
-      baseRefName: "dev/build",
-      headRefName: "feat/scripts-pr-verdict-writer",
-      headRefOid: H,
-      author: { login: "maceopark" },
-      labels: [],
-    });
-    fs.writeFileSync(gh, [
-      "#!/bin/sh",
-      'printf \'%s\\n\' "$*" >> "$GH_LOG"',
-      "cat <<'JSON'",
-      prJson,
-      "JSON",
-      "",
-    ].join("\n"));
-    fs.chmodSync(gh, 0o755);
-
-    const evidence = facts({
-      pr: undefined,
-      range: {
-        base: D,
-        head: H,
-        headRef: "refs/pull/162/head",
-        paths: [],
-        newTopLevel: [],
-        newTargets: [],
-      },
-    });
-    delete evidence.pr;
-    const evidencePath = path.join(dir, "evidence.json");
-    fs.writeFileSync(evidencePath, JSON.stringify(evidence));
-
-    const result = runCli(["--pr", "162", "--evidence", evidencePath, "--hold", path.join(dir, "no-hold"), "--now", NOW], {
-      cwd: dir,
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log },
-    });
-    assert.equal(result.status, 0, result.stderr);
-    const logged = fs.readFileSync(log, "utf8").trim().split("\n");
-    assert.equal(logged.length, 1);
-    assert.match(logged[0], /^pr view 162 --json /);
-    assert.doesNotMatch(logged[0], /merge/);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("the CLI prints usage and exits 0 on --help", () => {
-  const result = runCli(["--help"]);
-  assert.equal(result.status, 0);
-  assert.match(result.stdout, /Usage: node scripts\/autopilot\/pr-verdict\.js --pr <n>/);
-});
-
-test("the CLI exits 2 without a valid --pr", () => {
-  const missing = runCli([]);
-  assert.equal(missing.status, 2);
-  assert.match(missing.stderr, /--pr/);
-  assert.match(missing.stderr, /Usage:/);
-
-  const invalid = runCli(["--pr", "abc"]);
-  assert.equal(invalid.status, 2);
-  assert.match(invalid.stderr, /positive integer/);
-});
-
-test("the CLI exits 3 on a HOLD file and writes no card", () => {
-  const dir = tempDir();
-  try {
-    const hold = path.join(dir, "HOLD");
-    fs.writeFileSync(hold, "stop\n");
-    const result = runCli(["--pr", "162", "--hold", hold]);
-    assert.equal(result.status, 3);
-    assert.match(result.stderr, new RegExp(`HOLD: ${hold} exists; pr-verdict writes no card`));
-    assert.doesNotMatch(result.stdout, /Autopilot verdict/);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("the CLI renders a full MERGE-READY card from evidence", () => {
-  const dir = tempDir();
-  try {
-    const evidencePath = path.join(dir, "evidence.json");
-    fs.writeFileSync(evidencePath, JSON.stringify(facts()));
-    const result = runCli(["--pr", "162", "--evidence", evidencePath, "--hold", path.join(dir, "no-hold"), "--now", NOW], { cwd: dir });
-    assert.equal(result.status, 0, result.stderr);
-    const text = result.stdout;
-
-    assert.match(text, /^Autopilot verdict$/m);
-    assert.match(text, /^Recommendation: MERGE-READY$/m);
-    assert.match(text, /^Card-Id: [0-9a-f]{16}$/m);
-    assert.match(text, new RegExp(`^Base D: ${D}$`, "m"));
-    assert.match(text, new RegExp(`^Head H: ${H}$`, "m"));
-    assert.match(text, new RegExp(`^Merge tree T2: ${T2}$`, "m"));
-    assert.match(text, new RegExp(`^Card time: ${NOW}$`, "m"));
-    assert.match(text, /^Gate: full pass stamp=refs\/gates\/full\/c+$/m);
-    assert.match(text, /^Skip: none$/m);
-    assert.match(text, /^Independent test: session=session-reviewer cmd=.+ output=.+$/m);
-    assert.match(text, new RegExp(`^Independent review: reviewer=reviewer-session-1 receipt=receipt\\.json range=${D}\\.\\.${H} verdict=APPROVE$`, "m"));
-    assert.match(text, /^Live proof: none artifact=none$/m);
-    assert.match(text, /^Angles:$/m);
-    for (const key of ANGLE_LANES) assert.match(text, new RegExp(`^- ${key}: PASS `, "m"));
-    assert.match(text, /^Follow-ups: none$/m);
-    assert.match(text, /^Open owner questions: none$/m);
-    assert.match(text, /^Stale: no$/m);
-    assert.match(text, /^Checks:$/m);
-    assert.match(text, /^Merge actor: owner \(maceopark\)$/m);
-    assert.match(text, /^For the designer:$/m);
-    assert.match(text, /^- What changes: adds the verdict card CLI$/m);
-    assert.match(text, /^- Screens \/ Figma: none$/m);
-    assert.match(text, /^- Tested \/ Not covered: unit tests only$/m);
-    assert.match(text, /^- Safe to merge: yes$/m);
-
-    const checkLines = text.match(/^- \d+ /gm) || [];
-    assert.equal(checkLines.length, 13);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});

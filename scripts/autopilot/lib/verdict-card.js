@@ -5,6 +5,8 @@ const { ANGLE_LANES, evaluateConditions, recommendWithReason, trustHits, needsLi
 
 const CARD_FIELDS = ["pr", "base", "head", "tree", "gate", "receipt"];
 
+const DESIGNER_FIELDS = ["whatChanges", "screens", "tested", "safeToMerge"];
+
 const REQUIRED_FIELDS = [
   ["base D", (facts) => facts.range?.base],
   ["head H", (facts) => facts.range?.head],
@@ -27,6 +29,7 @@ function cardId(parts = {}) {
 function missingFields(facts) {
   const missing = REQUIRED_FIELDS.filter(([, get]) => !get(facts)).map(([label]) => label);
   if (needsLiveProof(facts) && !facts.liveProof?.artifact) missing.push("live proof");
+  if (DESIGNER_FIELDS.some((key) => !facts.designer?.[key])) missing.push("designer block");
   return missing;
 }
 
@@ -103,6 +106,11 @@ function renderDesignerBlock(designer = {}) {
   ];
 }
 
+function renderStale(stale) {
+  if (stale.current === null || stale.current === undefined) return "unknown";
+  return stale.isStale ? `base moved to ${stale.current}` : "no";
+}
+
 function renderCard(card) {
   return [
     "Autopilot verdict",
@@ -115,13 +123,13 @@ function renderCard(card) {
     `Gate: ${card.gate.kind ?? "none"} ${card.gate.pass ? "pass" : "fail"} stamp=${card.gate.stamp ?? "none"}`,
     `Skip: ${listing(card.skip)}`,
     `Independent test: session=${card.test.session ?? "none"} cmd=${card.test.cmd ?? "none"} output=${card.test.output ?? "none"}`,
-    `Independent review: reviewer=${card.review.reviewer ?? "none"} receipt=${card.review.receipt ?? "none"} range=${card.base}..${card.head} verdict=${card.review.verdict ?? "none"}`,
+    `Independent review: reviewer=${card.review.reviewer ?? "none"} receipt=${card.review.receipt ?? "none"} range=${card.review.range ?? `${card.base}..${card.head}`} verdict=${card.review.verdict ?? "none"}`,
     `Live proof: ${card.liveProof.kind ?? "none"} artifact=${card.liveProof.artifact ?? "none"}`,
     "Angles:",
     ...card.angles.map(renderAngle),
     `Follow-ups: ${listing(card.followups)}`,
     `Open owner questions: ${listing(card.ownerQuestions)}`,
-    `Stale: ${card.stale.isStale ? `base moved to ${card.stale.current}` : "no"}`,
+    `Stale: ${renderStale(card.stale)}`,
     "Checks:",
     ...card.conditions.map((condition) => `- ${condition.id} ${condition.key} ${condition.status}${condition.reason ? ` ${condition.reason}` : ""}`),
     `Merge actor: ${card.mergeActor}`,
