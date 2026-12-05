@@ -21,6 +21,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const gateStamp = require("../verify/lib/gate-stamp.js");
 
 /** @typedef {{kind:string, result:string, stamp:string, raw:string}} Gate */
 /** @typedef {{reviewer:string, path:string, range:string, verdict:string, raw:string}} Receipt */
@@ -139,8 +140,8 @@ const blocked = (reasons) => ({ verdict: "BLOCKED", exit: 3, reasons });
 
 /**
  * Pure. Criterion 13. Recomputes D, H, T2, gate, receipt, stop state and actor, then answers MERGE-READY or the reasons.
- * tree is the T2 recomputed from current D and H (null on conflict); gateKnown says the stamp ref exists and
- * receiptVerified says review-receipt.sh verified the receipt. @returns {PreflightResult}
+ * tree is the T2 recomputed from current D and H (null on conflict); gateState is gate-stamp.js's read of the stamp
+ * ref and gateKnown says it is a stamp, and receiptVerified says review-receipt.sh verified the receipt. @returns {PreflightResult}
  */
 function preflight(input) {
   if (input.hold) return blocked(["HOLD is set; no new card and no merge"]);
@@ -158,6 +159,7 @@ function preflight(input) {
   if (input.tree === null || input.tree === undefined) reasons.push("cannot compute T2: the merge conflicts");
   else if (input.tree !== card.tree) reasons.push("tree mismatch: card T2 " + card.tree + ", merged " + input.tree);
   if (!gateStampOk(card)) reasons.push("gate stamp does not name T2 and gate " + card.gate.kind + ": " + (card.gate.stamp || "(none)"));
+  else if (input.gateState === "foreign") reasons.push("gate stamp is not a record for " + card.gate.stamp);
   else if (!input.gateKnown) reasons.push("gate stamp is missing: " + card.gate.stamp);
   else if (card.gate.result !== "pass") reasons.push("gate is " + card.gate.result + ", not pass");
   if (card.receipt.verdict !== "APPROVE") reasons.push("card review is " + (card.receipt.verdict || "missing") + ", not APPROVE");
@@ -263,7 +265,8 @@ function mergeFacts(cwd, sha) {
   return { sha, tree, parents };
 }
 
-const refExists = (cwd, ref) => !!ref && runGit(cwd, ["show-ref", "--verify", "--quiet", ref]).status === 0;
+/** Boundary. The stamp state of a ref through the one stamp reader: "stamp", "foreign" or "none". */
+const gateStampState = (cwd, ref) => (ref ? gateStamp.state(cwd, ref) : "none");
 
 /** Boundary. Runs the repo's own receipt verifier; a receipt counts only when it covers this base and head. */
 function receiptVerified(cwd, card) {
@@ -315,13 +318,15 @@ function runPreflight(cwd, options) {
   const head = view.headRefOid;
   const tree = base && head ? mergeTree(cwd, base, head) : { tree: null, conflict: true };
   const card = latestCard(view.comments || []);
+  const gateState = card ? gateStampState(cwd, card.gate.stamp) : "none";
   const result = preflight({
     pr: Number(options.pr),
     as: options.as,
     card,
     current: { base, head },
     tree: tree.tree,
-    gateKnown: card ? refExists(cwd, card.gate.stamp) : false,
+    gateState,
+    gateKnown: gateState === "stamp",
     receiptVerified: card ? receiptVerified(cwd, card) : false,
     hold: fs.existsSync(holdPath()),
     allowedActors: allowedActorsFor(view.author && view.author.login, (view.labels || []).map((label) => label.name)),
@@ -331,7 +336,10 @@ function runPreflight(cwd, options) {
 }
 
 function runAudit(cwd, options) {
-  runGit(cwd, ["fetch", "--quiet", "origin", "dev/build"]);
+  const fetched = runGit(cwd, ["fetch", "--quiet", "origin", "dev/build"]);
+  if (fetched.status !== 0) {
+    return { verdict: "AUDIT-MISMATCH", exit: 3, mismatches: ["cannot refresh origin/dev/build: " + (fetched.stderr || "").trim()], action: "stop" };
+  }
   const sha = revParse(cwd, options.audit);
   if (!sha) return { verdict: "AUDIT-MISMATCH", exit: 3, mismatches: ["unknown merge commit " + options.audit], action: "stop" };
   const facts = mergeFacts(cwd, sha);
@@ -428,7 +436,7 @@ function main(argv = process.argv.slice(2), cwd = process.cwd()) {
 
 module.exports = {
   cardId, parseCard, latestCard, expiry, preflight, audit, parsePreflightComment, gateStampOk,
-  mergeTree, mergeFacts, prFromMerge, assertGitRead, assertGhAllowed,
+  mergeTree, mergeFacts, prFromMerge, assertGitRead, assertGhAllowed, gateStampState,
   allowedActorsFor, holdPath,
   OWNER, DESIGNERS, PREFLIGHT_TTL_MINUTES, GIT_ALLOWED, GH_ALLOWED,
 };
