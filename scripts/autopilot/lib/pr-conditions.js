@@ -91,12 +91,12 @@ const CONDITIONS = [
         const allowed = facts.actor === "maceopark" || (pr.author === "enjay99" && facts.actor === "enjay99");
         if (!allowed) return block(`actor ${facts.actor} may not merge a PR by ${pr.author}`);
       }
-      if (pr.blockers !== undefined && !Array.isArray(pr.blockers)) return block("blocker facts are not a list");
-      if (Array.isArray(pr.blockers) && pr.blockers.length) return block(`open blockers: ${pr.blockers.join(", ")}`);
-      const unavailable = pr.blockers === undefined ? "; blocker facts unavailable, preflight checks them" : "";
+      if (pr.blockers === undefined) return unknown("blocker facts unavailable; preflight checks them");
+      if (!Array.isArray(pr.blockers)) return block("blocker facts are not a list");
+      if (pr.blockers.length) return block(`open blockers: ${pr.blockers.join(", ")}`);
       return pass(facts.actor
-        ? `open, not draft, dev/build base, actor ${facts.actor}${unavailable}`
-        : `open, not draft, dev/build base; actor checked at preflight (criterion 13)${unavailable}`);
+        ? `open, not draft, dev/build base, actor ${facts.actor}`
+        : "open, not draft, dev/build base; actor checked at preflight (criterion 13)");
     },
   },
   {

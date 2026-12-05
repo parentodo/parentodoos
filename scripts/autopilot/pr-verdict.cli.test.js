@@ -176,6 +176,7 @@ const args = process.argv.slice(2);
 fs.appendFileSync(process.env.GH_LOG, args.join(" ") + "\\n");
 const pr = ${JSON.stringify(pr)};
 const blockers = ${JSON.stringify(blockersByIssue)};
+const failIssue = ${Boolean(options.failIssueView)};
 if (args[0] === "pr" && args[1] === "view") {
   const fields = args[args.indexOf("--json") + 1].split(",");
   const out = {};
@@ -186,6 +187,10 @@ if (args[0] === "pr" && args[1] === "view") {
   }
   process.stdout.write(JSON.stringify(out));
 } else if (args[0] === "issue" && args[1] === "view") {
+  if (failIssue) {
+    process.stderr.write("gh: issue view failed\\n");
+    process.exit(1);
+  }
   const nodes = blockers[Number(args[2])] || [];
   process.stdout.write(JSON.stringify({ blockedBy: { nodes, totalCount: nodes.length } }));
 } else {
@@ -498,6 +503,29 @@ test("an open blockedBy issue blocks the card", () => {
     const logged = fs.readFileSync(log, "utf8").trim().split("\n");
     assert.ok(logged.some((line) => /^issue view 7 --json blockedBy$/.test(line)));
     assert.doesNotMatch(logged.join("\n"), /merge/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unreadable blocker source leaves the card UNKNOWN", () => {
+  const dir = tempDir();
+  try {
+    const { repo, head } = makeRepo(dir);
+    const { bin, log } = fakeGh(dir, head, {
+      pr: { closingIssuesReferences: [{ number: 7, state: "OPEN" }] },
+      failIssueView: true,
+    });
+    const result = runCli(["--pr", "162", "--now", NOW], {
+      cwd: repo,
+      env: cliEnv(bin, log, dir),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^Recommendation: UNKNOWN$/m);
+    assert.match(result.stdout, /^- 1 scope UNKNOWN blocker facts unavailable; preflight checks them$/m);
+    assert.doesNotMatch(result.stdout, /^Recommendation: MERGE-READY$/m);
+    const logged = fs.readFileSync(log, "utf8").trim().split("\n");
+    assert.equal(logged.filter((line) => /^issue view 7 --json blockedBy$/.test(line)).length, 3);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

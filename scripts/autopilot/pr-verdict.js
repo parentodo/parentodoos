@@ -60,21 +60,28 @@ function parseArgs(argv) {
   return { options };
 }
 
+function issueBlockedBy(number) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const result = run("gh", ["issue", "view", String(number), "--json", "blockedBy"]);
+    if (result.error || result.status !== 0) continue;
+    try {
+      const data = JSON.parse(result.stdout);
+      if (Array.isArray(data?.blockedBy?.nodes)) return data.blockedBy.nodes;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 function fetchBlockers(closingIssues) {
   if (!Array.isArray(closingIssues)) return undefined;
   const blockers = [];
   for (const issue of closingIssues) {
     if (!issue || issue.number === undefined || issue.state === "CLOSED") continue;
-    const result = run("gh", ["issue", "view", String(issue.number), "--json", "blockedBy"]);
-    if (result.error || result.status !== 0) return undefined;
-    let data;
-    try {
-      data = JSON.parse(result.stdout);
-    } catch {
-      return undefined;
-    }
-    if (!Array.isArray(data?.blockedBy?.nodes)) return undefined;
-    for (const node of data.blockedBy.nodes) {
+    const nodes = issueBlockedBy(issue.number);
+    if (!nodes) return undefined;
+    for (const node of nodes) {
       if (node?.state === "CLOSED") continue;
       blockers.push(node?.number ? `#${node.number}` : "an open blocker");
     }
