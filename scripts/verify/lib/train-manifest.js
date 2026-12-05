@@ -6,6 +6,7 @@
 //   node lib/train-manifest.js --json
 //   node lib/train-manifest.js --status
 //   node lib/train-manifest.js --card [attestation json]
+//   node lib/train-manifest.js --recommendation [attestation json]   MERGE-READY or BLOCKED
 //   node lib/train-manifest.js --issues
 //   node lib/train-manifest.js --check-lane <head> <base>     exit 0 with the receipt path, else 3 with why
 //   node lib/train-manifest.js --covered <tree> <base>        exit 0 printing the stamps that cover the gate, else 1
@@ -298,14 +299,21 @@ function cardId(manifest) {
 
 const ANGLES = ["correctness/domain", "security/data", "tests/evidence", "ui/ux/a11y", "design/docs"];
 
+// A moved base expires the card (criterion 11): no attestation can make a stale card ready.
+function readiness(manifest, attestation) {
+  const angles = attestation && attestation.angles ? attestation.angles : {};
+  const test = attestation && attestation.independentTest;
+  const live = attestation && typeof attestation.liveProof === "string" && attestation.liveProof.trim();
+  return ["reviewed", "landed"].includes(manifest.state) && !manifest.stale && Boolean(attestation) && ANGLES.every((key) => typeof angles[key] === "string" && angles[key].trim()) && Boolean(test) && Boolean(live);
+}
+
 // The issue #146 criterion 10 card. The five angle lanes, the live proof and the independent test come from the
 // autopilot lane as an attestation; the train alone cannot supply them, and an unattested card blocks.
 function card(manifest, attestation = null) {
   const angles = attestation && attestation.angles ? attestation.angles : {};
   const test = attestation && attestation.independentTest;
   const live = attestation && typeof attestation.liveProof === "string" && attestation.liveProof.trim();
-  const ready = ["reviewed", "landed"].includes(manifest.state) && Boolean(attestation) && ANGLES.every((key) => typeof angles[key] === "string" && angles[key].trim()) && Boolean(test) && Boolean(live);
-  const verdict = ready ? "MERGE-READY" : "BLOCKED";
+  const verdict = readiness(manifest, attestation) ? "MERGE-READY" : "BLOCKED";
   const gate = manifest.gate.required === null ? "unknown" : manifest.gate.required;
   const stamps = manifest.gate.stamps.length ? manifest.gate.stamps.join(", ") : "no stamp";
   const review = manifest.receipt
@@ -341,6 +349,15 @@ function stdinJson() {
     return JSON.parse(fs.readFileSync(0, "utf8"));
   } catch {
     return null;
+  }
+}
+
+function attestationAt(file) {
+  if (!file) return null;
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    fail("cannot read the attestation at " + file + ": " + error.message, 2);
   }
 }
 
@@ -402,19 +419,16 @@ function main() {
         return 0;
       }
       case "--card": {
-        let attestation = null;
-        if (rest[0]) {
-          try {
-            attestation = JSON.parse(fs.readFileSync(rest[0], "utf8"));
-          } catch (error) {
-            fail("cannot read the attestation at " + rest[0] + ": " + error.message, 2);
-          }
-        }
-        process.stdout.write(card(buildManifest(cwd), attestation));
+        process.stdout.write(card(buildManifest(cwd), attestationAt(rest[0])));
+        return 0;
+      }
+      case "--recommendation": {
+        const manifest = buildManifest(cwd);
+        process.stdout.write(readiness(manifest, attestationAt(rest[0])) ? "MERGE-READY" : "BLOCKED");
         return 0;
       }
       default:
-        fail("usage: train-manifest.js --json | --status | --card [attestation] | --issues | --stamps | --check-lane <head> <base> | --covered <tree> <base> | --pr-number | --pr-merged", 2);
+        fail("usage: train-manifest.js --json | --status | --card [attestation] | --recommendation [attestation] | --issues | --stamps | --check-lane <head> <base> | --covered <tree> <base> | --pr-number | --pr-merged", 2);
     }
     return 0;
   } catch (error) {

@@ -12,8 +12,9 @@
 #   train.sh bisect                               make a prefix branch per lane merge
 #   train.sh close --pr <n>                       verify the landed tree and close the lane issues
 # A train command runs in the train worktree, except start, which runs in the checkout it branches from.
-# Exit: 0 done; 2 usage or a bad state (a gate-row lane, a non-last drop); 3 blocked (HOLD, missing receipt, pending
-# gate, already gated, unmerged PR); 4 a conflict returned to the lane; 1 a check failed after acting.
+# Exit: 0 done; 2 usage or a bad state (a gate-row lane, a non-last drop, an expired card); 3 blocked (HOLD,
+# missing receipt, pending gate, already gated, unmerged PR); 4 a conflict returned to the lane; 1 a check failed
+# after acting.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -241,7 +242,13 @@ cmd_land() {
     reviewed|landed) ;;
     *) echo "train: the train is $state. Fix: run the gate ('train.sh gate') and get the tip review ('train.sh review') before landing." >&2; exit 3 ;;
   esac
-  local push gh branch id manifest card view created num issues issue stamp rc=0
+  local stale
+  stale="$(node "$manifest_js" --json | json_field stale)"
+  if [ "$stale" != "false" ]; then
+    echo "train: origin dev/build moved to $stale after D, so the card expired. Fix: rebuild the train on origin/dev/build, gate the new merge tree and review it again." >&2
+    exit 2
+  fi
+  local push gh branch id manifest card recommendation view created num issues issue stamp rc=0
   push="${PARENTODO_TRAIN_PUSH:-scripts/build/push-std.sh}"
   gh="${PARENTODO_TRAIN_GH:-gh}"
   "$push" -u origin HEAD
@@ -249,7 +256,8 @@ cmd_land() {
   for stamp in $(node "$manifest_js" --stamps); do
     [ -n "$stamp" ] || continue
     if [ -z "$(git ls-remote origin "$stamp")" ]; then
-      echo "train: stamp $stamp is not on origin; the gate runs with --push, so check its log, then scripts/verify/fetch-gate-stamps.sh on the merging clone." >&2
+      echo "train: the gate stamp $stamp is not on origin, so the merging clone cannot fetch it. Fix: run 'train.sh gate' again (it sends the stamp with --push), then check scripts/verify/fetch-gate-stamps.sh on the merging clone." >&2
+      exit 1
     fi
   done
   branch="$(node "$manifest_js" --json | json_field branch)"
@@ -257,8 +265,10 @@ cmd_land() {
   manifest="$(node "$manifest_js" --json)"
   if [ -n "$attestation" ]; then
     card="$(node "$manifest_js" --card "$attestation")"
+    recommendation="$(node "$manifest_js" --recommendation "$attestation")"
   else
     card="$(node "$manifest_js" --card)"
+    recommendation="$(node "$manifest_js" --recommendation)"
   fi
   view="$("$gh" pr view "$branch" --json number,url 2>/dev/null)" || rc=$?
   num=""
@@ -286,7 +296,11 @@ cmd_land() {
     [ -n "$issue" ] || continue
     printf '%s\n' "$card" | "$gh" issue comment "$issue" --body-file - || { echo "train: gh issue comment failed for #$issue." >&2; exit 1; }
   done <<<"$issues"
-  "$gh" pr edit "$num" --add-label merge-ready || { echo "train: gh pr edit failed for PR $num." >&2; exit 1; }
+  if [ "$recommendation" = "MERGE-READY" ]; then
+    "$gh" pr edit "$num" --add-label merge-ready || { echo "train: gh pr edit failed for PR $num." >&2; exit 1; }
+  else
+    echo "train: the card is BLOCKED, so the PR gets no merge-ready label; read its fields before merging." >&2
+  fi
 }
 
 cmd_drop() {

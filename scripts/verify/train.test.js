@@ -80,6 +80,7 @@ function fixture(t) {
     'printf "%s\\n" "$*" >> "$GATE_LOG"',
     'tree="$(git rev-parse "HEAD^{tree}")"',
     'GATE_STAMP="$GATE_STAMP" node -e "const g = require(process.env.GATE_STAMP); if (!g.write(process.cwd(), \'refs/gates/full/\' + process.argv[1], \'HEAD\')) process.exit(1)" "$tree"',
+    'git push -q origin "refs/gates/full/$tree"',
     "",
   ].join("\n"), { mode: 0o755 });
 
@@ -308,6 +309,7 @@ test("land pushes the train and opens the PR with the card, and never merges", (
   assert.match(log, /^pr create --base dev\/build /m);
   assert.match(log, /^pr comment 7 /m);
   assert.match(log, /^issue comment 42 /m);
+  assert.match(log, /^pr edit 7 --add-label merge-ready$/m);
   assert.doesNotMatch(log, /pr merge/);
   const body = JSON.parse(fs.readFileSync(f.ghCreate, "utf8"));
   assert.equal(body.branch, "integ/train-T1");
@@ -342,18 +344,39 @@ test("the card is BLOCKED without an attestation and still names every criterion
   assert.match(r.stdout, /^Stale: no$/m);
 });
 
+test("a BLOCKED card gets no merge-ready label", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  assert.equal(f.train(wt, "gate").status, 0);
+  approve(f.repo, JSON.parse(f.train(wt, "manifest").stdout).base.sha, git(wt, "rev-parse", "HEAD"));
+  const land = f.train(wt, "land");
+  assert.equal(land.status, 0, land.stderr);
+  const log = fs.readFileSync(f.ghLog, "utf8");
+  assert.match(log, /^pr comment 7 /m);
+  assert.doesNotMatch(log, /--add-label merge-ready/);
+});
+
 test("a moved base marks the card stale", (t) => {
   const f = fixture(t);
   const one = lane(f, "one", "docs/one.md", "one\n");
   const wt = startTrain(f);
   assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  assert.equal(f.train(wt, "gate").status, 0);
+  approve(f.repo, JSON.parse(f.train(wt, "manifest").stdout).base.sha, git(wt, "rev-parse", "HEAD"));
   git(f.repo, "checkout", "-q", "dev/build");
   const moved = commit(f.repo, "docs/later.md", "later\n", "docs: later");
   git(f.repo, "push", "-q", "origin", "dev/build");
   const manifest = JSON.parse(f.train(wt, "manifest").stdout);
   assert.equal(manifest.stale, moved);
-  const r = cardOf(f, wt);
+  const r = cardOf(f, wt, attestation(f));
+  assert.match(r.stdout, /^Recommendation: BLOCKED$/m);
   assert.match(r.stdout, new RegExp("^Stale: base moved to " + moved + "$", "m"));
+  const land = f.train(wt, "land", "--attestation", attestation(f));
+  assert.equal(land.status, 2, land.stderr);
+  assert.match(land.stderr, /expired/);
+  assert.equal(git(wt, "ls-remote", "origin", "refs/heads/integ/train-T1"), "");
 });
 
 test("close verifies the merged tree and closes the issues", (t) => {
