@@ -264,13 +264,13 @@ cmd_drop() {
   hold drop
   [ $# -eq 1 ] || usage
   require_clean
-  local needle="$1" raw merge head issue tip rc=0
+  local needle="$1" raw merge issue tip rc=0
   raw="$(node "$manifest_js" --json | pick_lane "$needle")" || rc=$?
   if [ "$rc" -ne 0 ] || [ -z "$raw" ]; then
     echo "train: no lane matches '$needle' by issue number or head prefix. Fix: read 'train.sh manifest'." >&2
     exit 2
   fi
-  read -r merge head issue <<<"$raw"
+  read -r merge _ issue <<<"$raw"
   tip="$(git rev-parse HEAD)"
   if [ "$merge" != "$tip" ]; then
     echo "train: lane #$issue is not the last lane, and only the last lane can be dropped. Fix: drop lanes from the end, or rebuild the train." >&2

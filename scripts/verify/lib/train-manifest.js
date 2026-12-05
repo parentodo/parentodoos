@@ -20,17 +20,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const gateStamp = require("./gate-stamp.js");
-
-// Copied from scripts/verify/risk-tier.js. train.test.js pins the two equal, so a gate kind added there must be added
-// here.
-const COVERS = {
-  calendar: ["calendar", "full", "design", "t2", "t1", "t0"],
-  full: ["full", "design", "t2", "t1", "t0"],
-  design: ["design"],
-  t2: ["t2", "t1", "t0"],
-  t1: ["t1", "t0"],
-  t0: ["t0"],
-};
+const { COVERS } = require("../risk-tier.js");
 
 const STAMP_KINDS = ["t0", "t1", "t2", "design", "full", "calendar", "harness"];
 // These kinds name a range as well as a tree: the short gates judge a diff, and the harness gate names its base.
@@ -77,7 +67,6 @@ function trainBranch(cwd) {
   return branch;
 }
 
-// origin/dev/build when this clone has it, else the local dev/build.
 function baseRef(cwd) {
   for (const ref of ["refs/remotes/origin/dev/build", "refs/heads/dev/build"]) {
     if (run(cwd, "git", ["rev-parse", "--verify", "--quiet", ref]).status === 0) return ref;
@@ -85,7 +74,6 @@ function baseRef(cwd) {
   fail("this clone has no dev/build branch to take the train's base from", 2);
 }
 
-// True when the commit is a lane merge: two parents and an `Issue: #<n>` trailer.
 function isLaneMerge(cwd, commit) {
   if (parentShas(cwd, commit).length !== 2) return false;
   return /^Issue: #([0-9]+)$/m.test(git(cwd, ["log", "-1", "--format=%B", commit]));
@@ -134,8 +122,7 @@ function readReceipt(file) {
   }
 }
 
-// A receipt covers the commit when its baseSha is an ancestor of it. A full sha is required, as record writes it.
-function isAncestor(cwd, ancestor, commit) {
+function fullShaAncestor(cwd, ancestor, commit) {
   if (!/^[0-9a-f]{40}$/.test(ancestor || "") || !/^[0-9a-f]{40}$/.test(commit || "")) return false;
   return run(cwd, "git", ["merge-base", "--is-ancestor", ancestor, commit]).status === 0;
 }
@@ -148,7 +135,7 @@ function approval(cwd, sha) {
     if (independent.verdict !== "APPROVE") {
       return { ok: false, reason: "the independent receipt at " + independentFile + " is " + (independent.verdict || "not APPROVE") };
     }
-    if (!isAncestor(cwd, independent.baseSha, sha)) {
+    if (!fullShaAncestor(cwd, independent.baseSha, sha)) {
       return { ok: false, reason: "the independent receipt base " + (independent.baseSha || "(none)") + " is not an ancestor of " + sha };
     }
     return { ok: true, path: independentFile, kind: independent.kind || "independent", data: independent };
@@ -159,7 +146,7 @@ function approval(cwd, sha) {
     if (selfReceipt.verdict !== "APPROVE") {
       return { ok: false, reason: "the self receipt at " + selfFile + " is " + (selfReceipt.verdict || "not APPROVE") };
     }
-    if (!isAncestor(cwd, selfReceipt.baseSha, sha)) {
+    if (!fullShaAncestor(cwd, selfReceipt.baseSha, sha)) {
       return { ok: false, reason: "the self receipt base " + (selfReceipt.baseSha || "(none)") + " is not an ancestor of " + sha };
     }
     return { ok: true, path: selfFile, kind: "self", data: selfReceipt };
@@ -217,8 +204,6 @@ function parentShas(cwd, commit) {
   return result.stdout.trim().split(/\s+/).slice(1);
 }
 
-// Every merge commit on the first-parent line of D0..T with two parents and an `Issue: #<n>` trailer. The second
-// parent is the lane head; the merge is the lane's place in the train.
 function lanesOf(cwd, base, head) {
   const result = run(cwd, "git", ["rev-list", "--first-parent", "--reverse", base + ".." + head]);
   if (result.status !== 0) fail("cannot list the train commits", 2);
@@ -343,7 +328,6 @@ function main() {
           return 0;
         }
         fail("the gh output holds no pull request number", 3);
-        break;
       }
       case "--pr-merged": {
         const data = stdinJson();
@@ -352,7 +336,6 @@ function main() {
           return 0;
         }
         fail("the pull request is " + (data && data.state ? data.state : "not merged") + ", so no merge commit to check", 3);
-        break;
       }
       case "--check-lane": {
         const [head, base] = rest;
@@ -402,6 +385,6 @@ function main() {
   }
 }
 
-module.exports = { COVERS, buildManifest, statusLine, card, approval, stampRefs, covers, requiredGate, kindOf };
+module.exports = { buildManifest, statusLine, card, approval, stampRefs, covers, requiredGate, kindOf };
 
 if (require.main === module) process.exit(main());

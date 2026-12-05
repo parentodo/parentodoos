@@ -103,7 +103,6 @@ function fixture(t) {
   return { dir, origin, repo, root, gateLog, train, env, ghLog: path.join(dir, "gh.log"), ghBody: path.join(dir, "gh.body"), ghView: path.join(dir, "gh.view.json") };
 }
 
-// A lane on top of dev/build, reviewed with an APPROVE receipt unless the test says otherwise.
 function lane(f, name, file, text, { message = "feat: " + name, receipt = true } = {}) {
   const base = git(f.repo, "rev-parse", "dev/build");
   git(f.repo, "checkout", "-q", "-b", "feat/" + name, "dev/build");
@@ -341,6 +340,12 @@ test("HOLD blocks add, gate, review, land and close", (t) => {
 });
 
 test("the train's covering table is the tier tool's COVERS", () => {
-  const train = require("./lib/train-manifest.js");
-  assert.deepEqual(train.COVERS, require("./risk-tier.js").COVERS);
+  const { COVERS } = require("./risk-tier.js");
+  const { covers } = require("./lib/train-manifest.js");
+  const gates = ["t0", "t1", "t2", "design", "full", "calendar", "harness"];
+  for (const [kind, covered] of Object.entries(COVERS)) {
+    for (const gate of gates) assert.equal(covers(gate, ["refs/gates/" + kind + "/tree"]), covered.includes(gate), kind + " against " + gate);
+  }
+  assert.equal(covers("harness", ["refs/gates/harness/tree"]), true);
+  assert.equal(covers("full", ["refs/gates/harness/tree"]), false);
 });
