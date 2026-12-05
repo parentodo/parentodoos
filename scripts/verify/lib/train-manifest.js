@@ -320,7 +320,8 @@ function card(manifest, attestation = null, pr = "") {
   const test = attestation && attestation.independentTest;
   const live = attestation && typeof attestation.liveProof === "string" && attestation.liveProof.trim();
   const verdict = readiness(manifest, attestation) ? "MERGE-READY" : "BLOCKED";
-  const gate = manifest.gate.required === null ? "unknown" : manifest.gate.required;
+  const stamp = manifest.gate.stamps[0] || "";
+  const gate = (stamp.match(/^refs\/gates\/([^/]+)\//) || [])[1] || (manifest.gate.required === null ? "unknown" : manifest.gate.required);
   const text = (value, absent) => (value ? value : "UNKNOWN (" + absent + ")");
   const receipt = manifest.receipt || {};
   return [
@@ -332,7 +333,7 @@ function card(manifest, attestation = null, pr = "") {
     "Head H: " + manifest.head.sha,
     "Merge tree T2: " + manifest.head.tree,
     "Card time: " + new Date().toISOString(),
-    "Gate: " + gate + " " + (manifest.gate.stamps.length ? "pass" : "fail") + " stamp=" + (manifest.gate.stamps[0] || "none"),
+    "Gate: " + gate + " " + (stamp ? "pass" : "fail") + " stamp=" + (stamp || "none"),
     "Skip: " + (attestation && attestation.skip ? attestation.skip : "none recorded by the train"),
     "Independent test: " + (test ? "session=" + test.session + " cmd=" + test.cmd + " output=" + test.output : "UNKNOWN (no attestation)"),
     "Independent review: reviewer=" + (receipt.reviewer || "none") + " receipt=" + (receipt.path || "none") + " range=" + manifest.base.sha + ".." + manifest.head.sha + " verdict=" + (receipt.verdict || "none"),

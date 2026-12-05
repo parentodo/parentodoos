@@ -527,3 +527,16 @@ test("add refuses a lane that is already in the train", (t) => {
   assert.equal(again.status, 2, again.stderr);
   assert.match(again.stderr, /already in the train/);
 });
+
+test("the train card names the stamp's kind, so a raised docs gate passes the guard", () => {
+  const { card } = require("./lib/train-manifest.js");
+  const { parseCard, gateStampOk } = require("../autopilot/merge-guard.js");
+  const BASE = "1".repeat(40), HEAD = "2".repeat(40), TREE = "3".repeat(40);
+  const manifest = { branch: "integ/train-x", base: { sha: BASE }, head: { sha: HEAD, tree: TREE }, state: "reviewed", stale: false, lanes: [], gate: { required: "t0", stamps: ["refs/gates/full/" + TREE] }, receipt: { path: "reviews/7.md", reviewer: "human:r", verdict: "APPROVE" } };
+  const attestation = { angles: { "correctness/domain": "pass", "security/data": "pass", "tests/evidence": "pass", "ui/ux/a11y": "pass", "design/docs": "pass" }, independentTest: { session: "s", cmd: "c", output: "o" }, liveProof: "p" };
+  const text = card(manifest, attestation, 7);
+  const parsed = parseCard(text);
+  assert.ok(parsed, "the card parses");
+  assert.equal(parsed.gate.kind, "full");
+  assert.equal(gateStampOk(parsed), true);
+});
