@@ -82,22 +82,33 @@ function quarantineEntries(root) {
 
 const normalizeQuarantine = (list) => list.map((entry) => (Array.isArray(entry) ? entry : [entry.id, entry.owner, entry.expiry])).sort(byId);
 
-function manifest({ base, head, tree, tier, gate, track, rows, checks, functionsTests, pins, quarantine: entries }) {
-  return {
+// delta: the evidence of a run that reused a gated parent, or undefined so a non-delta record keeps its exact bytes.
+function manifest({ base, head, tree, tier, gate, track, rows, checks, functionsTests, pins, quarantine: entries, delta }) {
+  const record = {
     version: VERSION, base, head, tree, tier, gate, track,
     rows: [...rows], checks: sorted(checks), functionsTests: sorted(functionsTests), pins: sorted(pins), quarantine: normalizeQuarantine(entries),
   };
+  if (delta !== undefined) {
+    record.delta = {
+      parent: delta.parent, parentStamp: delta.parentStamp, wholeGate: delta.wholeGate,
+      fallback: delta.fallback === undefined ? null : delta.fallback,
+      base: delta.base, head, tree, rows: [...rows],
+      skipped: (delta.skipped || []).map((skip) => ({ row: skip.row, reason: skip.reason })),
+    };
+  }
+  return record;
 }
 
 const canonical = (record) => JSON.stringify(record);
 const digest = (record) => crypto.createHash("sha256").update(canonical(record)).digest("hex");
 
 // The manifest of one plan. changed: the range's changed paths when the caller already listed them; quarantine: the
-// full registry entries when a caller (the supervisor) read them with the base copy's parser.
-function build({ root = process.cwd(), base, head, tree, tier, gate, track, rows = [], checks, changed, pins = [], quarantine: entries }) {
+// full registry entries when a caller (the supervisor) read them with the base copy's parser; delta: a delta run's
+// record when the caller has one.
+function build({ root = process.cwd(), base, head, tree, tier, gate, track, rows = [], checks, changed, pins = [], quarantine: entries, delta }) {
   const reach = checks === undefined ? rowChecks(rows, root) : checks;
   const functionsTests = reach.includes("50-functions-tests") ? functionsTestsOf(root, changed === undefined ? changedPathsOf(root, base, head) : changed) : [];
-  const record = manifest({ base, head, tree, tier, gate, track, rows, checks: reach, functionsTests, pins, quarantine: entries === undefined ? quarantineEntries(root) : entries });
+  const record = manifest({ base, head, tree, tier, gate, track, rows, checks: reach, functionsTests, pins, quarantine: entries === undefined ? quarantineEntries(root) : entries, delta });
   return { manifest: record, canonical: canonical(record), sha: digest(record) };
 }
 
