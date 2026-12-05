@@ -442,6 +442,12 @@ test("preflight counts a gate stamp only when gate-stamp.js reads it as a stamp 
   result = runGuard(repo, bin, args);
   assert.equal(result.status, 3, result.out + result.err);
   assert.match(result.out, /^BLOCKED$/m, "a design stamp copied to the full name is not a full stamp");
+
+  repo.git(["update-ref", "-d", stampRef]);
+  result = runGuard(repo, bin, args);
+  assert.equal(result.status, 3, result.out + result.err);
+  assert.match(result.out, /^BLOCKED$/m, "a deleted stamp ref is missing, not a pass");
+  assert.match(result.out, /gate stamp is missing/, result.out);
 });
 
 test("audit fails closed when origin/dev/build cannot be fetched, instead of reading a stale ref", (t) => {

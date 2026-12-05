@@ -103,7 +103,8 @@ test("every AUTOPILOT_ variable a script reads is sealed from test children", ()
   // Only at the start of a name, so PARENTODO_AUTOPILOT_DIR does not also read as the unprefixed AUTOPILOT_DIR.
   const read = new Set(scriptFiles().flatMap((file) => fs.readFileSync(path.join(REPO, file), "utf8").match(/(?<![A-Z0-9_])AUTOPILOT_[A-Z0-9_]*[A-Z0-9]/g) ?? []));
   assert.ok(read.size > 0, "the scan found no AUTOPILOT_ variable");
-  const unclassified = [...read].filter((name) => !SEALED.includes(name) && !CONTEXT.includes(name)).sort();
+  // An AUTOPILOT_ switch has no machine or slot meaning, so CONTEXT is not an escape: it must be sealed.
+  const unclassified = [...read].filter((name) => !SEALED.includes(name)).sort();
   assert.deepEqual(unclassified, [], "add each to SEALED in scripts/build/lib/test-env.js when a caller's value would reach the autopilot loop");
 });
 
