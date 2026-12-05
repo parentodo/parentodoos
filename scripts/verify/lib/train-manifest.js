@@ -5,7 +5,7 @@
 // so the shell never parses JSON with anything but this file.
 //   node lib/train-manifest.js --json
 //   node lib/train-manifest.js --status
-//   node lib/train-manifest.js --card
+//   node lib/train-manifest.js --card [attestation json]
 //   node lib/train-manifest.js --issues
 //   node lib/train-manifest.js --check-lane <head> <base>     exit 0 with the receipt path, else 3 with why
 //   node lib/train-manifest.js --covered <tree> <base>        exit 0 printing the stamps that cover the gate, else 1
@@ -137,6 +137,9 @@ function approval(cwd, sha, base) {
     if (independent.verdict !== "APPROVE") {
       return { ok: false, reason: "the independent receipt at " + independentFile + " is " + (independent.verdict || "not APPROVE") };
     }
+    if (independent.headSha && independent.headSha !== sha) {
+      return { ok: false, reason: "the independent receipt at " + independentFile + " names head " + independent.headSha + ", not " + sha };
+    }
     if (!fullShaAncestor(cwd, independent.baseSha, sha) || !fullShaAncestor(cwd, independent.baseSha, base)) {
       return { ok: false, reason: "the independent receipt base " + (independent.baseSha || "(none)") + " does not reach from " + base + " to " + sha };
     }
@@ -147,6 +150,9 @@ function approval(cwd, sha, base) {
   if (selfReceipt && typeof selfReceipt === "object") {
     if (selfReceipt.verdict !== "APPROVE") {
       return { ok: false, reason: "the self receipt at " + selfFile + " is " + (selfReceipt.verdict || "not APPROVE") };
+    }
+    if (selfReceipt.headSha && selfReceipt.headSha !== sha) {
+      return { ok: false, reason: "the self receipt at " + selfFile + " names head " + selfReceipt.headSha + ", not " + sha };
     }
     if (!fullShaAncestor(cwd, selfReceipt.baseSha, sha) || !fullShaAncestor(cwd, selfReceipt.baseSha, base)) {
       return { ok: false, reason: "the self receipt base " + (selfReceipt.baseSha || "(none)") + " does not reach from " + base + " to " + sha };
@@ -251,6 +257,10 @@ function buildManifest(cwd) {
       if (originTrainExists(cwd, branch)) state = "landed";
     }
   }
+  // A moved origin dev/build expires every card that has not landed: D is the branch point, and the criterion is
+  // that D is still the remote tip.
+  const originTip = state === "landed" ? null : git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/dev/build"], { allowFail: true });
+  const stale = originTip && originTip !== base ? originTip : false;
 
   return {
     id,
@@ -261,7 +271,7 @@ function buildManifest(cwd) {
     lanes,
     gate: { required, stamps },
     receipt,
-    stale: false,
+    stale,
   };
 }
 
@@ -286,14 +296,22 @@ function cardId(manifest) {
   return crypto.createHash("sha256").update(seed).digest("hex").slice(0, 16);
 }
 
-function card(manifest) {
-  const ready = manifest.state === "reviewed" || manifest.state === "landed";
+const ANGLES = ["correctness/domain", "security/data", "tests/evidence", "ui/ux/a11y", "design/docs"];
+
+// The issue #146 criterion 10 card. The five angle lanes, the live proof and the independent test come from the
+// autopilot lane as an attestation; the train alone cannot supply them, and an unattested card blocks.
+function card(manifest, attestation = null) {
+  const angles = attestation && attestation.angles ? attestation.angles : {};
+  const test = attestation && attestation.independentTest;
+  const live = attestation && typeof attestation.liveProof === "string" && attestation.liveProof.trim();
+  const ready = ["reviewed", "landed"].includes(manifest.state) && Boolean(attestation) && ANGLES.every((key) => typeof angles[key] === "string" && angles[key].trim()) && Boolean(test) && Boolean(live);
   const verdict = ready ? "MERGE-READY" : "BLOCKED";
   const gate = manifest.gate.required === null ? "unknown" : manifest.gate.required;
   const stamps = manifest.gate.stamps.length ? manifest.gate.stamps.join(", ") : "no stamp";
   const review = manifest.receipt
     ? (manifest.receipt.kind || "independent") + " " + manifest.receipt.verdict + " receipt " + (manifest.receipt.path || "") + " for " + manifest.head.sha
     : "missing";
+  const text = (value, absent) => (value ? value : "UNKNOWN (" + absent + ")");
   return [
     "Autopilot verdict: " + verdict,
     "Recommendation: " + verdict,
@@ -302,10 +320,18 @@ function card(manifest) {
     "Base D: " + manifest.base.sha,
     "Head H: " + manifest.head.sha,
     "Merge tree T2: " + manifest.head.tree,
+    "Card time: " + new Date().toISOString(),
     "Gate: " + gate + " (" + stamps + ")",
-    ...manifest.lanes.map((lane) => "Lane: #" + lane.issue + " head " + lane.head + " merge " + lane.merge + " receipt " + (lane.receipt ? (lane.receipt.kind || "independent") + " " + lane.receipt.verdict : "none")),
+    "Skip: " + (attestation && attestation.skip ? attestation.skip : "none recorded by the train"),
+    "Independent test: " + (test ? "session=" + test.session + " cmd=" + test.cmd + " output=" + test.output : "UNKNOWN (no attestation)"),
     "Independent review: " + review,
-    "Stale: no",
+    "Live proof: " + (live ? attestation.liveProof : "UNKNOWN (no attestation)"),
+    "Angles:",
+    ...ANGLES.map((key) => "- " + key + ": " + text(angles[key], "no attestation")),
+    "Follow-ups: " + (attestation && attestation.followUps ? attestation.followUps : "none"),
+    "Open owner questions: " + (attestation && attestation.openOwnerQuestions ? attestation.openOwnerQuestions : "none"),
+    ...manifest.lanes.map((lane) => "Lane: #" + lane.issue + " head " + lane.head + " merge " + lane.merge + " receipt " + (lane.receipt ? (lane.receipt.kind || "independent") + " " + lane.receipt.verdict : "none")),
+    "Stale: " + (manifest.stale ? "base moved to " + manifest.stale : "no"),
     "Merged by: owner or the PR's designer. The lead never merges.",
   ].join("\n");
 }
@@ -376,11 +402,19 @@ function main() {
         return 0;
       }
       case "--card": {
-        process.stdout.write(card(buildManifest(cwd)));
+        let attestation = null;
+        if (rest[0]) {
+          try {
+            attestation = JSON.parse(fs.readFileSync(rest[0], "utf8"));
+          } catch (error) {
+            fail("cannot read the attestation at " + rest[0] + ": " + error.message, 2);
+          }
+        }
+        process.stdout.write(card(buildManifest(cwd), attestation));
         return 0;
       }
       default:
-        fail("usage: train-manifest.js --json | --status | --card | --issues | --stamps | --check-lane <head> <base> | --covered <tree> <base> | --pr-number | --pr-merged", 2);
+        fail("usage: train-manifest.js --json | --status | --card [attestation] | --issues | --stamps | --check-lane <head> <base> | --covered <tree> <base> | --pr-number | --pr-merged", 2);
     }
     return 0;
   } catch (error) {

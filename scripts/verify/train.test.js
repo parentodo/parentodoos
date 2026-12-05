@@ -67,7 +67,7 @@ function fixture(t) {
     'printf "%s\\n" "$*" >> "$GH_LOG"',
     'case "$1 $2" in',
     '  "pr view") [ ! -f "$GH_VIEW" ] || cat "$GH_VIEW" ;;',
-    '  "pr create") printf \'{"number":7,"url":"https://example.invalid/pr/7"}\\n\' > "$GH_VIEW"; printf "https://example.invalid/pr/7\\n" ;;',
+    '  "pr create") cat >> "$GH_CREATE_BODY"; printf \'{"number":7,"url":"https://example.invalid/pr/7"}\\n\' > "$GH_VIEW"; printf "https://example.invalid/pr/7\\n" ;;',
     '  "pr comment"|"issue comment") cat >> "$GH_BODY" ;;',
     "esac",
     "exit 0",
@@ -98,11 +98,12 @@ function fixture(t) {
       GH_LOG: path.join(dir, "gh.log"),
       GH_BODY: path.join(dir, "gh.body"),
       GH_VIEW: path.join(dir, "gh.view.json"),
+      GH_CREATE_BODY: path.join(dir, "gh.create.json"),
       PUSH_LOG: path.join(dir, "push.log"),
     };
   };
   const train = (cwd, ...argv) => run(cwd, argv, env());
-  return { dir, origin, repo, root, gateLog, train, env, ghLog: path.join(dir, "gh.log"), ghBody: path.join(dir, "gh.body"), ghView: path.join(dir, "gh.view.json"), pushLog: path.join(dir, "push.log") };
+  return { dir, origin, repo, root, gateLog, train, env, ghLog: path.join(dir, "gh.log"), ghBody: path.join(dir, "gh.body"), ghView: path.join(dir, "gh.view.json"), ghCreate: path.join(dir, "gh.create.json"), pushLog: path.join(dir, "push.log") };
 }
 
 function lane(f, name, file, text, { message = "feat: " + name, receipt = true } = {}) {
@@ -120,8 +121,28 @@ function startTrain(f, id = "T1") {
   return r.stdout.trim().split("\n").pop();
 }
 
+function attestation(f) {
+  const file = path.join(f.dir, "attestation.json");
+  fs.writeFileSync(file, JSON.stringify({
+    skip: "none",
+    independentTest: { session: "agent:claude:r", cmd: "node --test scripts/verify/train.test.js", output: "/tmp/out" },
+    angles: { "correctness/domain": "PASS", "security/data": "PASS", "tests/evidence": "PASS", "ui/ux/a11y": "PASS", "design/docs": "PASS" },
+    liveProof: "verify-onboarding artifact=/tmp/proof",
+    followUps: "none",
+    openOwnerQuestions: "none",
+  }));
+  return file;
+}
+
+function cardOf(f, cwd, file) {
+  const args = [path.join(HERE, "lib", "train-manifest.js"), "--card"];
+  if (file) args.push(file);
+  return spawnSync("node", args, { cwd, encoding: "utf8", env: f.env() });
+}
+
 test("start creates integ/train-<id> at origin/dev/build and prints its worktree", (t) => {
   const f = fixture(t);
+  fs.writeFileSync(path.join(f.repo, "untracked.txt"), "not committed\n");
   const wt = startTrain(f);
   assert.equal(path.basename(wt), "train-T1");
   assert.equal(git(wt, "rev-parse", "HEAD"), git(f.repo, "rev-parse", "origin/dev/build"));
@@ -195,7 +216,7 @@ test("gate runs the gate once for the tree and base and refuses a second run", (
   const gate = f.train(wt, "gate");
   assert.equal(gate.status, 0, gate.stderr);
   assert.equal(git(wt, "ls-remote", ".", "refs/gates/full/" + git(wt, "rev-parse", "HEAD^{tree}")).length > 0, true);
-  assert.deepEqual(fs.readFileSync(f.gateLog, "utf8").trim().split("\n"), ["--base " + base]);
+  assert.deepEqual(fs.readFileSync(f.gateLog, "utf8").trim().split("\n"), ["--base " + base + " --push"]);
   const again = f.train(wt, "gate");
   assert.equal(again.status, 3, again.stderr);
   assert.match(again.stderr, /already/);
@@ -280,7 +301,7 @@ test("land pushes the train and opens the PR with the card, and never merges", (
   assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
   assert.equal(f.train(wt, "gate").status, 0);
   approve(f.repo, JSON.parse(f.train(wt, "manifest").stdout).base.sha, git(wt, "rev-parse", "HEAD"));
-  const r = f.train(wt, "land");
+  const r = f.train(wt, "land", "--attestation", attestation(f));
   assert.equal(r.status, 0, r.stderr);
   assert.notEqual(git(wt, "ls-remote", "origin", "refs/heads/integ/train-T1"), "");
   const log = fs.readFileSync(f.ghLog, "utf8");
@@ -288,10 +309,51 @@ test("land pushes the train and opens the PR with the card, and never merges", (
   assert.match(log, /^pr comment 7 /m);
   assert.match(log, /^issue comment 42 /m);
   assert.doesNotMatch(log, /pr merge/);
+  const body = JSON.parse(fs.readFileSync(f.ghCreate, "utf8"));
+  assert.equal(body.branch, "integ/train-T1");
+  assert.equal(body.lanes.length, 1);
+  assert.doesNotMatch(fs.readFileSync(f.pushLog, "utf8"), /refs\/gates/);
   const card = fs.readFileSync(f.ghBody, "utf8");
   assert.match(card, /^Card-Id: [0-9a-f]{16}$/m);
   assert.match(card, /^Merge tree T2: [0-9a-f]{40}$/m);
   assert.match(card, /^Recommendation: MERGE-READY$/m);
+  for (const field of ["Card time", "Skip", "Independent test", "Independent review", "Live proof", "Follow-ups", "Open owner questions", "Stale"]) {
+    assert.match(card, new RegExp("^" + field + ": ", "m"));
+  }
+  assert.match(card, /^Live proof: verify-onboarding artifact=\/tmp\/proof$/m);
+  for (const angle of ["correctness/domain", "security/data", "tests/evidence", "ui/ux/a11y", "design/docs"]) {
+    assert.match(card, new RegExp("^- " + angle.replace("/", "\\/") + ": PASS$", "m"));
+  }
+});
+
+test("the card is BLOCKED without an attestation and still names every criterion 10 field", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  assert.equal(f.train(wt, "gate").status, 0);
+  approve(f.repo, JSON.parse(f.train(wt, "manifest").stdout).base.sha, git(wt, "rev-parse", "HEAD"));
+  const r = cardOf(f, wt);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^Recommendation: BLOCKED$/m);
+  assert.match(r.stdout, /^Card time: \d{4}-\d\d-\d\dT/m);
+  assert.match(r.stdout, /^Independent test: UNKNOWN \(no attestation\)$/m);
+  assert.match(r.stdout, /^- correctness\/domain: UNKNOWN \(no attestation\)$/m);
+  assert.match(r.stdout, /^Stale: no$/m);
+});
+
+test("a moved base marks the card stale", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  git(f.repo, "checkout", "-q", "dev/build");
+  const moved = commit(f.repo, "docs/later.md", "later\n", "docs: later");
+  git(f.repo, "push", "-q", "origin", "dev/build");
+  const manifest = JSON.parse(f.train(wt, "manifest").stdout);
+  assert.equal(manifest.stale, moved);
+  const r = cardOf(f, wt);
+  assert.match(r.stdout, new RegExp("^Stale: base moved to " + moved + "$", "m"));
 });
 
 test("close verifies the merged tree and closes the issues", (t) => {
@@ -378,13 +440,15 @@ test("land reuses the open PR on a second run and creates no second one", (t) =>
   assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
   assert.equal(f.train(wt, "gate").status, 0);
   approve(f.repo, JSON.parse(f.train(wt, "manifest").stdout).base.sha, git(wt, "rev-parse", "HEAD"));
-  assert.equal(f.train(wt, "land").status, 0);
-  const second = f.train(wt, "land");
+  const file = attestation(f);
+  assert.equal(f.train(wt, "land", "--attestation", file).status, 0);
+  const second = f.train(wt, "land", "--attestation", file);
   assert.equal(second.status, 0, second.stderr);
   const log = fs.readFileSync(f.ghLog, "utf8");
   assert.equal(log.match(/^pr create /gm).length, 1);
   assert.equal(log.match(/^pr comment 7 /gm).length, 2);
   assert.match(fs.readFileSync(f.pushLog, "utf8"), /^-u origin HEAD$/m);
+  assert.doesNotMatch(fs.readFileSync(f.pushLog, "utf8"), /refs\/gates/);
 });
 
 test("a short gate stamp names its base and a plain ref is not a stamp", (t) => {
@@ -429,4 +493,14 @@ test("the train's covering table is the tier tool's COVERS", () => {
   }
   assert.equal(covers("harness", ["refs/gates/harness/tree"]), true);
   assert.equal(covers("full", ["refs/gates/harness/tree"]), false);
+});
+
+test("add refuses a lane that is already in the train", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  const wt = startTrain(f);
+  assert.equal(f.train(wt, "add", one.ref, "--issue", "42").status, 0);
+  const again = f.train(wt, "add", one.ref, "--issue", "42");
+  assert.equal(again.status, 2, again.stderr);
+  assert.match(again.stderr, /already in the train/);
 });

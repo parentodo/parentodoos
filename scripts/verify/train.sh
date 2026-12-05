@@ -3,10 +3,11 @@
 # the PR's designer) merges the pull request. The train never merges a pull request.
 #   train.sh start [--id <id>] [--base <ref>]     create integ/train-<id> and its worktree; print the path
 #   train.sh add <rev> --issue <n>                merge a lane whose head has an APPROVE receipt
-#   train.sh gate [--session <label>]             run the merge gate once for the combined tree and its base
+#   train.sh gate [--session <label>]             run the merge gate once and send its stamp with --push
 #   train.sh review                               check the APPROVE receipt at the train tip
 #   train.sh manifest|status                      read the train's manifest or its one status line
-#   train.sh land                                 push the train and open the pull request with the card
+#   train.sh land [--attestation <json>]          push the train and open the pull request with the manifest body
+#                                                 and the card, filled from the autopilot lane's attestation
 #   train.sh drop <issue|rev>                     take back the last lane
 #   train.sh bisect                               make a prefix branch per lane merge
 #   train.sh close --pr <n>                       verify the landed tree and close the lane issues
@@ -26,7 +27,7 @@ usage: train.sh start [--id <id>] [--base <ref>]
        train.sh review
        train.sh manifest
        train.sh status
-       train.sh land
+       train.sh land [--attestation <json>]
        train.sh drop <issue|rev>
        train.sh bisect
        train.sh close --pr <n>
@@ -107,7 +108,6 @@ cmd_start() {
     echo "train: branch $branch exists but has no worktree. Fix: pick another --id, or remove the branch." >&2
     exit 2
   fi
-  require_clean
   local root wt
   if [ -n "${PARENTODO_TRAIN_ROOT:-}" ]; then
     root="$PARENTODO_TRAIN_ROOT"
@@ -146,7 +146,8 @@ cmd_add() {
     exit 2
   fi
   node "$manifest_js" --check-lane "$head" "$d0" >/dev/null
-  local merge_rc=0
+  local before merge_rc=0
+  before="$(git rev-parse HEAD)"
   git merge --no-ff -m "chore(train): merge #$issue" -m "Issue: #$issue" "$head" >/dev/null || merge_rc=$?
   if [ "$merge_rc" -ne 0 ]; then
     if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
@@ -154,6 +155,10 @@ cmd_add() {
     fi
     echo "train: lane #$issue conflicts with the train. Fix: resolve the conflict in the lane, re-gate and re-review it, then add it again." >&2
     exit 4
+  fi
+  if [ "$(git rev-parse HEAD)" = "$before" ] || [ "$(git rev-parse 'HEAD^2')" != "$head" ]; then
+    echo "train: lane #$issue is already in the train, so the merge made no lane commit. Fix: add a new lane head, or read 'train.sh manifest'." >&2
+    exit 2
   fi
 }
 
@@ -176,9 +181,9 @@ cmd_gate() {
   fi
   gate="${PARENTODO_TRAIN_GATE:-scripts/verify/run-merge-gate.sh}"
   if [ -n "$session" ]; then
-    "$gate" --base "$d0" --session "$session" || rc=$?
+    "$gate" --base "$d0" --session "$session" --push || rc=$?
   else
-    "$gate" --base "$d0" || rc=$?
+    "$gate" --base "$d0" --push || rc=$?
   fi
   [ "$rc" -eq 0 ] || exit "$rc"
   if ! node "$manifest_js" --covered "$tree" "$d0" >/dev/null; then
@@ -222,7 +227,13 @@ cmd_status() {
 
 cmd_land() {
   hold land
-  [ $# -eq 0 ] || usage
+  local attestation=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --attestation) [ $# -ge 2 ] || usage; attestation="$2"; shift 2 ;;
+      *) usage ;;
+    esac
+  done
   require_clean
   local state
   state="$(node "$manifest_js" --json | json_field state)"
@@ -230,16 +241,25 @@ cmd_land() {
     reviewed|landed) ;;
     *) echo "train: the train is $state. Fix: run the gate ('train.sh gate') and get the tip review ('train.sh review') before landing." >&2; exit 3 ;;
   esac
-  local push gh branch id card view created num issues issue stamp rc=0
+  local push gh branch id manifest card view created num issues issue stamp rc=0
   push="${PARENTODO_TRAIN_PUSH:-scripts/build/push-std.sh}"
   gh="${PARENTODO_TRAIN_GH:-gh}"
   "$push" -u origin HEAD
+  # The gate sent its stamp with --push; land must never send one, because pre-push refuses a stamp without the gate lock.
   for stamp in $(node "$manifest_js" --stamps); do
-    "$push" origin "$stamp"
+    [ -n "$stamp" ] || continue
+    if [ -z "$(git ls-remote origin "$stamp")" ]; then
+      echo "train: stamp $stamp is not on origin; the gate runs with --push, so check its log, then scripts/verify/fetch-gate-stamps.sh on the merging clone." >&2
+    fi
   done
   branch="$(node "$manifest_js" --json | json_field branch)"
   id="$(node "$manifest_js" --json | json_field id)"
-  card="$(node "$manifest_js" --card)"
+  manifest="$(node "$manifest_js" --json)"
+  if [ -n "$attestation" ]; then
+    card="$(node "$manifest_js" --card "$attestation")"
+  else
+    card="$(node "$manifest_js" --card)"
+  fi
   view="$("$gh" pr view "$branch" --json number,url 2>/dev/null)" || rc=$?
   num=""
   if [ "$rc" -eq 0 ]; then
@@ -247,7 +267,7 @@ cmd_land() {
   fi
   if [ -z "$num" ]; then
     rc=0
-    created="$(printf '%s\n' "$card" | "$gh" pr create --base dev/build --head "$branch" --title "train: $id" --body-file -)" || rc=$?
+    created="$(printf '%s\n' "$manifest" | "$gh" pr create --base dev/build --head "$branch" --title "train: $id" --body-file -)" || rc=$?
     if [ "$rc" -ne 0 ]; then
       echo "train: gh pr create failed for $branch." >&2
       exit 1
@@ -338,14 +358,18 @@ cmd_close() {
     echo "train: PR $pr is not merged yet. Fix: wait for the owner or the PR's designer to merge it." >&2
     exit 3
   fi
-  t2="$(git rev-parse 'HEAD^{tree}')"
-  merged_tree="$(git rev-parse --verify --quiet "$merged^{tree}" || true)"
-  if [ "$merged_tree" != "$t2" ]; then
-    echo "train: the merged commit $merged has tree ${merged_tree:-none}, not the gated merge tree T2 $t2, so a different tree landed. Fix: investigate the merge, then re-gate the train." >&2
+  if ! git rev-parse --verify --quiet "$merged^{commit}" >/dev/null; then
+    echo "train: the merged commit $merged is not in this clone. Fix: git fetch origin dev/build, then rerun." >&2
     exit 1
   fi
   if ! git merge-base --is-ancestor "$merged" refs/remotes/origin/dev/build; then
-    echo "train: the merged commit $merged is not an ancestor of origin/dev/build (tree $t2). Fix: check which branch landed." >&2
+    echo "train: the merged commit $merged is not an ancestor of origin/dev/build. Fix: check which branch landed." >&2
+    exit 1
+  fi
+  t2="$(git rev-parse 'HEAD^{tree}')"
+  merged_tree="$(git rev-parse "$merged^{tree}")"
+  if [ "$merged_tree" != "$t2" ]; then
+    echo "train: the merged commit $merged has tree $merged_tree, not the gated merge tree T2 $t2, so a different tree landed. Fix: investigate the merge, then re-gate the train." >&2
     exit 1
   fi
   manifest="$(node "$manifest_js" --json)"
