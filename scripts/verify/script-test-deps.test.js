@@ -341,16 +341,40 @@ test("a script outside the repo that reads a repo path keeps its test always sel
   assert.ok(manifestEntry(root, "scripts/script.test.js").includes("*"), "a script that names the repo keeps the *");
 });
 
+test("a command whose environment names the repo keeps its test always selected", (t) => {
+  const root = fixture(t, { blind: false });
+  const outside = outsideDir(t);
+  const script = 'cat "$REPO/scripts/fixtures/a.txt"';
+  fs.writeFileSync(path.join(root, "scripts/env.test.js"),
+    SPAWN + 'test("env", () => { spawnSync("sh", ["-c", ' + JSON.stringify(script) + '], { cwd: ' + JSON.stringify(outside) + ', env: { ...process.env, REPO: ' + JSON.stringify(root) + ' } }); });\n');
+  record(root);
+  assert.ok(manifestEntry(root, "scripts/env.test.js").includes("*"), "an environment that names the repo keeps the *");
+  assert.deepEqual(kinds(select(root, ["scripts/fixtures/other.txt"])), ["some", "scripts/env.test.js"]);
+});
+
 test("a declared input makes a test selectable, and a change under it selects the test", (t) => {
   const root = fixture(t, { blind: false });
+  const outside = outsideDir(t);
+  const read = path.join(root, "scripts/fixtures/a.txt");
   fs.writeFileSync(path.join(root, "scripts/declared.test.js"),
-    "// script-test-inputs: scripts/fixtures/\n" + SPAWN + 'test("declared", () => { spawnSync("sh", ["-c", "true"]); });\n');
+    "// script-test-inputs: scripts/fixtures/\n" + SPAWN + 'test("declared", () => { spawnSync("sh", ["-c", ' + JSON.stringify("cat " + JSON.stringify(read)) + '], { cwd: ' + JSON.stringify(outside) + ' }); });\n');
   record(root);
   const entry = manifestEntry(root, "scripts/declared.test.js");
   assert.ok(entry.includes("scripts/fixtures/"), entry.join(", "));
   assert.ok(!entry.includes("*"), "a covered declaration leaves no *: " + entry.join(", "));
   assert.deepEqual(kinds(select(root, ["scripts/fixtures/other.txt"])), ["some", "scripts/declared.test.js"]);
   assert.deepEqual(kinds(select(root, ["scripts/fixtures/a.txt"])), ["some", "scripts/a.test.js", "scripts/declared.test.js"]);
+});
+
+test("a declaration cannot clear the always-selected mark for a command that runs inside the repo", (t) => {
+  const root = fixture(t, { blind: false });
+  fs.writeFileSync(path.join(root, "scripts/inside.test.js"),
+    "// script-test-inputs: scripts/fixtures/\n" + SPAWN + 'test("inside", () => { spawnSync("sh", ["-c", "true"]); });\n');
+  const recorded = node(root, ["--record"]);
+  assert.equal(recorded.status, 1, recorded.stdout + recorded.stderr);
+  assert.match(recorded.stderr, /DEPS_DECLARATION: scripts\/inside\.test\.js .* runs inside the repo .* cannot narrow it/);
+  assert.ok(manifestEntry(root, "scripts/inside.test.js").includes("*"), "a repo-cwd command stays always selected");
+  assert.deepEqual(kinds(select(root, ["scripts/fixtures/other.txt"])), ["some", "scripts/inside.test.js"]);
 });
 
 test("a test that starts an untraceable command with no declaration stays always selected", (t) => {
@@ -362,12 +386,13 @@ test("a test that starts an untraceable command with no declaration stays always
 
 test("a declaration that misses a path its command names keeps the test always selected and fails the check", (t) => {
   const root = fixture(t, { blind: false });
-  fs.writeFileSync(path.join(root, "scripts/run.sh"), "#!/bin/bash\ntrue\n");
+  const outside = outsideDir(t);
+  const read = path.join(root, "scripts/fixtures/a.txt");
   fs.writeFileSync(path.join(root, "scripts/half.test.js"),
-    "// script-test-inputs: scripts/fixtures/\n" + SPAWN + 'test("half", () => { spawnSync("bash", ["scripts/run.sh"]); });\n');
+    "// script-test-inputs: scripts/a.test.js\n" + SPAWN + 'test("half", () => { spawnSync("sh", ["-c", ' + JSON.stringify("cat " + JSON.stringify(read)) + '], { cwd: ' + JSON.stringify(outside) + ' }); });\n');
   const recorded = node(root, ["--record"]);
   assert.equal(recorded.status, 1, recorded.stdout + recorded.stderr);
-  assert.match(recorded.stderr, /DEPS_DECLARATION: scripts\/half\.test\.js starts a command .* names scripts\/run\.sh/);
+  assert.match(recorded.stderr, /DEPS_DECLARATION: scripts\/half\.test\.js starts a command .* names scripts\/fixtures\/a\.txt/);
   assert.ok(manifestEntry(root, "scripts/half.test.js").includes("*"));
   const check = node(root, ["--check"]);
   assert.equal(check.status, 1, check.stdout + check.stderr);

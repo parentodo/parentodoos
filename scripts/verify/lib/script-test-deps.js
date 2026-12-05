@@ -128,6 +128,8 @@ function fullSet(tests, why, unselectable = tests.length) {
   return { kind: "full", tests, reason: "SCRIPT_TESTS: full set (" + tests.length + "): " + why + "; selected=" + tests.length + " unselectable=" + unselectable + " skipped=0" };
 }
 
+// unselectable counts the selected tests any change would have selected too, so it is a subset of selected: selected
+// plus skipped is the total, and unselectable is not added again.
 const counts = (selected, unselectable, skipped) => "selected=" + selected + " unselectable=" + unselectable + " skipped=" + skipped;
 // A test any change selects: its entry is "*" (its reads cannot be traced) or it has no entry.
 const alwaysSelected = (tests, entries) => tests.filter((test) => { const paths = entries.get(test); return !paths || paths.has("*"); }).length;
@@ -216,11 +218,12 @@ function runTraced(tests, root, stdio = "inherit") {
         const [kind, value] = JSON.parse(line);
         if (kind === "test") {
           test = value;
-          if (!traces.has(test)) traces.set(test, { reads: new Set(), blind: new Set(), blindreads: new Set() });
+          if (!traces.has(test)) traces.set(test, { reads: new Set(), blind: new Set(), blindreads: new Set(), blindopen: new Set() });
         } else if (kind === "error") errors.push(value);
         else if (test && kind === "read") traces.get(test).reads.add(value);
         else if (test && kind === "blind") traces.get(test).blind.add(value);
         else if (test && kind === "blindread") traces.get(test).blindreads.add(value);
+        else if (test && kind === "blindopen") traces.get(test).blindopen.add(value);
         else throw new Error("trace " + name + " has a record before its test line: " + line);
       }
     }
@@ -279,11 +282,14 @@ function recorded(test, trace, root) {
   if (declared) for (const one of declared.paths) paths.add(one);
   const undeclared = [...(trace.blindreads || [])].filter((one) => !covered(paths, one)).sort();
   const problems = declared ? declared.problems : [];
-  if (trace.blind.size && (!declared || problems.length || undeclared.length)) paths.add("*");
+  // A command that runs inside the repo, or whose environment or a file it is handed names the repo, has reads nobody
+  // can enumerate, so a declaration cannot narrow it: it stays always selected.
+  const open = (trace.blindopen || new Set()).size > 0;
+  if (trace.blind.size && (!declared || open || problems.length || undeclared.length)) paths.add("*");
   const folders = [...paths].filter((one) => one.endsWith("/"));
   for (const one of [...paths]) if (one !== test && one !== "*" && folders.some((folder) => one !== folder && one.startsWith(folder))) paths.delete(one);
   dropIgnored(paths, root);
-  return { paths, declared: Boolean(declared), problems, undeclared, blind: trace.blind.size > 0 };
+  return { paths, declared: Boolean(declared), problems, undeclared, open, blind: trace.blind.size > 0 };
 }
 
 // One line per finding. exact: the entry must equal what the run would record (a --check regeneration). Otherwise a
@@ -307,6 +313,7 @@ function findings(tests, run, manifestText, { exact = false, full = false }, roo
     const entry = entries.get(test) || new Set();
     if (mine.declared) for (const problem of mine.problems) lines.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " declares an input that cannot be used (" + problem + "), so the test stays always selected, at " + test + ":1. Fix: correct its // script-test-inputs: line, then run node " + SELF + " --record " + test);
     if (mine.declared) for (const read of mine.undeclared) lines.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " starts a command whose reads cannot be traced and that names " + read + ", which its // script-test-inputs: lines do not cover, so the test stays always selected, at " + test + ":1. Fix: add " + read + " to a // script-test-inputs: line, then run node " + SELF + " --record " + test);
+    if (mine.declared && mine.open) lines.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " declares inputs for a command that runs inside the repo or whose reads cannot be enumerated, so the declaration cannot narrow it and the test stays always selected, at " + test + ":1. Fix: run that command outside the repo and name every repo path it reads, or remove the declaration.");
     if (exact) {
       if (sameSet(mine.paths, entry)) continue;
       const added = [...mine.paths].filter((one) => !entry.has(one)).sort();
@@ -412,6 +419,7 @@ function record(only, root) {
     entries.set(test, one.paths);
     if (one.declared) for (const problem of one.problems) broken.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " declares an input that cannot be used (" + problem + "), so the test stays always selected, at " + test + ":1. Fix: correct its // script-test-inputs: line.");
     if (one.declared) for (const read of one.undeclared) broken.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " starts a command whose reads cannot be traced and that names " + read + ", which its // script-test-inputs: lines do not cover, so the test stays always selected, at " + test + ":1. Fix: add " + read + " to a // script-test-inputs: line.");
+    if (one.declared && one.open) broken.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " declares inputs for a command that runs inside the repo or whose reads cannot be enumerated, so the declaration cannot narrow it and the test stays always selected, at " + test + ":1. Fix: run that command outside the repo and name every repo path it reads, or remove the declaration.");
   }
   fs.writeFileSync(path.join(root, MANIFEST), formatManifest(entries));
   for (const line of broken) console.error(line);
@@ -543,6 +551,7 @@ function runGate({ base, every }, root) {
   const choice = baseSelection(range.changes.map((c) => c.path), base, all, root);
   if (choice === null) return fullGateRun(all, root, base, range, "SCRIPT_TESTS: full set (" + all.length + "): the base " + short(base) + " has no " + SELF + ", so this is its first landing");
   if (choice.error) return fullGateRun(all, root, base, range, "SCRIPT_TESTS: full set (" + all.length + "): " + choice.error);
+  if (choice.reason) console.error(choice.reason);
   if (choice.kind === "none") {
     console.error("SCRIPT_TESTS: none (" + all.length + " test files): only " + range.changes.length + " changed path(s) and no script test reads one, at " + MANIFEST + ": 0 run");
     writeClosure(root, { mode: "none", base, reason: "no script test reads a changed path", executed: [], range: range.digest });
@@ -551,7 +560,6 @@ function runGate({ base, every }, root) {
   const selected = choice.kind === "full" ? all : choice.tests;
   const mode = choice.kind === "full" ? "full" : "partial";
   const reason = choice.kind === "full" ? "the base " + short(base) + " selector chose the full set" : "the base " + short(base) + " selector chose " + selected.length + " of " + all.length;
-  if (choice.reason) console.error(choice.reason);
   if (closureMatches(root, { mode, base, range: range.digest, executed: selected })) {
     console.error("SCRIPT_TESTS: " + mode + " (" + selected.length + " of " + all.length + "): the closure record already names this base, range and list, so 0 run");
     return 0;

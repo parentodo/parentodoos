@@ -5,15 +5,18 @@
 //   ["test", path]   the test file this process or thread works for (first line)
 //   ["read", path]   a module it loaded or a file it read or probed; "dir/" is a folder it listed or probed
 //   ["blind", name]  a command it started whose reads cannot be seen (not node, or a node child it cannot trace)
-//   ["blindread", path]  a repo path that command names in its arguments or its own environment
+//   ["blindread", path]  a repo path that command names in its arguments or the environment it will see
+//   ["blindopen", text]  why a blind command's reads cannot be enumerated, so no declaration can clear its "*"
 //   ["error", text]  the tracer itself failed; script-test-deps.js fails the run
 // How it sees: Module._extensions (every require of .js, .json and .node, at load time, because a test may delete
 // modules from the module cache), the public fs read, list and probe calls, and child_process (a node child gets the
 // tracer's variables and preload added whether or not it names an env; a command that is not node is blind).
 // Module._resolveFilename: the names a relative require tried before the file it found (a file added there wins).
 // A command that is not node is "blind" unless it provably cannot read the repo: it runs with a working folder
-// outside the repo and no argument or environment value it passes names a repo path. A blind command also records
-// each repo path its arguments or its own environment name, so a test can declare those inputs.
+// outside the repo, and none of its arguments, an outside file it is handed, or the environment it will see names a
+// repo path. A blind command records each repo path its arguments or that environment name, so a test can declare
+// those inputs. A command that runs inside the repo, or whose environment or a file it is handed names it, records
+// "blindopen" instead: its reads cannot be enumerated, so a declaration never clears its "*".
 // Blind spots: a command that is not node, or a node child whose arguments cannot take an injected env (both recorded
 // as "blind", the test is then always selected), a repo path a contained command computes at run time instead of
 // naming, dynamic import()
@@ -75,6 +78,7 @@
   }
 
   const optionsOf = (args) => args.find((one) => one !== null && typeof one === "object" && !Array.isArray(one));
+  const optionsAt = (args) => args.findIndex((one) => one !== null && typeof one === "object" && !Array.isArray(one));
   const childCwd = (args) => {
     const options = optionsOf(args);
     return path.resolve(options && typeof options.cwd === "string" ? options.cwd : process.cwd());
@@ -88,10 +92,21 @@
     }
     return out;
   }
+  const stringArgs = (args) => args.flatMap((one) => (Array.isArray(one) ? one : typeof one === "string" ? [one] : []));
   const PATH_WORDS = /[\s"'`;|&<>()$=,:]+/;
-  // PWD and OLDPWD are reset by the child's own shell, and these names belong to the harness, not the test, so a
-  // recording does not depend on the machine that made it.
-  const HARNESS_ENV = (name) => name === "PWD" || name === "OLDPWD" || name === "CLAUDE_PROJECT_DIR" || name === "INIT_CWD" || name.startsWith("PARENTODO_");
+  // The environment the child will actually see. The harness context belongs to the machine that records, not to the
+  // test, and a child's PWD is its own folder (a shell sets it itself; other programs inherit Node's otherwise), so
+  // these are reset or removed. Every remaining value is one the child could read and use.
+  function childEnvironment(options, cwd) {
+    const own = options && options.env !== null && typeof options.env === "object" && !Array.isArray(options.env) ? options.env : null;
+    const env = own ? { ...own } : { ...process.env };
+    delete env.CLAUDE_PROJECT_DIR;
+    delete env.INIT_CWD;
+    delete env.OLDPWD;
+    env.PWD = cwd;
+    return env;
+  }
+  const envNamesRepo = (env) => Object.values(env).some((value) => typeof value === "string" && value.includes(root));
   // True when the text names the repo or a path under it, as an absolute path or relative to cwd.
   function mentionsRepo(text, cwd) {
     const value = String(text);
@@ -102,36 +117,37 @@
     }
     return false;
   }
-  // A shell or a scripting language reads a script file it is given, so a script outside the repo that names the repo
-  // root is not contained. An inline script ("bash -c ...") is already in the command line.
-  const INTERPRETERS = new Set(["bash", "sh", "zsh", "dash", "python", "python3", "ruby", "perl"]);
-  function scriptReadsRepo(command, args, cwd) {
-    if (!INTERPRETERS.has(path.basename(String(command)).replace(/\.exe$/, ""))) return false;
-    for (const one of args.flatMap((arg) => (Array.isArray(arg) ? arg : typeof arg === "string" ? [arg] : []))) {
-      if (typeof one !== "string" || one.startsWith("-")) continue;
+  // Any file a command is handed can be a script under another name, so an outside file that names the repo root is an
+  // input. Read it, up to 1 MiB, and look. An argument that names a repo path is already caught by mentionsRepo.
+  function fileReadsRepo(args, cwd) {
+    for (const one of stringArgs(args)) {
+      if (one.startsWith("-")) continue;
       const file = path.resolve(cwd, one);
       if (strictlyInside(file)) return true;
+      let stat;
+      try { stat = real.stat(file); } catch { continue; }
+      if (!stat.isFile() || stat.size > 1024 * 1024) continue;
       let text;
       try { text = String(real.read(file, "utf8")); } catch { continue; }
       if (text.includes(root)) return true;
     }
     return false;
   }
-  // A command that is not node is contained when it cannot read the repo: it runs outside the repo and neither its
-  // command line, the script it is given, nor the environment it is given names a repo path.
-  function contained(command, args) {
+  // { env } when a command that is not node cannot read the repo: it runs outside the repo, and its command line, any
+  // outside file it is handed, and the environment it will see name no repo path. null otherwise.
+  function containment(command, args) {
     const cwd = childCwd(args);
-    if (strictlyInside(cwd)) return false;
-    if (commandStrings(command, args).some((text) => mentionsRepo(text, cwd))) return false;
-    if (scriptReadsRepo(command, args, cwd)) return false;
-    const options = optionsOf(args);
-    const env = options && options.env !== null && typeof options.env === "object" && !Array.isArray(options.env) ? options.env : null;
-    if (env) for (const [name, value] of Object.entries(env)) if (!HARNESS_ENV(name) && typeof value === "string" && value.includes(root)) return false;
-    return true;
+    if (strictlyInside(cwd)) return null;
+    if (commandStrings(command, args).some((text) => mentionsRepo(text, cwd))) return null;
+    if (fileReadsRepo(args, cwd)) return null;
+    const env = childEnvironment(optionsOf(args), cwd);
+    if (envNamesRepo(env)) return null;
+    return { env };
   }
-  // The repo paths a blind command names, so a test can declare them as its inputs. "*" is a value that names the
-  // repo root without a path a declaration could cover.
-  function blindReads(command, args) {
+  // The repo paths a blind command names, so a test can declare them as its inputs. A directory keeps its trailing
+  // slash, which is how a declaration covers a folder. "*" is a value that names the repo root without a path a
+  // declaration could cover.
+  function blindReads(command, args, env) {
     const cwd = childCwd(args);
     const out = new Set();
     const add = (text) => {
@@ -144,15 +160,15 @@
         if (rel === null) continue;
         // A bare word such as "true" or "sh" is not a path: only an absolute path or one that exists counts.
         if (!absolute && !real.exists(target)) continue;
-        out.add(rel === "" ? "*" : rel);
+        let folder = false;
+        try { folder = real.stat(target).isDirectory(); } catch {}
+        out.add(rel === "" ? "*" : folder ? rel + "/" : rel);
         found = true;
       }
       if (!found && String(text).includes(root)) out.add("*");
     };
     for (const text of commandStrings(command, args)) add(text);
-    const options = optionsOf(args);
-    const env = options && options.env !== null && typeof options.env === "object" && !Array.isArray(options.env) ? options.env : null;
-    if (env) for (const [name, value] of Object.entries(env)) if (!HARNESS_ENV(name) && typeof value === "string" && value.includes(root)) add(value);
+    for (const value of Object.values(env)) if (typeof value === "string") add(value);
     return out;
   }
 
@@ -279,15 +295,30 @@
     env.NODE_OPTIONS = options.includes(preloadFlag) ? options : (options + " " + preloadFlag).trim();
     return env;
   }
+  // Give the child the exact environment containment examined, so nothing it can read was left unscanned.
+  function withEnvironment(args, env) {
+    const at = optionsAt(args);
+    if (at !== -1) { args[at] = { ...args[at], env }; return args; }
+    if (args.length > 0 && typeof args[0] === "function") return [{ env }, ...args];
+    return [...args, { env }];
+  }
   function wrapSpawn(name, shell) {
     const original = childProcess[name];
     if (typeof original !== "function") return;
     const wrapped = function (command, ...rest) {
       const base = path.basename(String(command)).replace(/\.exe$/, "");
       const isNode = name === "fork" || command === process.execPath || base === "node";
-      if (!isNode && !contained(command, rest)) {
-        emit("blind", shell ? "sh -c (" + name + ")" : base);
-        for (const one of blindReads(command, rest)) emit("blindread", one);
+      if (!isNode) {
+        const cwd = childCwd(rest);
+        const env = childEnvironment(optionsOf(rest), cwd);
+        if (!containment(command, rest)) {
+          emit("blind", shell ? "sh -c (" + name + ")" : base);
+          // A command that runs inside the repo, one whose environment names it, or one handed a file that names it
+          // cannot be bounded by a declaration: its reads are not enumerable.
+          if (strictlyInside(cwd) || envNamesRepo(env) || fileReadsRepo(rest, cwd)) emit("blindopen", "reads cannot be enumerated");
+          for (const one of blindReads(command, rest, env)) emit("blindread", one);
+        }
+        rest = withEnvironment(rest, env);
       }
       if (!isNode) return Reflect.apply(original, this, [command, ...rest]);
       const at = rest.findIndex(isOptions);
