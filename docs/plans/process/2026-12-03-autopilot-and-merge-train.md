@@ -1,6 +1,6 @@
 # 자율 오토파일럿과 머지 트레인 설계
 
-상태: 제안 · 2026-12-03 · 기준 m4/dev/build `76c4bdec4`(설계·아레나는 `bf4c10d8c`에서 시작, 게이트·영수증 파일은 두 커밋에서 동일) · 설계 전용(코드 변경 없음)
+상태: 폐기 (2026-12-04). 현행은 이슈 #146, [[policies/operations/autopilot-train]], `.agents/playbooks/parentodo-autopilot.md`다. 이 문서는 로컬 착지 모델의 역사 기록이다. 설계 기준은 m4/dev/build `76c4bdec4`였다.
 
 ## 결정 요약
 

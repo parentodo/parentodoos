@@ -11,3 +11,5 @@ functions
 docs
 scripts
 repo
+designer-ui
+designer-product
