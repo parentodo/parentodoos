@@ -47,6 +47,17 @@
 13. 사전 점검. `preflight.sh`가 다시 계산하고, 머지를 호출하지 않는다.
 14. 실행자 감사. 실행자와 preflight 댓글을 본다.
 
+## 리뷰 층
+
+리뷰의 양은 레인과 트레인 팁에서 다르다. 영수증 규칙의 세부는 [[policies/operations/review-receipts]]를 따르고, 어느 층이 필요한지는 이 절이 정본이다.
+
+- 레인. 자기 적격(self-eligible) 경로만 바꾼 레인은 self 영수증으로 끝난다. 그 밖의 경로를 바꾼 레인은 독립 리뷰 한 번을 받는다. 어느 경로가 self 적격인지는 범위 base의 `risk-tier.js`가 정한다.
+- 트레인 팁. 기본은 통합 범위의 독립 리뷰 한 번이다. 머지 커밋, 레인 사이의 인터페이스, 착지 신뢰 사슬을 판정하고, 레인 내용은 레인 영수증을 신뢰한다.
+- 인터로게이트 패널. 트레인이 게이트, 등급(tier), base, 훅, 신뢰 경로 중 하나에 닿을 때만 돌린다.
+- 1-2줄 문서 레인. 레인 close의 pre-review attack을 건너뛴다.
+
+`train.sh review`는 팁 리뷰의 kind와 scope를 기록한다(`interrogate` 또는 `independent`, scope는 `integration`). 트레인이 게이트·등급·base·훅·신뢰 경로에 닿는데 기록된 리뷰 kind가 `interrogate`가 아니면 `train.sh review`는 exit 3으로 거부한다. 기록은 게이트 스탬프와 base, 앵커가 모두 준비된 뒤에만 남는다.
+
 ## 신뢰 집합
 
 base 커밋에서 읽는다.

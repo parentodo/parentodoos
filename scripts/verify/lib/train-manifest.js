@@ -10,24 +10,46 @@
 //   node lib/train-manifest.js --issues
 //   node lib/train-manifest.js --check-lane <head> <base>     exit 0 with the receipt path, else 3 with why
 //   node lib/train-manifest.js --covered <tree> <base>        exit 0 printing the stamps that cover the gate, else 1
+//   node lib/train-manifest.js --record-review <kind> <head>  record the tip review kind and scope for the head
+//   node lib/train-manifest.js --close <merged>               exit 0 when the merged tree is the gated, reviewed train tree
 //   node lib/train-manifest.js --stamps                       the stamp refs of this train, one per line
 //   node lib/train-manifest.js --pr-number                    a gh JSON object on stdin -> the number, else 3
 //   node lib/train-manifest.js --pr-merged                    a gh JSON object on stdin -> the merge sha, else 3
 // It reads the repo from the working directory, never from its own path.
 
 const { spawnSync } = require("node:child_process");
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
+// Replace refs let local state show another ancestry, tree or stamp than the commit that lands; ignore them for every
+// git read. Set on the process so gate-stamp.js, which spawns git with this env, inherits it too.
+process.env.GIT_NO_REPLACE_OBJECTS = "1";
+
 const gateStamp = require("./gate-stamp.js");
+const { changedPaths } = require("./changed-paths.js");
+const { approval, fullShaAncestor } = require("./train-receipt.js");
 const { cardId: sharedCardId } = require("../../autopilot/lib/verdict-card");
 const { COVERS } = require("../risk-tier.js");
 
 const STAMP_KINDS = ["t0", "t1", "t2", "design", "full", "calendar", "harness"];
 // These kinds name a range as well as a tree: the short gates judge a diff, and the harness gate names its base.
 const BASED_KINDS = new Set(["t0", "t1", "t2", "harness"]);
+
+// The base this train was cut at, recorded by `train.sh start` in the worktree's git dir: the merge base with
+// origin/dev/build moved with origin while the lane receipts stayed on the base the lanes branched from (issue #173).
+const BASE_FILE = "parentodo-train-base";
+const REVIEW_FILE = "parentodo-train-review.json";
+
+// A train touching one of these changes the gate, tiers, base, hooks or trust set, so its tip review is interrogate.
+const TRUST_PATH = [
+  /^scripts\//, /^\.githooks\//, /^functions\/tools\//, /^parentodo-ios\/scripts\//,
+  /^\.claude\//, /^\.agents\//, /(^|\/)(AGENTS|CLAUDE)\.md$/, /^(README|GLOSSARY)\.md$/,
+  /^\.github\//, /^docs\/(policies|adr|agents)\//, /(^|\/)package(-lock)?\.json$/,
+  /(^|\/)(yarn\.lock|pnpm-lock\.yaml|npm-shrinkwrap\.json|Gemfile\.lock|Package\.resolved)$/,
+  /^parentodo-ios\/project\.yml$/, /^Makefile$/,
+];
+const isTrustPath = (rel) => TRUST_PATH.some((re) => re.test(rel));
 
 function fail(message, exitCode = 2) {
   const error = new Error(message);
@@ -77,14 +99,47 @@ function baseRef(cwd) {
   fail("this clone has no dev/build branch to take the train's base from", 2);
 }
 
-function isLaneMerge(cwd, commit) {
-  if (parentShas(cwd, commit).length !== 2) return false;
-  return /^Issue: #([0-9]+)$/m.test(git(cwd, ["log", "-1", "--format=%B", commit]));
+// The lane a merge commit lands, from `Issue: #n` (`train.sh add`) or the older `lane: <name> (<sha>)` form (issue #179).
+function laneMerge(cwd, commit) {
+  if (parentShas(cwd, commit).length !== 2) return null;
+  const message = git(cwd, ["log", "-1", "--format=%B", commit]);
+  const issue = message.match(/^Issue: #([0-9]+)$/m);
+  if (issue) return { issue: Number(issue[1]), name: null };
+  const lane = message.match(/^lane: (\S+) \(([0-9a-f]{7,40})\)$/m);
+  if (lane) return { issue: null, name: lane[1] };
+  return null;
 }
 
-// D0 is the merge base with dev/build. Once the PR has landed, dev/build holds the train, so that merge base is the
-// train tip; close still needs the lanes, and the train's own first-parent lane merges lead back to the base.
+function isLaneMerge(cwd, commit) {
+  return laneMerge(cwd, commit) !== null;
+}
+
+function gitDir(cwd) {
+  const result = run(cwd, "git", ["rev-parse", "--path-format=absolute", "--git-dir"]);
+  if (result.status !== 0) fail("cannot find the git dir", 2);
+  const out = result.stdout.trim();
+  return path.isAbsolute(out) ? out : path.resolve(cwd, out);
+}
+
+function recordedBase(cwd) {
+  try {
+    const text = fs.readFileSync(path.join(gitDir(cwd), BASE_FILE), "utf8").trim();
+    return /^[0-9a-f]{40}$/.test(text) ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+// D0 is the base recorded at `train.sh start`, so the manifest and every lane receipt judge one base (issue #173). A
+// train started before this record falls back to the merge base, and once landed walks back over its lane merges.
 function baseSha(cwd, branch) {
+  const recorded = recordedBase(cwd);
+  if (recorded) {
+    if (!fullShaAncestor(cwd, recorded, git(cwd, ["rev-parse", "HEAD"]))) {
+      fail("the recorded base " + recorded + " is not an ancestor of HEAD, so the base record is stale. Fix: rebuild the train from its base.", 2);
+    }
+    return recorded;
+  }
   const result = run(cwd, "git", ["merge-base", branch, baseRef(cwd)]);
   if (result.status !== 0) fail("cannot find the merge base of " + branch + " and dev/build", 2);
   const mergeBase = result.stdout.trim();
@@ -98,70 +153,6 @@ function baseSha(cwd, branch) {
     commit = parent;
   }
   return base;
-}
-
-function commonDir(cwd) {
-  const result = run(cwd, "git", ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  if (result.status !== 0) throw new Error("cannot find the git common dir");
-  const out = result.stdout.trim();
-  return path.isAbsolute(out) ? out : path.resolve(cwd, out);
-}
-
-function receiptsDir(cwd) {
-  return process.env.PARENTODO_REVIEW_RECEIPTS_DIR || path.join(commonDir(cwd), "parentodo-review-receipts");
-}
-
-function readReceipt(file) {
-  let text;
-  try {
-    text = fs.readFileSync(file, "utf8");
-  } catch {
-    return null;
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    fail("malformed receipt JSON at " + file, 3);
-  }
-}
-
-function fullShaAncestor(cwd, ancestor, commit) {
-  if (!/^[0-9a-f]{40}$/.test(ancestor || "") || !/^[0-9a-f]{40}$/.test(commit || "")) return false;
-  return run(cwd, "git", ["merge-base", "--is-ancestor", ancestor, commit]).status === 0;
-}
-
-// The APPROVE receipt at sha, independent first: an independent REQUEST_CHANGES is not bypassed by a self APPROVE.
-// Its range must start at or below the train base, or it reviewed a part of the lane the merge brings.
-function approval(cwd, sha, base) {
-  const independentFile = path.join(receiptsDir(cwd), sha + ".json");
-  const independent = readReceipt(independentFile);
-  if (independent && typeof independent === "object") {
-    if (independent.verdict !== "APPROVE") {
-      return { ok: false, reason: "the independent receipt at " + independentFile + " is " + (independent.verdict || "not APPROVE") };
-    }
-    if (independent.headSha && independent.headSha !== sha) {
-      return { ok: false, reason: "the independent receipt at " + independentFile + " names head " + independent.headSha + ", not " + sha };
-    }
-    if (!fullShaAncestor(cwd, independent.baseSha, sha) || !fullShaAncestor(cwd, independent.baseSha, base)) {
-      return { ok: false, reason: "the independent receipt base " + (independent.baseSha || "(none)") + " does not reach from " + base + " to " + sha };
-    }
-    return { ok: true, path: independentFile, kind: independent.kind || "independent", data: independent };
-  }
-  const selfFile = path.join(receiptsDir(cwd), sha + ".self.json");
-  const selfReceipt = readReceipt(selfFile);
-  if (selfReceipt && typeof selfReceipt === "object") {
-    if (selfReceipt.verdict !== "APPROVE") {
-      return { ok: false, reason: "the self receipt at " + selfFile + " is " + (selfReceipt.verdict || "not APPROVE") };
-    }
-    if (selfReceipt.headSha && selfReceipt.headSha !== sha) {
-      return { ok: false, reason: "the self receipt at " + selfFile + " names head " + selfReceipt.headSha + ", not " + sha };
-    }
-    if (!fullShaAncestor(cwd, selfReceipt.baseSha, sha) || !fullShaAncestor(cwd, selfReceipt.baseSha, base)) {
-      return { ok: false, reason: "the self receipt base " + (selfReceipt.baseSha || "(none)") + " does not reach from " + base + " to " + sha };
-    }
-    return { ok: true, path: selfFile, kind: "self", data: selfReceipt };
-  }
-  return { ok: false, reason: "no receipt at " + sha + " (" + independentFile + " or " + selfFile + ")" };
 }
 
 // The gate kind the base's tier tool asks of the range. The tool comes from the base commit, so a lane cannot lower
@@ -219,15 +210,13 @@ function lanesOf(cwd, base, head) {
   if (result.status !== 0) fail("cannot list the train commits", 2);
   const lanes = [];
   for (const commit of result.stdout.split("\n").filter(Boolean)) {
-    const parents = parentShas(cwd, commit);
-    if (parents.length !== 2) continue;
-    const message = git(cwd, ["log", "-1", "--format=%B", commit]);
-    const match = message.match(/^Issue: #([0-9]+)$/m);
-    if (!match) continue;
-    const receipt = approval(cwd, parents[1], base);
+    const id = laneMerge(cwd, commit);
+    if (!id) continue;
+    const receipt = approval(cwd, parentShas(cwd, commit)[1], base);
     lanes.push({
-      issue: Number(match[1]),
-      head: parents[1],
+      issue: id.issue,
+      name: id.name,
+      head: parentShas(cwd, commit)[1],
       merge: commit,
       receipt: receipt.ok ? { ...receipt.data, path: receipt.path } : null,
     });
@@ -237,6 +226,34 @@ function lanesOf(cwd, base, head) {
 
 function originTrainExists(cwd, branch) {
   return run(cwd, "git", ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + branch]).status === 0;
+}
+
+// A new top-level folder or lockfile is a trust path too: the policy names both, and pr-conditions treats them so.
+function touchesTrustPaths(cwd, base, head) {
+  const changed = changedPaths({ root: cwd, from: base, to: head });
+  if (changed.some(isTrustPath)) return true;
+  const top = new Set((git(cwd, ["ls-tree", "--name-only", base]) || "").split("\n").filter(Boolean));
+  return changed.some((rel) => !top.has(rel.split("/")[0]));
+}
+
+function reviewRecordPath(cwd) {
+  return path.join(gitDir(cwd), REVIEW_FILE);
+}
+
+function readReviewRecord(cwd) {
+  try {
+    const record = JSON.parse(fs.readFileSync(reviewRecordPath(cwd), "utf8"));
+    if (!record || typeof record !== "object" || !/^[0-9a-f]{40}$/.test(record.head || "")) return null;
+    return record;
+  } catch {
+    return null;
+  }
+}
+
+// A trust-path train is reviewed by an interrogate panel; any other by one independent review. The kind is tied to the head.
+function reviewSatisfied(requiredKind, recorded) {
+  if (requiredKind !== "interrogate") return true;
+  return Boolean(recorded && recorded.kind === "interrogate");
 }
 
 function buildManifest(cwd) {
@@ -250,11 +267,14 @@ function buildManifest(cwd) {
   const stamps = stampRefs(cwd, tree, base);
   const tip = approval(cwd, head, base);
   const receipt = tip.ok ? { ...tip.data, path: tip.path } : null;
+  const requiredReview = { kind: touchesTrustPaths(cwd, base, head) ? "interrogate" : "independent", scope: "integration" };
+  const recorded = readReviewRecord(cwd);
+  const recordedReview = recorded && recorded.head === head ? { kind: recorded.kind, scope: recorded.scope } : null;
 
   let state = "collecting";
   if (lanes.length > 0 && covers(required, stamps)) {
     state = "gated";
-    if (receipt && receipt.verdict === "APPROVE") {
+    if (receipt && receipt.verdict === "APPROVE" && tip.kind !== "self" && reviewSatisfied(requiredReview.kind, recordedReview)) {
       state = "reviewed";
       if (originTrainExists(cwd, branch)) state = "landed";
     }
@@ -273,6 +293,7 @@ function buildManifest(cwd) {
     lanes,
     gate: { required, stamps },
     receipt,
+    review: { required: requiredReview, recorded: recordedReview },
     stale,
   };
 }
@@ -281,6 +302,8 @@ function statusLine(manifest) {
   const gate = manifest.gate.required === null ? "unknown" : manifest.gate.required;
   const stamps = manifest.gate.stamps.length ? manifest.gate.stamps.join(",") : "none";
   const receipt = manifest.receipt ? manifest.receipt.kind || "independent" : "none";
+  const reviewInfo = manifest.review || { required: { kind: "independent" }, recorded: null };
+  const review = reviewInfo.required.kind + ":" + (reviewInfo.recorded ? reviewInfo.recorded.kind : "none");
   return [
     "train", manifest.branch,
     "state=" + manifest.state,
@@ -289,6 +312,7 @@ function statusLine(manifest) {
     "lanes=" + manifest.lanes.length,
     "gate=" + gate + ":" + stamps,
     "receipt=" + receipt,
+    "review=" + review,
   ].join(" ");
 }
 
@@ -324,6 +348,7 @@ function card(manifest, attestation = null, pr = "") {
   const gate = (stamp.match(/^refs\/gates\/([^/]+)\//) || [])[1] || (manifest.gate.required === null ? "unknown" : manifest.gate.required);
   const text = (value, absent) => (value ? value : "UNKNOWN (" + absent + ")");
   const receipt = manifest.receipt || {};
+  const review = manifest.review || { required: { kind: "independent" }, recorded: null };
   return [
     "Autopilot verdict",
     "Recommendation: " + verdict,
@@ -337,13 +362,14 @@ function card(manifest, attestation = null, pr = "") {
     "Skip: " + (attestation && attestation.skip ? attestation.skip : "none recorded by the train"),
     "Independent test: " + (test ? "session=" + test.session + " cmd=" + test.cmd + " output=" + test.output : "UNKNOWN (no attestation)"),
     "Independent review: reviewer=" + (receipt.reviewer || "none") + " receipt=" + (receipt.path || "none") + " range=" + manifest.base.sha + ".." + manifest.head.sha + " verdict=" + (receipt.verdict || "none"),
+    "Review kind: " + (review.recorded ? review.recorded.kind : "none") + " scope=" + (review.recorded ? review.recorded.scope : "none") + " required=" + review.required.kind,
     "Hold: none",
     "Live proof: " + (live ? attestation.liveProof : "UNKNOWN (no attestation)"),
     "Angles:",
     ...ANGLES.map((key) => "- " + key + ": " + text(angles[key], "no attestation")),
     "Follow-ups: " + (attestation && attestation.followUps ? attestation.followUps : "none"),
     "Open owner questions: " + (attestation && attestation.openOwnerQuestions ? attestation.openOwnerQuestions : "none"),
-    ...manifest.lanes.map((lane) => "Lane: #" + lane.issue + " head " + lane.head + " merge " + lane.merge + " receipt " + (lane.receipt ? (lane.receipt.kind || "independent") + " " + lane.receipt.verdict : "none")),
+    ...manifest.lanes.map((lane) => "Lane: " + (lane.issue != null ? "#" + lane.issue : lane.name) + " head " + lane.head + " merge " + lane.merge + " receipt " + (lane.receipt ? (lane.receipt.kind || "independent") + " " + lane.receipt.verdict : "none")),
     "Stale: " + (manifest.stale ? "base moved to " + manifest.stale : "no"),
     "Merged by: owner or the PR's designer. The lead never merges.",
   ].join("\n");
@@ -412,7 +438,49 @@ function main() {
       }
       case "--issues": {
         const manifest = buildManifest(cwd);
-        process.stdout.write(manifest.lanes.map((lane) => lane.issue).join("\n"));
+        process.stdout.write(manifest.lanes.filter((lane) => lane.issue != null).map((lane) => lane.issue).join("\n"));
+        return 0;
+      }
+      case "--record-review": {
+        const [kind, headArg] = rest;
+        if (!["interrogate", "independent"].includes(kind)) fail("the review kind is interrogate or independent, not " + (kind || "(none)"), 2);
+        const reviewHead = resolveCommit(cwd, headArg || "HEAD");
+        const record = { head: reviewHead, kind, scope: "integration", recordedAt: new Date().toISOString() };
+        fs.writeFileSync(reviewRecordPath(cwd), JSON.stringify(record) + "\n");
+        process.stdout.write(JSON.stringify(record));
+        return 0;
+      }
+      case "--close": {
+        const [mergedArg] = rest;
+        if (!mergedArg) fail("usage: --close <merged>", 2);
+        const merged = resolveCommit(cwd, mergedArg);
+        const branch = trainBranch(cwd);
+        const base = baseSha(cwd, branch);
+        const branchTip = git(cwd, ["rev-parse", "refs/heads/" + branch]);
+        const parents = parentShas(cwd, merged);
+        const trainTip = parents.length === 2 ? parents[1] : merged;
+        if (trainTip !== branchTip) {
+          fail("the merged commit " + merged + " lands " + trainTip + ", not this train's tip " + branchTip + ", so the merged tree is not this train's tree", 1);
+        }
+        const t2 = git(cwd, ["rev-parse", trainTip + "^{tree}"]);
+        const mergedTree = git(cwd, ["rev-parse", merged + "^{tree}"]);
+        if (mergedTree !== t2) {
+          fail("the merged commit " + merged + " has tree " + mergedTree + ", not the train tree T2 " + t2 + ", so the merge changed the tree", 1);
+        }
+        const stamps = stampRefs(cwd, t2, base);
+        if (!covers(requiredGate(cwd, base, trainTip), stamps)) {
+          fail("no gate stamp covers the merged tree " + t2 + " for base " + base + ", so an ungated tree landed", 1);
+        }
+        const receipt = approval(cwd, trainTip, base);
+        if (!receipt.ok) fail("the merged train tip " + trainTip + " is not reviewed: " + receipt.reason, 1);
+        if (receipt.kind === "self") fail("the merged train tip " + trainTip + " carries only a self receipt, and the train tip needs an independent review", 1);
+        const requiredKind = touchesTrustPaths(cwd, base, trainTip) ? "interrogate" : "independent";
+        const recorded = readReviewRecord(cwd);
+        const recordedReview = recorded && recorded.head === trainTip ? { kind: recorded.kind, scope: recorded.scope } : null;
+        if (!reviewSatisfied(requiredKind, recordedReview)) {
+          fail("this train touches the trust paths, so its tip needs an interrogate review, but its review kind is " + ((recordedReview && recordedReview.kind) || "none"), 1);
+        }
+        process.stdout.write(merged + "\n");
         return 0;
       }
       case "--json": {
@@ -439,7 +507,7 @@ function main() {
         return 0;
       }
       default:
-        fail("usage: train-manifest.js --json | --status | --card [attestation] | --recommendation [attestation] | --issues | --stamps | --check-lane <head> <base> | --covered <tree> <base> | --pr-number | --pr-merged", 2);
+        fail("usage: train-manifest.js --json | --status | --card [attestation] | --recommendation [attestation] | --issues | --stamps | --check-lane <head> <base> | --covered <tree> <base> | --record-review <kind> <head> | --close <merged> | --pr-number | --pr-merged", 2);
     }
     return 0;
   } catch (error) {

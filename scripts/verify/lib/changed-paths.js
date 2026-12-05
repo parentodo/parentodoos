@@ -76,8 +76,10 @@ const LINK_SHAPES = [
 // symlinks(root, rev): every symlink {rel, target} that rev (a commit or a tree) holds, or the index when rev is not
 // given, with paths from the top of the repo wherever root is in it. target is the link text as git stores it.
 function symlinks(root = process.cwd(), rev) {
-  const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" }).trim();
-  const git = (args, input) => execFileSync("git", args, { cwd: top, input, maxBuffer: 256 * 1024 * 1024 });
+  // A replace ref would make every read below show another tree, so the link list would describe a decoy.
+  const env = { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" };
+  const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, env, encoding: "utf8" }).trim();
+  const git = (args, input) => execFileSync("git", args, { cwd: top, input, env, maxBuffer: 256 * 1024 * 1024 });
   // ls-tree -r: "<mode> blob <sha>\t<path>"; ls-files -s: "<mode> <sha> <stage>\t<path>".
   const entries = git(rev ? ["ls-tree", "-r", "-z", rev] : ["ls-files", "-s", "-z"]).toString("utf8").split("\0");
   const links = entries.filter((e) => e.startsWith("120000 "))
@@ -118,6 +120,9 @@ function changedPaths({ root = process.cwd(), staged = false, from, to, side = "
   if (staged) args.push("--cached");
   else args.push(from, ...(to ? [to] : []));
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !PATHSPEC_SWITCHES.includes(name)));
+  // A replace ref would make this diff show another tree: a lane that changes scripts/ would list nothing and ride the
+  // train. Ignore replace refs on every read, the same rule review-receipt.sh and deltaPlan apply.
+  env.GIT_NO_REPLACE_OBJECTS = "1";
   const out = execFileSync("git", [...args, "--", ...paths], { cwd: root, env, encoding, maxBuffer: 256 * 1024 * 1024 });
   return out.split("\0").filter(Boolean);
 }
