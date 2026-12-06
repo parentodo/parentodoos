@@ -8,7 +8,8 @@
 # <what> is "<id> PASS|FAIL <seconds>s" per suite, joined by ", ". The night is PASS only when every suite passed.
 # log= is the log of the first red suite, else <out>. FAIL is loud: scripts/verify/nightly-status.sh prints it in the next
 # hook and the next gate. A failing issue command is reported (NIGHTLY-ISSUE on stderr) and changes no verdict.
-# A gate is only absent when scripts/build/gate-running.sh exits 1; any other code means a gate runs or is unknown.
+# A gate is only absent when scripts/build/gate-running.sh exits 1; any other code means a gate runs or is unknown. The wait
+# loop, the check between suites and the watch during a suite all follow that. A pid the lock names is always a gate.
 # A gate that stops the night is SKIPPED, unless a suite was already red: then it is FAIL ("<id> stopped by a gate").
 # The verdict line is written before the issue commands run. Exit: 0 PASS or SKIPPED, 1 FAIL.
 #   PARENTODO_NIGHTLY_LATEST_DIR        where latest.txt goes
@@ -84,16 +85,19 @@ in_suite() {
   return 1
 }
 
-# 0 when a gate runs or the answer is unknown, 1 only when no gate runs. A listed process that is in the running suite
-# is that suite's own fixture, and one that has already exited (a fixture gate gone since the listing) is no gate.
+# 0 when a gate runs or the answer is unknown, 1 only when no gate runs, anything else is unknown too. The answer of the
+# lock is never second-guessed: a "lock" line is a gate even when its recorded pid has exited, because a process that
+# inherited the lock fd keeps the lock after its holder is gone. Only a "ps" line can be the running suite's own fixture
+# (a script test's merge gate) or a process that has exited since the listing; neither is a gate.
 gate_code() {
-  local rc=0 out gate
-  out="$("$GATE_CMD" 2>/dev/null)" || rc=$?
+  local rc=0 out kind gate
+  out="$("$GATE_CMD" --source 2>/dev/null)" || rc=$?
   [ "$rc" -eq 0 ] && [ -n "$pid" ] && [ -n "$out" ] || return "$rc"
-  for gate in $out; do
+  while read -r kind gate; do
+    [ "$kind" = ps ] || return 0
     in_suite "$gate" && continue
     ! kill -0 "$gate" 2>/dev/null || return 0
-  done
+  done <<<"$out"
   return 1
 }
 
@@ -167,7 +171,7 @@ for i in "${!ids[@]}"; do
     sleep "$WATCH"
     rc=0
     gate_code || rc=$?
-    if [ "$rc" -eq 0 ] && kill -0 "$pid" 2>/dev/null; then
+    if [ "$rc" -ne 1 ] && kill -0 "$pid" 2>/dev/null; then
       groups="$(suite_groups)"
       for g in $groups; do kill -TERM -- "-$g" 2>/dev/null || true; done
       # The grace is for every group: nightly-replays.sh ends at once on TERM, while local-build.sh and buildslot still
