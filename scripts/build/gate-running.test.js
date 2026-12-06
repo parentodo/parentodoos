@@ -13,14 +13,15 @@ const { gateRunning: HELPER, lib: LOCK_LIB } = scratchLockScripts(test);
 // the helper itself (its parent and that one's parent, since $( ) may fork), unless self is false. awkFails puts an awk
 // that exits 2 first on PATH. The dev/build lock is a file of this run's own (a merge gate holds the real one while it
 // runs this file); holds: the kind of a holder that has that lock while the helper runs, and whose child the helper is.
-function withPs(lines, { fail = false, self = true, awkFails = false, holds = null } = {}) {
+function withPs(lines, { fail = false, self = true, awkFails = false, holds = null, source = false } = {}) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "gate-running-ps-"));
   const listing = path.join(bin, "listing.txt");
   fs.writeFileSync(listing, lines.map((line) => line + "\n").join(""));
   const selfLines = self ? 'echo "$PPID bash scripts/build/gate-running.sh"; echo "$(/bin/ps -o ppid= -p "$PPID" | tr -d " ") bash scripts/build/gate-running.sh"\n' : "";
   fs.writeFileSync(path.join(bin, "ps"), fail ? "#!/bin/bash\nexit 1\n" : `#!/bin/bash\ncat ${JSON.stringify(listing)}\n${selfLines}`, { mode: 0o755 });
   if (awkFails) fs.writeFileSync(path.join(bin, "awk"), "#!/bin/bash\nexit 2\n", { mode: 0o755 });
-  const args = holds ? ["-c", '. "$0"; lock_take "$1" "a holder" && bash "$2"', LOCK_LIB, holds, HELPER] : [HELPER];
+  const flags = source ? ["--source"] : [];
+  const args = holds ? ["-c", '. "$0"; lock_take "$1" "a holder" && bash "$2" "${@:3}"', LOCK_LIB, holds, HELPER, ...flags] : [HELPER, ...flags];
   const r = spawnSync("bash", args, { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PARENTODO_DEV_LOCK_PATH: path.join(bin, "dev-build.lock") } });
   fs.rmSync(bin, { recursive: true, force: true });
   return r;
@@ -102,6 +103,26 @@ test("a gate that holds the dev/build lock is reported from the lock, whatever p
   const both = withPs([GATES[0]], { holds: "push" });
   assert.equal(both.status, 0, both.stderr);
   assert.equal(both.stdout, "9453\n", "ps stays the fallback for a gate that does not hold the lock");
+});
+
+// The nightly job must not second-guess the lock: a holder that exited can leave a process that inherited the lock fd
+// alive (lib/flock-unit.sh), so only a pid from the process listing may be filtered. --source says which one it is.
+test("--source prefixes each pid with where it came from, and changes nothing else", () => {
+  const lock = withPs(NOT_GATES, { holds: "gate", source: true });
+  assert.equal(lock.status, 0, lock.stderr);
+  assert.equal(lock.stdout, `lock ${lock.pid}\n`);
+  const listing = withPs([GATES[0], GATES[2], ...NOT_GATES], { source: true });
+  assert.equal(listing.status, 0, listing.stderr);
+  assert.equal(listing.stdout, "ps 9453\nps 9455\n");
+  const both = withPs([GATES[0]], { holds: "push", source: true });
+  assert.equal(both.stdout, "ps 9453\n", "a push holds the lock and is no gate, so the listing answers");
+  const none = withPs(NOT_GATES, { source: true });
+  assert.equal(none.status, 1, none.stdout + none.stderr);
+  assert.equal(none.stdout, "");
+  const unknown = withPs([], { fail: true, source: true });
+  assert.equal(unknown.status, 0);
+  assert.equal(unknown.stdout, "");
+  assert.match(unknown.stderr, /ps failed/);
 });
 
 // Exit 1 means "no gate" only after a complete answer. Each unknown state exits 0 with a note and no pid, so the

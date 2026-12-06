@@ -1,0 +1,5 @@
+# The nightly suites, in run order. scripts/build/nightly-replays-job.sh runs each in turn on one commit and opens an
+# issue for each that is red. A suite's output goes to <nightly dir>/<id>.log.
+# Rows: <id> <command relative to the repo root>. The id is [a-z0-9-]+ and appears once. To add a suite, add a row.
+replays        scripts/verify/nightly-replays.sh
+harness-sweep  scripts/build/nightly-harness-sweep.sh

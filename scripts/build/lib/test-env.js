@@ -48,6 +48,10 @@ const SEALED = [
   "PARENTODO_GATE_NO_CACHE",
   // Set by row A of a short merge gate: with it, MERGE-GATE run by hand on dev/build judges nothing.
   "PARENTODO_GATE_ROW",
+  // The gh command nightly-issue.js runs: a caller's value would run instead of the fake a test sets up.
+  "PARENTODO_GH",
+  // The time limit of each gh call in nightly-issue.js: a caller's value would cut the fake's calls short.
+  "PARENTODO_GH_TIMEOUT_MS",
   // The harness gate row sets it for its script tests, which then ignore the script-test stamps and run the full
   // list: a test child that inherited it would run the full list inside a normal run.
   "PARENTODO_HARNESS_GATE",
@@ -60,14 +64,18 @@ const SEALED = [
   // test sets up, or point the status line at the caller's results.
   "PARENTODO_LAUNCHCTL",
   "PARENTODO_LAUNCH_AGENTS_DIR",
-  "PARENTODO_NIGHTLY_CMD",
+  "PARENTODO_NIGHTLY_BRANCH",
   "PARENTODO_NIGHTLY_GATE_CMD",
+  "PARENTODO_NIGHTLY_ISSUE_CMD",
+  "PARENTODO_NIGHTLY_ISSUE_REPO",
   "PARENTODO_NIGHTLY_KILL_GRACE_SECONDS",
   "PARENTODO_NIGHTLY_LATEST_DIR",
   "PARENTODO_NIGHTLY_MAX_WAIT_SECONDS",
   "PARENTODO_NIGHTLY_ORACLE_CMD",
   "PARENTODO_NIGHTLY_POLL_SECONDS",
   "PARENTODO_NIGHTLY_STALE_SECONDS",
+  "PARENTODO_NIGHTLY_SUITES",
+  "PARENTODO_NIGHTLY_SWEEP_WORKTREE",
   "PARENTODO_NIGHTLY_WATCH_SECONDS",
   // The two-track supervisor runs a base pin against the head tree: a child that inherited it would read another
   // tree's data instead of this checkout's.
