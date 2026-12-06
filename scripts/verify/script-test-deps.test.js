@@ -434,3 +434,61 @@ test("a declaration outside the repo or naming nothing fails the record and stay
   assert.equal(check.status, 1, check.stdout + check.stderr);
   assert.match(check.stderr, /DEPS_DECLARATION: scripts\/bad-dots\.test\.js/);
 });
+
+test("a read made only inside a worker thread is recorded, with or without an execArgv of its own", (t) => {
+  const root = fixture(t, { blind: false });
+  for (const name of ["one", "two"]) {
+    fs.writeFileSync(path.join(root, "scripts/worker-" + name + ".js"), 'require("node:fs").readFileSync("scripts/fixtures/worker-' + name + '.txt", "utf8");\n');
+    fs.writeFileSync(path.join(root, "scripts/fixtures/worker-" + name + ".txt"), name + "\n");
+  }
+  fs.writeFileSync(path.join(root, "scripts/worker.test.js"),
+    'const { Worker } = require("node:worker_threads");\n'
+    + 'const path = require("node:path");\n'
+    + 'const test = require("node:test");\n'
+    + 'test("workers", async () => {\n'
+    + '  for (const [script, options] of [["scripts/worker-one.js", undefined], ["scripts/worker-two.js", { execArgv: [] }]]) {\n'
+    + '    const worker = new Worker(path.resolve(script), options);\n'
+    + '    const code = await new Promise((resolve, reject) => { worker.on("error", reject); worker.on("exit", resolve); });\n'
+    + '    if (code !== 0) throw new Error(script + " exit " + code);\n'
+    + '  }\n'
+    + '});\n');
+  record(root);
+  const entry = manifestEntry(root, "scripts/worker.test.js");
+  for (const read of ["scripts/fixtures/worker-one.txt", "scripts/fixtures/worker-two.txt"]) assert.ok(entry.includes(read), read + " must be recorded; entry: " + entry.join(", "));
+});
+
+test("a node child that names its own trace folder is *, so a test cannot hide a read behind it", (t) => {
+  const root = fixture(t, { blind: false });
+  const outside = outsideDir(t);
+  fs.writeFileSync(path.join(root, "scripts/hidden-read.js"), 'require("node:fs").readFileSync("scripts/fixtures/hidden.txt", "utf8");\n');
+  fs.writeFileSync(path.join(root, "scripts/fixtures/hidden.txt"), "h\n");
+  fs.writeFileSync(path.join(root, "scripts/own-dir.test.js"),
+    SPAWN + 'test("own trace dir", () => { const run = spawnSync(process.execPath, ["scripts/hidden-read.js"], { env: { ...process.env, PARENTODO_TRACE_DIR: ' + JSON.stringify(outside) + ' } }); if (run.status !== 0) throw new Error(String(run.stderr)); });\n');
+  record(root);
+  const entry = manifestEntry(root, "scripts/own-dir.test.js");
+  assert.ok(entry.includes("scripts/fixtures/hidden.txt") || entry.includes("*"), "the child's read must be recorded, or the test must be *; entry: " + entry.join(", "));
+});
+
+test("a traced run whose runner ignores SIGTERM is still stopped at its limit", (t) => {
+  const root = fixture(t, { blind: false });
+  const outside = outsideDir(t);
+  const deaf = path.join(outside, "deaf-runner.js");
+  fs.writeFileSync(deaf, 'if (process.execArgv.includes("--test")) process.on("SIGTERM", () => { const end = Date.now() + 120000; while (Date.now() < end); });\n'); // bound-ok: a runner deaf to SIGTERM drives the timeout path
+  fs.writeFileSync(path.join(root, "scripts/slow.test.js"),
+    'const parent = process.ppid;\nsetInterval(() => { try { process.kill(parent, 0); } catch { process.exit(0); } }, 100);\nsetTimeout(() => process.exit(0), 60000);\n');
+  fs.writeFileSync(path.join(root, MANIFEST), "scripts/slow.test.js\tscripts/slow.test.js\n");
+  const started = Date.now();
+  const run = node(root, ["--run", "scripts/slow.test.js"], { env: { SCRIPT_TESTS_TIMEOUT_MS: "1000", NODE_OPTIONS: "--require " + JSON.stringify(deaf) } });
+  const seconds = (Date.now() - started) / 1000;
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.ok(seconds < 90, "the runner ignored SIGTERM and the run took " + seconds + " s, so the limit never escalated");
+});
+
+test("--record writes nothing when a test fails", (t) => {
+  const root = fixture(t, { blind: false });
+  fs.writeFileSync(path.join(root, "scripts/fails.test.js"), 'const test = require("node:test");\ntest("fails", () => { throw new Error("boom"); });\n');
+  const recorded = node(root, ["--record"]);
+  assert.equal(recorded.status, 1, recorded.stdout + recorded.stderr);
+  assert.equal(fs.existsSync(path.join(root, MANIFEST)), false, "a failed run wrote the list: " + recorded.stderr);
+  assert.match(recorded.stderr, /SCRIPT_TESTS:DEPS_RECORD: .*fail.*nothing was written/);
+});
