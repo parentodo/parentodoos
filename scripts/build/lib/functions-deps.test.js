@@ -168,8 +168,6 @@ test("a grave left under this run's pid does not stop the takeover of a dead loc
   assert.deepEqual(fs.readdirSync(path.dirname(box.lock)), [], "a lock, reap or grave entry was left behind");
 });
 
-// 50-functions-tests.sh sets its completion trap before it takes the turn. The turn replaced that trap with its own,
-// so a set -u death after the install exited 0 and left the run's temp folder (#189).
 test("taking the turn keeps the caller's EXIT trap", { timeout: 600000 }, (t) => {
   const box = sandbox(t);
   const run = spawnSync("bash", ["-c", 'source "$LIB"; trap "echo caller" EXIT; functions_install_turn "$LOCK" || exit; trap -p EXIT; functions_install_turn_end "$LOCK"'],
