@@ -29,8 +29,7 @@ receipt_index_var() {
   RFI_VAR=""
   case "$1" in '' | *[!0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) return 0 ;; esac
   case "$name" in *.self.json) sha="${name%.self.json}"; type=s ;; *.json) sha="${name%.json}" ;; *) return 0 ;; esac
-  case "$sha" in *[!0123456789abcdef]*) return 0 ;; esac
-  [ "${#sha}" = 40 ] && [ "${2%/*}" = "${RECEIPTS_DIR-}" ] || return 0
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && [ "${2%/*}" = "${RECEIPTS_DIR-}" ] || return 0
   marker="RFI_${sha}_$type"
   [ -z "${!marker-}" ] || RFI_VAR="${marker}_$1"
 }
@@ -49,8 +48,7 @@ receipt_index() {
     sha="${f##*/}"
     sha="${sha%.json}"
     sha="${sha%.self}"
-    case "$sha" in *[!0123456789abcdef]*) continue ;; esac
-    [ "${#sha}" = 40 ] && [ -f "$f" ] && [ -r "$f" ] || continue
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && [ -f "$f" ] && [ -r "$f" ] || continue
     # An awk operand such as x=y is an assignment.
     case "$f" in /*) files+=("$f") ;; *) files+=("./$f") ;; esac
   done
