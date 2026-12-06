@@ -136,12 +136,11 @@ const JUDGED = {
     { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit", via: ["scripts/verify/run-checks.sh:125"], opaque: "it reads the nightly records and sets no verdict" },
     { re: /^scripts\/build\/lib\/gate-hold-check\.sh$/, why: "the gate-hold probe before a --all run; it only reads this Mac's dev/build lock and starts no work", via: ["scripts/verify/run-checks.sh:123"], opaque: "it reads the lock state and runs nothing else" },
   ],
-  "scripts/verify/checks.d/43-formal-model.sh": [
-    { re: /^\.agents\/skills\/formal-date-scheduler\//, why: "the model folder, whose scripts the checker runs; any change there triggers its --staged (check-formal-model.js triggers)", via: ["scripts/verify/check-formal-model.js:96"] },
-  ],
+  "scripts/verify/checks.d/43-formal-model.sh": [{ re: /^\.agents\/skills\/formal-date-scheduler\//, why: "the model folder, whose scripts the checker runs; any change there triggers its --staged (check-formal-model.js triggers)", via: ["scripts/verify/check-formal-model.js:96"] }],
   "scripts/verify/checks.d/50-functions-tests.sh": [
     { re: /^functions\/(src|test)\//, why: "the functions code it tests; its --staged selects the tests that read a changed file (functions-test-deps.txt)", via: ["scripts/verify/functions-test-deps.js:157", "functions/tools/unit-tests.js:27"], opaque: "the read tracer records what each test reads, and functions-test-deps.js selects the full set when the tracer or the selector changes" },
   ],
+  ...require("./pin-walk-hook-answers").judged,
 };
 const MUST_REACH = {
   "scripts/verify/checks.d/32-arch-baseline-sites.sh": ["scripts/verify/checks.d/11-architecture.sh", "scripts/build/build-paths.sh"],
@@ -151,7 +150,7 @@ const MUST_REACH = {
 };
 
 test("every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it", () => {
-  assert.deepEqual(pinProblems(REPO, { judged: JUDGED, mustReach: MUST_REACH }), []);
+  assert.deepEqual(pinProblems(REPO, { judged: JUDGED, mustReach: MUST_REACH, answers: require("./pin-walk-hook-answers").answers }), []);
 });
 
 // Review r3 of harness-scope: each form below loaded or ran a new file that was on no runner list, and the pin test
