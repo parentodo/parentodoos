@@ -124,7 +124,7 @@ const affects = (entry, changed) => {
 const covered = (paths, read) => paths.has(read) || paths.has("*") || [...paths].some((entry) => entry.endsWith("/") && read.startsWith(entry));
 const sameSet = (one, other) => one.size === other.size && [...one].every((entry) => other.has(entry));
 
-function fullSet(tests, why, unselectable = tests.length) {
+function fullSet(tests, why, unselectable = "unknown") {
   return { kind: "full", tests, reason: "SCRIPT_TESTS: full set (" + tests.length + "): " + why + "; selected=" + tests.length + " unselectable=" + unselectable + " skipped=0" };
 }
 
@@ -291,6 +291,17 @@ function recorded(test, trace, root) {
   return { paths, declared: Boolean(declared), problems, undeclared, open, blind: trace.blind.size > 0 };
 }
 
+// What a declaration earns: a path it cannot use, a named path it does not cover, or a command whose reads cannot be
+// bounded. One helper keeps --run, --record and the gate saying the same thing.
+function declarationFindings(test, one) {
+  if (!one.declared) return [];
+  const lines = [];
+  for (const problem of one.problems) lines.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " declares an input that cannot be used (" + problem + "), so the test stays always selected, at " + test + ":1. Fix: correct its // script-test-inputs: line, then run node " + SELF + " --record " + test);
+  for (const read of one.undeclared) lines.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " starts a command whose reads cannot be traced and that names " + read + ", which its // script-test-inputs: lines do not cover, so the test stays always selected, at " + test + ":1. Fix: add " + read + " to a // script-test-inputs: line, then run node " + SELF + " --record " + test);
+  if (one.open) lines.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " declares inputs for a command that runs inside the repo or whose reads cannot be enumerated, so the declaration cannot narrow it and the test stays always selected, at " + test + ":1. Fix: run that command outside the repo and name every repo path it reads, or remove the declaration.");
+  return lines;
+}
+
 // One line per finding. exact: the entry must equal what the run would record (a --check regeneration). Otherwise a
 // recorded read the entry lacks fails, and an extra entry line is tolerated.
 function findings(tests, run, manifestText, { exact = false, full = false }, root) {
@@ -310,9 +321,7 @@ function findings(tests, run, manifestText, { exact = false, full = false }, roo
     }
     const mine = recorded(test, trace, root);
     const entry = entries.get(test) || new Set();
-    if (mine.declared) for (const problem of mine.problems) lines.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " declares an input that cannot be used (" + problem + "), so the test stays always selected, at " + test + ":1. Fix: correct its // script-test-inputs: line, then run node " + SELF + " --record " + test);
-    if (mine.declared) for (const read of mine.undeclared) lines.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " starts a command whose reads cannot be traced and that names " + read + ", which its // script-test-inputs: lines do not cover, so the test stays always selected, at " + test + ":1. Fix: add " + read + " to a // script-test-inputs: line, then run node " + SELF + " --record " + test);
-    if (mine.declared && mine.open) lines.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " declares inputs for a command that runs inside the repo or whose reads cannot be enumerated, so the declaration cannot narrow it and the test stays always selected, at " + test + ":1. Fix: run that command outside the repo and name every repo path it reads, or remove the declaration.");
+    lines.push(...declarationFindings(test, mine));
     if (exact) {
       if (sameSet(mine.paths, entry)) continue;
       const added = [...mine.paths].filter((one) => !entry.has(one)).sort();
@@ -416,9 +425,7 @@ function record(only, root) {
   for (const test of tests) {
     const one = recorded(test, run.traces.get(test), root);
     entries.set(test, one.paths);
-    if (one.declared) for (const problem of one.problems) broken.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " declares an input that cannot be used (" + problem + "), so the test stays always selected, at " + test + ":1. Fix: correct its // script-test-inputs: line.");
-    if (one.declared) for (const read of one.undeclared) broken.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " starts a command whose reads cannot be traced and that names " + read + ", which its // script-test-inputs: lines do not cover, so the test stays always selected, at " + test + ":1. Fix: add " + read + " to a // script-test-inputs: line.");
-    if (one.declared && one.open) broken.push("SCRIPT_TESTS:DEPS_DECLARATION: " + test + " declares inputs for a command that runs inside the repo or whose reads cannot be enumerated, so the declaration cannot narrow it and the test stays always selected, at " + test + ":1. Fix: run that command outside the repo and name every repo path it reads, or remove the declaration.");
+    broken.push(...declarationFindings(test, one));
   }
   fs.writeFileSync(path.join(root, MANIFEST), formatManifest(entries));
   for (const line of broken) console.error(line);
