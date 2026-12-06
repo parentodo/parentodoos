@@ -11,7 +11,7 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const REPO = path.resolve(__dirname, "../..");
-const CARRY = ["scripts/verify/script-test-deps.js", "scripts/verify/lib/script-test-deps.js", "scripts/verify/script-test-trace.js"];
+const CARRY = ["scripts/verify/script-test-deps.js", "scripts/verify/lib/script-test-deps.js", "scripts/verify/lib/run-with-limit.js", "scripts/verify/script-test-trace.js"];
 const MANIFEST = "scripts/verify/script-test-deps.txt";
 const CLOSURE = "parentodo-script-tests.closure";
 const STAMP = "parentodo-script-tests.stamp";

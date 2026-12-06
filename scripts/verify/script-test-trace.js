@@ -10,7 +10,8 @@
 //   ["error", text]  the tracer itself failed; script-test-deps.js fails the run
 // How it sees: Module._extensions (every require of .js, .json and .node, at load time, because a test may delete
 // modules from the module cache), the public fs read, list and probe calls, and child_process (a node child gets the
-// tracer's variables and preload added whether or not it names an env; a command that is not node is blind).
+// tracer's variables and preload added whether or not it names an env; a command that is not node is blind), and
+// worker_threads.Worker (a worker gets the same variables and preload).
 // Module._resolveFilename: the names a relative require tried before the file it found (a file added there wins).
 // A command that is not node is "blind" unless it provably cannot read the repo: it runs with a working folder
 // outside the repo, and none of its arguments, an outside file it is handed or is itself, or the environment it will
@@ -325,8 +326,13 @@
       if (at !== -1) {
         const own = rest[at].env;
         // A nested tool that names its own trace folder owns its children: it gets none of the tracer's files or
-        // variables, so a test that runs a traced suite of its own sees its own settings.
-        if (isOptions(own) && own.PARENTODO_TRACE_DIR && own.PARENTODO_TRACE_DIR !== dir) return Reflect.apply(original, this, [command, ...rest]);
+        // variables, so a test that runs a traced suite of its own sees its own settings. Its reads go to that folder,
+        // which the test chose, so they are not seen here and no declaration can bound them.
+        if (isOptions(own) && own.PARENTODO_TRACE_DIR && own.PARENTODO_TRACE_DIR !== dir) {
+          emit("blind", "node (its own trace folder)");
+          emit("blindopen", "a node child that names its own trace folder");
+          return Reflect.apply(original, this, [command, ...rest]);
+        }
         rest[at] = { ...rest[at], env: tracedEnv(isOptions(own) ? own : null) };
         return Reflect.apply(original, this, [command, ...rest]);
       }
@@ -344,4 +350,26 @@
   }
   for (const name of ["spawn", "spawnSync", "execFile", "execFileSync", "fork"]) wrapSpawn(name, false);
   for (const name of ["exec", "execSync"]) wrapSpawn(name, true);
+
+  // A worker thread starts with a copy of this scrubbed environment, and an execArgv of its own drops the preload, so
+  // it would run untraced. Hand it the trace variables and the preload. One that shares this environment cannot be.
+  const workerThreads = require("node:worker_threads");
+  const BaseWorker = workerThreads.Worker;
+  if (typeof BaseWorker === "function") {
+    workerThreads.Worker = class Worker extends BaseWorker {
+      constructor(filename, options) {
+        const own = isOptions(options) ? options : {};
+        if (own.env === workerThreads.SHARE_ENV) {
+          emit("blind", "worker_threads (SHARE_ENV)");
+          emit("blindopen", "a worker thread that shares the scrubbed environment");
+          super(filename, options);
+          return;
+        }
+        const traced = { ...own, env: tracedEnv(isOptions(own.env) ? own.env : null) };
+        // With no execArgv the worker inherits this process's options, the preload among them.
+        if (Array.isArray(own.execArgv) && !own.execArgv.includes(__filename)) traced.execArgv = [...own.execArgv, "--require", __filename];
+        super(filename, traced);
+      }
+    };
+  }
 })();
