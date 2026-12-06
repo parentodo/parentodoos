@@ -337,7 +337,7 @@ function statusLine(manifest) {
 
 const planOf = (manifest) => (manifest.gate.required === null ? null : { track: manifest.gate.track, required: manifest.gate.required });
 
-// The card names and hashes the stamp that covers every required gate, not merely the first kind in order.
+// The card names and hashes a stamp that covers the whole plan when one does, not merely the first kind in order.
 function coveringStamp(manifest) {
   const stamps = manifest.gate.stamps || [];
   return stamps.find((ref) => covers(planOf(manifest), [ref])) || stamps[0] || "";
