@@ -181,13 +181,15 @@ cmd_gate() {
   local d0 tree gate plan rc=0
   d0="$(node "$manifest_js" --base)"
   tree="$(git rev-parse 'HEAD^{tree}')"
-  if plan="$(node "$manifest_js" --covered "$tree" "$d0")"; then
+  plan="$(node "$manifest_js" --covered "$tree" "$d0")" || rc=$?
+  if [ "$rc" -eq 0 ]; then
     echo "train: the gate already passed for tree $tree and base $d0. Fix: change the tree and gate again, or run 'train.sh review'." >&2
     exit 3
   fi
+  rc=0
   # One run gates every track the range touches: merge-gate.js runs the harness rows for B and adds the product rows
   # for MIXED.
-  echo "train: the gate plan is $plan"
+  [ -z "$plan" ] || echo "train: the gate plan is $plan"
   gate="${PARENTODO_TRAIN_GATE:-scripts/verify/run-merge-gate.sh}"
   if [ -n "$session" ]; then
     "$gate" --base "$d0" --session "$session" --push || rc=$?
