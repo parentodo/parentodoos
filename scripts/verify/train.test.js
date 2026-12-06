@@ -58,6 +58,19 @@ test("add refuses a lane that touches the gate row", (t) => {
   assert.equal(git(wt, "rev-parse", "HEAD"), before);
 });
 
+// #199: add judged the lane on train base..lane head, so a path that landed on the base after the lane branched
+// counted as the lane's change.
+test("#199: a path that landed on the base after the lane branched is not the lane's change", (t) => {
+  const f = fixture(t);
+  const one = lane(f, "one", "docs/one.md", "one\n");
+  commit(f.repo, "scripts/later.sh", "#!/bin/sh\n", "chore: later");
+  const wt = startTrain(f);
+  const r = f.train(wt, "add", one.ref, "--issue", "42");
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /later\.sh/);
+  assert.equal(git(wt, "rev-parse", "HEAD^2"), one.head);
+});
+
 test("add returns a conflict to the lane and leaves the train where it was", (t) => {
   const f = fixture(t);
   const one = lane(f, "one", "docs/same.md", "one\n");
