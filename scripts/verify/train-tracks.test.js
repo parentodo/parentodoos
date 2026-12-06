@@ -3,13 +3,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-const { gateStamp, fixture, lane, startTrain, approve, run, git } = require("./train.fixture.js");
+const { fixture, lane, startTrain, approve, run, git, cardOf } = require("./train.fixture.js");
 
 // #200: a train is a batch. App and harness lanes ride one train, and the gate the train runs follows the tracks its
 // range touches: the app gate for track A, the harness gate for B, both for MIXED.
 
-// A gate that writes the harness stamp merge-gate.js writes for this range, with the track the tier tool named.
-function harnessGate(f, track) {
+function fakeMergeGate(f, track) {
   const file = path.join(f.dir, "harness-gate.sh");
   fs.writeFileSync(file, [
     "#!/bin/sh",
@@ -78,6 +77,7 @@ test("#200: a mixed train with only the app stamp is not gated, and review and l
   assert.deepEqual(manifest.gate.stamps, ["refs/gates/full/" + manifest.head.tree]);
   assert.equal(manifest.state, "collecting");
   approve(f.repo, manifest.base.sha, manifest.head.sha);
+  assert.match(cardOf(f, wt).stdout, new RegExp("^Gate: full fail stamp=refs/gates/full/" + manifest.head.tree + "$", "m"));
   const review = f.train(wt, "review", "--kind", "interrogate");
   assert.equal(review.status, 3, review.stderr);
   assert.match(review.stderr, /not gated/);
@@ -93,7 +93,7 @@ test("#200: the mixed gate run covers both gates, and the train reviews and land
   const wt = startTrain(f);
   assert.equal(f.train(wt, "add", app.ref, "--issue", "41").status, 0);
   assert.equal(f.train(wt, "add", tool.ref, "--issue", "42").status, 0);
-  const train = trainWith(f, harnessGate(f, "MIXED"));
+  const train = trainWith(f, fakeMergeGate(f, "MIXED"));
   const gate = train(wt, "gate");
   assert.equal(gate.status, 0, gate.stderr);
   assert.match(gate.stdout, /full\+harness/);
