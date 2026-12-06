@@ -9,7 +9,8 @@
 # log= is the log of the first red suite, else <out>. FAIL is loud: scripts/verify/nightly-status.sh prints it in the next
 # hook and the next gate. A failing issue command is reported (NIGHTLY-ISSUE on stderr) and changes no verdict.
 # A gate is only absent when scripts/build/gate-running.sh exits 1; any other code means a gate runs or is unknown.
-# Exit: 0 PASS or SKIPPED, 1 FAIL.
+# A gate that stops the night is SKIPPED, unless a suite was already red: then it is FAIL ("<id> stopped by a gate").
+# The verdict line is written before the issue commands run. Exit: 0 PASS or SKIPPED, 1 FAIL.
 #   PARENTODO_NIGHTLY_LATEST_DIR        where latest.txt goes
 #   PARENTODO_NIGHTLY_POLL_SECONDS      gate wait poll (120)         PARENTODO_NIGHTLY_MAX_WAIT_SECONDS  give up waiting (21600)
 #   PARENTODO_NIGHTLY_WATCH_SECONDS     gate poll during the run (30)  PARENTODO_NIGHTLY_KILL_GRACE_SECONDS  TERM to KILL (300)
@@ -129,11 +130,21 @@ SHA="$(git -C "$REPO_DIR" rev-parse --verify --quiet "$BRANCH^{commit}")" || {
 }
 
 mkdir -p "$OUT_DIR"
-what="" first_red_log=""
+what="" first_red_log="" red_ids=()
+# file_issues: one issue command per red suite, after the verdict line is written, so a hanging gh never stops the line.
+file_issues() {
+  local id issue_rc log
+  for id in ${red_ids[@]+"${red_ids[@]}"}; do
+    log="$OUT_DIR/$id.log" issue_rc=0
+    "${ISSUE_CMD[@]}" --suite "$id" --sha "$SHA" --log "$log" || issue_rc=$?
+    [ "$issue_rc" -eq 0 ] || echo "NIGHTLY-ISSUE: the issue command for suite $id failed (exit $issue_rc) at scripts/build/nightly-replays-job.sh. Fix: run it by hand: ${ISSUE_CMD[*]} --suite $id --sha $SHA --log $log" >&2
+  done
+}
 # gate_stop <id> <during|before>: a gate runs, so no further suite runs. A night that already has a red suite stays FAIL.
 gate_stop() {
   if [ -n "$first_red_log" ]; then
     record FAIL "$what, $1 stopped by a gate" "$first_red_log"
+    file_issues
     completed=true; exit 1
   fi
   record SKIPPED "gate started, so the nightly run was stopped $2 $1" "$OUT_DIR"
@@ -175,9 +186,7 @@ for i in "${!ids[@]}"; do
   if [ "$rc" -ne 0 ]; then
     result=FAIL
     [ -n "$first_red_log" ] || first_red_log="$log"
-    issue_rc=0
-    "${ISSUE_CMD[@]}" --suite "$id" --sha "$SHA" --log "$log" || issue_rc=$?
-    [ "$issue_rc" -eq 0 ] || echo "NIGHTLY-ISSUE: the issue command for suite $id failed (exit $issue_rc) at scripts/build/nightly-replays-job.sh. Fix: run it by hand: ${ISSUE_CMD[*]} --suite $id --sha $SHA --log $log" >&2
+    red_ids+=("$id")
   fi
   what="${what:+$what, }$id $result $(($(date +%s) - suite_started))s"
 done
@@ -187,4 +196,5 @@ if [ -z "$first_red_log" ]; then
   completed=true; exit 0
 fi
 record FAIL "$what" "$first_red_log"
+file_issues
 exit 1
