@@ -10,6 +10,8 @@
 ANC_Q_BUILT=""
 ANC_Q_LIST=""
 ANC_RC=""
+ANC_LAZY=""
+ANC_Q_READ=""
 
 anc_is_sha() { [ "${#1}" = 40 ] && case "$1" in *[!0123456789abcdef]*) return 1 ;; esac; }
 
@@ -49,6 +51,7 @@ anc_pivot() {
     <(echo descendants; printf '%s\n' "$descendants"))" || return 0
   eval "$code"
   printf -v "ANP_$p" 1
+  ANC_Q_READ=1
 }
 
 # anc_from_pivot <a> <b>: when a pivot, Q or a sha git lacks answers whether a is an ancestor of b, sets ANC_RC to 0 or 1.
@@ -57,6 +60,8 @@ anc_from_pivot() {
   if [ -n "${!v-}${!w-}" ]; then ANC_RC=1; return 0; fi
   v="ANQ_$1" w="ANQ_$2"
   if [ -n "${!v-}" ]; then
+    # Both walks of a pivot read the whole history of every Q commit, and that is all git needs to answer (x, x).
+    if [ "$a" = "$b" ] && [ -n "$ANC_Q_READ" ]; then ANC_RC=0; return 0; fi
     v="ANP_$b"
     if [ "${!v-}" = 1 ]; then v="ANA_${b}_$a"; ANC_RC=1; [ -z "${!v-}" ] || ANC_RC=0; return 0; fi
   fi
@@ -67,10 +72,11 @@ anc_from_pivot() {
   return 1
 }
 
-# anc_count <a> <b>: counts a question about a and b, and makes a pivot of either one asked for the second time.
+# anc_count <a> <b>: counts a question about a and b, and makes a pivot of either one asked for the second time. Only
+# a scan of the whole store sets ANC_LAZY: a check that asks a few questions pays less with the direct call.
 anc_count() {
   local a="$1" b="$2" v n pair
-  if [ "$a" = "$b" ]; then anc_q_build; return 0; fi
+  [ -n "$ANC_LAZY" ] && [ "$a" != "$b" ] || return 0
   for v in "ANN_$a" "ANN_$b"; do n="${!v-0}"; printf -v "$v" %s "$((n + 1))"; done
   for pair in "$a $b" "$b $a"; do
     v="ANN_${pair% *}"
