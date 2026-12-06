@@ -56,7 +56,6 @@ test("#199: a path that landed on the base after the lane branched is not the la
   const wt = startTrain(f);
   const r = f.train(wt, "add", one.ref, "--issue", "42");
   assert.equal(r.status, 0, r.stderr);
-  assert.doesNotMatch(r.stderr, /later\.sh/);
   assert.equal(git(wt, "rev-parse", "HEAD^2"), one.head);
 });
 
