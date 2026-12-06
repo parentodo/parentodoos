@@ -19,8 +19,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$as" ] && [ -n "$rev" ] || fail "$USAGE"
-head="$(git rev-parse --verify --quiet "$rev^{commit}")" || fail "unknown revision: $rev"
-store="${PARENTODO_REVIEW_RECEIPTS_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-review-receipts}"
+# One git process reads the metadata and resolves the revision; the order it prints is pinned in
+# review-receipt-git-budget.test.js. The metadata lines go to each child record call, which reads them no more.
+meta="$(git rev-parse --path-format=absolute --git-dir --git-common-dir --git-path info/grafts --is-shallow-repository --verify --quiet "$rev^{commit}")" || fail "unknown revision: $rev"
+FULL_GIT_META="${meta%$'\n'*}"
+IFS=$'\n' read -r -d '' GIT_DIR_ABS common grafts shallow head <<<"$meta" || true
+store="${PARENTODO_REVIEW_RECEIPTS_DIR:-$common/parentodo-review-receipts}"
 CARRIED="baseSha headSha range reviewer author kind scope verdict reportPath laneReportPath laneStatus reportSha256 laneReportSha256"
 copy_ok() {
   local sum
@@ -69,7 +73,7 @@ rerecord() {
   receipt_scope "$receipt" || fail "$SCOPE_REASON"
   [ "$RECEIPT_SCOPE" != merge ] || args+=(--merge-only)
   tmp="$(mktemp -d "$store/.rerecord.XXXXXX")"
-  PARENTODO_REVIEW_RECEIPTS_DIR="$tmp" "$BASH" "$SCRIPT_DIR/review-receipt.sh" "${args[@]}" > /dev/null
+  PARENTODO_GIT_META="$FULL_GIT_META" PARENTODO_REVIEW_RECEIPTS_DIR="$tmp" "$BASH" "$SCRIPT_DIR/review-receipt.sh" "${args[@]}" > /dev/null
   new="$tmp/${receipt##*/}"
   for key in $CARRIED; do
     old="$(field "$key" "$receipt")"

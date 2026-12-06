@@ -7,8 +7,9 @@
 # legacy_lane_report_rule (lib/report-rules.sh) reads the list.
 set -euo pipefail
 [ $# -eq 1 ] || { echo "usage: scripts/review/freeze-legacy-receipts.sh <dev/build commit at the freeze>" >&2; exit 2; }
-pin="$(git rev-parse --verify --quiet "$1^{commit}")" || { echo "freeze-legacy-receipts: $1 is not a commit here" >&2; exit 2; }
-store="$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-review-receipts"
+meta="$(git rev-parse --path-format=absolute --git-common-dir --verify --quiet "$1^{commit}")" || { echo "freeze-legacy-receipts: $1 is not a commit here" >&2; exit 2; }
+common="${meta%%$'\n'*}"; pin="${meta#*$'\n'}"
+store="$common/parentodo-review-receipts"
 landed="$(git rev-list "$pin")"
 cat <<EOF
 # Independent receipts recorded before the Lane-Status line, frozen as file name and sha256 from the receipt store.
