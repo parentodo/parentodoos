@@ -13,7 +13,7 @@ ANC_RC=""
 ANC_LAZY=""
 ANC_Q_READ=""
 
-anc_is_sha() { [ "${#1}" = 40 ] && case "$1" in *[!0123456789abcdef]*) return 1 ;; esac; }
+anc_is_sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
 
 # anc_q_build [<commit>...]: Q from the receipt index and the given commits, once per process.
 anc_q_build() {
