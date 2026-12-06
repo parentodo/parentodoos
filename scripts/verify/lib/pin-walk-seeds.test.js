@@ -58,9 +58,32 @@ test("a scripts/tools file that a git hook or a settings hook command reaches fa
       "scripts/build/git-hooks/pre-push": '#!/bin/bash -p\nhere=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nnode "$here/../../tools/peek.js"\n',
     }, unlisted("scripts/build/git-hooks/pre-push", "scripts/tools/peek.js", "scripts/build/git-hooks/pre-push:3")],
     ["the shell parser refuses a hook", { [HOOK]: "#!/bin/bash -p\npython3 scripts/tools/peek.py\nif\n" }, HOOK + ": " + HOOK + ":1"],
+    ["a hook runs it with /bin/bash -p through its folder", { [HOOK]: "#!/bin/bash -p\n" + HOOKS_DIR + '/bin/bash -p "$hooks_dir/../../tools/peek.sh"\n', "scripts/tools/peek.sh": "true\n" }, unlisted(HOOK, "scripts/tools/peek.sh", HOOK + ":3")],
+    ["a hook runs a helper with /bin/bash -p, and the helper runs it", {
+      [HOOK]: "#!/bin/bash -p\n" + HOOKS_DIR + '/bin/bash -p "$hooks_dir/../../verify/helper.sh"\n',
+      "scripts/verify/helper.sh": "node scripts/tools/peek.js\n",
+    }, unlisted(HOOK, "scripts/tools/peek.js", "scripts/verify/helper.sh:1")],
+    ["a hook runs it with /usr/bin/env node", { [HOOK]: "#!/bin/bash -p\n/usr/bin/env node scripts/tools/peek.js\n" }, unlisted(HOOK, "scripts/tools/peek.js", HOOK + ":2")],
+    ["a hook runs it through a variable set from its folder", {
+      "scripts/build/git-hooks/pre-push": "#!/bin/bash -p\n" + HOOKS_DIR + 'stamp_tool="$hooks_dir/../../tools/peek.js"\nnode "$stamp_tool" check\n',
+    }, unlisted("scripts/build/git-hooks/pre-push", "scripts/tools/peek.js", "scripts/build/git-hooks/pre-push:4")],
+    ["a settings problem names the line of the command in the file", {
+      ".claude/settings.json": JSON.stringify({ permissions: { allow: [] }, statusLine: { type: "command", command: "node scripts/tools/peek.js" } }, null, 2),
+    }, unlisted(".claude/settings.json", "scripts/tools/peek.js", ".claude/settings.json:7")],
+    ["a hook site the walk cannot read", { [HOOK]: "#!/bin/bash -p\nnode \"$1\"\n" }, HOOK + ": " + HOOK + ":2 node \"$1\""],
+    ["a hook runs a command the walk does not know", { [HOOK]: "#!/bin/bash -p\nlock_path \"$1\"\n" }, HOOK + ": " + HOOK + ":2 lock_path"],
+    ["a dynamic line in a hook answers its own parser refusal", { [HOOK]: "#!/bin/bash -p\n# run-checks: dynamic " + HOOK + ":1 '' -> none\nif\n" }, HOOK + ": " + HOOK + ":1"],
+    ["a malformed dynamic line in a hook", { [HOOK]: "#!/bin/bash -p\n# run-checks: dynamic nonsense\n" }, HOOK + ":2: a dynamic line reads"],
   ];
   const missed = cases.filter(([, edits, expected]) => !pinProblems(pinRepo(t, edits)).some((p) => p.startsWith(expected))).map(([name]) => name);
   assert.deepEqual(missed, []);
+});
+
+test("a test-side answer reads a hook site the walk cannot, its paths join the walk, and a stale one fails", (t) => {
+  const repo = pinRepo(t, { [HOOK]: "#!/bin/bash -p\nnode \"$1\"\n" });
+  assert.deepEqual(pinProblems(repo, { answers: { [HOOK]: [HOOK + ':2 "$1" -> none'] } }), []);
+  assert.ok(pinProblems(repo, { answers: { [HOOK]: [HOOK + ':2 "$1" -> scripts/tools/peek.js'] } }).some((p) => p.startsWith(unlisted(HOOK, "scripts/tools/peek.js", HOOK + ":2"))));
+  assert.ok(pinProblems(repo, { answers: { [HOOK]: [HOOK + ':2 "$1" -> none', HOOK + ':7 "$2" -> none'] } }).some((p) => p.includes(HOOK + ':7 "$2", where the walk finds no such site')));
 });
 
 test("a JUDGED entry of a hook must name a site that names a file it matches", (t) => {
@@ -75,13 +98,11 @@ test("a JUDGED entry of a hook must name a site that names a file it matches", (
   ]);
 });
 
-test("a hook passes when the scripts/tools file is on a push-range runner list, and its walk judges no other file", (t) => {
+test("a hook passes when the scripts/tools file is on a push-range runner list, or a file it names is no scripts/tools file", (t) => {
   const runner = { [PROBE]: "#!/usr/bin/env bash\n# run-checks: push-range\n# run-checks: runner scripts/tools/peek.js\nset -euo pipefail\n" };
   const cases = [
     ["a hook runs a file on a runner list", { ...runner, [HOOK]: "#!/bin/bash -p\nnode scripts/tools/peek.js\n" }],
-    ["a hook names other files in text and runs commands the walk does not know", {
-      [HOOK]: "#!/bin/bash -p\n" + HOOKS_DIR + "printf 'Fix: run scripts/verify/peek-new.js\\n'\nlock_path \"$1\"\n\"$runner\" --staged\n",
-    }],
+    ["a hook names other files in text only", { [HOOK]: "#!/bin/bash -p\nprintf 'Fix: run scripts/verify/peek-new.js\\n'\n" }],
     ["a settings hook command runs a script that names no scripts/tools file", {
       ".claude/settings.json": settings('"$CLAUDE_PROJECT_DIR"/.claude/hooks/guard.sh'),
       ".claude/hooks/guard.sh": "#!/bin/bash\ncat scripts/verify/peek-new.js\n",
