@@ -18,6 +18,7 @@ const TRACER = "scripts/verify/script-test-trace.js";
 const MANIFEST = "scripts/verify/script-test-deps.txt";
 const SELF = "scripts/verify/script-test-deps.js";
 const LIB = "scripts/verify/lib/script-test-deps.js";
+const LIMIT = "scripts/verify/lib/run-with-limit.js";
 const CLOSURE = "parentodo-script-tests.closure";
 const TEST_ROOTS = ["scripts", "parentodo-ios/scripts"];
 const FORMAT = "1";
@@ -26,7 +27,7 @@ const sleepPin = () => "format=" + FORMAT + " node=" + nodePin();
 
 // A change to one of these decides what every test does or which tests run, so it selects the full set.
 const HARNESS = [
-  TRACER, SELF, LIB, MANIFEST,
+  TRACER, SELF, LIB, MANIFEST, LIMIT,
   "scripts/verify/preflight/checks-scripts.sh",
   "scripts/verify/preflight/script-test-files.sh",
   "scripts/verify/preflight/quarantine-tests.sh",
@@ -207,10 +208,12 @@ function runTraced(tests, root, stdio = "inherit") {
     delete env.PARENTODO_TRACE_TEST;
     env.NODE_OPTIONS = ((env.NODE_OPTIONS || "") + " --require " + JSON.stringify(path.join(root, TRACER))).trim();
     const timeoutMs = tracedTimeoutMs();
-    const result = spawnSync(process.execPath, ["--test", ...tests], { cwd: root, stdio, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: timeoutMs });
+    const marker = path.join(dir, "timed-out");
+    const result = spawnSync(process.execPath, [path.join(root, LIMIT), String(timeoutMs), marker, process.execPath, "--test", ...tests], { cwd: root, stdio, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
     const traces = new Map();
     const errors = [];
     for (const name of fs.readdirSync(dir)) {
+      if (!name.endsWith(".trace")) continue;
       let test = null;
       for (const line of fs.readFileSync(path.join(dir, name), "utf8").split("\n")) {
         if (!line) continue;
@@ -228,7 +231,7 @@ function runTraced(tests, root, stdio = "inherit") {
     }
     return {
       status: result.status, traces, errors, stdout: result.stdout, stderr: result.stderr,
-      timedOut: Boolean(result.error && result.error.code === "ETIMEDOUT"), signal: result.signal, timeoutMs,
+      timedOut: fs.existsSync(marker), signal: result.signal, timeoutMs,
     };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -410,6 +413,11 @@ function record(only, root) {
     console.error("SCRIPT_TESTS:DEPS_UNTRACED: no trace for " + (untraced.join(", ") || "some reads") + ", so nothing was written, at " + TRACER + ":1. Fix: repair the tracer, then record again.");
     return 1;
   }
+  // A failing test may have stopped before it read everything, so its entry would select too little.
+  if (run.status !== 0) {
+    console.error("SCRIPT_TESTS:DEPS_RECORD: " + (run.timedOut ? "the run hit its " + Math.round(run.timeoutMs / 1000) + " s limit" : run.status === null ? "the run was killed by signal " + (run.signal || "unknown") : "script tests failed (exit " + run.status + ", listed above)") + ", so nothing was written, at " + MANIFEST + ":1. Fix: make node --test " + tests.join(" ") + " pass, then record again.");
+    return 1;
+  }
   // A list that cannot be read (a half-merged one) is replaced: only a full record can do that.
   let entries = new Map();
   if (only.length) {
@@ -430,9 +438,8 @@ function record(only, root) {
   fs.writeFileSync(path.join(root, MANIFEST), formatManifest(entries));
   for (const line of broken) console.error(line);
   const count = [...entries.values()].reduce((sum, paths) => sum + paths.size, 0);
-  const failed = run.status === null ? "the run was killed" : "exit " + run.status;
-  console.error("script-test-deps: recorded " + tests.length + " test file(s) on node " + nodePin() + " in " + Math.round((Date.now() - started) / 1000) + " s; " + MANIFEST + " now has " + entries.size + " tests and " + count + " lines" + (run.status === 0 ? "" : "; SOME TESTS FAILED (" + failed + "), so a failing test may have stopped before it read everything"));
-  return run.status === 0 && broken.length === 0 ? 0 : 1;
+  console.error("script-test-deps: recorded " + tests.length + " test file(s) on node " + nodePin() + " in " + Math.round((Date.now() - started) / 1000) + " s; " + MANIFEST + " now has " + entries.size + " tests and " + count + " lines");
+  return broken.length === 0 ? 0 : 1;
 }
 
 // --- gate runs ---------------------------------------------------------------------------------------------------
