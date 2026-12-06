@@ -200,6 +200,17 @@ test("each condition has a non-PASS case", () => {
   }
 });
 
+test("condition 5 passes a harness stamp for a harness gate and nothing else", () => {
+  const harness = facts();
+  harness.gate = { ...harness.gate, kind: "harness", required: "harness", stamp: `refs/gates/harness/${T2}/${D}` };
+  const passed = conditionById(evaluateConditions(harness), 5);
+  assert.deepEqual([passed.status, passed.reason], ["PASS", `harness covers harness at refs/gates/harness/${T2}/${D}`]);
+
+  const product = facts();
+  product.gate = { ...product.gate, kind: "harness", required: "full", stamp: `refs/gates/harness/${T2}/${D}` };
+  assert.deepEqual([conditionById(evaluateConditions(product), 5).status, conditionById(evaluateConditions(product), 5).reason], ["BLOCK", "gate harness does not cover full"]);
+});
+
 test("condition 10 judges a built card", () => {
   const built = buildCard(facts());
   assert.equal(conditionById(built.conditions, 10).status, "PASS");

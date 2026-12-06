@@ -30,6 +30,8 @@ const COVERS = {
   t2: ["t2", "t1", "t0"],
   t1: ["t1", "t0"],
   t0: ["t0"],
+  // A harness stamp covers only a harness gate (scripts/verify/merge-gate.js ACCEPTS).
+  harness: ["harness"],
 };
 
 const ANGLE_LANES = [
