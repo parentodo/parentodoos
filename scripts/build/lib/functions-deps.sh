@@ -29,14 +29,15 @@ functions_deps_stale() {
 
 # One install at a time per cache. The lock is a directory <lock> whose file "owner" holds "<pid> <start>" (proc_start).
 # It is made whole in a temp directory and renamed into place, which fails while a lock exists, so no one sees a lock
-# without its owner. A holder that died (SIGKILL skips the caller's EXIT trap), or whose pid a new process took, is taken over:
-# the first waiter to make <lock>.reap.<owner> checks that the lock still names that owner, which no one else can
-# change while the holder is dead, renames it to a unique grave and deletes it. Nothing is ever moved back. A live
-# holder is waited for with no time limit: npm ci ends or fails by itself, and the wait ends with it.
+# without its owner. The caller ends the turn with functions_install_turn_end, also from its own EXIT trap; this file
+# sets no EXIT trap, because a trap set here replaced the caller's (#189). functions_install_turn_end does nothing when
+# this run does not hold the turn. A holder that died (SIGKILL skips every EXIT trap), or whose pid a new process took,
+# is taken over: the first waiter to make <lock>.reap.<owner> checks that the lock still names that owner, which no one
+# else can change while the holder is dead, renames it to a unique grave and deletes it. Nothing is ever moved back. A
+# live holder is waited for with no time limit: npm ci ends or fails by itself, and the wait ends with it.
 # A lock that cannot be made (the cache folder is not writable, a read-only volume, a full disk) is an error at once,
 # not a wait, and every retry sleeps (a retry with no sleep spun for 3 h 20 min once). Only the pass right after a
 # finished takeover retries at once.
-# The library sets no EXIT trap: the caller's EXIT trap must call functions_install_turn_end (safe when the turn is not held).
 # Known limit: a waiter killed with SIGKILL inside a takeover (between its reap mkdir and rmdir, about 100 ms) leaves
 # <lock>.reap.<owner>, and the dead lock then stays; the wait message names both paths to delete. INT, TERM and HUP
 # there remove the reap folder first.
