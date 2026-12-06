@@ -142,6 +142,7 @@ const FAKE = {
   key: "-----BEGIN " + "RSA PRIVATE KEY-----",
   keyBody: Buffer.from("not a key, a fixture of nightly-issue.test.js").toString("base64"),
   keyTail: Buffer.from("the rest of a key cut off by the end of the line").toString("base64"),
+  keyCr: Buffer.from("a key body between carriage returns").toString("base64"),
   bearer: "Bearer " + "abc123.def456-ghi789",
   hex: "0123456789abcdef0123456789abcdef0123456789abcdef",
   base64: "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoxMjM0NTY3ODkw",
@@ -159,6 +160,7 @@ test("the body of a public issue holds no token shape, absolute path or host nam
     `✖ ${FAKE.key}`,
     `✖ service account "private_key": "${FAKE.key}\\n${FAKE.keyBody}\\n-----END RSA PRIVATE KEY-----\\n", "client_email": "x"`,
     `✖ cut ${FAKE.key} ${FAKE.keyTail}`,
+    `✖ cr ${FAKE.key}\r${FAKE.keyCr}\r-----END RSA PRIVATE KEY----- tail`,
     `✖ header Authorization: ${FAKE.bearer}`,
     `✖ env SECRET=${FAKE.hex} and token ${FAKE.base64}`,
     `✖ ${host} failed in /Users/jpark/parentodoos/scripts/x.js and /Volumes/Build/Work/y.log and /private/var/folders/a/T/z and /tmp/q and /opt/homebrew/bin/node and /home/ci/w`,
@@ -173,6 +175,7 @@ test("the body of a public issue holds no token shape, absolute path or host nam
   assert.ok(body.includes("run-checks.sh --all: FAIL (exit 1, 5s)"), "the sweep FAIL line is kept");
   assert.ok(body.includes('✖ service account "private_key": "<redacted>\\n", "client_email": "x"'), body);
   assert.ok(body.includes("✖ cut <redacted>\n"), body);
+  assert.ok(body.includes("✖ cr <redacted> tail\n"), body);
   assert.ok(body.includes("✖ <host> failed in <path> and <path> and <path> and <path> and <path> and <path>"), body);
 });
 
@@ -196,14 +199,18 @@ test("a red run-checks.sh --all names the failing checks in the summary", (t) =>
     "RUN-CHECKS: 07-name.sh is not executable, so it cannot run at scripts/verify/checks.d/07-name.sh:1. Fix: chmod +x",
     "run-checks: FAILED 63-test-rename-ratchet.sh 10-arch.sh (40 checks ran, all on HEAD). Nothing was committed or pushed.",
     "[nightly-harness-sweep] 03:40:12 run-checks.sh --all: FAIL (exit 1, 600s)",
+    "[preflight] REFUSE script tests failed: scripts/build/nightly-issue.test.js",
+    "✖ the job stops on a gate (12.5ms)",
     "",
   ].join("\n"));
   const r = run(["--suite", "harness-sweep", "--sha", SHA, "--log", log]);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(recorded().at(-1).body.split("```\n")[1].trimEnd().split("\n"), [
     "[nightly-harness-sweep] 03:40:12 run-checks.sh --all: FAIL (exit 1, 600s)",
-    "RUN-CHECKS: 07-name.sh is not executable, so it cannot run at scripts/verify/checks.d/07-name.sh:1. Fix: chmod +x",
     "run-checks: FAILED 63-test-rename-ratchet.sh 10-arch.sh (40 checks ran, all on HEAD). Nothing was committed or pushed.",
+    "[preflight] REFUSE script tests failed: scripts/build/nightly-issue.test.js",
+    "✖ the job stops on a gate",
+    "RUN-CHECKS: 07-name.sh is not executable, so it cannot run at scripts/verify/checks.d/07-name.sh:1. Fix: chmod +x",
   ]);
 });
 
