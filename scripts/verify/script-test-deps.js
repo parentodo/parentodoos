@@ -5,7 +5,8 @@
 // reads; it is written by running the tests under scripts/verify/script-test-trace.js, never by hand.
 //   --select [--root <dir>] [--manifest <file>]
 //                       changed repo paths on stdin, NUL-separated. stdout: "full", "some" or "none", then one selected
-//                       test file per line. stderr: one line that says what was selected and why. Any error: full.
+//                       test file per line. stderr: one line that says what was selected and why, ending with
+//                       selected=, unselectable= and skipped= counts. Any error: full.
 //   --run <test>...     run these tests under the tracer; fail when one fails or reads a path its entry lacks.
 //   --run --gate --base <sha>
 //                       select from base..HEAD with the base commit's own selector, run the subset under the tracer,
