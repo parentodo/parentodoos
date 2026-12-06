@@ -88,6 +88,17 @@ test("zero checks is a failure, not a green run", (t) => {
   }
 });
 
+// macOS /bin/bash 3.2 under set -e enters the EXIT trap with $? = 0 after a set -u death, and the trap's status becomes
+// the exit status, so a runner that died before its verdict exited 0 (#139).
+test("an unbound variable midway fails the run under macOS /bin/bash 3.2", (t) => {
+  const { repo } = sandbox(t, { "10-first.sh": { body: "exit 0" } });
+  fs.appendFileSync(path.join(repo, "scripts", "verify", "lib", "run-check.sh"), ': "$PARENTODO_NEVER_SET"\n');
+  const result = spawnSync("/bin/bash", [path.join(repo, "scripts", "verify", "run-checks.sh"), "--all"], { cwd: repo, encoding: "utf8", env });
+  assert.match(result.stderr, /PARENTODO_NEVER_SET: unbound variable/, "the runner died on the unbound variable");
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout, /checks passed/);
+});
+
 test("a check without the executable bit fails the run", (t) => {
   const { run } = sandbox(t, { "10-noexec.sh": { body: "exit 0", mode: 0o644 } });
   const result = run("--staged");
