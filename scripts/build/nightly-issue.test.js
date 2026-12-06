@@ -197,7 +197,7 @@ test("a red run-checks.sh --all names the failing checks in the summary", (t) =>
   const log = path.join(root, "checks.log");
   fs.writeFileSync(log, [
     "RUN-CHECKS: 07-name.sh is not executable, so it cannot run at scripts/verify/checks.d/07-name.sh:1. Fix: chmod +x",
-    "run-checks: FAILED 63-test-rename-ratchet.sh 10-arch.sh (40 checks ran, all on HEAD). Nothing was committed or pushed.",
+    "run-checks: FAILED 63-test-rename-ratchet.sh 10-arch.sh (40 checks ran, --all on commit 0123456789ab). Nothing was committed or pushed.",
     "[nightly-harness-sweep] 03:40:12 run-checks.sh --all: FAIL (exit 1, 600s)",
     "[preflight] REFUSE script tests failed: scripts/build/nightly-issue.test.js",
     "✖ the job stops on a gate (12.5ms)",
@@ -207,11 +207,33 @@ test("a red run-checks.sh --all names the failing checks in the summary", (t) =>
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(recorded().at(-1).body.split("```\n")[1].trimEnd().split("\n"), [
     "[nightly-harness-sweep] 03:40:12 run-checks.sh --all: FAIL (exit 1, 600s)",
-    "run-checks: FAILED 63-test-rename-ratchet.sh 10-arch.sh (40 checks ran, all on HEAD). Nothing was committed or pushed.",
+    "run-checks: FAILED 63-test-rename-ratchet.sh 10-arch.sh",
     "[preflight] REFUSE script tests failed: scripts/build/nightly-issue.test.js",
     "✖ the job stops on a gate",
     "RUN-CHECKS: 07-name.sh is not executable, so it cannot run at scripts/verify/checks.d/07-name.sh:1. Fix: chmod +x",
   ]);
+});
+
+test("a red run-checks.sh --all with many failed checks keeps every name, over more lines", (t) => {
+  const { run, recorded, root } = setup(t);
+  const log = path.join(root, "many.log");
+  const names = Array.from({ length: 38 }, (_, i) => `${String(i + 10).padStart(2, "0")}-a-check-with-a-long-name.sh`);
+  fs.writeFileSync(log, `run-checks: FAILED ${names.join(" ")} (38 checks ran, --all on commit 0123456789ab). Nothing was committed or pushed. Apply each Fix above and run the same git command again.\n`);
+  const r = run(["--suite", "harness-sweep", "--sha", SHA, "--log", log]);
+  assert.equal(r.status, 0, r.stderr);
+  const shown = recorded().at(-1).body.split("```\n")[1].trimEnd().split("\n");
+  assert.equal(shown.length, 8);
+  for (const line of shown) assert.ok(line.startsWith("run-checks: FAILED ") && line.length <= 200, line);
+  assert.deepEqual(shown.flatMap((line) => line.slice("run-checks: FAILED ".length).split(" ")), names);
+});
+
+test("a failing script test with a long path keeps its name", (t) => {
+  const { run, recorded, root } = setup(t);
+  const log = path.join(root, "preflight.log");
+  fs.writeFileSync(log, "[preflight] WARN  script tests failed: scripts/build/nightly-replays-job.test.js (combined run log: /var/folders/mq/T//parentodo-script-tests.gCa0Pd)\n");
+  const r = run(["--suite", "harness-sweep", "--sha", SHA, "--log", log]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(recorded().at(-1).body.includes("```\n[preflight] WARN  script tests failed: scripts/build/nightly-replays-job.test.js (combined run log: <path>)\n```\n"));
 });
 
 test("a log with no summary line says where to read it", (t) => {
