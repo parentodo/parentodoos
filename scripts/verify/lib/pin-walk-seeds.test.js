@@ -81,9 +81,9 @@ test("a scripts/tools file that a git hook or a settings hook command reaches fa
 
 test("a test-side answer reads a hook site the walk cannot, its paths join the walk, and a stale one fails", (t) => {
   const repo = pinRepo(t, { [HOOK]: "#!/bin/bash -p\nnode \"$1\"\n" });
-  assert.deepEqual(pinProblems(repo, { answers: { [HOOK]: [HOOK + ':2 "$1" -> none'] } }), []);
-  assert.ok(pinProblems(repo, { answers: { [HOOK]: [HOOK + ':2 "$1" -> scripts/tools/peek.js'] } }).some((p) => p.startsWith(unlisted(HOOK, "scripts/tools/peek.js", HOOK + ":2"))));
-  assert.ok(pinProblems(repo, { answers: { [HOOK]: [HOOK + ':2 "$1" -> none', HOOK + ':7 "$2" -> none'] } }).some((p) => p.includes(HOOK + ':7 "$2", where the walk finds no such site')));
+  assert.deepEqual(pinProblems(repo, { answers: [HOOK + ':2 "$1" -> none'] }), []);
+  assert.ok(pinProblems(repo, { answers: [HOOK + ':2 "$1" -> scripts/tools/peek.js'] }).some((p) => p.startsWith(unlisted(HOOK, "scripts/tools/peek.js", HOOK + ":2"))));
+  assert.ok(pinProblems(repo, { answers: [HOOK + ':2 "$1" -> none', HOOK + ':7 "$2" -> none'] }).some((p) => p.startsWith("answers[1]: the answer names " + HOOK + ':7 "$2", where no hook or settings walk finds such a site')));
 });
 
 test("a JUDGED entry of a hook must name a site that names a file it matches", (t) => {
