@@ -12,7 +12,7 @@ const { plan } = require("./nightly-issue");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const REPO = "parentodo/parentodoos";
 
-function setup(t, { list = [], failOn = "" } = {}) {
+function setup(t, { list = [], failOn = "", listRaw = null, hangOn = "" } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nightly-issue-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const calls = path.join(root, "calls.jsonl");
@@ -25,7 +25,8 @@ function setup(t, { list = [], failOn = "" } = {}) {
     "const body = at >= 0 ? fs.readFileSync(argv[at + 1], \"utf8\") : null;",
     `fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ argv: at >= 0 ? argv.map((a, i) => (i === at + 1 ? "<body-file>" : a)) : argv, body }) + "\\n");`,
     `if (${JSON.stringify(failOn)} && argv.slice(0, 2).join(" ") === ${JSON.stringify(failOn)}) { console.error("HTTP 502: bad gateway"); process.exit(1); }`,
-    `if (argv[0] === "issue" && argv[1] === "list") process.stdout.write(${JSON.stringify(JSON.stringify(list))});`,
+    `if (${JSON.stringify(hangOn)} && argv.slice(0, 2).join(" ") === ${JSON.stringify(hangOn)}) setTimeout(() => {}, 30000);`,
+    `else if (argv[0] === "issue" && argv[1] === "list") process.stdout.write(${JSON.stringify(listRaw ?? JSON.stringify(list))});`,
     "",
   ].join("\n"), { mode: 0o755 });
   const log = path.join(root, "harness-sweep.log");
@@ -155,4 +156,23 @@ test("a log that cannot be read still opens the issue and says so", (t) => {
   const r = run(["--suite", "replays", "--sha", SHA, "--log", path.join(root, "gone.log")]);
   assert.equal(r.status, 0, r.stderr);
   assert.ok(recorded().at(-1).body.includes("(the log could not be read)"));
+});
+
+test("gh printing something that is not JSON for the list gives exit 1 and one NIGHTLY-ISSUE line", (t) => {
+  const { run, recorded, log } = setup(t, { listRaw: "<html>proxy login</html>" });
+  const r = run(["--suite", "harness-sweep", "--sha", SHA, "--log", log]);
+  assert.equal(r.status, 1);
+  const lines = r.stderr.trim().split("\n");
+  assert.equal(lines.length, 1, r.stderr);
+  assert.match(lines[0], /^NIGHTLY-ISSUE: gh issue list printed output that is not a JSON list .* Fix: .+/);
+  assert.equal(recorded().length, 1, "nothing was created after the bad list");
+});
+
+test("a gh that does not answer within the time limit gives exit 1 and one NIGHTLY-ISSUE line", (t) => {
+  const { run, log } = setup(t, { hangOn: "issue list" });
+  const r = run(["--suite", "harness-sweep", "--sha", SHA, "--log", log], { PARENTODO_GH_TIMEOUT_MS: "500" });
+  assert.equal(r.status, 1);
+  const lines = r.stderr.trim().split("\n");
+  assert.equal(lines.length, 1, r.stderr);
+  assert.match(lines[0], /^NIGHTLY-ISSUE: gh issue list failed \(.*ETIMEDOUT.*\) at scripts\/build\/nightly-issue\.js\. Fix: .+/);
 });
