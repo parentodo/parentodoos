@@ -63,16 +63,9 @@ now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
 asked="${1:--}"
 tree=""
 ran=0
-log_run() {
-  local status=$? common
-  [ -n "$hook" ] || return 0
-  [[ "$waited" =~ ^[0-9]+(\.[0-9]+)?$ ]] || waited=0
-  common="${PARENTODO_HOOK_TIMING_LOG:-}"
-  [ -n "$common" ] || common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/parentodo-hook-timing.log" || return 0  # green-ok: the hook timing log only measures; a git call that cannot name the common dir skips that log and judges nothing
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$hook" "$(printf '%s' "${tree:--}" | cut -c1-12)" "$asked" "$ran" \
-    "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began_at")" "$waited" "$status" >>"$common" || true
-}
-trap 'log_run 2>/dev/null || true' EXIT
+# log_run and finish_run, the EXIT trap, live in scripts/verify/lib/run-check.sh with run_check (rule scripts-sh budget).
+. "$(dirname "${BASH_SOURCE[0]}")/lib/run-check.sh"
+trap finish_run EXIT
 
 usage() {
   echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>   [--only <id>[,<id>...]] [--except <id>[,<id>...]] [--track <A|B>] after any but --commit-msg" >&2
@@ -140,7 +133,7 @@ cleanup() {
   [ -z "$snapshot" ] || [ "$snapshot" = "$kept" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
   rm -rf "$scratch"
 }
-trap 'log_run 2>/dev/null || true; cleanup' EXIT
+trap 'finish_run cleanup' EXIT
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-checks.XXXXXX")"
 scratch="$(cd "$scratch" && pwd -P)"
 mkdir "$scratch/out"
@@ -401,8 +394,6 @@ if [[ ! "$jobs" =~ ^[1-9][0-9]*$ ]]; then
   jobs=$(( cores / 2 ))
 fi
 [ "$jobs" -ge 1 ] || jobs=1
-# run_check lives in scripts/verify/lib/run-check.sh (rule scripts-sh budget); it reads the globals of this script.
-. "$home/scripts/verify/lib/run-check.sh"
 # Runs the checks of $batch ("<slot> <path>" each) with the given arguments. The checks the commit hook leaves to
 # pre-push ($push_tier) build, install, link node_modules into the tree or run tests, so each of them runs alone, after
 # the others, which only read the tree and run up to $jobs at once. Reports come in name order as far as they are ready.
@@ -495,6 +486,7 @@ if [ "$hits" -gt 0 ]; then
 else
   echo "run-checks: $ran checks passed ($mode on $what)$nothing"
 fi
+checks_done=true
 
-# run-checks: dynamic scripts/verify/run-checks.sh:119 /bin/bash -> scripts/build/lib/gate-hold-check.sh
-# run-checks: dynamic scripts/verify/run-checks.sh:121 /bin/bash -> scripts/verify/nightly-status.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:112 /bin/bash -> scripts/build/lib/gate-hold-check.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:114 /bin/bash -> scripts/verify/nightly-status.sh

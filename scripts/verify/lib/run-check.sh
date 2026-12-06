@@ -55,3 +55,27 @@ run_check() {
   esac
   failed="$failed $name"
 }
+
+log_run() {
+  local status="$1" common
+  [ -n "$hook" ] || return 0
+  [[ "$waited" =~ ^[0-9]+(\.[0-9]+)?$ ]] || waited=0
+  common="${PARENTODO_HOOK_TIMING_LOG:-}"
+  [ -n "$common" ] || common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/parentodo-hook-timing.log" || return 0  # green-ok: the hook timing log only measures; a git call that cannot name the common dir skips that log and judges nothing
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$hook" "$(printf '%s' "${tree:--}" | cut -c1-12)" "$asked" "$ran" \
+    "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began_at")" "$waited" "$status" >>"$common" || true
+}
+
+# The EXIT trap of run-checks.sh; it runs its arguments as the cleanup. macOS /bin/bash 3.2 under set -e enters an EXIT
+# trap with $? = 0 after a set -u death and exits with the trap's status (#139), so a run ends 0 only once it set
+# checks_done=true after its verdict.
+finish_run() {
+  local status=$?
+  if [ "$status" -eq 0 ] && [ "${checks_done:-}" != true ]; then
+    echo "run-checks: stopped before its verdict (the shell's error is above), so the run fails." >&2
+    status=1
+  fi
+  log_run "$status" 2>/dev/null || true  # green-ok: the hook timing log only measures; it judges nothing
+  "$@"
+  exit "$status"
+}

@@ -413,7 +413,7 @@ function runLocalBuild(fixture, options = {}) {
   const environment = localBuildEnv(fixture, options);
   const child = spawnInGroup(
     fixture,
-    "bash",
+    options.bash ?? "bash",
     [fixture.localBuild, ...(options.args ?? ["--skip-preflight", "--skip-tests"])],
     { cwd: fixture.root, env: environment },
   );
