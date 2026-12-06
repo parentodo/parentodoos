@@ -50,6 +50,8 @@ const SEALED = [
   "PARENTODO_GATE_ROW",
   // The gh command nightly-issue.js runs: a caller's value would run instead of the fake a test sets up.
   "PARENTODO_GH",
+  // The time limit of each gh call in nightly-issue.js: a caller's value would cut the fake's calls short.
+  "PARENTODO_GH_TIMEOUT_MS",
   // The harness gate row sets it for its script tests, which then ignore the script-test stamps and run the full
   // list: a test child that inherited it would run the full list inside a normal run.
   "PARENTODO_HARNESS_GATE",
