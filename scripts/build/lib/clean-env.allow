@@ -110,6 +110,7 @@ PARENTODO_CHECK_SKIP_DIR                 dropped run-check.sh sets the folder of
 PARENTODO_FIGMA_NODE                     hook   the Figma node a changed pinned test value comes from; the check 62 refusal says to set it on git commit
 PARENTODO_GATE_NO_CACHE                  dropped a cache switch; a row has MERGE_GATE=true, which turns every cache off, and a hook checks as a lane does
 PARENTODO_GATE_BASE                      row    the base sha the script-test selector row reads when its --base is missing; a wrong value only runs the full set
+PARENTODO_GIT_META                       dropped check-review-receipts.sh and rerecord-copies.sh set it on the one call that reads it; git-meta.sh ignores a value that is not this folder's repository, so a caller's value only skips one git call
 PARENTODO_HARNESS_GATE                   dropped the harness gate row owns it: with it, check_script_tests ignores its stamps and runs the full list, so a caller's value must not reach a product row
 PARENTODO_HOOK                           dropped a hook names its own run in it, for the timing line; a caller's label is not the hook
 PARENTODO_HOOK_SLOT_DIR                  hook   the folder of this Mac's check slots (hook-slots.sh); a test's push takes its own pool
