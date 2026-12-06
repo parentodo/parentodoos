@@ -22,6 +22,7 @@ function makeRepo(t) {
     "#!/bin/bash",
     `echo "${name} cwd=$PWD head=$(git rev-parse HEAD) args=$* nocache=\${PARENTODO_GATE_NO_CACHE:-} harness=\${PARENTODO_HARNESS_GATE:-}" >> "$SWEEP_LOG"`,
     `echo "${name} output line"`,
+    `[ -z "\${MAKE_SNAPSHOT:-}" ] || git worktree add -q --detach "$(git rev-parse --absolute-git-dir)/parentodo-check-snapshot" HEAD`,
     `exit "\${${rcVar}:-0}"`, "",
   ].join("\n");
   put("scripts/verify/run-checks.sh", fake("run-checks", "RUN_CHECKS_RC"), 0o755);
@@ -81,6 +82,14 @@ test("the worktree is gone afterwards, green or red, and git no longer lists it"
     assert.ok(!fs.existsSync(r.worktree));
     assert.equal(r.git("worktree", "list", "--porcelain").split("\n").filter((l) => l.startsWith("worktree ")).length, 1);
   }
+});
+
+test("the check snapshot worktree run-checks.sh keeps in the sweep worktree's git dir is removed with it, so git keeps no stale entry", (t) => {
+  const r = makeRepo(t);
+  const out = r.run({ MAKE_SNAPSHOT: "1" });
+  assert.equal(out.status, 0, out.stdout + out.stderr);
+  assert.equal(r.git("worktree", "list", "--porcelain").split("\n").filter((l) => l.startsWith("worktree ")).length, 1);
+  assert.equal(r.git("worktree", "prune", "--dry-run", "-v"), "");
 });
 
 test("a PARENTODO_NIGHTLY_BRANCH that is a sha tests that commit, not the branch head", (t) => {
