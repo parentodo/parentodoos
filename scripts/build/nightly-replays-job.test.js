@@ -14,10 +14,11 @@ const git = (repo, ...args) => execFileSync("git", ["-C", repo, "-c", "user.name
 
 // gates: the exit codes the fake gate-running.sh returns, one per call; the last one repeats.
 // gateOpensOn(root, repo): a file; once it exists the fake reports a running gate (exit 0), whatever gates says.
+// gatePrints: a shell command; when it prints a pid the fake prints it and exits 0, as gate-running.sh does for a gate.
 // suites: [id, body] pairs, the fake suites in table order; a body may use @OUT@, @ROOT@ and @REPO@.
 // table: the text of the suite table, instead of one row per suite.
 // issueRc: the exit code of the fake issue command, which logs its arguments to <root>/issue.log.
-function job(t, { gates, gateOpensOn, suites, table, issueRc = 0, env = {}, ownTable = false }) {
+function job(t, { gates, gateOpensOn, gatePrints, suites, table, issueRc = 0, env = {}, ownTable = false }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nightly-job-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "repo");
@@ -35,6 +36,7 @@ function job(t, { gates, gateOpensOn, suites, table, issueRc = 0, env = {}, ownT
     "#!/bin/bash",
     'f="' + state + '"',
     ...(gateOpensOn ? ['[ ! -e "' + gateOpensOn(root, repo) + '" ] || exit 0'] : []),
+    ...(gatePrints ? ['p="$(' + gatePrints.replace(/@ROOT@/g, root) + ')"', '[ -z "$p" ] || { echo "$p"; exit 0; }'] : []),
     'rc="$(sed -n 1p "$f")"',
     '[ "$(wc -l < "$f")" -le 1 ] || { tail -n +2 "$f" > "$f.n"; mv "$f.n" "$f"; }',
     'exit "$rc"', "",
@@ -109,6 +111,28 @@ test("the line names the commit nightly-replays.sh tested, not the branch head a
   for (const f of ["replays.sh.branch", "harness-sweep.sh.branch"]) assert.equal(fs.readFileSync(path.join(r.root, f), "utf8").trim(), r.sha);
   assert.equal(field(r.latest)[1], r.sha);
   assert.notEqual(git(r.repo, "rev-parse", "dev/build"), r.sha, "the branch did move");
+});
+
+test("a gate process that the running suite started (a script test's fixture gate) does not stop the suite", (t) => {
+  const r = job(t, {
+    gates: [1],
+    gatePrints: 'p="$(cat "@ROOT@/fixture-gate.pid" 2>/dev/null)"; [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null || echo "$p"',
+    suites: [["harness-sweep", 'set -m\nsleep 30 &\necho $! > "@ROOT@/fixture-gate.pid"\nsleep 1\nkill $!\ntouch "@ROOT@/sweep.done"']],
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(field(r.latest)[3], /^harness-sweep PASS \d+s$/);
+  assert.ok(r.ran("sweep.done"));
+});
+
+test("a gate process outside the running suite stops it, even when the suite runs a fixture gate too", (t) => {
+  const r = job(t, {
+    gates: [1],
+    gatePrints: 'p="$(cat "@ROOT@/fixture-gate.pid" 2>/dev/null)"; [ -z "$p" ] || printf "%s\\n%s\\n" "$p" "$PPID"',
+    suites: [["harness-sweep", 'set -m\nsleep 30 &\necho $! > "@ROOT@/fixture-gate.pid"\nsleep 5\nkill $!\ntouch "@ROOT@/sweep.done"']],
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest, / SKIPPED [0-9a-f]{40} \d+s gate started, so the nightly run was stopped during harness-sweep log=/);
+  assert.ok(!r.ran("sweep.done"));
 });
 
 test("exit 127 from gate-running.sh means unknown: it keeps waiting and never starts early", (t) => {
