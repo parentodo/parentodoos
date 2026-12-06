@@ -61,7 +61,7 @@
 
 하네스 게이트는 M4, imac, opti에서 돌 수 있고 한 Mac에는 한 번에 하나만 돈다. `run-merge-gate.sh --push`로 스탬프를 origin에 보내면, 머지하는 M4가 `scripts/verify/fetch-gate-stamps.sh`로 받아 착지한다. 앱 게이트와 제품 행이 붙는 계획(제품 행이 있는 MIXED 트레인, unit 빌드 행이 붙는 하네스 계획)은 M4에서만 돈다. 제품 경로가 제품 행을 더하지 않는 MIXED 범위는 M4 밖에서도 돈다. `gate-runner.js`가 다른 Mac에서는 거절한다. acer는 Swift 도구(`run-checks --all`의 10·11·46번 검사)가 없고 스크립트 테스트 다수가 macOS 전용 도구를 쓰므로 뺀다.
 
-MIXED 트레인에서는 다른 레인의 앱 코드에 돌 제품 행을 트리의 `merge-gate.js`, `diff-risk.js`, `gate-runner.js` 사본이 정하므로, 팁 리뷰는 이 게이트 파일의 변경을 일부러 살핀다.
+MIXED 트레인에서는 다른 레인의 앱 코드에 돌 제품 행을 트리의 `merge-gate.js`, `diff-risk.js`, `gate-runner.js` 사본이 정하고, 어느 Mac이 M4인지는 `scripts/build/lib/m4-simulator.sh`와 `m4-simulator.js` 사본이 정하므로, 팁 리뷰는 이 게이트 파일의 변경을 일부러 살핀다.
 
 ## 신뢰 집합
 
@@ -88,7 +88,7 @@ base 커밋에서 읽는다.
 - 리드는 imac의 launchd 틱(10분)과 하트비트 감시자로 돈다. M4는 게이트 호스트다. 리드는 하나다.
 - 리뷰어는 opti, acer, andph에서 온다. 디스패치 전에 `hc-capacity`를 본다.
 - 리뷰어가 없으면 카드는 `BLOCKED: independent review`다.
-- 게이트는 M4에서 한 번에 하나. `gate-hold.sh`로 세션을 잡는다.
+- 게이트는 Mac마다 한 번에 하나. 앱 게이트는 M4에서만 돈다. `gate-hold.sh`로 세션을 잡는다.
 - base가 움직이면 새 `T2`에서 새 게이트를 돌린다. 이전 스탬프를 재사용하지 않는다.
 - 아침 보고는 추적 이슈 한 댓글에 MERGE-READY, BLOCKED, 머지, 감사, `HOLD`, 오너 결정을 적는다.
 
