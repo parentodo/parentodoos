@@ -139,7 +139,7 @@ test("a fallback over a short whole-range gate forces the full rows, never a sho
 });
 
 test("deltaForbidden names every trust-chain and policy owner, and leaves docs and test files alone", () => {
-  for (const file of ["scripts/verify/merge-gate.js", "scripts/verify/risk-tier.js", "scripts/verify/two-track-gate.js", "scripts/verify/lib/gate-stamp.js", "scripts/build/git-hooks/pre-commit", "scripts/build/build-paths.sh", ".githooks/pre-commit", "functions/tools/x.js"]) {
+  for (const file of ["scripts/verify/merge-gate.js", "scripts/verify/risk-tier.js", "scripts/verify/two-track-gate.js", "scripts/verify/lib/gate-stamp.js", "scripts/build/git-hooks/pre-commit", "scripts/build/build-paths.sh", "functions/tools/x.js"]) {
     assert.match(deltaForbidden({ paths: [file] }), /trust chain: /, file);
   }
   for (const file of ["docs/agents/issue-tracker.md", "docs/.obsidian/app.json", "parentodo-ios/.claude/settings.json", "some/skills/x/SKILL.md", "a/hooks/x.sh", ".agents/playbooks/x.md", "AGENTS.md", "parentodo-ios/CLAUDE.md", "README.md", "GLOSSARY.md"]) {

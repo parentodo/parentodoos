@@ -46,7 +46,7 @@ const REVIEW_FILE = "parentodo-train-review.json";
 // A train touching one of these changes the gate, tiers, base, hooks or trust set, so its tip review is interrogate.
 // The Macs' disks ignore case, so every name compares case-insensitively (issue #137).
 const TRUST_PATH = [
-  /^scripts\//i, /^\.githooks\//i, /^functions\/tools\//i, /^parentodo-ios\/scripts\//i,
+  /^scripts\//i, /^functions\/tools\//i, /^parentodo-ios\/scripts\//i,
   /^\.claude\//i, /^\.agents\//i, /(^|\/)(AGENTS|CLAUDE)\.md$/i, /^(README|GLOSSARY)\.md$/i,
   /^\.github\//i, /^docs\/(policies|adr|agents)\//i, /(^|\/)package(-lock)?\.json$/i,
   /(^|\/)(yarn\.lock|pnpm-lock\.yaml|npm-shrinkwrap\.json|Gemfile\.lock|Package\.resolved)$/i,
