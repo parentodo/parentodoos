@@ -11,7 +11,7 @@ Who calls it, and on what content
   each passing pre-push run adds the tree to <git-common-dir>/parentodo-checked-trees, and a base whose tree is not
   listed there is not trusted. A range that changes any file of the check harness gets every check on the whole tree
   instead: isHarness in scripts/verify/lib/changed-paths.js, which takes the runner (run-checks.sh), that lister,
-  the pass store (check-stamps.js), the hooks, the hook installers, .githooks, and the root package.json and lockfile
+  the pass store (check-stamps.js), the hooks, the hook installers, and the root package.json and lockfile
   and every one under scripts/. Any other change gets the range run, an operator tool under scripts/tools or a check
   helper included: run-checks.sh runs a push-range check --all on the pushed commit when the range changes the
   check's own file or a file on its runner list (below), and --staged otherwise. changed-paths.test.js walks what
@@ -233,7 +233,7 @@ Contract for one check
     top as node's cwd is. With the option { cwd: __dirname } alone they are read from the file's folder; with any
     other cwd, an options value that is not an object literal, a spread, or in a file that calls process.chdir or
     runs after a cd, a relative one fails as dynamic.
-  - Text: a repo path under scripts/, functions/, .githooks/ or .claude/ that a walked file names as text, with a
+  - Text: a repo path under scripts/, functions/ or .claude/ that a walked file names as text, with a
     runnable extension or none, joins the walk.
   - The runner lines, the JUDGED entries, and the dynamic and toolchain lines (below).
 - The walk fails closed on each of these unless a dynamic line (below) answers it: a command word that is not on

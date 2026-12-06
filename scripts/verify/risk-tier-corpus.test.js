@@ -32,5 +32,5 @@ test("every frozen merge keeps its gate, except docs (T0) and test-only merges (
   t.diagnostic(merges.length + " merges: " + Object.entries(count).sort().map(([key, n]) => n + " " + key).join("; "));
   assert.deepEqual(wrong, []);
   assert.ok(merges.length > 0);
-  assert.ok(!Object.keys(count).some((key) => key.includes("T2")), "T2_PATHS is empty, so no merge is T2");
+  assert.ok(!Object.keys(count).some((key) => key.includes("T2")), "no rule gives T2, so no merge is T2");
 });

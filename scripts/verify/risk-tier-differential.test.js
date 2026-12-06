@@ -12,7 +12,6 @@ const LISTED = [
   { id: "docs need a t0 stamp (no gate before)", old: "docs", rules: ["docs"], tier: "T0", gate: "t0" },
   { id: "script tests that no other file names leave the full gate", old: "full", rules: ["script-test"], tier: "T1", gate: "t1" },
   { id: "functions unit tests leave the full gate", old: "full", rules: ["fn-unit-test"], tier: "T1", gate: "t1" },
-  { id: "T2_PATHS leave the full gate (the list is empty)", old: "full", rules: ["t2-script"], tier: "T2", gate: "t2" },
   { id: "a test inside a skills, hooks, .claude or .agents folder loses the self receipt", old: "full", rules: ["policy"], tier: "T3", gate: "full", selfWas: true, selfNow: false },
   { id: "a docs file with AGENTS or CLAUDE in its name is policy (docs/research/agents/managed-agents-architecture.md)", old: "docs", rules: ["policy"], tier: "T3", gate: "full", selfWas: true, selfNow: false },
   { id: "a calendar test loses the self receipt and needs the calendar gate", old: "full", rules: ["calendar"], tier: "T3", gate: "calendar", selfWas: true, selfNow: false },
@@ -50,8 +49,7 @@ test("every tracked path at PIN: the tier tool and the old classifiers differ on
   for (const [id, count] of Object.entries(seen)) t.diagnostic(count + " path(s): " + id);
   t.diagnostic("T1-free script tests: " + seen[LISTED[1].id] + " of " + scriptTests);
   assert.deepEqual(wrong.slice(0, 40), [], wrong.length + " unlisted difference(s)");
-  assert.equal(seen[LISTED[4].id], MADE_UP.length, "the made-up policy tests are the only paths of their row");
+  assert.equal(seen[LISTED[3].id], MADE_UP.length, "the made-up policy tests are the only paths of their row");
   for (const l of LISTED.slice(0, 3)) assert.ok(seen[l.id] > 0, "a LISTED row no path uses is dead: " + l.id);
-  assert.equal(seen[LISTED[3].id], 0);
-  assert.equal(seen[LISTED[5].id], 1, "one tracked docs file has such a name");
+  assert.equal(seen[LISTED[4].id], 1, "one tracked docs file has such a name");
 });
