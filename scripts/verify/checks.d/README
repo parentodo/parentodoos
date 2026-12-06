@@ -119,9 +119,9 @@ The tree under check
   changed file the tier of each link that points at it or at a folder holding it, with the link text resolved as the
   OS does, but it compares names exactly, where the Mac's file system ignores case and Unicode form, and it maps
   nothing for a changed middle link of a chain or a changed folder or gitlink above a link's target. Such a change has
-  the tier of its own path; check 14 at the gate refuses every link but the two allowed shapes. A name spelled in
-  another case than its link target (for example agents.md behind CLAUDE.md -> AGENTS.md) is a known gap of the tier;
-  see issue #137 (https://github.com/parentodo/parentodoos/issues/137). Check 15 also refuses a scanned
+  the tier of its own path; check 14 at the gate refuses every link but the two allowed shapes. Policy names compare
+  case-insensitively, so a name spelled in another case than its link target (for example agents.md behind
+  CLAUDE.md -> AGENTS.md) has the policy tier on its own path (issue #137). Check 15 also refuses a scanned
   folder that is reached through a link, and reads a .swift link under its folders only when the file it points at is
   inside those folders too.
 - The tree holds tracked files only. It has no node_modules, no build output and no ignored file. A check that needs

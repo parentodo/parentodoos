@@ -14,7 +14,7 @@ const { TRUST } = require("../autopilot/lib/pr-conditions.js");
 const SELF_ELIGIBLE = path.join(__dirname, "..", "review", "lib", "self-eligible.sh");
 const VARIANTS = ["docs/y/agents.md", "docs/Agents/x.md", "docs/x/Claude.md", ".Claude/settings.json"];
 const EXACT = ["docs/c/AGENTS.md", "docs/agents/x.md", "docs/x/CLAUDE.md", ".claude/settings.json"];
-const DOCS = ["docs/a.md", "docs/plans/agentsetup.md"];
+const DOCS = ["docs/a.md", "docs/plans/Notes.md"];
 
 function selfPaths(paths) {
   const loop = 'source "$1"; shift; for p in "$@"; do if is_self_path "$p"; then echo 1; else echo 0; fi; done';

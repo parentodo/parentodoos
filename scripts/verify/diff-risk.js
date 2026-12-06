@@ -9,8 +9,8 @@
 // source), so with --range a changed file also counts at the path of each link that points at it or at a folder
 // holding it. Names compare exactly, and a changed middle link of a chain or a changed folder or gitlink above a link's
 // target maps to no link, so it keeps the tier of its own path. Check 14 (14-symlinks.sh), which verify-arch.sh runs in
-// the design and full gates, refuses every link but the two allowed shapes. A name spelled in another case than its
-// link target (agents.md behind CLAUDE.md -> AGENTS.md) is a known gap: see issue #137 (https://github.com/parentodo/parentodoos/issues/137).
+// the design and full gates, refuses every link but the two allowed shapes. Policy names compare case-insensitively,
+// because the Macs' disks ignore case: agents.md behind CLAUDE.md -> AGENTS.md is policy on its own path (issue #137).
 // --paths classifies the list alone.
 // CLI:
 //   node scripts/verify/diff-risk.js --range <base>..<head>   print the plan of the range and its gate rows (for a
@@ -31,7 +31,7 @@ const DESIGN = [
   [/^parentodo-ios\/ParentodoTests\/(DS[A-Za-z]*|DesignSystem[A-Za-z]*|DesignToken[A-Za-z]*)Tests\.swift$/, "design system metric tests"],
   [/^docs\/figma-(sync|screenshot)\//, "Figma notes and screenshots"],
 ];
-const POLICY_DOCS = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$/;
+const POLICY_DOCS = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$/i;
 const RANK = { docs: 0, design: 1, full: 2, calendar: 3 };
 
 // --gate adds the merge-gate=only replay row FormalAnchorGraphReplayRest (the anchor graph shards the unit pass leaves

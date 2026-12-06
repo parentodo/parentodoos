@@ -2,24 +2,25 @@
 
 const SHA = /^[0-9a-f]{40}$/i;
 
+// The Macs' disks ignore case, so docs/agents.md is docs/AGENTS.md there (issue #137).
 const TRUST = [
-  /^scripts\//,
-  /^parentodo-ios\/scripts\//,
-  /^functions\/tools\//,
-  /^\.claude\//,
-  /^\.agents\//,
-  /(^|\/)(AGENTS|CLAUDE)\.md$/,
-  /^README\.md$/,
-  /^GLOSSARY\.md$/,
-  /^\.github\//,
-  /^docs\/(policies|adr|agents)\//,
-  /(^|\/)package\.json$/,
-  /(^|\/)package-lock\.json$/,
-  /(^|\/)npm-shrinkwrap\.json$/,
-  /(^|\/)yarn\.lock$/,
-  /(^|\/)pnpm-lock\.yaml$/,
-  /^parentodo-ios\/project\.yml$/,
-  /^Makefile$/,
+  /^scripts\//i,
+  /^parentodo-ios\/scripts\//i,
+  /^functions\/tools\//i,
+  /^\.claude\//i,
+  /^\.agents\//i,
+  /(^|\/)(AGENTS|CLAUDE)\.md$/i,
+  /^README\.md$/i,
+  /^GLOSSARY\.md$/i,
+  /^\.github\//i,
+  /^docs\/(policies|adr|agents)\//i,
+  /(^|\/)package\.json$/i,
+  /(^|\/)package-lock\.json$/i,
+  /(^|\/)npm-shrinkwrap\.json$/i,
+  /(^|\/)yarn\.lock$/i,
+  /(^|\/)pnpm-lock\.yaml$/i,
+  /^parentodo-ios\/project\.yml$/i,
+  /^Makefile$/i,
 ];
 
 const COVERS = {

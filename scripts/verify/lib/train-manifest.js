@@ -42,12 +42,13 @@ const BASE_FILE = "parentodo-train-base";
 const REVIEW_FILE = "parentodo-train-review.json";
 
 // A train touching one of these changes the gate, tiers, base, hooks or trust set, so its tip review is interrogate.
+// The Macs' disks ignore case, so every name compares case-insensitively (issue #137).
 const TRUST_PATH = [
-  /^scripts\//, /^\.githooks\//, /^functions\/tools\//, /^parentodo-ios\/scripts\//,
-  /^\.claude\//, /^\.agents\//, /(^|\/)(AGENTS|CLAUDE)\.md$/, /^(README|GLOSSARY)\.md$/,
-  /^\.github\//, /^docs\/(policies|adr|agents)\//, /(^|\/)package(-lock)?\.json$/,
-  /(^|\/)(yarn\.lock|pnpm-lock\.yaml|npm-shrinkwrap\.json|Gemfile\.lock|Package\.resolved)$/,
-  /^parentodo-ios\/project\.yml$/, /^Makefile$/,
+  /^scripts\//i, /^\.githooks\//i, /^functions\/tools\//i, /^parentodo-ios\/scripts\//i,
+  /^\.claude\//i, /^\.agents\//i, /(^|\/)(AGENTS|CLAUDE)\.md$/i, /^(README|GLOSSARY)\.md$/i,
+  /^\.github\//i, /^docs\/(policies|adr|agents)\//i, /(^|\/)package(-lock)?\.json$/i,
+  /(^|\/)(yarn\.lock|pnpm-lock\.yaml|npm-shrinkwrap\.json|Gemfile\.lock|Package\.resolved)$/i,
+  /^parentodo-ios\/project\.yml$/i, /^Makefile$/i,
 ];
 const isTrustPath = (rel) => TRUST_PATH.some((re) => re.test(rel));
 
