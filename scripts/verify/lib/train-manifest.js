@@ -4,6 +4,7 @@
 // review. One function reads the repo and returns the object; the CLI modes below print the pieces train.sh needs,
 // so the shell never parses JSON with anything but this file.
 //   node lib/train-manifest.js --json
+//   node lib/train-manifest.js --base                         the train base D only
 //   node lib/train-manifest.js --status
 //   node lib/train-manifest.js --card [attestation json]
 //   node lib/train-manifest.js --recommendation [attestation json]   MERGE-READY or BLOCKED
@@ -15,7 +16,8 @@
 //   node lib/train-manifest.js --stamps                       the stamp refs of this train, one per line
 //   node lib/train-manifest.js --pr-number                    a gh JSON object on stdin -> the number, else 3
 //   node lib/train-manifest.js --pr-merged                    a gh JSON object on stdin -> the merge sha, else 3
-// It reads the repo from the working directory, never from its own path.
+// It reads the repo from the working directory, never from its own path. With --stdin, --card,
+// --recommendation, --issues and --stamps read a manifest that --json printed instead of reading the repo again.
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -28,7 +30,7 @@ process.env.GIT_NO_REPLACE_OBJECTS = "1";
 
 const gateStamp = require("./gate-stamp.js");
 const { changedPaths } = require("./changed-paths.js");
-const { approval, fullShaAncestor } = require("./train-receipt.js");
+const { approval, fullShaAncestor, repoMeta } = require("./train-receipt.js");
 const { cardId: sharedCardId, encodeReceipt } = require("../../autopilot/lib/verdict-card");
 const { COVERS } = require("../risk-tier.js");
 
@@ -103,7 +105,10 @@ function baseRef(cwd) {
 // The lane a merge commit lands, from `Issue: #n` (`train.sh add`) or the older `lane: <name> (<sha>)` form (issue #179).
 function laneMerge(cwd, commit) {
   if (parentShas(cwd, commit).length !== 2) return null;
-  const message = git(cwd, ["log", "-1", "--format=%B", commit]);
+  return laneId(git(cwd, ["log", "-1", "--format=%B", commit]));
+}
+
+function laneId(message) {
   const issue = message.match(/^Issue: #([0-9]+)$/m);
   if (issue) return { issue: Number(issue[1]), name: null };
   const lane = message.match(/^lane: (\S+) \(([0-9a-f]{7,40})\)$/m);
@@ -116,10 +121,9 @@ function isLaneMerge(cwd, commit) {
 }
 
 function gitDir(cwd) {
-  const result = run(cwd, "git", ["rev-parse", "--path-format=absolute", "--git-dir"]);
-  if (result.status !== 0) fail("cannot find the git dir", 2);
-  const out = result.stdout.trim();
-  return path.isAbsolute(out) ? out : path.resolve(cwd, out);
+  const meta = repoMeta(cwd);
+  if (!meta) fail("cannot find the git dir", 2);
+  return meta.gitDir;
 }
 
 function recordedBase(cwd) {
@@ -133,10 +137,10 @@ function recordedBase(cwd) {
 
 // D0 is the base recorded at `train.sh start`, so the manifest and every lane receipt judge one base (issue #173). A
 // train started before this record falls back to the merge base, and once landed walks back over its lane merges.
-function baseSha(cwd, branch) {
+function baseSha(cwd, branch, head) {
   const recorded = recordedBase(cwd);
   if (recorded) {
-    if (!fullShaAncestor(cwd, recorded, git(cwd, ["rev-parse", "HEAD"]))) {
+    if (!fullShaAncestor(cwd, recorded, head)) {
       fail("the recorded base " + recorded + " is not an ancestor of HEAD, so the base record is stale. Fix: rebuild the train from its base.", 2);
     }
     return recorded;
@@ -144,7 +148,6 @@ function baseSha(cwd, branch) {
   const result = run(cwd, "git", ["merge-base", branch, baseRef(cwd)]);
   if (result.status !== 0) fail("cannot find the merge base of " + branch + " and dev/build", 2);
   const mergeBase = result.stdout.trim();
-  const head = git(cwd, ["rev-parse", "HEAD"]);
   if (mergeBase !== head) return mergeBase;
   let commit = head;
   let base = mergeBase;
@@ -183,12 +186,14 @@ function requiredGate(cwd, base, head) {
 // A stamp counts only when its own recorded range reaches the admission base, the same test merge-gate.covered()
 // applies. A full, design or calendar record whose range starts above this train's base gated some other range.
 function stampRefs(cwd, tree, base) {
-  const refs = [];
-  for (const kind of STAMP_KINDS) {
-    const ref = "refs/gates/" + kind + "/" + tree + (BASED_KINDS.has(kind) ? "/" + base : "");
-    if (gateStamp.state(cwd, ref) === "stamp" && gateStamp.recordDeltaCovers(cwd, ref, base)) refs.push(ref);
+  const candidates = STAMP_KINDS.map((kind) => "refs/gates/" + kind + "/" + tree + (BASED_KINDS.has(kind) ? "/" + base : ""));
+  const objects = new Map();
+  const listed = git(cwd, ["for-each-ref", "--format=%(objectname) %(refname)", ...candidates], { allowFail: true }) || "";
+  for (const line of listed.split("\n").filter(Boolean)) {
+    const at = line.indexOf(" ");
+    objects.set(line.slice(at + 1), line.slice(0, at));
   }
-  return refs;
+  return candidates.filter((ref) => objects.has(ref) && gateStamp.state(cwd, ref, objects.get(ref)) === "stamp" && gateStamp.recordDeltaCovers(cwd, ref, base));
 }
 
 const kindOf = (ref) => ref.split("/")[2];
@@ -209,17 +214,19 @@ function parentShas(cwd, commit) {
 }
 
 function lanesOf(cwd, base, head) {
-  const result = run(cwd, "git", ["rev-list", "--first-parent", "--reverse", base + ".." + head]);
+  const result = run(cwd, "git", ["log", "-z", "--first-parent", "--reverse", "--format=%H %P%n%B", base + ".." + head]);
   if (result.status !== 0) fail("cannot list the train commits", 2);
   const lanes = [];
-  for (const commit of result.stdout.split("\n").filter(Boolean)) {
-    const id = laneMerge(cwd, commit);
+  for (const entry of result.stdout.split("\0").filter(Boolean)) {
+    const newline = entry.indexOf("\n");
+    const [commit, ...parents] = entry.slice(0, newline).trim().split(/\s+/);
+    const id = parents.length === 2 ? laneId(entry.slice(newline + 1).trim()) : null;
     if (!id) continue;
-    const receipt = approval(cwd, parentShas(cwd, commit)[1], base);
+    const receipt = approval(cwd, parents[1], base);
     lanes.push({
       issue: id.issue,
       name: id.name,
-      head: parentShas(cwd, commit)[1],
+      head: parents[1],
       merge: commit,
       receipt: receipt.ok ? { ...receipt.data, path: receipt.path } : null,
     });
@@ -262,8 +269,8 @@ function reviewSatisfied(requiredKind, recorded) {
 function buildManifest(cwd) {
   const branch = trainBranch(cwd);
   const id = branch.slice("integ/train-".length);
-  const base = baseSha(cwd, branch);
   const head = git(cwd, ["rev-parse", "HEAD"]);
+  const base = baseSha(cwd, branch, head);
   const tree = git(cwd, ["rev-parse", "HEAD^{tree}"]);
   const lanes = lanesOf(cwd, base, head);
   const required = requiredGate(cwd, base, head);
@@ -404,7 +411,15 @@ function attestationAt(file) {
 
 function main() {
   const cwd = process.cwd();
-  const [mode, ...rest] = process.argv.slice(2);
+  const [mode, ...args] = process.argv.slice(2);
+  const fromStdin = args.includes("--stdin");
+  const rest = args.filter((arg) => arg !== "--stdin");
+  const manifestOf = () => {
+    if (!fromStdin) return buildManifest(cwd);
+    const manifest = stdinJson();
+    if (!manifest || !manifest.base || !manifest.head || !manifest.gate || !Array.isArray(manifest.lanes)) fail("stdin holds no train manifest", 2);
+    return manifest;
+  };
   try {
     switch (mode) {
       case "--pr-number": {
@@ -433,7 +448,7 @@ function main() {
         return 0;
       }
       case "--stamps": {
-        const manifest = buildManifest(cwd);
+        const manifest = manifestOf();
         process.stdout.write(manifest.gate.stamps.join("\n"));
         return 0;
       }
@@ -447,7 +462,7 @@ function main() {
         return 0;
       }
       case "--issues": {
-        const manifest = buildManifest(cwd);
+        const manifest = manifestOf();
         process.stdout.write(manifest.lanes.filter((lane) => lane.issue != null).map((lane) => lane.issue).join("\n"));
         return 0;
       }
@@ -465,8 +480,8 @@ function main() {
         if (!mergedArg) fail("usage: --close <merged>", 2);
         const merged = resolveCommit(cwd, mergedArg);
         const branch = trainBranch(cwd);
-        const base = baseSha(cwd, branch);
         const branchTip = git(cwd, ["rev-parse", "refs/heads/" + branch]);
+        const base = baseSha(cwd, branch, branchTip);
         const parents = parentShas(cwd, merged);
         const trainTip = parents.length === 2 ? parents[1] : merged;
         if (trainTip !== branchTip) {
@@ -493,6 +508,11 @@ function main() {
         process.stdout.write(merged + "\n");
         return 0;
       }
+      case "--base": {
+        const branch = trainBranch(cwd);
+        process.stdout.write(baseSha(cwd, branch, git(cwd, ["rev-parse", "HEAD"])));
+        return 0;
+      }
       case "--json": {
         process.stdout.write(JSON.stringify(buildManifest(cwd)));
         return 0;
@@ -508,16 +528,16 @@ function main() {
           if (rest[i] === "--pr") { pr = rest[i + 1] || ""; i += 1; }
           else if (attestation === null) attestation = rest[i];
         }
-        process.stdout.write(card(buildManifest(cwd), attestationAt(attestation), pr));
+        process.stdout.write(card(manifestOf(), attestationAt(attestation), pr));
         return 0;
       }
       case "--recommendation": {
-        const manifest = buildManifest(cwd);
+        const manifest = manifestOf();
         process.stdout.write(readiness(manifest, attestationAt(rest[0])) ? "MERGE-READY" : "BLOCKED");
         return 0;
       }
       default:
-        fail("usage: train-manifest.js --json | --status | --card [attestation] | --recommendation [attestation] | --issues | --stamps | --check-lane <head> <base> | --covered <tree> <base> | --record-review <kind> <head> | --close <merged> | --pr-number | --pr-merged", 2);
+        fail("usage: train-manifest.js --json | --base | --status | --card [attestation] | --recommendation [attestation] | --issues | --stamps | --check-lane <head> <base> | --covered <tree> <base> | --record-review <kind> <head> | --close <merged> | --pr-number | --pr-merged", 2);
     }
     return 0;
   } catch (error) {

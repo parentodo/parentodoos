@@ -18,12 +18,20 @@ function git(cwd, args) {
   const result = run(cwd, "git", args);
   return result.status === 0 ? String(result.stdout).trim() : null;
 }
-function commonDir(cwd) {
-  const out = git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  return out ? (path.isAbsolute(out) ? out : path.resolve(cwd, out)) : null;
+// One git process reads the git dir, the common dir, the grafts path and the shallow flag. They do not change while
+// one train command runs, so every receipt check of the run reuses them.
+const metaByCwd = new Map();
+function repoMeta(cwd) {
+  if (!metaByCwd.has(cwd)) {
+    const out = git(cwd, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--git-path", "info/grafts", "--is-shallow-repository"]);
+    const [gitDir, commonDir, grafts, shallow] = out ? out.split("\n") : [];
+    metaByCwd.set(cwd, out ? { gitDir, commonDir, grafts, shallow: shallow === "true" } : null);
+  }
+  return metaByCwd.get(cwd);
 }
 function receiptsDir(cwd) {
-  return process.env.PARENTODO_REVIEW_RECEIPTS_DIR || path.join(commonDir(cwd), "parentodo-review-receipts");
+  const meta = repoMeta(cwd);
+  return process.env.PARENTODO_REVIEW_RECEIPTS_DIR || path.join(meta ? meta.commonDir : null, "parentodo-review-receipts");
 }
 function readReceipt(file) {
   try {
@@ -32,15 +40,20 @@ function readReceipt(file) {
     return null;
   }
 }
+// Full shas name fixed commits, so one run asks git about each pair once: the lane and tip receipts often share a base.
+const ancestry = new Map();
 function fullShaAncestor(cwd, ancestor, commit) {
   if (!/^[0-9a-f]{40}$/.test(ancestor || "") || !/^[0-9a-f]{40}$/.test(commit || "")) return false;
-  return run(cwd, "git", ["merge-base", "--is-ancestor", ancestor, commit]).status === 0;
+  const key = cwd + "\0" + ancestor + "\0" + commit;
+  if (!ancestry.has(key)) ancestry.set(key, run(cwd, "git", ["merge-base", "--is-ancestor", ancestor, commit]).status === 0);
+  return ancestry.get(key);
 }
 
 function ancestryTrusted(cwd) {
-  const grafts = git(cwd, ["rev-parse", "--path-format=absolute", "--git-path", "info/grafts"]);
-  if (grafts && fs.existsSync(grafts)) return "a grafts file at " + grafts + " rewrites commit parents, so no receipt ancestry can be trusted";
-  if (git(cwd, ["rev-parse", "--is-shallow-repository"]) === "true") return "this is a shallow clone, so no receipt ancestry can be trusted";
+  const meta = repoMeta(cwd);
+  if (!meta) return null;
+  if (meta.grafts && fs.existsSync(meta.grafts)) return "a grafts file at " + meta.grafts + " rewrites commit parents, so no receipt ancestry can be trusted";
+  if (meta.shallow) return "this is a shallow clone, so no receipt ancestry can be trusted";
   return null;
 }
 
@@ -115,4 +128,4 @@ function approval(cwd, sha, base) {
   return { ok: false, reason: "no receipt at " + sha + " (" + independentFile + " or " + selfFile + ")" };
 }
 
-module.exports = { approval, ancestryTrusted, fullShaAncestor };
+module.exports = { approval, ancestryTrusted, fullShaAncestor, repoMeta };
