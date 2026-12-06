@@ -1453,13 +1453,13 @@
     "from": "js: add refuses a lane that touches the gate row",
     "removed": true,
     "reason": "#200 (owner decision 2026-12-06): a train is a batch, so add no longer refuses a gate-row lane; train-tracks.test.js proves harness and app lanes ride one train and the gate plan follows the tracks.",
-    "commit": "0000000"
+    "commit": "4b5db0d5439891b77bf35c720e78e20d1aa3dadb"
   },
   {
     "file": "scripts/verify/train-trust.test.js",
     "from": "js: #169: a replace ref on the lane head does not let a scripts lane ride the train",
     "to": "js: #169: a replace ref on the lane head does not hide a scripts lane from the harness gate",
     "reason": "#200: a scripts lane now rides the train, so the #169 guard moves from the add refusal to the gate plan: a replace ref must not hide the lane from the harness gate.",
-    "commit": "0000000"
+    "commit": "5c9e2dceeb0cf41c30077a65d574737a02a2aa06"
   }
 ]
