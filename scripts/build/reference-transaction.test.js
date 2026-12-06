@@ -141,6 +141,49 @@ test("git fetch origin dev/build:dev/build from a lane checkout syncs dev/build,
   assert.equal(rev("origin/dev/build"), lane);
 });
 
+// git 2.50 writes each fetched ref in its own transaction, dev/build before origin/dev/build, so when the hook decides
+// on dev/build, origin/dev/build still names the commit of the last fetch.
+test("git fetch origin dev/build:dev/build syncs dev/build when origin/dev/build is a fetch behind", (t) => {
+  const { bare, rev, seed, result: lane } = armed(t, (fx) => {
+    fx.ok("remote", "add", "origin", path.join(fx.repo, "..", "origin.git"));
+    fx.ok("fetch", "-q", "origin");
+    const head = addLane(fx);
+    fx.ok("push", "-q", "fixture", "fix/lane:dev/build");
+    fx.ok("checkout", "-q", "fix/lane");
+    return head;
+  });
+  assert.equal(rev("origin/dev/build"), seed);
+  const fetched = bare("fetch", "origin", "dev/build:dev/build");
+  assert.equal(fetched.status, 0, output(fetched));
+  assert.equal(rev("dev/build"), lane);
+  assert.equal(rev("origin/dev/build"), lane);
+});
+
+test("a fetch refspec that writes another branch into dev/build is refused, from origin and from the clone itself", (t) => {
+  const { bare, rev, seed, result: lane } = armed(t, (fx) => {
+    const head = addLane(fx);
+    fx.ok("push", "-q", "fixture", "fix/lane");
+    fx.ok("remote", "add", "origin", path.join(fx.repo, "..", "origin.git"));
+    fx.ok("checkout", "-q", "fix/lane");
+    return head;
+  });
+  assertRefused(bare("fetch", "origin", "fix/lane:dev/build"), "dev/build", seed, lane);
+  assertRefused(bare("fetch", ".", "fix/lane:dev/build"), "dev/build", seed, lane);
+  assert.equal(rev("dev/build"), seed);
+});
+
+test("one git update-ref --stdin that moves dev/build and origin/dev/build to a lane is refused", (t) => {
+  const { tree, repo, rev, seed, result: lane } = armed(t, (fx) => {
+    fx.ok("remote", "add", "origin", path.join(fx.repo, "..", "origin.git"));
+    fx.ok("fetch", "-q", "origin");
+    return addLane(fx);
+  });
+  const input = `update refs/heads/dev/build ${lane}\nupdate refs/remotes/origin/dev/build ${lane}\n`;
+  const moved = spawnSync("git", ["update-ref", "--stdin"], { cwd: repo, encoding: "utf8", env: withoutMarker, input });
+  assertRefused(moved, "dev/build", seed, lane);
+  assert.deepEqual([rev("dev/build"), rev("origin/dev/build")], [seed, seed]);
+});
+
 test("git branch -f on a lane branch is not guarded", (t) => {
   const { bare, rev, seed } = armed(t, addLane);
   const moved = bare("branch", "-f", "fix/lane", seed);
