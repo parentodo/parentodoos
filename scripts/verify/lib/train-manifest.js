@@ -161,7 +161,8 @@ function baseSha(cwd, branch, head) {
 
 // The gates the base's tier tool asks of the range, as merge-gate.js's TRACK_PLANS reads them: the product gate for
 // track A, the harness gate for B, both for MIXED. The tool comes from the base commit, so a lane cannot lower its own
-// gate. null when the base has no tier tool.
+// gate. null, which no stamp covers, when the base has no tier tool, the tool gives no verdict, or it names a track
+// merge-gate.js refuses.
 function gatePlan(cwd, base, head) {
   const blob = run(cwd, "git", ["cat-file", "blob", base + ":scripts/verify/risk-tier.js"], { encoding: null });
   if (blob.status !== 0) return null;
@@ -170,14 +171,14 @@ function gatePlan(cwd, base, head) {
     const tool = path.join(dir, "risk-tier.js");
     fs.writeFileSync(tool, blob.stdout);
     const result = run(cwd, process.execPath, [tool, "--plan", base, head]);
-    if (result.status !== 0) return null;
+    if (result.status !== 0 || !/^TIER=T[0-3]\nTOKENS=/.test(result.stdout)) return null;
     let gate = null;
     let track = null;
     for (const line of String(result.stdout).split("\n")) {
       if (line.startsWith("GATE=")) gate = line.slice("GATE=".length).trim();
       else if (line.startsWith("TRACK=")) track = line.slice("TRACK=".length).trim();
     }
-    if (!gate) return null;
+    if (!gate || ![null, "A", "B", "MIXED"].includes(track)) return null;
     if (track === "B") return { track, required: ["harness"] };
     if (track === "MIXED") return { track, required: [gate, "harness"] };
     return { track: "A", required: [gate] };
@@ -211,7 +212,7 @@ function stampCovers(ref, gate, track) {
 }
 
 function covers(plan, stamps) {
-  if (plan === null) return stamps.length > 0;
+  if (plan === null) return false;
   return plan.required.every((gate) => stamps.some((ref) => stampCovers(ref, gate, plan.track)));
 }
 
@@ -469,7 +470,7 @@ function main() {
         const stamps = stampRefs(cwd, tree, base);
         const plan = gatePlan(cwd, base, head);
         if (!covers(plan, stamps)) {
-          process.stdout.write(plan ? plan.required.join("+") + " (track " + plan.track + ")" : "unknown (the base has no tier tool)");
+          process.stdout.write(plan ? plan.required.join("+") + " (track " + plan.track + ")" : "none (the base tier tool gives no plan, so no stamp gates this train)");
           return 1;
         }
         process.stdout.write(stamps.join("\n"));
