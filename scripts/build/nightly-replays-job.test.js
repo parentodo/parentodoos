@@ -315,3 +315,14 @@ test("a gate process that already exited (a fixture gate the suite finished) is 
   assert.match(field(r.latest)[3], /^harness-sweep PASS \d+s$/);
   assert.ok(r.ran("sweep.done"));
 });
+
+test("a gate that opens after a suite ended stops the night before the next suite starts", (t) => {
+  const r = job(t, {
+    gates: [1], gateOpensOn: (root) => path.join(root, "first.done"), env: { PARENTODO_NIGHTLY_WATCH_SECONDS: "5" },
+    suites: [["replays", 'touch "@ROOT@/first.done"'], ["harness-sweep", 'touch "@ROOT@/second.ran"']],
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest, / SKIPPED [0-9a-f]{40} \d+s gate started, so the nightly run was stopped before harness-sweep log=/);
+  assert.ok(!r.ran("second.ran"));
+  assert.deepEqual(r.issueCalls, []);
+});
