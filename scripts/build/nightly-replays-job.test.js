@@ -1,4 +1,5 @@
-// nightly-replays-job.sh: waits while a gate runs, stops its run when a gate starts, and writes one result line.
+// nightly-replays-job.sh: waits while a gate runs, runs each suite of the nightly table in turn on one pinned commit,
+// stops the running suite when a gate starts, opens an issue per red suite, and writes one result line.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -8,125 +9,238 @@ const test = require("node:test");
 const { sealedEnv } = require("./lib/test-env");
 
 const LINE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d (PASS|FAIL|SKIPPED) [0-9a-f]{40} \d+s .+ log=\S+$/;
+const PASS = "echo ran";
+const git = (repo, ...args) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8" }).trim();
 
 // gates: the exit codes the fake gate-running.sh returns, one per call; the last one repeats.
-// gateOpensOn: a file; once it exists the fake reports a running gate (exit 0), whatever gates says.
-// nightly: the body of the fake nightly-replays.sh.
-function job(t, { gates, gateOpensOn, nightly, env = {} }) {
+// gateOpensOn(root, repo): a file; once it exists the fake reports a running gate (exit 0), whatever gates says.
+// suites: [id, body] pairs, the fake suites in table order; a body may use @OUT@, @ROOT@ and @REPO@.
+// table: the text of the suite table, instead of one row per suite.
+// issueRc: the exit code of the fake issue command, which logs its arguments to <root>/issue.log.
+function job(t, { gates, gateOpensOn, suites, table, issueRc = 0, env = {}, ownTable = false }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nightly-job-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "repo");
   fs.mkdirSync(path.join(repo, "scripts", "build"), { recursive: true });
   for (const f of ["nightly-replays-job.sh", "build-paths.sh"]) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts", "build", f));
+  if (ownTable) fs.copyFileSync(path.join(__dirname, "nightly-suites.txt"), path.join(repo, "scripts", "build", "nightly-suites.txt"));
   execFileSync("git", ["init", "-q", "-b", "dev/build", repo]);
-  execFileSync("git", ["-C", repo, "add", "-A"]);
-  execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "first"]);
-  const sha = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "first");
+  const sha = git(repo, "rev-parse", "HEAD");
   const state = path.join(root, "gate-state");
   fs.writeFileSync(state, gates.join("\n") + "\n");
   const gate = path.join(root, "gate-running.sh");
   fs.writeFileSync(gate, [
     "#!/bin/bash",
     'f="' + state + '"',
-    ...(gateOpensOn ? ['[ ! -e "' + gateOpensOn(root) + '" ] || exit 0'] : []),
+    ...(gateOpensOn ? ['[ ! -e "' + gateOpensOn(root, repo) + '" ] || exit 0'] : []),
     'rc="$(sed -n 1p "$f")"',
     '[ "$(wc -l < "$f")" -le 1 ] || { tail -n +2 "$f" > "$f.n"; mv "$f.n" "$f"; }',
     'exit "$rc"', "",
   ].join("\n"), { mode: 0o755 });
   const out = path.join(root, "out");
   const latestDir = path.join(root, "lanes", "nightly-replays");
-  const fakeNightly = path.join(root, "nightly.sh");
-  fs.writeFileSync(fakeNightly, "#!/bin/bash\nset -e\n" + nightly.replace(/OUT/g, out) + "\n", { mode: 0o755 });
+  for (const [id, body] of suites) {
+    const command = ownTable ? { replays: "scripts/verify/nightly-replays.sh", "harness-sweep": "scripts/build/nightly-harness-sweep.sh" }[id] : "suites/" + id + ".sh";
+    fs.mkdirSync(path.dirname(path.join(repo, command)), { recursive: true });
+    fs.writeFileSync(path.join(repo, command), "#!/bin/bash\nset -e\n" + body.replace(/@OUT@/g, out).replace(/@ROOT@/g, root).replace(/@REPO@/g, repo) + "\n", { mode: 0o755 });
+  }
+  const tableFile = path.join(root, "suites.txt");
+  fs.writeFileSync(tableFile, table ?? suites.map(([id]) => `${id} suites/${id}.sh\n`).join(""));
+  const issue = path.join(root, "issue.sh");
+  fs.writeFileSync(issue, `#!/bin/bash\necho "$*" >> "${root}/issue.log"\nexit ${issueRc}\n`, { mode: 0o755 });
   const r = spawnSync("bash", [path.join(repo, "scripts", "build", "nightly-replays-job.sh")], {
     encoding: "utf8",
     env: sealedEnv({
-      PARENTODO_NIGHTLY_GATE_CMD: gate, PARENTODO_NIGHTLY_CMD: fakeNightly, PARENTODO_NIGHTLY_DIR: out,
+      PARENTODO_NIGHTLY_GATE_CMD: gate, PARENTODO_NIGHTLY_ISSUE_CMD: issue, PARENTODO_NIGHTLY_DIR: out,
+      ...(ownTable ? {} : { PARENTODO_NIGHTLY_SUITES: tableFile }),
       PARENTODO_NIGHTLY_LATEST_DIR: latestDir, PARENTODO_NIGHTLY_POLL_SECONDS: "0.1", PARENTODO_NIGHTLY_WATCH_SECONDS: "0.1",
       PARENTODO_NIGHTLY_MAX_WAIT_SECONDS: "60", ...env,
     }),
   });
-  const latestFile = path.join(latestDir, "latest.txt");
-  const latest = fs.existsSync(latestFile) ? fs.readFileSync(latestFile, "utf8") : null;
-  const verdictFile = path.join(latestDir, "last-verdict.txt");
-  const verdict = fs.existsSync(verdictFile) ? fs.readFileSync(verdictFile, "utf8") : null;
-  return { ...r, latest, verdict, sha, root, out };
+  const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null);
+  const issueLog = read(path.join(root, "issue.log"));
+  return {
+    ...r, sha, root, out, repo, issueCalls: issueLog === null ? [] : issueLog.trim().split("\n"),
+    latest: read(path.join(latestDir, "latest.txt")), verdict: read(path.join(latestDir, "last-verdict.txt")),
+    ran: (name) => fs.existsSync(path.join(root, name)),
+  };
 }
-const PASSING = 'mkdir -p OUT; touch "$0.ran"; echo "x PASS y 1s Replay runs passed: 3 run, 0 not run log=/tmp/n.log" > OUT/last-result.txt';
+const field = (line) => line.trim().match(/^\S+ (\S+) (\S+) (\S+) (.*) log=(\S+)$/).slice(1);
 
 test("PASS: waits through a gate, then runs, and writes the PASS line with the head", (t) => {
-  const r = job(t, { gates: [0, 0, 1], nightly: PASSING });
+  const r = job(t, { gates: [0, 0, 1], suites: [["replays", 'touch "@ROOT@/replays.ran"']] });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.latest.trim(), LINE);
-  const [, status, sha, , what] = r.latest.trim().match(/^\S+ (\S+) (\S+) (\S+) (.*) log=/);
+  const [status, sha, secs, what, log] = field(r.latest);
   assert.equal(status, "PASS");
   assert.equal(sha, r.sha);
-  assert.equal(what, "Replay runs passed: 3 run, 0 not run");
-  assert.ok(r.latest.trim().endsWith("log=/tmp/n.log"));
-  assert.ok(fs.existsSync(path.join(r.root, "nightly.sh.ran")));
+  assert.match(secs, /^\d+s$/);
+  assert.match(what, /^replays PASS \d+s$/);
+  assert.equal(log, r.out);
+  assert.ok(r.ran("replays.ran"));
+  assert.deepEqual(r.issueCalls, []);
+});
+
+test("the shipped table runs replays, then harness-sweep, when no table is named", (t) => {
+  const r = job(t, { gates: [1], ownTable: true, suites: [["replays", 'echo replays >> "@ROOT@/order"'], ["harness-sweep", 'echo harness-sweep >> "@ROOT@/order"']] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.readFileSync(path.join(r.root, "order"), "utf8"), "replays\nharness-sweep\n");
+  assert.match(field(r.latest)[3], /^replays PASS \d+s, harness-sweep PASS \d+s$/);
+});
+
+test("two suites both pass: one PASS line names both, in table order, and no issue is opened", (t) => {
+  const r = job(t, { gates: [1], suites: [["replays", "echo first"], ["harness-sweep", "echo second"]] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(field(r.latest)[3], /^replays PASS \d+s, harness-sweep PASS \d+s$/);
+  assert.deepEqual(r.issueCalls, []);
+  assert.equal(fs.readFileSync(path.join(r.out, "replays.log"), "utf8"), "first\n");
+  assert.equal(fs.readFileSync(path.join(r.out, "harness-sweep.log"), "utf8"), "second\n");
 });
 
 test("the line names the commit nightly-replays.sh tested, not the branch head at the end", (t) => {
-  const tested = "abcdef0123456789abcdef0123456789abcdef01";
-  const r = job(t, { gates: [1], nightly: PASSING.replace("x PASS y 1s", "x PASS " + tested + " 1s") });
+  const record = 'echo "$PARENTODO_NIGHTLY_BRANCH" > "@ROOT@/$(basename "$0").branch"';
+  const r = job(t, {
+    gates: [1],
+    suites: [["replays", record + '\ngit -C "@REPO@" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m moved'], ["harness-sweep", record]],
+  });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.latest.trim().split(" ")[2], tested);
+  for (const f of ["replays.sh.branch", "harness-sweep.sh.branch"]) assert.equal(fs.readFileSync(path.join(r.root, f), "utf8").trim(), r.sha);
+  assert.equal(field(r.latest)[1], r.sha);
+  assert.notEqual(git(r.repo, "rev-parse", "dev/build"), r.sha, "the branch did move");
 });
 
 test("exit 127 from gate-running.sh means unknown: it keeps waiting and never starts early", (t) => {
-  const r = job(t, { gates: [127, 127, 1], nightly: PASSING });
+  const r = job(t, { gates: [127, 127, 1], suites: [["replays", PASS]] });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.latest, / PASS /);
 });
 
 test("FAIL: a failing nightly gives a FAIL line and exit 1", (t) => {
-  const r = job(t, { gates: [1], nightly: 'mkdir -p OUT; echo "x FAIL y 1s local-build exit 65 log=/tmp/f.log" > OUT/last-result.txt; exit 1' });
+  const r = job(t, { gates: [1], suites: [["replays", "echo local-build exit 65; exit 1"]] });
   assert.equal(r.status, 1);
   assert.match(r.latest.trim(), LINE);
-  assert.match(r.latest.trim(), / FAIL [0-9a-f]{40} \d+s local-build exit 65 log=\/tmp\/f\.log$/);
+  const [status, sha, , what, log] = field(r.latest);
+  assert.equal(status, "FAIL");
+  assert.equal(sha, r.sha);
+  assert.match(what, /^replays FAIL \d+s$/);
+  assert.equal(log, path.join(r.out, "replays.log"));
+  assert.deepEqual(r.issueCalls, [`--suite replays --sha ${r.sha} --log ${path.join(r.out, "replays.log")}`]);
+  assert.match(r.verdict, / FAIL /);
+});
+
+test("the second suite red: the line names both suites and only that suite gets an issue", (t) => {
+  const r = job(t, { gates: [1], suites: [["replays", PASS], ["harness-sweep", "echo SCRIPT-TEST failed; exit 1"]] });
+  assert.equal(r.status, 1);
+  const [status, , , what, log] = field(r.latest);
+  assert.equal(status, "FAIL");
+  assert.match(what, /^replays PASS \d+s, harness-sweep FAIL \d+s$/);
+  assert.equal(log, path.join(r.out, "harness-sweep.log"));
+  assert.deepEqual(r.issueCalls, [`--suite harness-sweep --sha ${r.sha} --log ${path.join(r.out, "harness-sweep.log")}`]);
+});
+
+test("the first suite red does not stop the second: both run, each red one gets an issue, the line points at the first log", (t) => {
+  const r = job(t, { gates: [1], suites: [["replays", "exit 3"], ["harness-sweep", "exit 4"]] });
+  assert.equal(r.status, 1);
+  const [, , , what, log] = field(r.latest);
+  assert.match(what, /^replays FAIL \d+s, harness-sweep FAIL \d+s$/);
+  assert.equal(log, path.join(r.out, "replays.log"));
+  assert.equal(r.issueCalls.length, 2);
+  assert.ok(r.issueCalls[0].startsWith("--suite replays "));
+  assert.ok(r.issueCalls[1].startsWith("--suite harness-sweep "));
+});
+
+test("an issue command that fails is reported loudly and changes neither the verdict nor the exit code", (t) => {
+  const r = job(t, { gates: [1], issueRc: 3, suites: [["replays", "exit 1"]] });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /^NIGHTLY-ISSUE: .*replays.* \(exit 3\).* Fix: .+/m);
+  assert.match(r.latest, / FAIL .* replays FAIL \d+s log=/);
 });
 
 test("FAIL: a nightly that wrote no result still gives a FAIL line", (t) => {
-  const r = job(t, { gates: [1], nightly: "exit 2" });
+  const r = job(t, { gates: [1], suites: [["replays", "exit 2"]] });
   assert.equal(r.status, 1);
   assert.match(r.latest.trim(), LINE);
-  assert.match(r.latest, / FAIL .*nightly-replays exit 2/);
+  assert.match(r.latest, / FAIL .*replays FAIL/);
 });
 
 test("a gate that starts mid-run stops the run (process group) and gives SKIPPED, not FAIL", (t) => {
-  const r = job(t, { gates: [1, 1, 0], nightly: 'sleep 30; touch "$0.finished"' });
+  const r = job(t, { gates: [1], gateOpensOn: (root) => path.join(root, "second.armed"), suites: [["replays", PASS], ["harness-sweep", 'touch "@ROOT@/second.armed"; sleep 30; touch "@ROOT@/second.finished"']] });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.latest.trim(), LINE);
   assert.match(r.latest, / SKIPPED [0-9a-f]{40} \d+s gate started/);
-  const sleeping = spawnSync("pgrep", ["-f", r.root + "/nightly.sh"], { encoding: "utf8" });
-  assert.notEqual(sleeping.status, 0, "the nightly process is gone");
+  assert.deepEqual(r.issueCalls, []);
+  assert.ok(!r.ran("second.finished"));
+  const sleeping = spawnSync("pgrep", ["-f", r.repo + "/suites/harness-sweep.sh"], { encoding: "utf8" });
+  assert.notEqual(sleeping.status, 0, "the suite process is gone");
+});
+
+test("a gate that starts during the first suite runs no further suite and opens no issue", (t) => {
+  const r = job(t, { gates: [1], gateOpensOn: (root) => path.join(root, "first.armed"), suites: [["replays", 'touch "@ROOT@/first.armed"; sleep 30'], ["harness-sweep", 'touch "@ROOT@/second.ran"']] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest, / SKIPPED /);
+  assert.ok(!r.ran("second.ran"));
+  assert.deepEqual(r.issueCalls, []);
 });
 
 test("a gate that lasts the whole wait gives SKIPPED", (t) => {
-  const r = job(t, { gates: [0], nightly: PASSING, env: { PARENTODO_NIGHTLY_MAX_WAIT_SECONDS: "1" } });
+  const r = job(t, { gates: [0], suites: [["replays", 'touch "@ROOT@/replays.ran"']], env: { PARENTODO_NIGHTLY_MAX_WAIT_SECONDS: "1" } });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.latest.trim(), LINE);
   assert.match(r.latest, / SKIPPED /);
-  assert.ok(!fs.existsSync(path.join(r.root, "nightly.sh.ran")), "the nightly never started");
+  assert.ok(!r.ran("replays.ran"), "no suite started");
 });
 
 test("last-verdict.txt holds only PASS and FAIL: a SKIPPED night leaves it alone", (t) => {
-  const fail = job(t, { gates: [1], nightly: "exit 2" });
+  const fail = job(t, { gates: [1], suites: [["replays", "exit 2"]] });
   assert.match(fail.verdict, / FAIL /);
   assert.equal(fail.verdict, fail.latest);
-  const pass = job(t, { gates: [1], nightly: PASSING });
+  const pass = job(t, { gates: [1], suites: [["replays", PASS]] });
   assert.match(pass.verdict, / PASS /);
-  const skipped = job(t, { gates: [0], nightly: PASSING, env: { PARENTODO_NIGHTLY_MAX_WAIT_SECONDS: "1" } });
+  const skipped = job(t, { gates: [0], suites: [["replays", PASS]], env: { PARENTODO_NIGHTLY_MAX_WAIT_SECONDS: "1" } });
   assert.match(skipped.latest, / SKIPPED /);
   assert.equal(skipped.verdict, null, "a skipped night is no verdict");
 });
 
 test("a gate that starts mid-run gives the build its grace: TERM, wait for the whole group, then KILL", (t) => {
-  // The leader (nightly-replays.sh) has only an EXIT trap and ends at once on TERM; its child cleans up for 2 s.
+  // The leader (a suite script) has only an EXIT trap and ends at once on TERM; its child cleans up for 2 s.
   // The gate starts only once both traps are set: a TERM before that would kill a process that never armed them.
-  const nightly = 'trap \'touch "$0.leader-exit"\' EXIT\nbash -c \'trap "sleep 2; touch \\"$1\\"; exit 0" TERM; touch "$2"; while :; do sleep 0.2; done\' child "$0.cleaned" "$0.armed"';
-  const r = job(t, { gates: [1], gateOpensOn: (root) => path.join(root, "nightly.sh.armed"), nightly, env: { PARENTODO_NIGHTLY_KILL_GRACE_SECONDS: "20" } });
+  const suite = 'trap \'touch "@ROOT@/leader-exit"\' EXIT\nbash -c \'trap "sleep 2; touch \\"$1\\"; exit 0" TERM; touch "$2"; while :; do sleep 0.2; done\' child "@ROOT@/cleaned" "@ROOT@/armed"';
+  const r = job(t, { gates: [1], gateOpensOn: (root) => path.join(root, "armed"), suites: [["replays", suite]], env: { PARENTODO_NIGHTLY_KILL_GRACE_SECONDS: "20" } });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.latest, / SKIPPED .*gate started/);
-  assert.ok(fs.existsSync(path.join(r.root, "nightly.sh.leader-exit")));
-  assert.ok(fs.existsSync(path.join(r.root, "nightly.sh.cleaned")), "the child's TERM cleanup ran before the KILL");
+  assert.ok(r.ran("leader-exit"));
+  assert.ok(r.ran("cleaned"), "the child's TERM cleanup ran before the KILL");
+});
+
+const BAD_TABLES = {
+  "a row with no command": "replays\n",
+  "an id with capitals": "Replays suites/Replays.sh\n",
+  "an id with an underscore": "harness_sweep suites/x.sh\n",
+  "a row with a third field": "replays suites/replays.sh extra\n",
+  "the same id twice": "replays suites/replays.sh\nreplays suites/replays.sh\n",
+  "no row at all": "# only a comment\n\n",
+};
+for (const [name, table] of Object.entries(BAD_TABLES)) {
+  test(`a malformed table (${name}) fails the job and runs nothing`, (t) => {
+    const r = job(t, { gates: [1], table, suites: [["replays", 'touch "@ROOT@/replays.ran"']] });
+    assert.equal(r.status, 1);
+    assert.match(r.latest.trim(), LINE);
+    assert.match(r.latest, / FAIL [0-9a-f]{40} \d+s nightly suites table .*suites\.txt/);
+    assert.ok(!r.ran("replays.ran"));
+    assert.deepEqual(r.issueCalls, []);
+  });
+}
+
+test("a missing table fails the job", (t) => {
+  const r = job(t, { gates: [1], suites: [], env: { PARENTODO_NIGHTLY_SUITES: "/nonexistent/suites.txt" } });
+  assert.equal(r.status, 1);
+  assert.match(r.latest, / FAIL .*nightly suites table \/nonexistent\/suites\.txt/);
+});
+
+test("comments and blank lines in the table are skipped", (t) => {
+  const r = job(t, { gates: [1], table: "# the nightly suites\n\nreplays suites/replays.sh\n   \n# end\n", suites: [["replays", PASS]] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(field(r.latest)[3], /^replays PASS \d+s$/);
 });
