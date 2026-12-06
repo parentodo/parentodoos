@@ -35,7 +35,7 @@ LATEST_DIR="${PARENTODO_NIGHTLY_LATEST_DIR:-$(build_scratch_root Work/lanes/nigh
 OUT_DIR="${PARENTODO_NIGHTLY_DIR:-$(build_scratch_root Work/nightly-replays "$HOME/parentodo-nightly-replays")}"
 STARTED=$(date +%s)
 pid=""
-completed=false; trap 'exit_status=$?; [ -z "$pid" ] || kill -TERM -- "-$pid" 2>/dev/null || true; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
+completed=false; trap 'exit_status=$?; [ -z "$pid" ] || stop_suite; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 
 SHA=""
 # record <PASS|FAIL|SKIPPED> <what> <log>: write latest.txt (atomically) and history.txt. The commit is the pinned one;
@@ -72,6 +72,19 @@ suite_groups() {
 # groups_alive <pgid...>: true while a process of any of the groups lives; a zombie (the reaped-later leader) does not count.
 groups_alive() {
   ps -axo pgid=,stat= | awk -v list="$*" 'BEGIN { split(list, g, " "); for (i in g) want[g[i]] = 1 } ($1 in want) && $2 !~ /^Z/ { found = 1 } END { exit !found }'  # early-exit-ok: awk exits in END, after it read all of ps
+}
+
+# stop_suite: the running suite and every process group under it end. TERM every group, give them the grace (nightly-replays.sh
+# ends at once on TERM, while local-build.sh and buildslot still run their EXIT traps: slot, simulator and emulator
+# release), then KILL what is left. The EXIT trap calls it too, so a TERM to the job orphans nothing.
+stop_suite() {
+  local groups g
+  groups="$({ echo "$pid"; suite_groups; } | awk '!seen[$0]++')"  # early-exit-ok: awk reads all input
+  for g in $groups; do kill -TERM -- "-$g" 2>/dev/null || true; done
+  for _ in $(seq 1 $((GRACE * 10))); do groups_alive $groups || break; sleep 0.1; done
+  for g in $groups; do kill -KILL -- "-$g" 2>/dev/null || true; done
+  wait "$pid" 2>/dev/null || true
+  pid=""
 }
 
 # in_suite <pid>: true when the process descends from the running suite. The harness sweep's script tests start fixture
@@ -172,14 +185,7 @@ for i in "${!ids[@]}"; do
     rc=0
     gate_code || rc=$?
     if [ "$rc" -ne 1 ] && kill -0 "$pid" 2>/dev/null; then
-      groups="$(suite_groups)"
-      for g in $groups; do kill -TERM -- "-$g" 2>/dev/null || true; done
-      # The grace is for every group: nightly-replays.sh ends at once on TERM, while local-build.sh and buildslot still
-      # run their EXIT traps (slot, simulator and emulator release). KILL only what is left after it.
-      for _ in $(seq 1 $((GRACE * 10))); do groups_alive $groups || break; sleep 0.1; done
-      for g in $groups; do kill -KILL -- "-$g" 2>/dev/null || true; done
-      wait "$pid" 2>/dev/null || true
-      pid=""
+      stop_suite
       gate_stop "$id" during
     fi
   done
