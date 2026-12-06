@@ -45,9 +45,9 @@ function requireClosure(entries) {
 const copies = (names) => Object.fromEntries(names.map((name) => ["scripts/verify/" + name, path.join(__dirname, name)]));
 const fromScriptsRoot = (files) => Object.fromEntries(files.map((file) => ["scripts/" + file, path.join(scriptsRoot, file)]));
 const LISTS = [
-  // lane() copies clean-env.js beside the list because gate-runner.js loads it, and writes its own diff-risk.js to
+  // lane() copies clean-env.js and m4-simulator.js beside the list because gate-runner.js loads them, and writes its own diff-risk.js to
   // control the gate rows.
-  { name: "run-merge-gate.fixture.js SCRIPTS", files: copies(SCRIPTS), beside: ["scripts/build/lib/clean-env.js", "scripts/verify/diff-risk.js"] },
+  { name: "run-merge-gate.fixture.js SCRIPTS", files: copies(SCRIPTS), beside: ["scripts/build/lib/clean-env.js", "scripts/build/lib/m4-simulator.js", "scripts/verify/diff-risk.js"] },
   { name: "merge-gate.fixture.js GATE", files: GATE, beside: [] },
   { name: "lib/merge-gate-harness.js GATE", files: HARNESS_GATE, beside: [] },
   { name: "land-ff.fixture.js TOOLS", files: TOOLS, beside: [] },
