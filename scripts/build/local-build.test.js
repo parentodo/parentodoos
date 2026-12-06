@@ -1898,6 +1898,24 @@ test("the exit stop leaves the emulators it started to cleanup_emulators", async
 });
 
 
+// macOS /bin/bash 3.2 under set -e enters the EXIT trap with $? = 0 after a set -u death, and the trap's status becomes
+// the exit status, so a run that died midway exited 0 (#139).
+test("an unbound variable midway fails the run under macOS /bin/bash 3.2", async (t) => {
+  const fixture = makeFixture(t);
+  fs.writeFileSync(path.join(fixture.root, "scripts", "dev", "emulator-lib.sh"), [
+    'start_or_reuse_emulators() { echo "$PARENTODO_NEVER_SET"; }',
+    "cleanup_emulators() { :; }",
+    "emulators_running() { return 1; }",
+    "emulator_probe() { return 0; }",
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, { bash: "/bin/bash", args: ["--skip-preflight", "--phase", "integration"] });
+  const output = result.stdout + result.stderr;
+  assert.match(output, /PARENTODO_NEVER_SET: unbound variable/, "the run died on the unbound variable");
+  assert.notEqual(result.status, 0, output);
+  assert.doesNotMatch(output, /Done\./, output);
+});
+
 test("a TERM while the emulators start stops the emulator suite the run spawned", async (t) => {
   const fixture = makeFixture(t);
   const emulatorLog = path.join(fixture.root, "emulator.log");
