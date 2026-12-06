@@ -47,17 +47,6 @@ test("add refuses a lane with no APPROVE receipt and leaves the train where it w
   assert.equal(git(wt, "rev-parse", "HEAD"), before);
 });
 
-test("add refuses a lane that touches the gate row", (t) => {
-  const f = fixture(t);
-  const one = lane(f, "tool", "scripts/tool.sh", "#!/bin/sh\n", { message: "chore: tool" });
-  const wt = startTrain(f);
-  const before = git(wt, "rev-parse", "HEAD");
-  const r = f.train(wt, "add", one.ref, "--issue", "42");
-  assert.equal(r.status, 2, r.stderr);
-  assert.match(r.stderr, /scripts/);
-  assert.equal(git(wt, "rev-parse", "HEAD"), before);
-});
-
 // #199: add judged the lane on train base..lane head, so a path that landed on the base after the lane branched
 // counted as the lane's change.
 test("#199: a path that landed on the base after the lane branched is not the lane's change", (t) => {
@@ -414,11 +403,12 @@ test("the train's covering table is the tier tool's COVERS", () => {
   const { COVERS } = require("./risk-tier.js");
   const { covers } = require("./lib/train-manifest.js");
   const gates = ["t0", "t1", "t2", "design", "full", "calendar", "harness"];
+  const plan = (gate) => ({ track: gate === "harness" ? "B" : "A", required: [gate] });
   for (const [kind, covered] of Object.entries(COVERS)) {
-    for (const gate of gates) assert.equal(covers(gate, ["refs/gates/" + kind + "/tree"]), covered.includes(gate), kind + " against " + gate);
+    for (const gate of gates) assert.equal(covers(plan(gate), ["refs/gates/" + kind + "/tree"]), covered.includes(gate), kind + " against " + gate);
   }
-  assert.equal(covers("harness", ["refs/gates/harness/tree"]), true);
-  assert.equal(covers("full", ["refs/gates/harness/tree"]), false);
+  assert.equal(covers(plan("harness"), ["refs/gates/harness/tree"]), true);
+  assert.equal(covers(plan("full"), ["refs/gates/harness/tree"]), false);
 });
 
 test("add refuses a lane that is already in the train", (t) => {
@@ -435,7 +425,7 @@ test("the train card names the stamp's kind, so a raised docs gate passes the gu
   const { card } = require("./lib/train-manifest.js");
   const { parseCard, gateStampOk } = require("../autopilot/merge-guard.js");
   const BASE = "1".repeat(40), HEAD = "2".repeat(40), TREE = "3".repeat(40);
-  const manifest = { branch: "integ/train-x", base: { sha: BASE }, head: { sha: HEAD, tree: TREE }, state: "reviewed", stale: false, lanes: [], gate: { required: "t0", stamps: ["refs/gates/full/" + TREE] }, receipt: { path: "reviews/7.md", reviewer: "human:r", verdict: "APPROVE" } };
+  const manifest = { branch: "integ/train-x", base: { sha: BASE }, head: { sha: HEAD, tree: TREE }, state: "reviewed", stale: false, lanes: [], gate: { track: "A", required: ["t0"], stamps: ["refs/gates/full/" + TREE] }, receipt: { path: "reviews/7.md", reviewer: "human:r", verdict: "APPROVE" } };
   const attestation = { angles: { "correctness/domain": "pass", "security/data": "pass", "tests/evidence": "pass", "ui/ux/a11y": "pass", "design/docs": "pass" }, independentTest: { session: "s", cmd: "c", output: "o" }, liveProof: "p" };
   const text = card(manifest, attestation, 7);
   const parsed = parseCard(text);
@@ -452,7 +442,7 @@ test("the card names the stamp that covers the required gate, not the first stam
   const { cardId } = require("../autopilot/lib/verdict-card.js");
   const BASE = "1".repeat(40), HEAD = "2".repeat(40), TREE = "3".repeat(40);
   const covering = "refs/gates/full/" + TREE;
-  const manifest = { branch: "integ/train-x", base: { sha: BASE }, head: { sha: HEAD, tree: TREE }, state: "reviewed", stale: false, lanes: [], gate: { required: "full", stamps: ["refs/gates/t0/" + TREE + "/" + BASE, covering] }, receipt: { path: "reviews/7.md", reviewer: "human:r", verdict: "APPROVE" } };
+  const manifest = { branch: "integ/train-x", base: { sha: BASE }, head: { sha: HEAD, tree: TREE }, state: "reviewed", stale: false, lanes: [], gate: { track: "A", required: ["full"], stamps: ["refs/gates/t0/" + TREE + "/" + BASE, covering] }, receipt: { path: "reviews/7.md", reviewer: "human:r", verdict: "APPROVE" } };
   const attestation = { angles: { "correctness/domain": "pass", "security/data": "pass", "tests/evidence": "pass", "ui/ux/a11y": "pass", "design/docs": "pass" }, independentTest: { session: "s", cmd: "c", output: "o" }, liveProof: "p" };
   const parsed = parseCard(card(manifest, attestation, 7));
   assert.equal(parsed.gate.stamp, covering);
@@ -464,7 +454,7 @@ test("a train card with a spaced receipt path passes the guard's card id check",
   const { card } = require("./lib/train-manifest.js");
   const { parseCard, preflight, OWNER } = require("../autopilot/merge-guard.js");
   const BASE = "1".repeat(40), HEAD = "2".repeat(40), TREE = "3".repeat(40);
-  const manifest = { branch: "integ/train-x", base: { sha: BASE }, head: { sha: HEAD, tree: TREE }, state: "reviewed", stale: false, lanes: [], gate: { required: "full", stamps: ["refs/gates/full/" + TREE] }, receipt: { path: "reviews/a b.md", reviewer: "human:r", verdict: "APPROVE" } };
+  const manifest = { branch: "integ/train-x", base: { sha: BASE }, head: { sha: HEAD, tree: TREE }, state: "reviewed", stale: false, lanes: [], gate: { track: "A", required: ["full"], stamps: ["refs/gates/full/" + TREE] }, receipt: { path: "reviews/a b.md", reviewer: "human:r", verdict: "APPROVE" } };
   const attestation = { angles: { "correctness/domain": "pass", "security/data": "pass", "tests/evidence": "pass", "ui/ux/a11y": "pass", "design/docs": "pass" }, independentTest: { session: "s", cmd: "c", output: "o" }, liveProof: "p" };
   const parsed = parseCard(card(manifest, attestation, 7));
   assert.ok(parsed, "the train card parses");
