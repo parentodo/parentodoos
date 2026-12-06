@@ -299,7 +299,7 @@ const CLASS_TABLE = [
   // git archive, which makes every base copy, follows .gitattributes.
   classRow("harness", /^scripts\/(verify|review|build|autopilot)\/|^scripts\/[^/]+$|^\.gitattributes$|^\.gitmodules$/),
   classRow("app", /^(parentodo-ios|parentodo-web|functions|tokens)\/|^firebase[^/]*\.json$|^firestore\.[^/]+$|^storage\.rules$|^\.firebaserc$/),
-  // One agent tool folder of the design's list is missing: check 55 (TOOL_WORDS) refuses its name in scripts/.
+  // The design also lists one agent tool folder here; check 55 (TOOL_WORDS) refuses its name in scripts/, so it is unknown.
   classRow("none", /^(docs|designs|\.agents|\.claude|\.github|\.vscode|\.serena)\/|^\.ouroboros|^\.gitignore$|^\.mcp\.json$/),
   classRow("unknown", () => true),
 ];
