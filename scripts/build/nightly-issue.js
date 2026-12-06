@@ -6,7 +6,8 @@
 // opened (labels nightly-red and needs-triage). plan() decides, gh() is the only part that touches GitHub.
 //   PARENTODO_GH                  the gh command (gh)
 //   PARENTODO_NIGHTLY_ISSUE_REPO  owner/name (parentodo/parentodoos)
-// Exit: 0 done, 1 gh failed (one NIGHTLY-ISSUE line on stderr), 2 usage.
+//   PARENTODO_GH_TIMEOUT_MS       the limit of each gh call (120000)
+// Exit: 0 done, 1 gh failed, timed out or listed something that is not a JSON list (one NIGHTLY-ISSUE line on stderr), 2 usage.
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -15,6 +16,7 @@ const { spawnSync } = require("node:child_process");
 const LABEL = "nightly-red";
 const TRIAGE_LABEL = "needs-triage";
 const TAIL_LINES = 80;
+const GH_TIMEOUT_MS = 120000;
 const USAGE = "usage: nightly-issue.js --suite <id> --sha <sha> --log <file>";
 
 const titleOf = (suite) => `nightly red: ${suite}`;
@@ -70,18 +72,25 @@ function main(argv, env) {
 
   const gh = env.PARENTODO_GH || "gh";
   const repo = env.PARENTODO_NIGHTLY_ISSUE_REPO || "parentodo/parentodoos";
+  const timeout = Number(env.PARENTODO_GH_TIMEOUT_MS) || GH_TIMEOUT_MS;
+  const ghFailed = (ghArgs, why) => new GhFailed(`NIGHTLY-ISSUE: gh ${ghArgs.slice(0, 2).join(" ")} ${why} at scripts/build/nightly-issue.js. Fix: run gh auth status, then run the command again by hand: node scripts/build/nightly-issue.js --suite ${args.suite} --sha ${args.sha} --log ${args.log}`);
   const run = (...ghArgs) => {
-    const r = spawnSync(gh, ghArgs, { encoding: "utf8" });
-    if (r.status !== 0) {
-      const why = r.error ? r.error.message : `exit ${r.status}: ${(r.stderr || "").trim().split("\n")[0]}`;
-      throw new GhFailed(`NIGHTLY-ISSUE: gh ${ghArgs.slice(0, 2).join(" ")} failed (${why}) at scripts/build/nightly-issue.js. Fix: run gh auth status, then run the command again by hand: node scripts/build/nightly-issue.js --suite ${args.suite} --sha ${args.sha} --log ${args.log}`);
-    }
+    const r = spawnSync(gh, ghArgs, { encoding: "utf8", timeout });
+    if (r.status !== 0) throw ghFailed(ghArgs, `failed (${r.error ? r.error.message : `exit ${r.status}: ${(r.stderr || "").trim().split("\n")[0]}`})`);
     return r.stdout;
+  };
+  const listOpen = () => {
+    const listArgs = ["issue", "list", "--repo", repo, "--state", "open", "--label", LABEL, "--json", "number,title", "--limit", "100"];
+    const text = run(...listArgs);
+    let open;
+    try { open = JSON.parse(text); } catch {}
+    if (!Array.isArray(open)) throw ghFailed(listArgs, `printed output that is not a JSON list (${JSON.stringify(text.slice(0, 60))})`);
+    return open;
   };
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nightly-issue-"));
   try {
-    const open = JSON.parse(run("issue", "list", "--repo", repo, "--state", "open", "--label", LABEL, "--json", "number,title", "--limit", "100"));
+    const open = listOpen();
     const p = plan(open, { suite: args.suite, sha: args.sha, log: args.log, tail: tailOf(args.log), host: os.hostname(), date: new Date().toISOString() });
     const bodyFile = path.join(dir, "body.md");
     fs.writeFileSync(bodyFile, p.body);
