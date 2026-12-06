@@ -305,8 +305,11 @@ function jsScan(text, moved = false) {
 const quoteArg = (arg) => (/\s/.test(arg) ? "'" + arg + "'" : arg);
 
 function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
-  const LITERAL = /(?<!(?:\$HOME|\.claude)\/)((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-])(?![\w\/-])/g;
+  const LITERAL = /(?<!(?:\$HOME|\.claude)\/)((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-])\/?(?![\w\/-])/g;
   const RELATIVE = /(?:\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$SCRIPT_DIR|\$\{SCRIPT_DIR\})\/([A-Za-z0-9_.\/-]*[A-Za-z0-9_-])/g;
+  // path.join(__dirname, "..", "tools", "x.js") and path.resolve(root, "scripts/tools") name a file as plainly as one
+  // literal does, so the text scan reads the literal segments of such a call as one path.
+  const JOINED = /\bpath\.(?:posix\.)?(?:join|resolve)\(\s*(__dirname|[A-Za-z_$][\w$]*|"[^"\\\n]*"|'[^'\\\n]*')((?:\s*,\s*(?:"[^"\\\n]*"|'[^'\\\n]*'))*)\s*,?\s*\)/g;
   const tracked = spawnSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8", env, maxBuffer: 256 * 1024 * 1024 }).stdout.split("\0").filter(Boolean);
   const trackedSet = new Set(tracked);
   const matching = (pattern) => {
@@ -353,6 +356,13 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     const namers = new Map([[seed, new Set()]]);
     const runs = new Set();
     const queue = [seed];
+    // A scripts/tools folder named whole (a cd target, a PYTHONPATH entry) reaches every runnable file under it. Only
+    // there: HARNESS takes no scripts/tools file by its folder, while other folders a check names are the base of the
+    // files it names, which the walk reads site by site.
+    const nameText = (rel, by) => {
+      const files = runnable(rel) ? [rel] : /^scripts\/tools(?:\/|$)/.test(rel) ? tracked.filter((t) => t.startsWith(rel + "/") && runnable(t)) : [];
+      for (const f of files) name(f, by);
+    };
     const name = (rel, by, run) => {
       if (!namers.has(rel)) { namers.set(rel, new Set()); from.set(rel, by); }
       namers.get(rel).add(by);
@@ -464,8 +474,15 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
       walkedAs.set(file, movedFiles.has(file));
       const scan = js ? jsScan(text, movedFiles.has(file)) : shellScan(text, movedFiles.has(file));
       const words = js ? jsCode(text, true) : scan.words.join("\n");
-      for (const m of words.matchAll(LITERAL)) if (runnable(m[1]) && !/node_modules|\.test\.js$/.test(m[1])) name(m[1], file + "#text");
-      if (!js) for (const m of words.matchAll(RELATIVE)) if (runnable(relative(file, m[1]))) name(relative(file, m[1]), file + "#text");
+      const literals = [...words.matchAll(LITERAL)].map((m) => m[1]);
+      if (js) for (const [, first, rest] of words.matchAll(JOINED)) {
+        const segments = [first, ...(rest.match(/"[^"]*"|'[^']*'/g) || [])].map((a) => (/^["']/.test(a) ? a.slice(1, -1) : null));
+        const joined = first === "__dirname" ? path.posix.join(path.posix.dirname(file), ...segments.slice(1)) : segments.filter((a) => a !== null).join("/");
+        if (first === "__dirname" && !joined.startsWith("..")) literals.push(joined);
+        else for (const m of path.posix.normalize(joined).matchAll(LITERAL)) literals.push(m[1]);
+      }
+      for (const rel of literals) if (!/node_modules|\.test\.js$/.test(rel)) nameText(rel, file + "#text");
+      if (!js) for (const m of words.matchAll(RELATIVE)) nameText(relative(file, m[1]), file + "#text");
       if (scan.defines) scan.defines.forEach((d) => defsOf(file).add(d));
       if (scan.leaves) leaving.add(file);
       for (const site of scan.sites) judge(file, site, js, text);
