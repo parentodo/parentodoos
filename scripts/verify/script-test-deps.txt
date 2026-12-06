@@ -10056,6 +10056,16 @@ scripts/verify/functions-test-deps.test.js	scripts/verify/functions-test-deps.te
 scripts/verify/functions-test-deps.test.js	scripts/verify/functions-test-deps.txt
 scripts/verify/functions-test-deps.test.js	scripts/verify/functions-test-trace.js
 scripts/verify/functions-test-deps.test.js	scripts/verify/lib/changed-paths.js
+scripts/verify/functions-tests-exit-trap.test.js	scripts/build/build-paths.sh
+scripts/verify/functions-tests-exit-trap.test.js	scripts/build/lib/functions-deps.sh
+scripts/verify/functions-tests-exit-trap.test.js	scripts/build/lib/proc-start.sh
+scripts/verify/functions-tests-exit-trap.test.js	scripts/build/lib/test-env
+scripts/verify/functions-tests-exit-trap.test.js	scripts/build/lib/test-env.js
+scripts/verify/functions-tests-exit-trap.test.js	scripts/verify/checks.d/50-functions-tests.sh
+scripts/verify/functions-tests-exit-trap.test.js	scripts/verify/functions-tests-exit-trap.test.js
+scripts/verify/functions-tests-exit-trap.test.js	scripts/verify/lib/changed-paths.js
+scripts/verify/functions-tests-exit-trap.test.js	scripts/verify/lib/select.js
+scripts/verify/functions-tests-exit-trap.test.js	scripts/verify/lib/select.sh
 scripts/verify/gate-coverage.test.js	*
 scripts/verify/gate-coverage.test.js	.agents/skills/formal-scheduler/check.sh
 scripts/verify/gate-coverage.test.js	functions/tools/js-tokens

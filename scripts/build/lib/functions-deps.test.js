@@ -168,6 +168,15 @@ test("a grave left under this run's pid does not stop the takeover of a dead loc
   assert.deepEqual(fs.readdirSync(path.dirname(box.lock)), [], "a lock, reap or grave entry was left behind");
 });
 
+test("taking the turn keeps the caller's EXIT trap", { timeout: 600000 }, (t) => {
+  const box = sandbox(t);
+  const run = spawnSync("bash", ["-c", 'source "$LIB"; trap "echo caller" EXIT; functions_install_turn "$LOCK" || exit; trap -p EXIT; functions_install_turn_end "$LOCK"'],
+    { env: sealedEnv({ PATH: process.env.PATH, LIB: box.lib, LOCK: box.lock }), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, "trap -- 'echo caller' EXIT\ncaller\n");
+  assert.deepEqual(fs.readdirSync(path.dirname(box.lock)), [], "a lock, reap or grave entry was left behind");
+});
+
 // A lock whose pid a new process took looks alive to kill -0; its start time tells it apart.
 test("a lock whose pid now names another process is taken over, not waited for", { timeout: 600000 }, async (t) => {
   const box = sandbox(t);
