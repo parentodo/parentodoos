@@ -289,3 +289,18 @@ test("a gate that starts mid-run also stops a process the suite moved to a group
   for (let i = 0; i < 20 && alive(); i++) spawnSync("sleep", ["0.1"]);
   assert.ok(!alive(), "the process in its own group is gone");
 });
+
+test("a red suite stays FAIL when a gate stops a later suite: the line names both, the log is the red one, one issue", (t) => {
+  const r = job(t, {
+    gates: [1], gateOpensOn: (root) => path.join(root, "second.armed"),
+    suites: [["replays", "exit 1"], ["harness-sweep", 'touch "@ROOT@/second.armed"; sleep 30']],
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.latest.trim(), LINE);
+  const [status, , , what, log] = field(r.latest);
+  assert.equal(status, "FAIL");
+  assert.match(what, /^replays FAIL \d+s, harness-sweep stopped by a gate$/);
+  assert.equal(log, path.join(r.out, "replays.log"));
+  assert.equal(r.verdict, r.latest);
+  assert.deepEqual(r.issueCalls, [`--suite replays --sha ${r.sha} --log ${path.join(r.out, "replays.log")}`]);
+});
