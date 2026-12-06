@@ -83,6 +83,21 @@ acquire가 설정하는 변수: `BUILD_SLOT`, `PARENTODO_EMULATOR_PORT_OFFSET`, 
 - `ui` 단계가 있으면 `ui-test-simulator.js viewer <UDID>`가 읽기 전용 `check-ui-simulator-viewer.swift`를 한 번만 돌린다(imac 측정 약 1초). 실패하면 바로 exit 2로 거절하고 고칠 방법을 출력한다: DeviceHub 또는 Simulator에서 iPhone Duo 창을 현재 데스크톱에 연 뒤(숨김·최소화 해제) 다시 실행한다. 이 검사는 창을 열거나 옮기거나 기기를 재부팅하지 않는다. 창 복구는 사람이 한다.
 - 검사 뒤에 창이 닫힐 수 있으므로 UI pass의 늦은 검사는 그대로 남는다.
 
+### 야간 검사 (nightly)
+
+launchd가 매일 03:30에 `scripts/build/nightly-replays-job.sh`를 돌린다. 잡은 게이트가 없을 때까지 기다린 뒤 dev/build를 한 커밋으로 고정하고, `scripts/build/nightly-suites.txt`의 suite를 차례로(병렬 아님) 같은 커밋에서 돌린다. suite를 더하려면 그 파일에 `<id> <루트 기준 명령>` 한 줄을 더한다.
+
+| suite | 명령 | 무엇을 보는가 |
+|---|---|---|
+| `replays` | `scripts/verify/nightly-replays.sh` | 모든 replay suite(캐시 끔, 전체 단계)와 달력 oracle |
+| `harness-sweep` | `scripts/build/nightly-harness-sweep.sh` | `run-checks.sh --all`과 모든 script test(stamp로 건너뛰지 않음). 게이트가 돌지 않는 변경의 안전망이다 |
+
+- 잡이 도는 동안 게이트가 시작되면 돌던 suite의 프로세스 그룹을 멈추고 결과를 `SKIPPED`로 적는다. 남은 suite와 이슈는 만들지 않는다.
+- 결과는 `<Build 볼륨>/Work/lanes/nightly-replays/latest.txt`에 한 줄이다: `<날짜> PASS|FAIL|SKIPPED <sha> <초>s <suite별 결과> log=<경로>`. 모든 suite가 PASS여야 그 밤이 PASS다. suite별 로그는 `<Build 볼륨>/Work/nightly-replays/<id>.log`다.
+- 빨간 밤은 다음 훅과 게이트에 `NIGHTLY-RED`로, 48시간 동안 판정이 없으면 `NIGHTLY-STALE`로 보인다(`scripts/verify/nightly-status.sh`). 다음 PASS가 `NIGHTLY-RED`를 지운다.
+- 빨간 suite마다 GitHub 이슈 하나가 열린다(`scripts/build/nightly-issue.js`, 라벨 `nightly-red`, `needs-triage`). 그 suite의 열린 이슈가 이미 있으면 새로 열지 않고 댓글을 단다. 이슈 단계가 실패해도 판정은 바뀌지 않고 잡 출력에 `NIGHTLY-ISSUE` 줄이 남는다.
+- 설치와 제거는 `scripts/build/install-nightly-replays.sh [--uninstall]`이다. 남는 체크아웃(`/Users/jpark/parentodoos`)에서 실행한다. 곧 지울 레인 worktree에서 설치하지 않는다.
+
 ### 완료 보고 정확성
 
 - "완료(done)"와 "환경 문제로 검증 차단(blocked)"을 명확히 구분한다. SPM/sandbox/시뮬레이터 lock 등으로 빌드/테스트 검증을 못 하면 **검증 안 됐다고 그대로 보고**하고 done으로 표시하지 않는다.
