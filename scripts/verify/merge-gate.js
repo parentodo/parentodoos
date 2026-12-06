@@ -44,7 +44,7 @@ const ACCEPTS = { t0: SHORT.concat("full", "calendar"), t1: ["t1", "t2", "full",
 // every check runs. A test or fixture of the gate is data a harness row needs, not the selector itself.
 const DELTA_TRUST = /^(scripts\/verify\/|scripts\/build\/|\.githooks\/|functions\/tools\/)/;
 const DELTA_DATA = /\.(test|fixture)\.js$/;
-const DELTA_POLICY = /^(docs\/agents\/|docs\/\.obsidian\/)|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)[^/]*\.md$|^README\.md$|^GLOSSARY\.md$/;
+const DELTA_POLICY = /^(docs\/agents\/|docs\/\.obsidian\/)|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)[^/]*\.md$|^README\.md$|^GLOSSARY\.md$/i;
 const oneLine = (text) => String(text || "").replace(/\s*\n\s*/g, " ");
 
 // Why the delta may not narrow, or null when it may. The plan's token and track come from the parent's tier tool; the

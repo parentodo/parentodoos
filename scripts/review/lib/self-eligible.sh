@@ -36,14 +36,17 @@ is_test_path() {
 
 # AGENTS.md and CLAUDE.md define this gate and agent behavior wherever they sit, so no lane approves them itself.
 # docs/ is an allowlist with carve-outs: agent skill configuration (docs/agents), editor config (docs/.obsidian),
-# and anything named skills/ or hooks/, which Claude Code can run.
+# and anything named skills/ or hooks/, which Claude Code can run. The Macs' disks ignore case, so policy names compare
+# lower-cased (issue #137).
 is_self_path() {
-  case "${1##*/}" in AGENTS.md|CLAUDE.md) return 1 ;; esac
+  local lower
+  lower="$(printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]')" || return 1
+  case "${lower##*/}" in agents.md|claude.md) return 1 ;; esac
   is_test_path "$1" && return 0
-  case "$1" in
+  case "$lower" in
     docs/.obsidian/*|docs/agents/*|*/skills/*|*/hooks/*|*/.claude/*|*/.agents/*) return 1 ;;
-    docs/*) return 0 ;;
   esac
+  case "$1" in docs/*) return 0 ;; esac
   return 1
 }
 
