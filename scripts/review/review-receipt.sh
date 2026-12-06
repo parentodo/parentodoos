@@ -271,7 +271,7 @@ cmd_verify() {
   local out
   if ! { [ "${#candidates[@]}" -gt 0 ] && [ "${#candidates[@]}" -lt "${#found[@]}" ] \
     && out="$(verify_with "$rev_sha" "$base_sha" "${candidates[@]}" 2>/dev/null)"; }; then
-    out="$(verify_with "$rev_sha" "$base_sha" "${found[@]}")" || exit 1
+    out="$(ANC_LAZY=1; verify_with "$rev_sha" "$base_sha" "${found[@]}")" || exit 1
   fi
   local cover="${out##*$'\n'}"
   printf '%s\n' "${out%$'\n'*}"
