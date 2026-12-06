@@ -2926,6 +2926,10 @@ scripts/tools/migrate-inclusive-window-end.test.js	scripts/tools/delete-activity
 scripts/tools/migrate-inclusive-window-end.test.js	scripts/tools/migrate-inclusive-window-end
 scripts/tools/migrate-inclusive-window-end.test.js	scripts/tools/migrate-inclusive-window-end.js
 scripts/tools/migrate-inclusive-window-end.test.js	scripts/tools/migrate-inclusive-window-end.test.js
+scripts/tools/opti/opti-reap.test.js	*
+scripts/tools/opti/opti-reap.test.js	scripts/tools/opti/opti-fixture.js
+scripts/tools/opti/opti-reap.test.js	scripts/tools/opti/opti-job
+scripts/tools/opti/opti-reap.test.js	scripts/tools/opti/opti-reap.test.js
 scripts/tools/opti/opti-result.test.js	*
 scripts/tools/opti/opti-result.test.js	scripts/tools/opti/opti-fixture.js
 scripts/tools/opti/opti-result.test.js	scripts/tools/opti/opti-job
