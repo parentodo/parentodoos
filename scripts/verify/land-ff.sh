@@ -35,7 +35,7 @@ if [ -n "$remote" ] && git merge-base --is-ancestor "$remote" "$local_tip"; then
 # attributes) to a temp folder. Files git does not track or does not see (untracked, ignored, assume-unchanged) can then
 # not change what it loads: node resolves require("./diff-risk") to an extensionless diff-risk before diff-risk.js.
 judge="$(mktemp -d)"
-trap 'rm -rf "$judge"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$judge"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 while IFS= read -r -d '' entry; do
   meta="${entry%%$'\t'*}" rel="${entry#*$'\t'}"
   mkdir -p "$judge/$(dirname "$rel")"
@@ -55,3 +55,4 @@ node -e 'process.exit(require(process.argv[1]).gatePassed(process.cwd(), process
 
 git merge --ff-only --quiet "$head"
 echo "land-ff: dev/build is now ${head:0:12} (GATE=$gate, tree ${tree:0:12})"
+completed=true

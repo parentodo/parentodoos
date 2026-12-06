@@ -189,7 +189,7 @@ const { assertVerdict } = require("./lib/assert-verdict");
 // Review finding 1 (2026-11-21): only the pipefail check read the index; the others read the files on disk. The runner
 // now hands every check the tree to read, and each check has to read that tree and no other.
 test("10, 12, 13, 20 and 52 read the tree that PARENTODO_CHECK_ROOT names, not the checkout that holds the check", (t) => {
-  const copies = ["parentodo-ios/.swiftlint.yml", "scripts/verify/check-doc-source-paths.sh", "scripts/verify/check-shell-pipefail.js", "scripts/verify/lib/shell-ast.js", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js",
+  const copies = ["parentodo-ios/.swiftlint.yml", "scripts/verify/check-doc-source-paths.sh", "scripts/verify/check-shell-pipefail.js", "scripts/verify/lib/shell-ast.js", "scripts/verify/lib/exit-trap-flag.js", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js",
     "scripts/verify/shell-parser/package.json", "scripts/verify/shell-parser/package-lock.json", "scripts/verify/shell-parser/manifest.sha256", "scripts/build/build-paths.sh",
     ...["10-swiftlint.sh", "13-doc-source-paths.sh", "20-shell-pipefail.sh", "52-require-exports.sh"].map((name) => `scripts/verify/checks.d/${name}`)];
   const tree = sandbox(t, "12-project-yml.sh", {

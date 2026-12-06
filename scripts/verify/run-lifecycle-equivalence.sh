@@ -24,7 +24,7 @@ BASE_CONFIG="$REPO_DIR/firebase.rules-test.json"
 
 WORK_DIR="$(mktemp -d /tmp/parentodo-equivalence.XXXXXX)"
 CONFIG="$WORK_DIR/firebase.rules-test.json"
-trap 'rm -rf "$WORK_DIR"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$WORK_DIR"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 
 node - "$BASE_CONFIG" "$CONFIG" "$WORK_DIR/ports.env" "$OFFSET" "$REPO_DIR" <<'NODE'
 const fs = require("fs");
@@ -60,7 +60,7 @@ NODE
 . "$WORK_DIR/ports.env"
 
 cd "$REPO_DIR"
-exec env \
+completed=true; exec env \
   FIRESTORE_EMULATOR_HOST="127.0.0.1:$FIRESTORE_PORT" \
   firebase emulators:exec \
   --config "$CONFIG" \

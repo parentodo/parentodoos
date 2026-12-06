@@ -30,7 +30,7 @@ export TLA2TOOLS
 [[ -d "$COMMITTED" ]] || { echo "ERROR: no committed traces at $COMMITTED" >&2; exit 1; }
 
 fresh="$(mktemp -d "${TMPDIR:-/tmp}/fds-traces-current.XXXXXX")"
-trap 'rm -rf "$fresh" "${fresh}.log" "${fresh}.diff"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$fresh" "${fresh}.log" "${fresh}.diff"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 set +e
 bash "$EXPORT" "$fresh" > "${fresh}.log" 2>&1
 code=$?
@@ -46,7 +46,7 @@ if [[ $code -ne 0 ]]; then
 fi
 if diff -r "$COMMITTED" "$fresh" > "${fresh}.diff" 2>&1; then
   echo "TRACES: current ($(find "$COMMITTED" -name 'tlc-*.json' | wc -l | tr -d ' ') files match a fresh export)"
-  exit 0
+  completed=true; exit 0
 fi
 echo "TRACES: the committed traces differ from a fresh export. Fix: run export-traces.sh and commit the folder" >&2
 sed -n '1,40p' "${fresh}.diff" | cut -c1-300 >&2

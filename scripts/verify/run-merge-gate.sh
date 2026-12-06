@@ -57,7 +57,7 @@ fi
 
 tier_record="$(mktemp "${TMPDIR:-/tmp}/parentodo-gate-record.XXXXXX")"
 parent_copy=""
-trap 'rm -f "$tier_record"; [ -z "$parent_copy" ] || rm -rf "$parent_copy"' EXIT
+completed=false; trap 'exit_status=$?; rm -f "$tier_record"; [ -z "$parent_copy" ] || rm -rf "$parent_copy"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 # The delta selector and runner must be the parent commit's own copy: a head that plants a weaker selector or runner
 # changes nothing here. The rows themselves run in this worktree. A copy that cannot be extracted, or that predates
 # --delta-plan or --delta, falls back to the whole-range plan from that copy when it is usable, else from this tree.
@@ -99,3 +99,4 @@ if [ -n "${push[*]-}" ]; then
   scripts/build/push-std.sh origin "$ref"
   echo "run-merge-gate: on the merging Mac run: scripts/verify/fetch-gate-stamps.sh"
 fi
+completed=true

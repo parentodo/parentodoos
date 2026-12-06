@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { changedPaths } = require("./lib/changed-paths");
 const { loadShellParser, visit, literal, parseShell, markedBy } = require("./lib/shell-ast");
+const { exitTrapHits, exitTrapMessage } = require("./lib/exit-trap-flag");
 
 // run-checks.sh names the tree under check; by hand it is the checkout that holds this file.
 const ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
@@ -137,6 +138,15 @@ const EARLY_EXIT_PENDING = new Map([
   ["scripts/verify/fixtures/simulator-guard/local-dev-c353ebbb.sh.fixture", 1],
   ["scripts/verify/fixtures/simulator-guard/verify-onboarding-c353ebbb.sh.fixture", 3],
   ["scripts/verify/fixtures/simulator-guard/xcodebuild-test-c353ebbb.sh.fixture", 5],
+]);
+
+// SHELL-EXIT-TRAP (scripts/verify/lib/exit-trap-flag.js): files whose hits stay, by count, as above. The fixtures are
+// copies read as data; scripts/review/rerecord-copies.sh is another lane's file (2026-12-05) and gets its flag there.
+const EXIT_TRAP_PENDING = new Map([
+  ["functions/test/fixtures/static-checks/run-functions-emulator-suite.f50b295a.sh.txt", 1],
+  ["scripts/review/rerecord-copies.sh", 1],
+  ["scripts/verify/fixtures/green-paths/41-tokens-99c7fa85.sh.fixture", 1],
+  ["scripts/verify/fixtures/simulator-guard/local-dev-c353ebbb.sh.fixture", 1],
 ]);
 
 const WRAPPERS = new Set(["command", "builtin", "exec", "env", "nice", "nohup", "timeout", "gtimeout", "sudo", "xargs", "stdbuf", "gstdbuf", "time", "caffeinate", "ionice", "unbuffer"]);
@@ -353,7 +363,13 @@ function main(argv) {
       console.log(message(file, found.line));
       failed += 1;
     }
+    // earlyExits loads the parser first, so a parser install error names SHELL-EARLY-EXIT, as before this rule.
     const hits = earlyExits(source);
+    const traps = exitTrapHits(source);
+    if (traps.length > (EXIT_TRAP_PENDING.get(file) ?? 0)) {
+      for (const hit of traps) console.log(exitTrapMessage(file, hit.line, hit.why));
+      failed += traps.length;
+    }
     if (hits.length <= (EARLY_EXIT_PENDING.get(file) ?? 0)) continue;
     for (const hit of hits) {
       console.log(earlyExitMessage(file, hit.line, hit.reader, hit.error));
@@ -365,4 +381,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { codeOnly, firstPipeLine, violation, message, earlyExits, earlyExitMessage, EARLY_EXIT_PENDING, loadShellParser };
+module.exports = { codeOnly, firstPipeLine, violation, message, earlyExits, earlyExitMessage, EARLY_EXIT_PENDING, EXIT_TRAP_PENDING, loadShellParser };

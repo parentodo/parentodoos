@@ -23,7 +23,7 @@ risk_plan() (
     && head="$(git rev-parse --verify --quiet --end-of-options "$2^{commit}" 2>/dev/null)" \
     || { _risk_unknown "The range needs two commits, <base> and <head>."; exit 0; }
   dir="$(mktemp -d "${TMPDIR:-/tmp}/risk-tier.XXXXXX")" || { _risk_unknown "There is no temp folder for the base copy of the tier tool."; exit 0; }
-  trap 'rm -rf "$dir"' EXIT
+  trap 'rm -rf "$dir"' EXIT  # exit-trap-ok: this subshell runs under set +e, and the bash 3.2 exit-0 death needs set -e
   if ! git show "$base:scripts/verify/risk-tier.js" >"$dir/risk-tier.js" 2>/dev/null; then
     _risk_unknown "The base ${base:0:12} has no tier tool (scripts/verify/risk-tier.js)."
     exit 0

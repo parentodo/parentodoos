@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/testflight-dev-smoke.sh"
 
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$TMP"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 E="$TMP/evidence"
 mkdir -m 700 "$E"
 
@@ -253,3 +253,4 @@ assert value["guide_operation"] is None
 PY
 
 printf 'testflight-dev-smoke tests passed\n'
+completed=true

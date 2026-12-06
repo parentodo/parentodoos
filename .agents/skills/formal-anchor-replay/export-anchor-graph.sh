@@ -55,7 +55,7 @@ for cfg in "${CFGS[@]}"; do
 done
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/anchor-graph.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 for cfg in "${CFGS[@]}"; do
   log="${work}/${cfg}.log"
   start=$(date +%s)
@@ -73,3 +73,4 @@ for cfg in "${CFGS[@]}"; do
   "$NODE" --max-old-space-size=8192 "${SCRIPT_DIR}/export-anchor-graph.js" "$log" "${OUT}/${cfg}" "$cfg" "$jar_sha"
   rm -f "$log"
 done
+completed=true

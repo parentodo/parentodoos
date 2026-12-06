@@ -27,7 +27,7 @@ OFFSET_STEP=$EMU_OFFSET_STEP
 
 LOCK_HELD=false
 RUN_SLOT=""
-trap 'run_release; acquire_cleanup' EXIT
+completed=false; trap 'exit_status=$?; run_release; acquire_cleanup; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 trap 'run_release; exit 130' INT
 trap 'run_release; exit 143' TERM
 
@@ -795,3 +795,4 @@ main() {
 }
 
 main "$@"
+completed=true

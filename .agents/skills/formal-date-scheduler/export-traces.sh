@@ -40,7 +40,7 @@ if [[ "$jar_sha" != "$PINNED_JAR_SHA256" ]]; then
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/fds-export.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 mkdir -p "${work}/tmp"
 set +e
 "$JAVA" -XX:+UseParallelGC -Djava.io.tmpdir="${work}/tmp" -cp "$TLA2TOOLS" tlc2.TLC \
@@ -117,3 +117,4 @@ for (const name of fs.readdirSync(outDir)) {
 for (const name of [...files.keys()].sort()) fs.writeFileSync(path.join(outDir, name), files.get(name));
 console.log("EXPORT: " + files.size + " traces, " + refused + " refused steps " + JSON.stringify(reasons) + " -> " + outDir);
 NODE
+completed=true

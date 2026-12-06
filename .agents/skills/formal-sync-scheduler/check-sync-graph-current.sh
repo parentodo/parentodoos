@@ -18,7 +18,7 @@ NODE="${NODE:-$(command -v node || true)}"
 [[ -d "$COMMITTED" ]] || { echo "ERROR: no committed sync graph at $COMMITTED" >&2; exit 1; }
 
 fresh="$(mktemp -d "${TMPDIR:-/tmp}/sync-graph-current.XXXXXX")"
-trap 'rm -rf "$fresh" "${fresh}.log"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$fresh" "${fresh}.log"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 set +e
 bash "${SCRIPT_DIR}/export-sync-graph.sh" "$fresh" > "${fresh}.log" 2>&1
 code=$?
@@ -68,3 +68,4 @@ for (const scenario of scenarios(fresh)) {
 }
 console.log("SYNC GRAPH: current (" + summary.join("; ") + ")");
 NODE
+completed=true
