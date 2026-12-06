@@ -136,12 +136,11 @@ const JUDGED = {
     { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit", via: ["scripts/verify/run-checks.sh:125"], opaque: "it reads the nightly records and sets no verdict" },
     { re: /^scripts\/build\/lib\/gate-hold-check\.sh$/, why: "the gate-hold probe before a --all run; it only reads this Mac's dev/build lock and starts no work", via: ["scripts/verify/run-checks.sh:123"], opaque: "it reads the lock state and runs nothing else" },
   ],
-  "scripts/verify/checks.d/43-formal-model.sh": [
-    { re: /^\.agents\/skills\/formal-date-scheduler\//, why: "the model folder, whose scripts the checker runs; any change there triggers its --staged (check-formal-model.js triggers)", via: ["scripts/verify/check-formal-model.js:96"] },
-  ],
+  "scripts/verify/checks.d/43-formal-model.sh": [{ re: /^\.agents\/skills\/formal-date-scheduler\//, why: "the model folder, whose scripts the checker runs; any change there triggers its --staged (check-formal-model.js triggers)", via: ["scripts/verify/check-formal-model.js:96"] }],
   "scripts/verify/checks.d/50-functions-tests.sh": [
     { re: /^functions\/(src|test)\//, why: "the functions code it tests; its --staged selects the tests that read a changed file (functions-test-deps.txt)", via: ["scripts/verify/functions-test-deps.js:157", "functions/tools/unit-tests.js:27"], opaque: "the read tracer records what each test reads, and functions-test-deps.js selects the full set when the tracer or the selector changes" },
   ],
+  ...Object.fromEntries(["pre-commit", "pre-merge-commit"].map((hook) => ["scripts/build/git-hooks/" + hook, [{ re: /^scripts\/tools\//, why: "merge-gate.js --staged loads diff-risk.js, whose text names scripts/tools as data (the TEST_SOURCES folder, the design gate row); diff-risk.js runs only git, and gate-runner.js runs the rows in the merge gate, not in the hook", via: ["scripts/verify/diff-risk.js#text"] }]])),
 };
 const MUST_REACH = {
   "scripts/verify/checks.d/32-arch-baseline-sites.sh": ["scripts/verify/checks.d/11-architecture.sh", "scripts/build/build-paths.sh"],
