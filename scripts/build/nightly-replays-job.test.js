@@ -7,6 +7,7 @@ const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { sealedEnv } = require("./lib/test-env");
+const { scratchLockScripts } = require("./lib/lock-fixture");
 
 const LINE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d (PASS|FAIL|SKIPPED) [0-9a-f]{40} \d+s .+ log=\S+$/;
 const PASS = "echo ran";
@@ -14,11 +15,13 @@ const git = (repo, ...args) => execFileSync("git", ["-C", repo, "-c", "user.name
 
 // gates: the exit codes the fake gate-running.sh returns, one per call; the last one repeats.
 // gateOpensOn(root, repo): a file; once it exists the fake reports a running gate (exit 0), whatever gates says.
-// gatePrints: a shell command; when it prints a pid the fake prints it and exits 0, as gate-running.sh does for a gate.
+// gatePrints: a shell command; when it prints "lock <pid>" or "ps <pid>" lines the fake prints them and exits 0, as
+// gate-running.sh --source does for a gate (without --source it prints the bare pids).
+// gateCmd: a gate-running.sh of the test's own, instead of the fake.
 // suites: [id, body] pairs, the fake suites in table order; a body may use @OUT@, @ROOT@ and @REPO@.
 // table: the text of the suite table, instead of one row per suite.
 // issueRc: the exit code of the fake issue command, which logs its arguments to <root>/issue.log.
-function job(t, { gates, gateOpensOn, gatePrints, suites, table, issueRc = 0, env = {}, ownTable = false }) {
+function job(t, { gates = [1], gateCmd, gateOpensOn, gatePrints, suites, table, issueRc = 0, env = {}, ownTable = false }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nightly-job-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "repo");
@@ -36,7 +39,7 @@ function job(t, { gates, gateOpensOn, gatePrints, suites, table, issueRc = 0, en
     "#!/bin/bash",
     'f="' + state + '"',
     ...(gateOpensOn ? ['[ ! -e "' + gateOpensOn(root, repo) + '" ] || exit 0'] : []),
-    ...(gatePrints ? ['p="$(' + gatePrints.replace(/@ROOT@/g, root) + ')"', '[ -z "$p" ] || { echo "$p"; exit 0; }'] : []),
+    ...(gatePrints ? ['p="$(' + gatePrints.replace(/@ROOT@/g, root) + ')"', '[ -z "$p" ] || { [ "${1:-}" = --source ] || p="$(sed "s/^[a-z]* //" <<<"$p")"; echo "$p"; exit 0; }'] : []),
     'rc="$(sed -n 1p "$f")"',
     '[ "$(wc -l < "$f")" -le 1 ] || { tail -n +2 "$f" > "$f.n"; mv "$f.n" "$f"; }',
     'exit "$rc"', "",
@@ -55,7 +58,7 @@ function job(t, { gates, gateOpensOn, gatePrints, suites, table, issueRc = 0, en
   const r = spawnSync("bash", [path.join(repo, "scripts", "build", "nightly-replays-job.sh")], {
     encoding: "utf8",
     env: sealedEnv({
-      PARENTODO_NIGHTLY_GATE_CMD: gate, PARENTODO_NIGHTLY_ISSUE_CMD: issue, PARENTODO_NIGHTLY_DIR: out,
+      PARENTODO_NIGHTLY_GATE_CMD: gateCmd ?? gate, PARENTODO_NIGHTLY_ISSUE_CMD: issue, PARENTODO_NIGHTLY_DIR: out,
       ...(ownTable ? {} : { PARENTODO_NIGHTLY_SUITES: tableFile }),
       PARENTODO_NIGHTLY_LATEST_DIR: latestDir, PARENTODO_NIGHTLY_POLL_SECONDS: "0.1", PARENTODO_NIGHTLY_WATCH_SECONDS: "0.1",
       PARENTODO_NIGHTLY_MAX_WAIT_SECONDS: "60", ...env,
@@ -117,7 +120,7 @@ test("the line names the commit nightly-replays.sh tested, not the branch head a
 test("a gate process that the running suite started (a script test's fixture gate) does not stop the suite", (t) => {
   const r = job(t, {
     gates: [1],
-    gatePrints: 'p="$(cat "@ROOT@/fixture-gate.pid" 2>/dev/null)"; [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null || echo "$p"',
+    gatePrints: 'p="$(cat "@ROOT@/fixture-gate.pid" 2>/dev/null)"; [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null || echo "ps $p"',
     suites: [["harness-sweep", 'set -m\nsleep 30 &\necho $! > "@ROOT@/fixture-gate.pid"\nsleep 1\nkill $!\ntouch "@ROOT@/sweep.done"']],
   });
   assert.equal(r.status, 0, r.stderr);
@@ -128,7 +131,7 @@ test("a gate process that the running suite started (a script test's fixture gat
 test("a gate process outside the running suite stops it, even when the suite runs a fixture gate too", (t) => {
   const r = job(t, {
     gates: [1],
-    gatePrints: `p="$(cat "@ROOT@/fixture-gate.pid" 2>/dev/null)"; [ -z "$p" ] || printf "%s\\n%s\\n" "$p" ${process.pid}`,
+    gatePrints: `p="$(cat "@ROOT@/fixture-gate.pid" 2>/dev/null)"; [ -z "$p" ] || printf "ps %s\\nps %s\\n" "$p" ${process.pid}`,
     suites: [["harness-sweep", 'set -m\nsleep 30 &\necho $! > "@ROOT@/fixture-gate.pid"\nsleep 5\nkill $!\ntouch "@ROOT@/sweep.done"']],
   });
   assert.equal(r.status, 0, r.stderr);
@@ -309,7 +312,7 @@ test("a red suite stays FAIL when a gate stops a later suite: the line names bot
 test("a gate process that already exited (a fixture gate the suite finished) is not a gate", (t) => {
   const r = job(t, {
     gates: [1],
-    gatePrints: 'cat "@ROOT@/done.pid" 2>/dev/null || true',
+    gatePrints: 'p="$(cat "@ROOT@/done.pid" 2>/dev/null)"; [ -z "$p" ] || echo "ps $p"',
     suites: [["harness-sweep", 'sleep 0 &\necho $! > "@ROOT@/done.pid"\nwait\nsleep 1\ntouch "@ROOT@/sweep.done"']],
   });
   assert.equal(r.status, 0, r.stderr);
@@ -338,4 +341,35 @@ test("a gate stop after a red suite also records the verdict before the issue co
   const r = job(t, { gates: [1], gateOpensOn: (root) => path.join(root, "second.armed"), suites: [["replays", "exit 1"], ["harness-sweep", 'touch "@ROOT@/second.armed"; sleep 30']] });
   assert.equal(r.status, 1);
   assert.deepEqual(r.issueOrder, ["recorded"]);
+});
+
+test("a gate whose lock holder has exited but whose child still holds the lock stops the suite, whatever the process listing says", (t) => {
+  const tree = scratchLockScripts(t);
+  const perlPid = path.join(tree.dir, "holder.pid");
+  t.after(() => { try { process.kill(Number(fs.readFileSync(perlPid, "utf8")), "SIGKILL"); } catch {} });
+  const taker = `bash -c '. "$0"; lock_take gate fixture; perl -e "sleep 20" & echo $! > "$1"; kill -9 $$' "${tree.lib}" "${perlPid}" || true`;
+  const r = job(t, {
+    gateCmd: tree.gateRunning, env: { PARENTODO_DEV_LOCK_PATH: tree.thisMac, PARENTODO_NIGHTLY_KILL_GRACE_SECONDS: "2" },
+    suites: [["harness-sweep", `${taker}\nsleep 8\ntouch "@ROOT@/sweep.done"`]],
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest, / SKIPPED [0-9a-f]{40} \d+s gate started, so the nightly run was stopped during harness-sweep log=/);
+  assert.ok(!r.ran("sweep.done"));
+});
+
+test("a lock pid that a process of the running suite now holds (pid reuse) is still a gate", (t) => {
+  const r = job(t, {
+    gatePrints: 'p="$(cat "@ROOT@/fixture-gate.pid" 2>/dev/null)"; [ -z "$p" ] || echo "lock $p"',
+    suites: [["harness-sweep", 'set -m\nsleep 30 &\necho $! > "@ROOT@/fixture-gate.pid"\nsleep 5\nkill $!\ntouch "@ROOT@/sweep.done"']],
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest, / SKIPPED .* stopped during harness-sweep log=/);
+  assert.ok(!r.ran("sweep.done"));
+});
+
+test("an answer that is neither gate nor no gate (exit 127) stops the running suite too", (t) => {
+  const r = job(t, { gates: [1, 127], suites: [["replays", 'sleep 3\ntouch "@ROOT@/replays.done"']] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest, / SKIPPED .* stopped during replays log=/);
+  assert.ok(!r.ran("replays.done"));
 });
