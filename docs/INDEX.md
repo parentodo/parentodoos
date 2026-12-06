@@ -68,6 +68,7 @@
 - [[policies/operations/worktree-rules]] — worktree 분기 규칙과 병렬 에이전트 격리
 - [[policies/operations/security-boundary]] — 시크릿 커밋 금지, 수동 리뷰 경계, prod 조작 금지
 - [[policies/operations/skill-routing]] — 스킬 명시 로드·위임·코드 리뷰 auditor 규칙
+- [[policies/operations/agent-harness]] — 런타임 중립 에이전트 가드(`guard.js`)와 런타임별 어댑터, git ref 가드, 스킬 링크, 리뷰어 신원
 - [[policies/operations/screen-proof-recording]] — `record-proof.sh` 화면 증거 수집 규칙
 - [[policies/operations/simulator-operating-rules]] — 부팅 상한 2대, 캡처·녹화 가드, `sim-guard.sh` 종료 코드
 
