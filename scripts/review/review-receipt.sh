@@ -8,6 +8,7 @@
 #   verify [--base <sha> [--range-base <sha>]] [--report] [<rev>]  # default rev: HEAD; --range-base: the start of the range rev landed in; --report also runs verify-report
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
+#   verify-range [--explain] <base>..<head>  # every first-parent landing, as check-review-receipts.sh; --explain: past the first failure
 #   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
 #   export <base>..<head> --out <file>   # the receipts of heads in the range, with their report copies, as a tar
 #   import <file> [--replace]       # checks an export like record would, then adds it to this clone's store
@@ -75,16 +76,11 @@ source "$SCRIPT_DIR/lib/merge-scope.sh"
 source "$SCRIPT_DIR/lib/migrate-rule.sh"
 # shellcheck source=scripts/review/lib/verify-report.sh
 source "$SCRIPT_DIR/lib/verify-report.sh"
+# shellcheck source=scripts/review/lib/verify-range.sh
+source "$SCRIPT_DIR/lib/verify-range.sh"
 
-# git merge-base --is-ancestor exits 1 for "no"; any other non-zero exit is an error (git-merge-base(1)).
-is_ancestor() {
-  local rc=0 err
-  err="$(git merge-base --is-ancestor "$1" "$2" 2>&1)" || rc=$?
-  [ "$rc" -gt 1 ] || return "$rc"
-  git cat-file -e "$1^{commit}" 2>/dev/null && git cat-file -e "$2^{commit}" 2>/dev/null || return 1
-  printf '%s\n' "$err" >&2
-  fail "ANCESTRY: git cannot tell whether ${1:0:12} is an ancestor of ${2:0:12} (git exit $rc, its error is above), so no receipt check that rests on it can be trusted, at $1. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and check again."
-}
+# shellcheck source=scripts/review/lib/ancestry.sh
+source "$SCRIPT_DIR/lib/ancestry.sh"
 
 # shellcheck source=scripts/review/lib/receipt-field.sh
 source "$SCRIPT_DIR/lib/receipt-field.sh"
@@ -108,12 +104,14 @@ octopus_rule() {
 }
 # An independent receipt at this head that is not APPROVE: a lane may not self-approve past it.
 independent_rejection() {
-  local file="$RECEIPTS_DIR/$1.json"
-  if [ -f "$file" ] && [ "$(field verdict "$file")" != "APPROVE" ]; then printf '%s' "$file"; fi
+  local file="$RECEIPTS_DIR/$1.json" verdict
+  [ -f "$file" ] || return 0
+  read_field verdict verdict "$file" || true
+  [ "$verdict" = "APPROVE" ] || printf '%s' "$file"
   return 0
 }
 
-is_self_receipt() { [ "$(field kind "$1")" = "self" ]; }
+is_self_receipt() { local kind; read_field kind kind "$1" || true; [ "$kind" = "self" ]; }
 
 usage() {
   LC_ALL=C awk 'NR > 1 && !/^#/ { exit } NR > 1' < "$0" | sed 's/^# \{0,1\}//' >&2
@@ -329,9 +327,10 @@ verify_with() {
       line_fail=1
     else
       for file in "${receipts[@]}"; do
-        [ "$(field verdict "$file")" = "APPROVE" ] || continue
-        r_base="$(field baseSha "$file")"
-        r_head="$(field headSha "$file")"
+        read_field r_verdict verdict "$file" || true
+        [ "$r_verdict" = "APPROVE" ] || continue
+        read_field r_base baseSha "$file"
+        read_field r_head headSha "$file"
         [[ "$r_base" =~ $FULL_SHA ]] && [[ "$r_head" =~ $FULL_SHA ]] || continue
         receipt_named "$file" "$r_head" || continue
         is_ancestor "$r_base" "$merged_parent" || continue
@@ -360,9 +359,9 @@ verify_with() {
   fi
 
   for file in "${receipts[@]}"; do
-    r_base="$(field baseSha "$file")"
-    r_head="$(field headSha "$file")"
-    r_verdict="$(field verdict "$file")"
+    read_field r_base baseSha "$file"
+    read_field r_head headSha "$file"
+    read_field r_verdict verdict "$file"
     [[ "$r_base" =~ $FULL_SHA ]] && [[ "$r_head" =~ $FULL_SHA ]] || fail "malformed receipt: $file (baseSha and headSha must be full commit SHAs, as record writes them)"
     receipt_named "$file" "$r_head" || continue
     # A receipt only explains a failure when it is about this rev: it covers rev (so its base is what is wrong) or it
@@ -487,13 +486,14 @@ command="${1:-}"
 case "$command" in
   record) cmd_record "$@" ;;
   range) cmd_range "$@" ;;
-  verify) cmd_verify "$@" ;;
-  verify-merge) cmd_verify_merge ;;
-  verify-report) cmd_verify_report "$@" ;;
+  verify) receipt_index "$RECEIPTS_DIR"; cmd_verify "$@" ;;
+  verify-merge) receipt_index "$RECEIPTS_DIR"; cmd_verify_merge ;;
+  verify-report) receipt_index "$RECEIPTS_DIR"; cmd_verify_report "$@" ;;
+  verify-range) receipt_index "$RECEIPTS_DIR"; cmd_verify_range "$@" ;;
   direct-exempt) cmd_direct_exempt "$@" ;;
   export) cmd_export "$@" ;;
   import) cmd_import "$@" ;;
   legacy-before) cmd_legacy_before ;;
   ""|-h|--help) usage ;;
-  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|direct-exempt|export|import|legacy-before)" ;;
+  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|verify-range|direct-exempt|export|import|legacy-before)" ;;
 esac
