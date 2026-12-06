@@ -268,3 +268,24 @@ test("comments and blank lines in the table are skipped", (t) => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(field(r.latest)[3], /^replays PASS \d+s$/);
 });
+
+test("a gate that starts mid-run also stops a process the suite moved to a group of its own", (t) => {
+  const orphanPid = path.join(os.tmpdir(), `nightly-orphan-${process.pid}.pid`);
+  t.after(() => {
+    try { process.kill(Number(fs.readFileSync(orphanPid, "utf8")), "SIGKILL"); } catch {}
+    fs.rmSync(orphanPid, { force: true });
+  });
+  const suite = [
+    `perl -e 'setpgrp(0,0); exec "sleep", "300"' &`,
+    `echo $! > "${orphanPid}"`,
+    'while [ "$(ps -o pgid= -p $! | tr -d " ")" = "$(ps -o pgid= -p $$ | tr -d " ")" ]; do sleep 0.05; done',
+    'touch "@ROOT@/armed"; sleep 30',
+  ].join("\n");
+  const r = job(t, { gates: [1], gateOpensOn: (root) => path.join(root, "armed"), suites: [["replays", suite]], env: { PARENTODO_NIGHTLY_KILL_GRACE_SECONDS: "2" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest, / SKIPPED /);
+  const orphan = Number(fs.readFileSync(orphanPid, "utf8"));
+  const alive = () => { try { process.kill(orphan, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 20 && alive(); i++) spawnSync("sleep", ["0.1"]);
+  assert.ok(!alive(), "the process in its own group is gone");
+});
