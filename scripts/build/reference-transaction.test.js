@@ -141,8 +141,6 @@ test("git fetch origin dev/build:dev/build from a lane checkout syncs dev/build,
   assert.equal(rev("origin/dev/build"), lane);
 });
 
-// git 2.50 writes each fetched ref in its own transaction, dev/build before origin/dev/build, so when the hook decides
-// on dev/build, origin/dev/build still names the commit of the last fetch.
 test("git fetch origin dev/build:dev/build syncs dev/build when origin/dev/build is a fetch behind", (t) => {
   const { bare, rev, seed, result: lane } = armed(t, (fx) => {
     fx.ok("remote", "add", "origin", path.join(fx.repo, "..", "origin.git"));
@@ -169,6 +167,23 @@ test("a fetch refspec that writes another branch into dev/build is refused, from
   });
   assertRefused(bare("fetch", "origin", "fix/lane:dev/build"), "dev/build", seed, lane);
   assertRefused(bare("fetch", ".", "fix/lane:dev/build"), "dev/build", seed, lane);
+  assert.equal(rev("dev/build"), seed);
+});
+
+test("a git -c or GIT_CONFIG_COUNT that points origin at another repository does not make a lane the tip of origin", (t) => {
+  const { repo, bare, rev, seed, result: lane } = armed(t, (fx) => {
+    fx.ok("remote", "add", "origin", path.join(fx.repo, "..", "origin.git"));
+    const head = addLane(fx);
+    const fake = path.join(fx.repo, "..", "fake.git");
+    fx.ok("init", "-q", "--bare", fake);
+    fx.ok("push", "-q", fake, "fix/lane:refs/heads/dev/build");
+    return head;
+  });
+  const fake = path.join(repo, "..", "fake.git");
+  const origin = path.join(repo, "..", "origin.git");
+  assertRefused(bare("-c", `url.${fake}.insteadOf=${origin}`, "merge", "--ff-only", "fix/lane"), "dev/build", seed, lane);
+  const env = { ...withoutMarker, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${fake}.insteadOf`, GIT_CONFIG_VALUE_0: origin };
+  assertRefused(spawnSync("git", ["update-ref", "refs/heads/dev/build", lane], { cwd: repo, encoding: "utf8", env }), "dev/build", seed, lane);
   assert.equal(rev("dev/build"), seed);
 });
 
