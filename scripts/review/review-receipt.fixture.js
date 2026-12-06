@@ -232,8 +232,6 @@ function integrationRepo(t, integration) {
 function prePushTree(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-hooks-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  // linkHooks carries every hook and every lib they source (fixture-copy-lists.test.js holds its list to that), with
-  // the lock of this Mac and the gate entry point anchored in this tree.
   const scripts = path.join(dir, "scripts");
   const hooks = path.join(scripts, "build", "git-hooks");
   linkHooks(hooks);
