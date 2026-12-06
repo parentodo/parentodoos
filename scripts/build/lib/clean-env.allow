@@ -82,6 +82,9 @@ PARENTODO_REVIEW_RECEIPTS_DIR            hook   the receipt folder of another cl
 AI_AGENT                                 dropped only review-receipt.sh record reads it, to refuse an agent recording a person; no row or hook records a receipt
 CLAUDECODE                               dropped the same as AI_AGENT
 CLAUDE_CODE_SESSION_ID                   dropped the same as AI_AGENT
+RLM_SESSION_ID                           dropped the same as AI_AGENT (prime-agent)
+PI_CODING_AGENT                          dropped the same as AI_AGENT (pi)
+PI_SESSION_ID                            dropped the same as AI_AGENT (pi)
 PARENTODO_AUDIT_ATTEMPTS                 dropped more attempts would pass a flaky accessibility audit
 PARENTODO_BG_STOP_SECONDS                dropped gate-runner.js KILL_GRACE_MS covers the default stop time only
 PARENTODO_BUILD_LOG                      dropped moves the build log away from the row log

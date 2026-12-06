@@ -465,7 +465,7 @@ test("import refuses a human reviewer's receipt when an agent session imports it
     { name: "reports/" + sha256(body) + ".md", body },
     lane,
   ];
-  const TERMINAL = { AI_AGENT: "", CLAUDECODE: "", CLAUDE_CODE_SESSION_ID: "", CODEX_THREAD_ID: "", CODEX_SANDBOX: "", OPENCODE: "", CURSOR_AGENT: "", GEMINI_CLI: "" };
+  const TERMINAL = { AI_AGENT: "", CLAUDECODE: "", CLAUDE_CODE_SESSION_ID: "", CODEX_THREAD_ID: "", CODEX_SANDBOX: "", OPENCODE: "", CURSOR_AGENT: "", GEMINI_CLI: "", RLM_SESSION_ID: "", PI_CODING_AGENT: "", PI_SESSION_ID: "" };
   const byAgent = importing(human, [], { ...TERMINAL, CLAUDECODE: "1" });
   assert.notEqual(byAgent.status, 0, "an agent session may not bring in a review by a person");
   assert.match(byAgent.stderr, /REVIEWER-ID: an agent session cannot record a review by a person \(human:owner\)/);

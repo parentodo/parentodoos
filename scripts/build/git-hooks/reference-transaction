@@ -1,0 +1,73 @@
+#!/bin/bash -p
+# Refuses a manual move of the local dev/build or main: a merge --ff-only, branch -f, reset --hard or a forward update-ref
+# onto a lane, and a deletion. The lead's push sends the commit that branch names, so a branch moved by hand would land
+# something no gate passed (LEAD-BRANCH-MOVE, the same code as the agent command guard).
+# Allowed: PARENTODO_LANDING=1 (scripts/verify/land-ff.sh and the release tooling), a creation, a sync to the remote
+# (a fetch refspec, git pull --ff-only), and a rewind or no-op (git reset --keep HEAD^, git pack-refs, git gc).
+# A hook is not a hard guarantee: --no-verify skips it and so does a different git. The hard stop is pre-push.
+# Cost: git runs this on every ref transaction, a fetch sends hundreds of refs, so it is pure bash and calls git only
+# when dev/build or main is in the transaction. It does not source clean-env.sh, which forks and re-execs on every
+# transaction and adds no safety here: PARENTODO_LANDING passes its allow list, so whoever can set the environment can
+# already allow the move.
+# Decision per dev/build or main line, first match wins. git sends an all-zero old for a creation and also for a
+# git update-ref that names no old value, so a zero old is read as the current value of the branch when it exists.
+#   1 state is not prepared                                  allow the whole run
+#   2 PARENTODO_LANDING=1                                    allow
+#   3 old is all zeros and the branch does not exist         allow (creation)
+#   4 new is all zeros                                       refuse, except the prune of git pack-refs and git gc,
+#                                                            which deletes a loose ref the packed-refs file already holds
+#   5 the same transaction sets origin/<branch> to new       allow
+#   6 new is origin/<branch> or one of its ancestors         allow
+#   7 new is old or one of its ancestors                     allow
+#   8 anything else                                          refuse
+set -euo pipefail
+[ "${1:-}" = prepared ] || exit 0
+[ "${PARENTODO_LANDING:-}" != 1 ] || exit 0
+
+nl=$'\n'
+guarded=""
+tracking="$nl"
+while IFS=' ' read -r old new ref || [ -n "$ref" ]; do
+  case "$ref" in
+    refs/heads/dev/build|refs/heads/main) guarded="$guarded$old $new ${ref#refs/heads/}$nl" ;;
+    refs/remotes/origin/dev/build|refs/remotes/origin/main) tracking="$tracking$ref $new$nl" ;;
+  esac
+done
+[ -n "$guarded" ] || exit 0
+
+# Status 0 allows the move, 1 refuses it.
+decide() {
+  local old="$1" new="$2" branch="$3" remote="refs/remotes/origin/$3" common packed
+  case "$new" in
+    *[!0]*) ;;
+    *) common="$(git rev-parse --path-format=absolute --git-common-dir)"
+       [ -e "$common/refs/heads/$branch" ] && [ -f "$common/packed-refs" ] || return 1
+       packed="$nl$(<"$common/packed-refs")$nl"
+       case "$packed" in *"$nl$old refs/heads/$branch$nl"*) return 0 ;; esac
+       return 1 ;;
+  esac
+  case "$tracking" in *"$nl$remote $new$nl"*) return 0 ;; esac
+  if git rev-parse --verify --quiet "$remote^{commit}" >/dev/null && git merge-base --is-ancestor "$new" "$remote" 2>/dev/null; then
+    return 0
+  fi
+  if git merge-base --is-ancestor "$new" "$old" 2>/dev/null; then
+    return 0
+  fi
+  return 1
+}
+
+while IFS=' ' read -r old new branch; do
+  # git sends an all-zero old for a creation and for a git update-ref that names no old value, so ask the branch.
+  case "$old" in *[!0]*) ;; *) old="$(git rev-parse --verify --quiet "refs/heads/$branch" || true)" ;; esac
+  [ -n "$old" ] || continue
+  decide "$old" "$new" "$branch" && continue
+  case "$new" in
+    *[!0]*) what="this moves the local branch $branch by hand from ${old:0:7} to ${new:0:7}" ;;
+    *) what="this deletes the local branch $branch by hand (it was at ${old:0:7})" ;;
+  esac
+  {
+    printf "LEAD-BRANCH-MOVE: %s, and the lead's push sends the commit that branch names: what lands would no longer be the commit a gate passed, at refs/heads/%s.\n" "$what" "$branch"
+    printf 'Fix: land dev/build with scripts/verify/land-ff.sh <head> in the dev/build checkout (it sets PARENTODO_LANDING=1) and move main only with the release tooling. To undo an unpushed landing run git reset --keep HEAD^. To read the newest dev/build run git fetch origin and use origin/dev/build. Do not use --no-verify.\n'
+  } >&2
+  exit 1
+done <<< "${guarded%"$nl"}"
