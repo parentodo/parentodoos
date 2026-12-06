@@ -9,11 +9,11 @@ parentodo-ios/scripts/project-yml-resources.test.js	*
 parentodo-ios/scripts/project-yml-resources.test.js	parentodo-ios/project.yml
 parentodo-ios/scripts/project-yml-resources.test.js	parentodo-ios/scripts/project-yml-resources.test.js
 scripts/agent/adapters.test.js	*
-scripts/agent/adapters.test.js	.pi/extensions/parentodo-guard.js
 scripts/agent/adapters.test.js	scripts/agent/adapters.test.js
 scripts/agent/adapters.test.js	scripts/agent/fixtures/bash-guard-verdicts.json
 scripts/agent/adapters.test.js	scripts/agent/guard
 scripts/agent/adapters.test.js	scripts/agent/guard.js
+scripts/agent/adapters.test.js	scripts/agent/pi.js
 scripts/agent/adapters.test.js	scripts/agent/prime-agent
 scripts/agent/adapters.test.js	scripts/agent/prime-agent.js
 scripts/agent/adapters.test.js	scripts/verify/agent-command-base/agent-command-lex
