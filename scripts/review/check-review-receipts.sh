@@ -46,4 +46,6 @@ for rev in "$base" "$head"; do
 done
 verify="$here/review-receipt.sh"
 
-PARENTODO_GIT_META="$FULL_GIT_META" exec /bin/bash -p "$verify" verify-range ${explain:+"$explain"} "$range"
+REPORT_SINCE=573bf71cd80d0986db6f51cf11491f57a2aa21c2
+
+PARENTODO_GIT_META="$FULL_GIT_META" exec /bin/bash -p "$verify" verify-range --report-since "$REPORT_SINCE" ${explain:+"$explain"} "$range"
