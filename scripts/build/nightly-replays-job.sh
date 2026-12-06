@@ -83,13 +83,16 @@ in_suite() {
   return 1
 }
 
-# 0 when a gate runs or the answer is unknown, 1 only when no gate runs. A gate whose every listed process is in the
-# running suite is that suite's own fixture, not a gate.
+# 0 when a gate runs or the answer is unknown, 1 only when no gate runs. A listed process that is in the running suite
+# is that suite's own fixture, and one that has already exited (a fixture gate gone since the listing) is no gate.
 gate_code() {
   local rc=0 out gate
   out="$("$GATE_CMD" 2>/dev/null)" || rc=$?
   [ "$rc" -eq 0 ] && [ -n "$pid" ] && [ -n "$out" ] || return "$rc"
-  for gate in $out; do in_suite "$gate" || return 0; done
+  for gate in $out; do
+    in_suite "$gate" && continue
+    ! kill -0 "$gate" 2>/dev/null || return 0
+  done
   return 1
 }
 
