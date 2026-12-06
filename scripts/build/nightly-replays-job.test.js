@@ -51,7 +51,7 @@ function job(t, { gates, gateOpensOn, gatePrints, suites, table, issueRc = 0, en
   const tableFile = path.join(root, "suites.txt");
   fs.writeFileSync(tableFile, table ?? suites.map(([id]) => `${id} suites/${id}.sh\n`).join(""));
   const issue = path.join(root, "issue.sh");
-  fs.writeFileSync(issue, `#!/bin/bash\necho "$*" >> "${root}/issue.log"\nexit ${issueRc}\n`, { mode: 0o755 });
+  fs.writeFileSync(issue, `#!/bin/bash\necho "$*" >> "${root}/issue.log"\n[ -e "${latestDir}/latest.txt" ] && echo recorded >> "${root}/issue.order" || echo unrecorded >> "${root}/issue.order"\nexit ${issueRc}\n`, { mode: 0o755 });
   const r = spawnSync("bash", [path.join(repo, "scripts", "build", "nightly-replays-job.sh")], {
     encoding: "utf8",
     env: sealedEnv({
@@ -66,6 +66,7 @@ function job(t, { gates, gateOpensOn, gatePrints, suites, table, issueRc = 0, en
   return {
     ...r, sha, root, out, repo, issueCalls: issueLog === null ? [] : issueLog.trim().split("\n"),
     latest: read(path.join(latestDir, "latest.txt")), verdict: read(path.join(latestDir, "last-verdict.txt")),
+    issueOrder: read(path.join(root, "issue.order"))?.trim().split("\n") ?? [],
     ran: (name) => fs.existsSync(path.join(root, name)),
   };
 }
@@ -325,4 +326,16 @@ test("a gate that opens after a suite ended stops the night before the next suit
   assert.match(r.latest, / SKIPPED [0-9a-f]{40} \d+s gate started, so the nightly run was stopped before harness-sweep log=/);
   assert.ok(!r.ran("second.ran"));
   assert.deepEqual(r.issueCalls, []);
+});
+
+test("the verdict line is written before the issue command runs, so a hanging gh cannot stop it", (t) => {
+  const r = job(t, { gates: [1], suites: [["replays", "exit 1"], ["harness-sweep", "exit 1"]] });
+  assert.equal(r.status, 1);
+  assert.deepEqual(r.issueOrder, ["recorded", "recorded"]);
+});
+
+test("a gate stop after a red suite also records the verdict before the issue command runs", (t) => {
+  const r = job(t, { gates: [1], gateOpensOn: (root) => path.join(root, "second.armed"), suites: [["replays", "exit 1"], ["harness-sweep", 'touch "@ROOT@/second.armed"; sleep 30']] });
+  assert.equal(r.status, 1);
+  assert.deepEqual(r.issueOrder, ["recorded"]);
 });
