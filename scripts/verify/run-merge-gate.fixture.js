@@ -27,7 +27,11 @@ const LANE_COPIES = {
 };
 
 // The fixture gate plans full and design gates, which only the M4 runs; naming this Mac as the M4 lets them run anywhere.
-const thisMac = () => spawnSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" }).stdout.trim();
+const thisMac = () => {
+  const r = spawnSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" });
+  assert.equal(r.status, 0, "lane() needs scutil (macOS)");
+  return r.stdout.trim();
+};
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -63,8 +67,9 @@ const withFakeToolsFirstOnPath = (table, bin) => table.replace(/^(?=\/\S*\s+path
 // diff-risk.js gives that gate the given rows and orders them by after (a waiting row to the row it waits for).
 // baseTool: the text of the tier tool that dev/build holds, which then judges the lane in place of the real one.
 // extra: more files of dev/build, as {path: text}, executable.
+// m4: false names another Mac as the M4 in the base commit, so the full gate is refused here.
 // functions: also give the lane a functions/ package and the deps check, with a fake npm that installs (true) or fails.
-function lane(t, rows, after = {}, { functions, baseTool, extra = {} } = {}) {
+function lane(t, rows, after = {}, { functions, baseTool, extra = {}, m4 = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-merge-gate-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "bin");
@@ -79,7 +84,7 @@ function lane(t, rows, after = {}, { functions, baseTool, extra = {} } = {}) {
   fs.mkdirSync(path.join(repo, "scripts/build/lib"), { recursive: true });
   for (const f of ["clean-env.js", "clean-env.sh"]) fs.copyFileSync(path.join(__dirname, "../build/lib", f), path.join(repo, "scripts/build/lib", f));
   fs.copyFileSync(path.join(__dirname, "../build/lib/m4-simulator.js"), path.join(repo, "scripts/build/lib/m4-simulator.js"));
-  fs.writeFileSync(path.join(repo, "scripts/build/lib/m4-simulator.sh"), fs.readFileSync(path.join(__dirname, "../build/lib/m4-simulator.sh"), "utf8").replace(/^M4_LOCAL_HOSTNAME=\S+$/m, "M4_LOCAL_HOSTNAME=" + thisMac()));
+  fs.writeFileSync(path.join(repo, "scripts/build/lib/m4-simulator.sh"), fs.readFileSync(path.join(__dirname, "../build/lib/m4-simulator.sh"), "utf8").replace(/^M4_LOCAL_HOSTNAME=\S+$/m, "M4_LOCAL_HOSTNAME=" + (m4 ? thisMac() : "Not-This-Mac")));
   fs.writeFileSync(path.join(repo, "scripts/build/lib/clean-env.allow"), withFakeToolsFirstOnPath(fs.readFileSync(path.join(__dirname, "../build/lib/clean-env.allow"), "utf8"), bin));
   for (const f of LANE_BUILD_FILES) {
     fs.mkdirSync(path.dirname(path.join(repo, "scripts/build", f)), { recursive: true });
