@@ -3,7 +3,8 @@
 // One open GitHub issue per red nightly suite. The job (nightly-replays-job.sh) runs it after a red suite:
 //   node scripts/build/nightly-issue.js --suite <id> --sha <sha> --log <file>
 // An open issue labelled nightly-red whose title is "nightly red: <suite>" gets a comment; with none, a new issue is
-// opened (labels nightly-red and needs-triage). plan() decides, gh() is the only part that touches GitHub.
+// opened (labels nightly-red and needs-triage). The repository is public, so the body is a redacted summary of the log.
+// plan() decides, gh() is the only part that touches GitHub.
 //   PARENTODO_GH                  the gh command (gh)
 //   PARENTODO_NIGHTLY_ISSUE_REPO  owner/name (parentodo/parentodoos)
 //   PARENTODO_GH_TIMEOUT_MS       the limit of each gh call (120000)
@@ -15,32 +16,74 @@ const { spawnSync } = require("node:child_process");
 
 const LABEL = "nightly-red";
 const TRIAGE_LABEL = "needs-triage";
-const TAIL_LINES = 80;
+const SUMMARY_LINES = 30;
+const LINE_CHARS = 200;
 const GH_TIMEOUT_MS = 120000;
 const USAGE = "usage: nightly-issue.js --suite <id> --sha <sha> --log <file>";
 
 const titleOf = (suite) => `nightly red: ${suite}`;
 
-// The fence is longer than any run of backticks in the log, so the log cannot close it.
+// The issue goes to a public repository, so the body holds a short summary of the log, never the log: a few lines of
+// fixed shapes, with local paths, the host name and token shapes taken out. The log stays on the gate host.
+const ANSI = /\x1b\[[0-9;]*m/g;
+const LOCAL_PATH = /\/(?:Users|Volumes|private|var|tmp|opt|home)\/[^\s'"`<>)\]]*/g;
+const SECRETS = [
+  /-----BEGIN [A-Z ]*KEY-----/g,
+  /x-access-token:\S*/gi,
+  /\b(?:ghp|gho|ghs|ghu|ghr)_\w+/g,
+  /\bgithub_pat_\w+/g,
+  /\bAIza[\w-]{10,}/g,
+  /\bBearer\s+[\w.~+\/=-]+/gi,
+];
+const LONG_RUN = /((?:=|:|token)\s*)[A-Za-z0-9+\/_-]{32,}={0,2}/gi;
+
+function redact(line, host) {
+  let out = line.replace(ANSI, "");
+  if (host && host.length >= 3) out = out.split(host).join("<host>");
+  out = out.replace(LOCAL_PATH, "<path>");
+  for (const secret of SECRETS) out = out.replace(secret, "<redacted>");
+  return out.replace(LONG_RUN, "$1<redacted>").slice(0, LINE_CHARS);
+}
+
+// The lines worth reading, by kind, in this order: the sweep steps, the replays result, preflight refusals and
+// warnings, the names of the failing node tests. Only the first SUMMARY_LINES are kept.
+const KINDS = [
+  (line) => /^\[nightly-harness-sweep\] .*: (?:PASS|FAIL) \(exit \d+, \d+s\)$/.test(line),
+  (line) => /^\[nightly-replays\] .*\b(?:PASS|FAIL)\b/.test(line),
+  (line) => /^\[preflight\] .*(?:refuse|warn|fail)/i.test(line),
+  (line) => /^\s*✖ /.test(line) && !/failing tests:/.test(line),
+];
+
+function summarize(logText, host) {
+  const lines = logText.split("\n").map((line) => line.replace(ANSI, "").trimEnd());
+  const picked = new Set();
+  for (const kind of KINDS) {
+    for (const line of lines) {
+      if (kind(line)) picked.add(redact(line.trim().replace(/ \(\d+(?:\.\d+)?ms\)$/, ""), host));
+    }
+  }
+  return [...picked].slice(0, SUMMARY_LINES);
+}
+
+// The fence is longer than any run of backticks in the summary, so a log line cannot close it.
 function fenced(text) {
   const longest = Math.max(0, ...(text.match(/`+/g) || []).map((run) => run.length));
   const fence = "`".repeat(Math.max(3, longest + 1));
   return `${fence}\n${text.replace(/\n$/, "")}\n${fence}`;
 }
 
-function body({ suite, sha, log, tail, host, date }) {
+function body({ suite, sha, summary, date }) {
+  const shown = summary.length ? summary.join("\n") : `(no summary line found; read ${suite}.log in the nightly folder on the gate host)`;
   return [
     `Suite: ${suite}`,
     `Commit: ${sha}`,
-    `Host: ${host}`,
     `Date: ${date}`,
-    `Log: ${log}`,
     "",
-    `Last ${TAIL_LINES} lines of the log:`,
+    "Summary:",
     "",
-    fenced(tail),
+    fenced(shown),
     "",
-    "Fix: read the log and fix the suite. The next PASS of scripts/build/nightly-replays-job.sh clears NIGHTLY-RED.",
+    `The full log stays on the gate host as ${suite}.log in the nightly folder. Fix: read it and fix the suite. The next PASS of scripts/build/nightly-replays-job.sh clears NIGHTLY-RED; this issue stays open until someone closes it.`,
     "",
   ].join("\n");
 }
@@ -52,11 +95,11 @@ function plan(openIssues, facts) {
   return { action: "create", title, labels: [LABEL, TRIAGE_LABEL], body: body(facts) };
 }
 
-function tailOf(file) {
+function summaryOf(file) {
   try {
-    return fs.readFileSync(file, "utf8").split("\n").slice(-(TAIL_LINES + 1)).join("\n");
+    return summarize(fs.readFileSync(file, "utf8"), os.hostname());
   } catch {
-    return "(the log could not be read)";
+    return ["(the log could not be read)"];
   }
 }
 
@@ -91,7 +134,7 @@ function main(argv, env) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nightly-issue-"));
   try {
     const open = listOpen();
-    const p = plan(open, { suite: args.suite, sha: args.sha, log: args.log, tail: tailOf(args.log), host: os.hostname(), date: new Date().toISOString() });
+    const p = plan(open, { suite: args.suite, sha: args.sha, summary: summaryOf(args.log), date: new Date().toISOString() });
     const bodyFile = path.join(dir, "body.md");
     fs.writeFileSync(bodyFile, p.body);
     if (p.action === "comment") {
