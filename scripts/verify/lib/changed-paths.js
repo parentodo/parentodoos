@@ -55,7 +55,6 @@ const HARNESS = [
   { re: /^scripts\/verify\/script-test-deps\.txt$/, why: "the script-test deps listing, whose entries select the tests" },
   { re: /^scripts\/verify\/lib\/select\.(?:js|sh)$/, why: "the staged-selection helper every selecting check loads, which picks the files a --staged run judges" },
   { re: /^scripts\/build\/git-hooks\//, why: "the hooks, which pick the runner mode and the base of a range" },
-  { re: /^\.githooks\//, why: "the old hook folder" },
   { re: /^scripts\/(build\/)?install-git-hooks\.sh$/, why: "the installer, which sets the hook folder git runs" },
   { re: /^(scripts\/(.+\/)?)?package(-lock)?\.json$/, why: "the root package files and every one under scripts/, which decide how node loads a script there" },
 ];

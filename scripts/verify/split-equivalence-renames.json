@@ -1461,5 +1461,61 @@
     "to": "js: #169: a replace ref on the lane head does not hide a scripts lane from the harness gate",
     "reason": "#200: a scripts lane now rides the train, so the #169 guard moves from the add refusal to the gate plan: a replace ref must not hide the lane from the harness gate.",
     "commit": "5c9e2dceeb0cf41c30077a65d574737a02a2aa06"
+  },
+  {
+    "file": "scripts/verify/risk-tier.test.js",
+    "from": "js: --prove-t2 passes when only tests and docs name the members",
+    "removed": true,
+    "reason": "T2_PATHS was always empty, so no range was ever T2; issue #202 (S1 of epic #201) deletes T2_PATHS, the t2-script row and --prove-t2. The promise moves to proveClosure in S3.",
+    "commit": "058bd12979f1ea937930628da471a9e93b9679cc"
+  },
+  {
+    "file": "scripts/verify/risk-tier.test.js",
+    "from": "js: --prove-t2 fails when a non-test file names a member's stem without the extension",
+    "removed": true,
+    "reason": "T2_PATHS was always empty, so no range was ever T2; issue #202 (S1 of epic #201) deletes T2_PATHS, the t2-script row and --prove-t2. The promise moves to proveClosure in S3.",
+    "commit": "058bd12979f1ea937930628da471a9e93b9679cc"
+  },
+  {
+    "file": "scripts/verify/risk-tier.test.js",
+    "from": "js: --prove-t2 fails when one member names another",
+    "removed": true,
+    "reason": "T2_PATHS was always empty, so no range was ever T2; issue #202 (S1 of epic #201) deletes T2_PATHS, the t2-script row and --prove-t2. The promise moves to proveClosure in S3.",
+    "commit": "058bd12979f1ea937930628da471a9e93b9679cc"
+  },
+  {
+    "file": "scripts/verify/risk-tier.test.js",
+    "from": "js: --prove-t2 fails when a non-test file runs a member's folder by glob, with no member name in it",
+    "removed": true,
+    "reason": "T2_PATHS was always empty, so no range was ever T2; issue #202 (S1 of epic #201) deletes T2_PATHS, the t2-script row and --prove-t2. The promise moves to proveClosure in S3.",
+    "commit": "058bd12979f1ea937930628da471a9e93b9679cc"
+  },
+  {
+    "file": "scripts/verify/risk-tier.test.js",
+    "from": "js: --prove-t2 fails a member whose stem is too short to search for",
+    "removed": true,
+    "reason": "T2_PATHS was always empty, so no range was ever T2; issue #202 (S1 of epic #201) deletes T2_PATHS, the t2-script row and --prove-t2. The promise moves to proveClosure in S3.",
+    "commit": "058bd12979f1ea937930628da471a9e93b9679cc"
+  },
+  {
+    "file": "scripts/verify/risk-tier.test.js",
+    "from": "js: T2_PATHS is empty and frozen, so no range is T2 today",
+    "to": "js: no range is T2: T2_PATHS is gone or empty",
+    "reason": "#202 deletes T2_PATHS; the pin is widened first to take the tool with or without it (design section 6, pin first).",
+    "commit": "058bd12979f1ea937930628da471a9e93b9679cc"
+  },
+  {
+    "file": "scripts/verify/risk-tier.test.js",
+    "from": "js: the receipt floor the attack rule keys on: T0 and T1 self, T2 attack, T3 independent",
+    "to": "js: the receipt floor: T0 and T1 self, T3 independent",
+    "reason": "#202 deletes the attack floor, which only the t2-script row gave and nothing read; the self and independent cases stay.",
+    "commit": "058bd12979f1ea937930628da471a9e93b9679cc"
+  },
+  {
+    "file": "scripts/review/risk-tier.test.js",
+    "from": "js: self_eligible and receipt_floor take the receipt floor from the base copy of the tier tool",
+    "to": "js: self_eligible takes the receipt floor from the base copy of the tier tool",
+    "reason": "receipt_floor has no caller outside these tests and #202 lists it for deletion; self_eligible reads the same base plan and its assertions stay. The function itself stays until the hook walk answers stop keying self-eligible.sh sites by line (the base pin changed-paths.test.js reads the base's line-keyed answers).",
+    "commit": "7f2fafb8b3ab5f2731a6473158195a4f43bb1b89"
   }
 ]
