@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Sourced by review-receipt.sh: verify-range, the landing loop of check-review-receipts.sh in one process. Its messages
-# carry that script's label.
-
-REPORT_SINCE=573bf71cd80d0986db6f51cf11491f57a2aa21c2
+# carry that script's label. A landing in the history of --report-since (that script's REPORT_SINCE pin) is verified
+# without --report.
 
 # Every first-parent commit in A..B landed on this line, as a merge or directly, and each is checked on its own:
 # checking only B lets an earlier unreceipted merge through. Each one is verified against its first parent, which
@@ -12,9 +11,10 @@ REPORT_SINCE=573bf71cd80d0986db6f51cf11491f57a2aa21c2
 # and the loop goes on. The subshell is a plain assignment: inside if, || or && bash ignores errexit in all of it.
 cmd_verify_range() {
   local explain=0 range base base_sha landings sha parent second all=0 total=0 failed=0 exempted=0 exempt report
-  local since since_known="" err rc
+  local since since_known="" err rc REPORT_SINCE=""
+  if [ "${1:-}" = --report-since ] && [ $# -ge 2 ]; then REPORT_SINCE="$2"; shift 2; fi
   if [ "${1:-}" = --explain ]; then explain=1; shift; fi
-  [ $# -eq 1 ] || fail "verify-range needs [--explain] <base>..<head>"
+  [ $# -eq 1 ] && [ -n "$REPORT_SINCE" ] || fail "verify-range needs --report-since <sha> [--explain] <base>..<head>"
   range="$1"
   base="${range%%..*}"
   # Through a variable, so a walk that dies stops the check instead of reading as a range with no landings. The loop
