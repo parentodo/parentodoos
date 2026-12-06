@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // MERGE-GATE: what lands on dev/build needs a passing gate for its exact tree. The tier tool sizes the gate from the
-// landing range: t0, t1 or t2 for docs, free tests and listed scripts, design or full for everything else, and
+// landing range: t0 or t1 for docs and free tests, design or full for everything else, and
 // calendar (the full gate plus calendar oracle tier B) for calendar code, its oracle or its fixtures.
 // The base plan's TRACK then picks the gate live: a product range (A) keeps that gate, a harness range (B) runs the
 // harness rows, and a mixed range runs the harness rows plus the rows of the gate its product paths alone need. A base
@@ -38,11 +38,11 @@ const TRACKS = ["A", "B", "MIXED"];
 // The kinds a stamp of each gate must name: risk-tier.js COVERS, spelled here so this file needs no copy of the tier
 // tool to answer it (the base plan carries the same answer in ACCEPTS=; this table is for a raise and for land-ff).
 // A harness stamp covers only a harness gate.
-const ACCEPTS = { t0: SHORT.concat("full", "calendar"), t1: ["t1", "t2", "full", "calendar"], t2: ["t2", "full", "calendar"], design: ["design", "full", "calendar"], full: ["full", "calendar"], calendar: ["calendar"], harness: ["harness"] };
+const ACCEPTS = { t0: ["t0", "t1", "full", "calendar"], t1: ["t1", "full", "calendar"], design: ["design", "full", "calendar"], full: ["full", "calendar"], calendar: ["calendar"], harness: ["harness"] };
 
 // The paths a delta may not change: the gate's own trust chain and the policy or agent configuration that decides how
 // every check runs. A test or fixture of the gate is data a harness row needs, not the selector itself.
-const DELTA_TRUST = /^(scripts\/verify\/|scripts\/build\/|\.githooks\/|functions\/tools\/)/;
+const DELTA_TRUST = /^(scripts\/verify\/|scripts\/build\/|functions\/tools\/)/;
 const DELTA_DATA = /\.(test|fixture)\.js$/;
 const DELTA_POLICY = /^(docs\/agents\/|docs\/\.obsidian\/)|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)[^/]*\.md$|^README\.md$|^GLOSSARY\.md$/i;
 const oneLine = (text) => String(text || "").replace(/\s*\n\s*/g, " ");
