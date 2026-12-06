@@ -26,8 +26,8 @@ test("no helper of the merge gate or the receipt checks loads an untracked file 
         const dest = path.join(dir, path.dirname(entry), spec);
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.copyFileSync(real, dest);
-        // A module that reads data beside it, such as clean-env.allow, needs that file too.
-        for (const suffix of [".allow", ".json"]) {
+        // A module that reads data beside it, such as clean-env.allow or m4-simulator.sh, needs that file too.
+        for (const suffix of [".allow", ".json", ".sh"]) {
           if (fs.existsSync(real.replace(/\.js$/, "") + suffix)) fs.copyFileSync(real.replace(/\.js$/, "") + suffix, dest.replace(/\.js$/, "") + suffix);
         }
       }
