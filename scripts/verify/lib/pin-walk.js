@@ -20,9 +20,9 @@ function parseShell(text) {
 // "$(dirname "$0")" names the folder of the check bash runs, not of the file it sources, so it resolves from the
 // process entry; "${BASH_SOURCE[0]}" and $SCRIPT_DIR name the file's own folder.
 const DIR = /\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$\{SCRIPT_DIR\}|\$SCRIPT_DIR\b/g;
-const DIR_ZERO = /\$\(dirname "\$0"\)/g;
+const DIR_ZERO = /\$\(dirname (?:-- )?"\$0"\)|\$\{0%\/\*\}/g;
 const FOLDER = /^"\$\(cd "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)" && pwd(?: -P)?\)"$/;
-const FOLDER_ZERO = /^"\$\((?:CDPATH= )?cd (?:-- )?"(?:\$\(dirname "\$0"\)|\$\{0%\/\*\})" && pwd(?: -P)?\)"$/;
+const FOLDER_ZERO = /^("?)\$\((?:CDPATH= )?cd (?:-- )?"(?:\$\(dirname (?:-- )?"\$0"\)|\$\{0%\/\*\})" && pwd(?: -P)?\)\1$/;
 const TOP = /^"?\$(?:\{PARENTODO_CHECK_ROOT\b.*\}|PARENTODO_CHECK_ROOT|\(git rev-parse --show-toplevel\))"?$/s;
 function shellArg(word, folders) {
   const plain = word.replace(DIR_ZERO, "@DIR0@").replace(DIR, "@DIR@").replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (m, a, b) => (folders.has(a || b) ? (folders.get(a || b) ? "@DIR0@" : "@DIR@") : m)).replace(/["']/g, "");
@@ -308,8 +308,16 @@ function jsScan(text, moved = false) {
 const SETTINGS = ".claude/settings.json";
 const REACH_SEEDS = [/^scripts\/build\/git-hooks\//, /^\.claude\/settings\.json$/];
 function settingsCommands(repo) {
-  const hooks = JSON.parse(fs.readFileSync(path.join(repo, SETTINGS), "utf8")).hooks || {};
-  return Object.values(hooks).flat().flatMap((group) => group.hooks).filter((h) => h.command).map((h) => h.command.replace(/"?\$\{?CLAUDE_PROJECT_DIR\}?"?\//g, "")).join("\n") + "\n";
+  const commands = [];
+  const collect = (value) => {
+    if (!value || typeof value !== "object") return;
+    for (const [key, inner] of Object.entries(value)) {
+      if (key === "command" && typeof inner === "string") commands.push(inner);
+      else collect(inner);
+    }
+  };
+  collect(JSON.parse(fs.readFileSync(path.join(repo, SETTINGS), "utf8")));
+  return commands.map((command) => command.replace(/\$\{?CLAUDE_PROJECT_DIR\}?/g, ".")).join("\n") + "\n";
 }
 
 const quoteArg = (arg) => (/\s/.test(arg) ? "'" + arg + "'" : arg);
@@ -365,7 +373,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     const judged = judgedBy[seed] || [];
     const runSites = new Set(), testRuns = new Set(), judgedFiles = new Map();
     const effective = (by) => [...by].filter((b) => !(b.endsWith("#text") && [...by].some((k) => k !== b && k.startsWith(b.slice(0, -5)))));
-    const covered = (rel, by) => judged.some((j) => j.re.test(rel) && (((j.via || []).includes(by) && (reachOnly || runSites.has(by))) || testRuns.has(by) || by === seed + "#text" || judgedFiles.get(by.replace(/(?::\d+|#\w+)$/, "")) === j));
+    const covered = (rel, by) => judged.some((j) => j.re.test(rel) && (((j.via || []).includes(by) && (reachOnly || runSites.has(by))) || testRuns.has(by) || (!reachOnly && by === seed + "#text") || judgedFiles.get(by.replace(/(?::\d+|#\w+)$/, "")) === j));
     const from = new Map([[seed, "a seed"]]);
     const namers = new Map([[seed, new Set()]]);
     const runs = new Set();
@@ -406,9 +414,11 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     };
     const commands = [];
     const answered = new Set();
+    const unread = [];
     const answer = (file, site, extra) => {
       const key = file + ":" + site.line;
       const listed = dynamic.get(key + " " + site.arg);
+      if (!listed && reachOnly && site.form === "fail") unread.push(seed + ": " + key + " " + site.why + ", so the walk cannot see what it reaches. Fix: write it in a form the walk reads");
       if (!listed) {
         problems.push(seed + ": " + key + " " + site.word + " " + site.arg + " " + (site.why || "names no file the walk can read (a variable, a computed name, a cd and then a relative name)") + ". Fix: name the file as one string literal, or add the line \"# run-checks: dynamic " + key + " " + quoteArg(site.arg) + " -> <the repo paths it loads or runs, or none>\" to " + seed + (extra || ""));
         return null;
@@ -513,6 +523,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     }
     if (reachOnly) {
       problems.length = mark;
+      problems.push(...unread);
       for (const [rel, by] of namers) {
         if (!/^scripts\/tools\//.test(rel) || isHarness(rel) || pushRunners.has(rel) || !isFile(rel) || effective(by).every((b) => covered(rel, b))) continue;
         problems.push(seed + ": " + rel + " (named by " + effective(by).find((b) => !covered(rel, b)).replace(/#\w+$/, "") + ") is on no list. Fix: add it to HARNESS in scripts/verify/lib/changed-paths.js, to the runner list of the push-range check it changes, or a JUDGED entry with the reason when the naming site does not run it");
