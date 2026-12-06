@@ -40,9 +40,12 @@ const answers = [
   ...site("scripts/review/lib/report-store.sh", [185, 198], "cmp"),
   ...site("scripts/review/lib/report-rules.sh", [170], "od"),
   ...site("scripts/review/lib/report-rules.sh", [194], "sha256sum"),
-  ...site("scripts/review/lib/receipt-field.sh", [6], "sha256sum"),
+  ...site("scripts/review/lib/receipt-field.sh", [108], "sha256sum"),
   ...site("scripts/review/lib/merge-shape.sh", [153], "awk"),
   ...site("scripts/review/lib/verify-report.sh", [15, 16], "eval"),
+  // eval of the shell assignments an awk printed from git output or receipt fields (ANA_/AND_ flags, RFI_ values).
+  ...site("scripts/review/lib/ancestry.sh", [52], "eval"),
+  ...site("scripts/review/lib/receipt-field.sh", [105], "eval"),
   ...site("scripts/build/install-git-hooks.sh", [36], "chmod"),
   // A Set of node option names the agent-command policy refuses; no node runs there.
   ...["--require", "--import", "--loader", "--experimental-loader"].flatMap((flag) => [
