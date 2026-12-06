@@ -12,7 +12,7 @@
 #   train.sh bisect                               make a prefix branch per lane merge
 #   train.sh close --pr <n>                       verify the landed tree and close the lane issues
 # A train command runs in the train worktree, except start, which runs in the checkout it branches from.
-# Exit: 0 done; 2 usage or a bad state (a gate-row lane, a non-last drop, an expired card); 3 blocked (HOLD,
+# Exit: 0 done; 2 usage or a bad state (a non-last drop, an expired card); 3 blocked (HOLD,
 # missing receipt, pending gate, already gated, unmerged PR); 4 a conflict returned to the lane; 1 a check failed
 # after acting.
 set -euo pipefail
@@ -148,16 +148,9 @@ cmd_add() {
     *[!0-9]*) echo "train: --issue needs the lane's issue number, not '$issue'." >&2; exit 2 ;;
   esac
   require_clean
-  local head d0 touched
+  local head d0
   head="$(git rev-parse --verify --quiet "$rev^{commit}")" || { echo "train: cannot resolve $rev to a commit." >&2; exit 2; }
   d0="$(node "$manifest_js" --base)"
-  local paths
-  paths="$(node scripts/verify/lib/changed-paths.js --from "$(git merge-base "$d0" "$head")" --to "$head")"
-  touched="$(printf '%s\n' "$paths" | grep -E '^(scripts/|\.githooks/|functions/tools/)')" || touched=""
-  if [ -n "$touched" ]; then
-    echo "train: lane #$issue changes the gate row ($(printf '%s' "$touched" | tr '\n' ' ')), so it cannot ride the train as a lane. Fix: gate and review it as its own train." >&2
-    exit 2
-  fi
   node "$manifest_js" --check-lane "$head" "$d0" >/dev/null
   local before merge_rc=0
   before="$(git rev-parse HEAD)"
@@ -185,13 +178,16 @@ cmd_gate() {
     esac
   done
   require_clean
-  local d0 tree gate rc=0
+  local d0 tree gate plan rc=0
   d0="$(node "$manifest_js" --base)"
   tree="$(git rev-parse 'HEAD^{tree}')"
-  if node "$manifest_js" --covered "$tree" "$d0" >/dev/null; then
+  if plan="$(node "$manifest_js" --covered "$tree" "$d0")"; then
     echo "train: the gate already passed for tree $tree and base $d0. Fix: change the tree and gate again, or run 'train.sh review'." >&2
     exit 3
   fi
+  # One run gates every track the range touches: merge-gate.js runs the harness rows for B and adds the product rows
+  # for MIXED.
+  echo "train: the gate plan is $plan"
   gate="${PARENTODO_TRAIN_GATE:-scripts/verify/run-merge-gate.sh}"
   if [ -n "$session" ]; then
     "$gate" --base "$d0" --session "$session" --push || rc=$?
