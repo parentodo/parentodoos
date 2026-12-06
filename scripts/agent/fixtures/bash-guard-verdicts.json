@@ -1,0 +1,197 @@
+[
+  {
+    "command": "ls -la",
+    "code": 0,
+    "stderr": ""
+  },
+  {
+    "command": "git status",
+    "code": 0,
+    "stderr": ""
+  },
+  {
+    "command": "git log --oneline -3",
+    "code": 0,
+    "stderr": ""
+  },
+  {
+    "command": "node --test scripts/agent/guard.test.js",
+    "code": 0,
+    "stderr": ""
+  },
+  {
+    "command": "xcodebuild -scheme Parentodo build",
+    "code": 2,
+    "stderr": "RAW-XCODEBUILD: raw xcodebuild skips the GoogleService-Info.plist copy, DerivedData isolation and the scheme checks, and five sessions crashed on launch this way. Fix: run named tests with scripts/build/xcodebuild-test.sh (check, build, test), a one-off build with scripts/build/xcodebuild-isolated.sh, or the full gate with scripts/local-build.sh, each under ~/.local/bin/buildslot.\n"
+  },
+  {
+    "command": "firebase deploy --only functions --project parentodo-4e4c6",
+    "code": 2,
+    "stderr": "DEPLOY-USE-WRAPPER: a dev backend deploy must come from a tree that passed the release gate, and raw firebase deploy does not check that. Fix: run scripts/release/tf-deploy.sh --backend-only (it checks the release gate first). Add --dry-run to see the plan without deploying.\n"
+  },
+  {
+    "command": "firebase deploy --only functions:transitionTodoStatus --project parentodo-4e4c6",
+    "code": 2,
+    "stderr": "DEPLOY-USE-WRAPPER: a dev backend deploy must come from a tree that passed the release gate, and raw firebase deploy does not check that. Fix: run scripts/release/tf-deploy.sh --backend-only (it checks the release gate first). Add --dry-run to see the plan without deploying.\n"
+  },
+  {
+    "command": "printf 'n\\n' | firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6",
+    "code": 2,
+    "stderr": "DEPLOY-PROMPT-ANSWERED: this pipes an answer into a firebase prompt, which is the owner's decision. Fix: do not run it. Tell the owner: 'Please run this yourself in your own terminal: firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6'.\n"
+  },
+  {
+    "command": "git push origin main",
+    "code": 2,
+    "stderr": "DEPLOY-HUMAN-ONLY: 'git push' to main ships to production. Fix: do not run it. Tell the owner: 'Please run this yourself in your own terminal: git push origin main'.\n"
+  },
+  {
+    "command": "git push origin HEAD:prod/build",
+    "code": 2,
+    "stderr": "DEPLOY-HUMAN-ONLY: 'git push' to HEAD:prod/build ships to production. Fix: do not run it. Tell the owner: 'Please run this yourself in your own terminal: git push origin HEAD:prod/build'.\n"
+  },
+  {
+    "command": "git push -u origin HEAD",
+    "code": 2,
+    "stderr": "RAW-GIT-PUSH: a raw 'git push' holds no dev/build lock, so it can run beside a merge gate or another push, and a checkout whose pre-push hook is older than the lock does not refuse it. Fix: push with scripts/build/push-std.sh and the same arguments, from inside the worktree (cd <worktree> && scripts/build/push-std.sh -u origin HEAD); it waits for the lock, holds it while git push runs, and prints who holds it while it waits.\n"
+  },
+  {
+    "command": "scripts/build/push-std.sh -u origin HEAD",
+    "code": 0,
+    "stderr": ""
+  },
+  {
+    "command": "scripts/build/push-std.sh origin dev/build",
+    "code": 2,
+    "stderr": "LEAD-PUSH-ONLY: this push writes dev/build, and only the lead pushes dev/build: a lane lands through the lead's train. Fix: push your own branch (scripts/build/push-std.sh -u origin HEAD) and hand the lane to the lead. The lead runs scripts/build/push-std.sh --lead-dev-build <full commit id of the local dev/build, 40 hex digits written out> origin dev/build.\n"
+  },
+  {
+    "command": "scripts/build/push-std.sh --mirror origin",
+    "code": 2,
+    "stderr": "LEAD-PUSH-ONLY: '--mirror' writes every branch of the remote, dev/build too, and only the lead pushes dev/build: a lane lands through the lead's train. Fix: push your own branch (scripts/build/push-std.sh -u origin HEAD) and hand the lane to the lead. The lead runs scripts/build/push-std.sh --lead-dev-build <full commit id of the local dev/build, 40 hex digits written out> origin dev/build.\n"
+  },
+  {
+    "command": "scripts/build/push-std.sh --lead-dev-build 0123456789abcdef0123456789abcdef01234567 origin dev/build",
+    "code": 0,
+    "stderr": ""
+  },
+  {
+    "command": "git commit --no-verify -m x",
+    "code": 2,
+    "stderr": "GIT-HOOK-SKIP: 'git commit --no-verify' skips the git hooks, which are the only checks between a lane and dev/build. Fix: run scripts/verify/run-checks.sh --staged (or --all) to see the failing check, apply its Fix line, then run the same git command again without the skip. Never skip the hooks.\n"
+  },
+  {
+    "command": "git -c core.hooksPath=/dev/null commit -m x",
+    "code": 2,
+    "stderr": "GIT-HOOK-SKIP: 'git -c core.hooksPath=/dev/null' skips the git hooks, which are the only checks between a lane and dev/build. Fix: run scripts/verify/run-checks.sh --staged (or --all) to see the failing check, apply its Fix line, then run the same git command again without the skip. Never skip the hooks.\n"
+  },
+  {
+    "command": "git send-pack origin HEAD",
+    "code": 2,
+    "stderr": "GIT-HOOK-SKIP: 'git send-pack' sends commits without the pre-push hook, so it holds no dev/build lock and no receipt or check judges it. Fix: push with scripts/build/push-std.sh <remote> <refspec>; it holds the lock and runs the hook.\n"
+  },
+  {
+    "command": "git commit -m x",
+    "code": 2,
+    "stderr": "POTETO PLAYBOOK GATE: Playbook check could not run: the hook payload has no session_id. Fix: retry; if this repeats, tell the owner the Claude Code hook input changed, then retry the same call.\n"
+  },
+  {
+    "command": "git branch -f dev/build HEAD",
+    "code": 2,
+    "stderr": "LEAD-BRANCH-MOVE: this moves the local branch dev/build by hand, and the lead's push sends the commit that branch names: what lands would no longer be the commit a gate passed. Fix: leave the local dev/build and main to the landing. To read the newest dev/build run git fetch origin and use origin/dev/build (git merge origin/dev/build); to branch from it run git switch -c <type>/<name> origin/dev/build. In the land worktree a merge moves the branch forward, and git reset --keep HEAD^ takes back an unpushed merge.\n"
+  },
+  {
+    "command": "git update-ref refs/heads/main HEAD",
+    "code": 2,
+    "stderr": "LEAD-BRANCH-MOVE: this moves the local branch main by hand, and the lead's push sends the commit that branch names: what lands would no longer be the commit a gate passed. Fix: leave the local dev/build and main to the landing. To read the newest dev/build run git fetch origin and use origin/dev/build (git merge origin/dev/build); to branch from it run git switch -c <type>/<name> origin/dev/build. In the land worktree a merge moves the branch forward, and git reset --keep HEAD^ takes back an unpushed merge.\n"
+  },
+  {
+    "command": "echo x > .git/refs/heads/dev/build",
+    "code": 2,
+    "stderr": "LEAD-BRANCH-MOVE: this moves the local branch dev/build or main by hand, and the lead's push sends the commit that branch names: what lands would no longer be the commit a gate passed. Fix: leave the local dev/build and main to the landing. To read the newest dev/build run git fetch origin and use origin/dev/build (git merge origin/dev/build); to branch from it run git switch -c <type>/<name> origin/dev/build. In the land worktree a merge moves the branch forward, and git reset --keep HEAD^ takes back an unpushed merge.\n"
+  },
+  {
+    "command": "rm -f /tmp/parentodo-dev-build.lock",
+    "code": 2,
+    "stderr": "DEV-LOCK-TAMPER: this command names the dev/build lock file (or a glob that the shell can expand to it) and can remove or rewrite it; its holder then keeps a lock on a file no path names, and the next push runs beside it. Fix: leave the file alone, and name other files more narrowly than a glob over /tmp. To look at the lock use cat, ls, stat, test, [, head, tail, lsof or fuser. The kernel frees the lock when its last holder exits. scripts/build/gate-running.sh shows a running gate, and scripts/build/push-std.sh prints who holds the lock while it waits.\n"
+  },
+  {
+    "command": "pkill -f gate-hold-holder.pl",
+    "code": 2,
+    "stderr": "DEV-LOCK-TAMPER: this can stop the holder of a gate session (scripts/build/gate-hold.sh start), which holds the dev/build lock of a landing until GATE DONE; without it the lock is free between two gate runs, and other lanes push and start builds there. Fix: end the session from its worktree with scripts/build/gate-hold.sh done <label> (or abandon <label>); scripts/build/gate-hold.sh status shows the session and its worktree. To stop another process, name it by its own pid, or by a pattern that does not match 'perl' or the holder's command line.\n"
+  },
+  {
+    "command": "git config filter.rw.smudge cat",
+    "code": 2,
+    "stderr": "GIT-CONFIG-TRUST: 'git config filter.rw.smudge cat' can make git run a command, read another config or attribute file, or rewrite or hide checked-out files, so the checks would no longer see what a commit holds. Fix: leave filter.*, include.path, includeIf.*, core.fsmonitor, core.attributesFile, core.worktree, attr.tree and diff.*.textconv alone, drop --attr-source and --work-tree, and set no HOME, XDG_CONFIG_HOME or GIT_WORK_TREE for a command (isolate a temp repo with GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1); a lane needs none of them. If one is set, ask the owner to remove it.\n"
+  },
+  {
+    "command": "HOME= git status",
+    "code": 2,
+    "stderr": "GIT-CONFIG-TRUST: 'HOME' (git reads its global config and attributes under HOME and XDG_CONFIG_HOME, so any value, an empty one too, loads another config) can make git run a command, read another config or attribute file, or rewrite or hide checked-out files, so the checks would no longer see what a commit holds. Fix: leave filter.*, include.path, includeIf.*, core.fsmonitor, core.attributesFile, core.worktree, attr.tree and diff.*.textconv alone, drop --attr-source and --work-tree, and set no HOME, XDG_CONFIG_HOME or GIT_WORK_TREE for a command (isolate a temp repo with GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1); a lane needs none of them. If one is set, ask the owner to remove it.\n"
+  },
+  {
+    "command": "git config --list",
+    "code": 2,
+    "stderr": "CONFIG-VALUES-PRINT: this prints whole git config values, and a config can hold a token (a url.*.insteadOf with a password, an http.extraHeader). Fix: use --name-only; read one key with git config --get <key> only when it holds no secret.\n"
+  },
+  {
+    "command": "NODE_OPTIONS=--require=x node a.js",
+    "code": 2,
+    "stderr": "PRELOAD-ENV: 'NODE_OPTIONS' makes node, bash or sh load other code before the command runs, so a hook or check could run code that is not the checkout's. Fix: drop the assignment. A repo script that needs a preload sets it itself (functions-test-deps.js sets NODE_OPTIONS).\n"
+  },
+  {
+    "command": "bash -kc 'git push'",
+    "code": 2,
+    "stderr": "SHELL-KEYWORD-ARGS: keyword mode (bash -k, set -k, -o keyword, SHELLOPTS) moves every NAME=value word after the program into its environment, and the guard does not read words there as environment. Fix: put the assignments in front of the command (NAME=value cmd) or use env NAME=value cmd, without keyword mode.\n"
+  },
+  {
+    "command": "GIT push origin main",
+    "code": 2,
+    "stderr": "DEPLOY-HUMAN-ONLY: 'git push' to main ships to production. Fix: do not run it. Tell the owner: 'Please run this yourself in your own terminal: GIT push origin main'.\n"
+  },
+  {
+    "command": "eval \"$x\" git push",
+    "code": 2,
+    "stderr": "UNREAD-COMMAND: the guard cannot read what '$x' runs, and this line names a push, a deploy, --no-verify or a check ref. Fix: write the command with its program and every argument as plain words (no variable, alias, source, xargs or brace), and run a push or deploy as its own Bash call.\n"
+  },
+  {
+    "command": "touch .git/parentodo-checks/abc",
+    "code": 2,
+    "stderr": "CHECK-PASS-FORGED: a check pass or a merge-gate record written by hand makes a red check print 'already passed' and lets an ungated tree land; only run-checks.sh and gate-runner.js record a pass, after the check or the gate ran green. Fix: run the check: scripts/verify/run-checks.sh --commit HEAD (or --staged, --all); it records the pass itself. To make a check run again, set PARENTODO_GATE_NO_CACHE=1. For a merge-gate record run scripts/verify/run-merge-gate.sh: --push sends its record to origin, and scripts/verify/fetch-gate-stamps.sh gets the records another Mac pushed.\n"
+  },
+  {
+    "command": "GIT_CONFIG_COUNT=1 git commit -m x",
+    "code": 2,
+    "stderr": "GIT-HOOK-SKIP: 'GIT_CONFIG_COUNT' (it overrides git config, core.hooksPath included) skips the git hooks, which are the only checks between a lane and dev/build. Fix: run scripts/verify/run-checks.sh --staged (or --all) to see the failing check, apply its Fix line, then run the same git command again without the skip. Never skip the hooks.\n"
+  },
+  {
+    "payload": "not json",
+    "code": 2,
+    "stderr": "BASH-GUARD: Bash safety check could not run: the hook payload is not JSON (Unexpected token 'o', \"not json\n\" is not valid JSON). Fix: retry the command; if this repeats, tell the owner the Claude Code hook input changed.\n"
+  },
+  {
+    "payload": "{\"tool_name\":\"Bash\",\"tool_input\":{}}",
+    "code": 2,
+    "stderr": "BASH-GUARD: Bash safety check could not run: the payload has no tool_input.command. Fix: retry the command; if this repeats, tell the owner the Claude Code hook input changed.\n"
+  },
+  {
+    "payload": "{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"x\"}}",
+    "code": 0,
+    "stderr": ""
+  },
+  {
+    "payload": "{\"tool_input\":{\"command\":\"xcodebuild build\"}}",
+    "code": 2,
+    "stderr": "RAW-XCODEBUILD: raw xcodebuild skips the GoogleService-Info.plist copy, DerivedData isolation and the scheme checks, and five sessions crashed on launch this way. Fix: run named tests with scripts/build/xcodebuild-test.sh (check, build, test), a one-off build with scripts/build/xcodebuild-isolated.sh, or the full gate with scripts/local-build.sh, each under ~/.local/bin/buildslot.\n"
+  },
+  {
+    "payload": "{\"tool_name\":\"\",\"tool_input\":{\"command\":\"xcodebuild build\"}}",
+    "code": 2,
+    "stderr": "RAW-XCODEBUILD: raw xcodebuild skips the GoogleService-Info.plist copy, DerivedData isolation and the scheme checks, and five sessions crashed on launch this way. Fix: run named tests with scripts/build/xcodebuild-test.sh (check, build, test), a one-off build with scripts/build/xcodebuild-isolated.sh, or the full gate with scripts/local-build.sh, each under ~/.local/bin/buildslot.\n"
+  },
+  {
+    "payload": "null",
+    "code": 2,
+    "stderr": null
+  }
+]
