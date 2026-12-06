@@ -20,7 +20,7 @@ delete process.env.PARENTODO_PUSH_BASE;
 // Row A of a short gate sets this one, and with it checkPush judges nothing by hand.
 delete process.env.PARENTODO_GATE_ROW;
 
-const { git, put, here, GATE, stamp, stampTree, repoWithLane, GATE_HOLD_CHECK } = require("./lib/merge-gate-harness");
+const { git, put, here, GATE, stamp, stampTree, repoWithLane, GATE_HOLD_CHECK, hookHelpers } = require("./lib/merge-gate-harness");
 
 // With a script-test selector, so the t1 row can run.
 const SELECTOR_STUB = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "selector-stub-")), "script-test-deps.js");
@@ -285,8 +285,8 @@ test("a fast-forward landing of an unstamped lane is refused, also when its last
 test("git merge into dev/build is refused by the pre-merge-commit hook until the merged tree has a gate stamp", () => {
   const repo = repoWithLane(["functions/src/index.js"], {
     ...GATE_TOOLING,
+    ...hookHelpers(),
     "scripts/build/git-hooks/pre-merge-commit": here("..", "build", "git-hooks", "pre-merge-commit"),
-    "scripts/build/git-hooks/branch-policy.sh": here("..", "build", "git-hooks", "branch-policy.sh"),
   });
   put(repo, "scripts/review/review-receipt.sh", "exit 0\n");
   git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
@@ -400,6 +400,7 @@ test("pre-push refuses an unstamped lane pushed as HEAD:dev/build from a worktre
   fs.writeFileSync(stub, "exit 0\n");
   const repo = repoWithLane(["functions/src/index.js"], {
     ...GATE_TOOLING,
+    ...hookHelpers(),
     "scripts/build/git-hooks/pre-push": here("..", "build", "git-hooks", "pre-push"),
     "scripts/build/lib/flock-unit.sh": here("..", "build", "lib", "flock-unit.sh"),
     "scripts/build/lib/gate-hold-check.sh": here("..", "build", "lib", "gate-hold-check.sh"),
@@ -548,6 +549,7 @@ test("pre-push refuses a direct docs commit on dev/build until its t0 gate passe
   fs.writeFileSync(stub, "exit 0\n");
   const repo = repoWithLane(["docs/plans/x.md"], {
     ...GATE_TOOLING,
+    ...hookHelpers(),
     "scripts/build/git-hooks/pre-push": here("..", "build", "git-hooks", "pre-push"),
     "scripts/review/check-review-receipts.sh": stub,
   });

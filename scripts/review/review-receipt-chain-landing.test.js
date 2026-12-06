@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const { git, commit, commitFiles, checkRange, outputOf, integrationRepo, sh, hooksPath, jsTests } = require("./review-receipt.fixture.js");
-const { ok, link, refusedEverywhere, pickRefusedEverywhere, nohook, bashIn } = require("./review-receipt-chain.fixture.js");
+const { ok, link, refusedEverywhere, pickRefusedEverywhere, nohook } = require("./review-receipt-chain.fixture.js");
 
 // What a chain lands is judged as a whole (receipt-chain.sh chain_landing_ok, lib/chain-landing.js): review r1 of
 // fdab7028 and attacks 3 and 4 found the ways a chain landed bytes no reviewer read.

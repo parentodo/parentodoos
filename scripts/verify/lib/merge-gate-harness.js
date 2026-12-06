@@ -23,6 +23,13 @@ const GATE = {
   "scripts/verify/lib/flaky-quarantine.js": here("lib", "flaky-quarantine.js"),
 };
 
+// The files the hooks source from their own folder (branch-policy.sh, judge-tools.sh), so a hook copied into a fixture
+// repo finds them. A new one needs no edit here.
+function hookHelpers() {
+  const dir = path.join(__dirname, "..", "..", "build", "git-hooks");
+  return Object.fromEntries(fs.readdirSync(dir).filter((name) => name.endsWith(".sh")).map((name) => ["scripts/build/git-hooks/" + name, path.join(dir, name)]));
+}
+
 function git(cwd, ...args) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
   assert.equal(result.status, 0, "git " + args.join(" ") + "\n" + result.stderr);
@@ -86,4 +93,4 @@ function repoWithLane(files, base = GATE, links = {}) {
   return repo;
 }
 
-module.exports = { git, put, here, GATE, stamp, stampTree, repoWithLane, GATE_HOLD_CHECK };
+module.exports = { git, put, here, GATE, hookHelpers, stamp, stampTree, repoWithLane, GATE_HOLD_CHECK };

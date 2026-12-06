@@ -1,8 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
-const { REVIEWER, AUTHOR, git, run, commit, commitFiles, mergeThroughHook, checkRange, outputOf, integrationRepo, sh, laneReport, hooksPath, gitEnv } =
+const { REVIEWER, AUTHOR, git, run, commit, commitFiles, mergeThroughHook, checkRange, outputOf, integrationRepo, sh, laneReport, hooksPath } =
   require("./review-receipt.fixture.js");
 
 const ok = (r) => assert.equal(r.status, 0, outputOf(r));
@@ -63,10 +62,10 @@ function refusedEverywhere(repo, branch, reason) {
 
 // Merge lane into dev/build through the hook after pick rewrites the index, then commit it without the hook and run
 // range mode on it: both must refuse for reason.
-function pickRefusedEverywhere(repo, branch, pick, reason) {
+function pickRefusedEverywhere(repo, branch, pick, reason, startMerge = () => sh(repo, "merge", "--no-commit", "--no-ff", branch)) {
   const before = git(repo, "rev-parse", "HEAD");
   git(repo, "config", "core.hooksPath", hooksPath);
-  sh(repo, "merge", "--no-commit", "--no-ff", branch);
+  startMerge(repo, branch);
   pick(repo);
   const hook = sh(repo, "commit", "-m", `merge ${branch}`);
   assert.notEqual(hook.status, 0, outputOf(hook));
@@ -78,6 +77,5 @@ function pickRefusedEverywhere(repo, branch, pick, reason) {
 }
 
 const nohook = (repo, ...args) => ok(sh(repo, "-c", "core.hooksPath=/dev/null", ...args));
-const bashIn = (repo, script) => ok(spawnSync("bash", ["-c", script], { cwd: repo, encoding: "utf8", env: gitEnv() }));
 
-module.exports = { ok, reportFor, link, stack, landsEverywhere, refusedEverywhere, pickRefusedEverywhere, nohook, bashIn };
+module.exports = { ok, reportFor, link, stack, landsEverywhere, refusedEverywhere, pickRefusedEverywhere, nohook };

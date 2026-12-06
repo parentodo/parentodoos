@@ -126,7 +126,7 @@ function makeClone(t, nodePin = "22") {
   for (const f of ["scripts/install-git-hooks.sh", "scripts/build/install-git-hooks.sh"]) {
     libLink(path.join(root, f), fs.readFileSync(path.join(repo, f), "utf8"));
   }
-  for (const hook of ["pre-commit", "commit-msg", "pre-merge-commit", "pre-push", "post-merge"]) {
+  for (const hook of ["pre-commit", "commit-msg", "pre-merge-commit", "pre-push", "post-merge", "reference-transaction"]) {
     put(path.join(root, "scripts/build/git-hooks", hook), "#!/bin/sh\nexit 0\n");
   }
   put(path.join(root, "functions/package.json"), `{ "engines": { "node": "${nodePin}" } }\n`, 0o644);

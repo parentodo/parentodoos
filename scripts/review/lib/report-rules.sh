@@ -10,19 +10,21 @@ landed_before_hardening() {
 }
 
 RULE_REASON=""
-IDENTITY_FORMS='agent:<runtime>:<id> (the id the runtime gave the reviewing session, for example agent:claude:<the 32-hex or dashed UUID session id of a separate Claude Code session> or agent:codex:<thread id>) or human:<name>'
+IDENTITY_FORMS='agent:<runtime>:<id> (the id the runtime gave the reviewing session, for example agent:claude:<the 32-hex or dashed UUID session id of a separate Claude Code session>, agent:pi:<PI_SESSION_ID of a separate pi session>, agent:prime-agent:<RLM_SESSION_ID of a separate prime-agent session> or agent:codex:<thread id>) or human:<name>'
 
 valid_identity() {
   [[ "$1" =~ ^agent:[a-z0-9][a-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]{5,}$ ]] || [[ "$1" =~ ^human:[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
 }
 
 recorder_is_agent() {
-  [ -n "${AI_AGENT:-}${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}${CODEX_THREAD_ID:-}${CODEX_SANDBOX:-}${OPENCODE:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}" ]
+  [ -n "${AI_AGENT:-}${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}${CODEX_THREAD_ID:-}${CODEX_SANDBOX:-}${OPENCODE:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}${RLM_SESSION_ID:-}${PI_CODING_AGENT:-}${PI_SESSION_ID:-}" ]
 }
 
 recorder_identity() {
-  local session="${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}}"
-  if recorder_is_agent; then printf '%s/%s' "${AI_AGENT:-agent}" "${session:-unknown}"; else printf 'terminal'; fi
+  local agent="${AI_AGENT:-}" session="${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}}"
+  if [ -n "${RLM_SESSION_ID:-}" ]; then agent="prime-agent"; session="$RLM_SESSION_ID"
+  elif [ -n "${PI_SESSION_ID:-}${PI_CODING_AGENT:-}" ]; then agent="pi"; session="${PI_SESSION_ID:-}"; fi
+  if recorder_is_agent; then printf '%s/%s' "${agent:-agent}" "${session:-unknown}"; else printf 'terminal'; fi
 }
 
 # An independent review names two different parties, each bound to a runtime id or to a person.
@@ -50,8 +52,12 @@ identity_rule() {
 # A Claude Code agent (subagent) id is "a" plus 16 hex, for example a79153c6dbc062ad7. A subagent runs inside the
 # session that spawned it, so a receipt naming one records that session reviewing its own work, not a separate session.
 # A Claude Code session id is a 32-hex or an 8-4-4-4-12 dashed UUID. Only a runtime whose session ids we can recognize
-# is held to this shape; a codex, prime-agent or test id keeps the identity_rule shape alone.
+# is held to this shape; a codex or test id keeps the identity_rule shape alone.
+# A pi or prime-agent session id is a dashed UUID (a UUIDv7 in practice). A prime-agent child also has a handle id
+# "sub-" plus hex (rlm_child_id) that names the spawn, not the session, so it is refused as a subagent handle.
 CLAUDE_SUBAGENT_ID='^[aA][0-9a-fA-F]{16}$'
+DASHED_UUID='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+PRIME_AGENT_HANDLE='^sub-[0-9a-fA-F]+$'
 CLAUDE_SESSION_ID='^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$'
 reviewer_session_rule() {
   local reviewer="$1" runtime id
@@ -60,14 +66,26 @@ reviewer_session_rule() {
   id="${reviewer##*:}"
   case "$runtime" in
     claude|claude-code) ;;
+    pi|prime-agent)
+      local env_var=PI_SESSION_ID
+      [ "$runtime" = prime-agent ] && env_var=RLM_SESSION_ID
+      if [[ "$runtime" = prime-agent && "$id" =~ $PRIME_AGENT_HANDLE ]]; then
+        RULE_REASON="REVIEWER-ID: the reviewer \"$reviewer\" is a prime-agent subagent handle (rlm_child_id), not a session id; the handle names a spawn, not the session that reviewed. Fix: pass --reviewer agent:prime-agent:<the child's session id>, which is RLM_SESSION_ID in that session or the session_id of rlm.list_subagents()."
+        return 1
+      fi
+      if ! [[ "$id" =~ $DASHED_UUID ]]; then
+        RULE_REASON="REVIEWER-ID: the reviewer \"$reviewer\" is not a $runtime session id; expected an 8-4-4-4-12 dashed UUID. Fix: pass --reviewer agent:$runtime:<the value of $env_var in the reviewing session>."
+        return 1
+      fi
+      return 0 ;;
     *) return 0 ;;
   esac
   if [[ "$id" =~ $CLAUDE_SUBAGENT_ID ]]; then
-    RULE_REASON="REVIEWER-ID: the reviewer \"$reviewer\" is a Claude Code subagent id, not an independent session; it runs inside the session that spawned it, so its review is not separate. Fix: pass --reviewer agent:claude:<the 32-hex or dashed UUID session id of a separate Claude Code session>, or a prime-agent / codex reviewer."
+    RULE_REASON="REVIEWER-ID: the reviewer \"$reviewer\" is a Claude Code subagent id, not an independent session; it runs inside the session that spawned it, so its review is not separate. Fix: pass --reviewer agent:claude:<the 32-hex or dashed UUID session id of a separate Claude Code session>, or a pi / prime-agent / codex reviewer."
     return 1
   fi
   if ! [[ "$id" =~ $CLAUDE_SESSION_ID ]]; then
-    RULE_REASON="REVIEWER-ID: the reviewer \"$reviewer\" is not a Claude Code session id; expected a 32-hex or 8-4-4-4-12 dashed UUID, and a subagent id (\"a\" plus 16 hex) is not an independent session. Fix: pass --reviewer agent:claude:<the session id of a separate Claude Code session>, or a prime-agent / codex reviewer."
+    RULE_REASON="REVIEWER-ID: the reviewer \"$reviewer\" is not a Claude Code session id; expected a 32-hex or 8-4-4-4-12 dashed UUID, and a subagent id (\"a\" plus 16 hex) is not an independent session. Fix: pass --reviewer agent:claude:<the session id of a separate Claude Code session>, or a pi / prime-agent / codex reviewer."
     return 1
   fi
   return 0

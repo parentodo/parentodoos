@@ -10,9 +10,10 @@
 // Output: exit 0 allows. Exit 2 refuses, with the reason on stderr. An event the guard cannot read is refused.
 //
 // Adapter contract. A runtime adapter only turns its own hook payload into this event, runs this file (or judge()),
-// and turns exit 2 and stderr into its own refusal; it holds no rule. .claude/hooks/bash-guard.sh with
-// scripts/agent/claude-code.js is the Claude Code adapter. pi and prime-agent have no adapter yet: neither documents
-// a hook that can refuse a tool call on this machine.
+// and turns exit 2 and stderr into its own refusal; it holds no rule. The adapters: .claude/hooks/bash-guard.sh with
+// scripts/agent/claude-code.js (Claude Code), scripts/agent/pi.js (pi), and scripts/agent/prime-agent.sh
+// with scripts/agent/prime-agent.js (prime-agent, through its shell command prefix). scripts/agent/adapters.test.js
+// holds all of them to this file's answer. docs/policies/operations/agent-harness.md lists what each one cannot see.
 "use strict";
 
 const { makeEvaluator, liveWorld } = require("../verify/agent-command-policy");
