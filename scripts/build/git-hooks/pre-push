@@ -412,3 +412,4 @@ for entry in ${entries[@]+"${entries[@]}"}; do
   run_checks long --commit "$commit" || exit 1
   record_tree "$commit"
 done
+judge_done

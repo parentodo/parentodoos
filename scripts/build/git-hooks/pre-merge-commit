@@ -23,4 +23,4 @@ node "$hooks_dir/../../verify/merge-gate.js" --staged
 judge_tools HEAD
 /bin/bash -p "$JUDGE_SCRIPTS/review/review-receipt.sh" verify-merge
 /bin/bash -p "$JUDGE_SCRIPTS/review/review-receipt.sh" verify-report
-judge_release
+judge_done
