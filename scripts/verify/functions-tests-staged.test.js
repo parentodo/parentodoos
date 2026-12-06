@@ -1,5 +1,3 @@
-// FUNCTIONS:TESTS --staged with a clean index judges nothing and exits 0 (#190 B1). Before d05592dd2 it set its EXIT
-// trap before select_staged, whose "nothing staged" exit then ran that trap with completed unset, so it exited 1.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
