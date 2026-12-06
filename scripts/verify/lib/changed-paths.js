@@ -50,6 +50,7 @@ const HARNESS = [
   { re: /^scripts\/verify\/preflight\/quarantine-tests\.sh$/, why: "the script-test runner's quarantine selection, which decides which tests run" },
   { re: /^scripts\/verify\/script-test-deps\.js$/, why: "the script-test selector CLI, which decides which tests a range runs" },
   { re: /^scripts\/verify\/lib\/script-test-deps\.js$/, why: "the script-test selector core, which decides which tests a range runs" },
+  { re: /^scripts\/verify\/lib\/run-with-limit\.js$/, why: "the script-test run supervisor, which bounds and ends every traced run" },
   { re: /^scripts\/verify\/script-test-trace\.js$/, why: "the read tracer, which records what every script test reads" },
   { re: /^scripts\/verify\/script-test-deps\.txt$/, why: "the script-test deps listing, whose entries select the tests" },
   { re: /^scripts\/verify\/lib\/select\.(?:js|sh)$/, why: "the staged-selection helper every selecting check loads, which picks the files a --staged run judges" },
