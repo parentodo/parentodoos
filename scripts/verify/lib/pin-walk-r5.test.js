@@ -122,3 +122,23 @@ test("F1-F5 of review r5: a .sh run by bash, a \\u escape inside a string or a c
   const failed = cases.map(([name, edits]) => [name, pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED)]).filter(([, problems]) => problems.length);
   assert.deepEqual(failed, []);
 });
+
+// Issue #117: each form reached a scripts/tools file without the walk naming it, so the narrowed HARNESS rule could
+// let a lane push skip a check that the merge gate then runs.
+test("a check that reaches a scripts/tools file in the #117 forms names that file", (t) => {
+  const js = "scripts/verify/probe.js";
+  const tools = { "scripts/tools/x.js": "module.exports = 1;\n", "scripts/tools/calendar-oracle/calendar-oracle.py": "print(1)\n" };
+  const NAMED = (rel) => new RegExp("^" + PROBE + ": " + rel.replace(/[.]/g, "\\.") + " \\(named by ");
+  const cases = [
+    ["a cd into scripts/tools and then a relative name", { [PROBE]: append('(cd "$root/scripts/tools" && node x.js)') }, "scripts/tools/x.js"],
+    ["a path built from segments and required", { [js]: append('require(path.join(__dirname, "..", "tools", "x.js"));') }, "scripts/tools/x.js"],
+    ["a path built from segments and kept", { [js]: append('const tool = path.join(__dirname, "..", "tools", "x.js");') }, "scripts/tools/x.js"],
+    ["a path resolved from segments", { [js]: append("const tool = path.resolve(__dirname, '../tools/x.js');") }, "scripts/tools/x.js"],
+    ["a subfolder named whole", { [PROBE]: append("export PYTHONPATH=scripts/tools/calendar-oracle") }, "scripts/tools/calendar-oracle/calendar-oracle.py"],
+    ["a subfolder named whole with a trailing slash", { [PROBE]: append('export PYTHONPATH="$root/scripts/tools/calendar-oracle/"') }, "scripts/tools/calendar-oracle/calendar-oracle.py"],
+    ["a non-.js name followed by a shell character", { [PROBE]: append("python3 scripts/tools/calendar-oracle/calendar-oracle.py>/dev/null") }, "scripts/tools/calendar-oracle/calendar-oracle.py"],
+  ];
+  const missed = cases.filter(([, edits, rel]) => !pinProblems(pinRepo(t, { ...tools, ...edits }), FUNCTIONS_JUDGED).some((p) => NAMED(rel).test(p))).map(([name]) => name);
+  assert.deepEqual(missed, []);
+  assert.deepEqual(pinProblems(pinRepo(t, { ...tools, [js]: append('const tool = path.join(__dirname, "..", "..", "..", "elsewhere");') }), FUNCTIONS_JUDGED), [], "a path outside the repo names nothing");
+});
