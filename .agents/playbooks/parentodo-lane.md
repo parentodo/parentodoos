@@ -17,7 +17,7 @@ This file changes the bundled poteto-mode playbooks for work in this repo. Copy 
 - **In** "When publication or deployment is part of the task" (bug-fix): a lane never deploys or publishes. Report "not deployed".
 - **Before** "`how` over the affected subsystem." (feature): do **Lane setup**.
 - **In** "Delegate code-writing to a subagent using your configured feature model" (feature): the brief opens as **Machine rules** says and carries that section. The **Red first** test comes before the code.
-- **In** "Give every file-writing delegate its own worktree" (feature): never use the built-in worktree isolation, because it branches from `main`. Use `git worktree add` from the lane HEAD under /Volumes/Build/Worktrees.
+- **In** "Give every file-writing delegate its own worktree" (feature): never use the built-in worktree isolation, because it branches from `main`. Use `git worktree add` from the lane HEAD under the root from `scripts/build/build-paths.sh worktree-root`; it falls back to `~/parentodo-wt` when the Build volume is absent or not writable.
 - **Replace** "Rebase into small, ordered commits." (feature): commit by logical unit and keep the commits few.
 - **Before** "Pin the behavior contract first." (refactoring): do **Lane setup**.
 - **In** "write a characterization test, snapshot, or equivalence harness" (refactoring): the pin is a repo test in its own commit. Show it red once against a deliberate break (**Red first**).
@@ -33,7 +33,7 @@ This file changes the bundled poteto-mode playbooks for work in this repo. Copy 
 
 ## Lane setup
 
-- Work in a worktree of your own under /Volumes/Build/Worktrees, on a branch from `dev/build`. Never branch from `main`. Never edit the main checkout. See docs/policies/operations/worktree-rules.md.
+- Work in a worktree of your own under the root from `scripts/build/build-paths.sh worktree-root` (it falls back to `~/parentodo-wt` when the Build volume is absent or not writable), on a branch from `dev/build`. Never branch from `main`. Never edit the main checkout. See docs/policies/operations/worktree-rules.md.
 - Run `df -h /` before a build or a test run. At 10 GB free or less, clean build output first. See docs/policies/operations/local-build-deploy.md.
 - Run `node <plugin>/skills/poteto-mode/scripts/check-playbooks.mjs` from the worktree root and report each line it prints. Do not guess where an unanchored change belongs.
 
