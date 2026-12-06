@@ -259,22 +259,6 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift
 )
 
-# These tests write a path whose name is not UTF-8, which needs a filesystem that keeps git's bytes. APFS refuses such a
-# name with EILSEQ, so on a Mac they are left out of the run below and the run says so; on ext4 or tmpfs they run.
-SCRIPT_TESTS_NEED_BYTE_NAME_FILESYSTEM=(
-  scripts/review/review-receipt-chain-landing-bytes.test.js
-)
-
-script_tests_filesystem_keeps_byte_names() {
-  local dir file rc
-  dir="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-byte-name.XXXXXX")" || return 1
-  file="$dir/a$(printf '\303')"
-  { : >"$file"; } 2>/dev/null
-  rc=$?
-  rm -rf "$dir"
-  return "$rc"
-}
-
 red_fixture_broken_paths() {
   local root="$1"
   [ -f "$root/scripts/verify/red-fixtures.js" ] || return 0
@@ -349,18 +333,6 @@ check_script_tests() {
   while IFS= read -r f; do
     [ -n "$f" ] && list+=("$f")
   done <<<"$files"
-  if [ ${#SCRIPT_TESTS_NEED_BYTE_NAME_FILESYSTEM[@]} -gt 0 ] && ! script_tests_filesystem_keeps_byte_names; then
-    local kept=()
-    # ${arr[@]} on an empty array is unbound under set -u in bash 3.2, so both loops spell the expansion out.
-    for f in ${list[@]+"${list[@]}"}; do
-      case " ${SCRIPT_TESTS_NEED_BYTE_NAME_FILESYSTEM[*]} " in
-        *" $f "*) ;;
-        *) kept+=("$f") ;;
-      esac
-    done
-    info "script tests: leaving out ${SCRIPT_TESTS_NEED_BYTE_NAME_FILESYSTEM[*]} (this filesystem refuses a name that is not UTF-8; they run on ext4 or tmpfs)"
-    list=(${kept[@]+"${kept[@]}"})
-  fi
   if [ ${#list[@]} -eq 0 ]; then
     # The preflight-doctor fixture declares itself; a real checkout that finds
     # no tests fails instead of greening an accidental deletion.
