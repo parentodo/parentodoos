@@ -63,6 +63,17 @@ now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
 asked="${1:--}"
 tree=""
 ran=0
+snapshot=""
+scratch=""
+kept=""
+skips=""
+# finish_run, the EXIT trap, calls this after its verdict.
+cleanup() {
+  [ -z "$skips" ] || rm -rf "$skips"
+  [ -n "$scratch" ] || return 0
+  [ -z "$snapshot" ] || [ "$snapshot" = "$kept" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
+  rm -rf "$scratch"
+}
 # log_run and finish_run, the EXIT trap, live in scripts/verify/lib/run-check.sh with run_check (rule scripts-sh budget).
 . "$(dirname "${BASH_SOURCE[0]}")/lib/run-check.sh"
 trap finish_run EXIT
@@ -123,17 +134,7 @@ clean_tree() {
 }
 [ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"  # green-ok: a checkout that is not clean has no stamp tree, so no pass is read or recorded and every check runs
 args=("$mode")
-snapshot=""
-scratch=""
-kept=""
 skips="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-skips.XXXXXX")"
-cleanup() {
-  rm -rf "$skips"
-  [ -n "$scratch" ] || return 0
-  [ -z "$snapshot" ] || [ "$snapshot" = "$kept" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
-  rm -rf "$scratch"
-}
-trap 'finish_run cleanup' EXIT
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-checks.XXXXXX")"
 scratch="$(cd "$scratch" && pwd -P)"
 mkdir "$scratch/out"
@@ -488,5 +489,5 @@ else
 fi
 checks_done=true
 
-# run-checks: dynamic scripts/verify/run-checks.sh:112 /bin/bash -> scripts/build/lib/gate-hold-check.sh
-# run-checks: dynamic scripts/verify/run-checks.sh:114 /bin/bash -> scripts/verify/nightly-status.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:123 /bin/bash -> scripts/build/lib/gate-hold-check.sh
+# run-checks: dynamic scripts/verify/run-checks.sh:125 /bin/bash -> scripts/verify/nightly-status.sh

@@ -66,7 +66,7 @@ log_run() {
     "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began_at")" "$waited" "$status" >>"$common" || true
 }
 
-# The EXIT trap of run-checks.sh; it runs its arguments as the cleanup. macOS /bin/bash 3.2 under set -e enters an EXIT
+# The EXIT trap of run-checks.sh; it ends with cleanup() of that script. macOS /bin/bash 3.2 under set -e enters an EXIT
 # trap with $? = 0 after a set -u death and exits with the trap's status (#139), so a run ends 0 only once it set
 # checks_done=true after its verdict.
 finish_run() {
@@ -76,6 +76,6 @@ finish_run() {
     status=1
   fi
   log_run "$status" 2>/dev/null || true  # green-ok: the hook timing log only measures; it judges nothing
-  "$@"
+  cleanup
   exit "$status"
 }
