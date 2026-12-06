@@ -35,10 +35,9 @@ fail() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }
 export GIT_NO_REPLACE_OBJECTS=1
 # The pathspec env vars change what a pathspec such as ":(top)<path>" matches, and so where the legacy cutoff walk lands.
 unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
-# One git process reads every metadata value; the order it prints is pinned in review-receipt-git-budget.test.js.
-# A parent that already read them passes them in PARENTODO_GIT_META (internal: only these scripts set it).
-GIT_META="${PARENTODO_GIT_META:-$(git rev-parse --path-format=absolute --git-dir --git-common-dir --git-path info/grafts --is-shallow-repository)}"
-IFS=$'\n' read -r -d '' GIT_DIR_ABS COMMON_DIR GRAFTS SHALLOW_FLAG <<<"$GIT_META" || true
+# shellcheck source=scripts/review/lib/git-meta.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/git-meta.sh"
+read_git_meta
 [ ! -e "$GRAFTS" ] || fail "GRAFTS: $GRAFTS rewrites commit parents, so no ancestry test of a receipt can be trusted, at $GRAFTS:1. Fix: turn the grafts into replace refs with git replace --convert-graft-file (receipt checks ignore those), or delete the file."
 if [ "$SHALLOW_FLAG" = true ]; then
   SHALLOW="${GIT_SHALLOW_FILE:-$(git rev-parse --path-format=absolute --git-path shallow)}"
