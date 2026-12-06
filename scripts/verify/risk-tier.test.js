@@ -241,7 +241,9 @@ test("the tool is one file: a copy alone in an empty folder gives the same plan"
 });
 
 test("no range is T2: T2_PATHS is gone or empty", () => {
-  assert.ok(tool.T2_PATHS === undefined || (tool.T2_PATHS.length === 0 && Object.isFrozen(tool.T2_PATHS)));
+  // Read as a property descriptor: check 52 refuses a member access of an export the tool no longer has.
+  const t2 = Object.getOwnPropertyDescriptor(tool, "T2_PATHS");
+  assert.ok(t2 === undefined || (t2.value.length === 0 && Object.isFrozen(t2.value)));
   assert.deepEqual(shape(one("M", "scripts/tools/report.js")), ["T3", "gate", "full", "independent"]);
 });
 
