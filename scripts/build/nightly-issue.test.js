@@ -12,6 +12,20 @@ const { plan } = require("./nightly-issue");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const REPO = "parentodo/parentodoos";
 
+const SMALL_LOG = [
+  `[nightly-harness-sweep] 03:31:00 Testing dev/build (${SHA}) in /Volumes/Build/Worktrees/nightly-harness-sweep`,
+  "✔ the job writes a verdict (1.2ms)",
+  "[nightly-harness-sweep] 03:40:12 run-checks.sh --all: PASS (exit 0, 552s)",
+  "[preflight] ok    simulator guard",
+  "[preflight] REFUSE script tests failed: scripts/build/nightly-issue.test.js",
+  "✖ the job stops on a gate (12.5ms)",
+  "[nightly-harness-sweep] 03:52:40 preflight-doctor.sh --script-tests: FAIL (exit 2, 748s)",
+  "ℹ tests 31",
+  "✖ failing tests:",
+  "✖ the job stops on a gate (12.5ms)",
+  "",
+].join("\n");
+
 function setup(t, { list = [], failOn = "", listRaw = null, hangOn = "" } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nightly-issue-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -30,8 +44,7 @@ function setup(t, { list = [], failOn = "", listRaw = null, hangOn = "" } = {}) 
     "",
   ].join("\n"), { mode: 0o755 });
   const log = path.join(root, "harness-sweep.log");
-  const lines = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`);
-  fs.writeFileSync(log, lines.join("\n") + "\n");
+  fs.writeFileSync(log, SMALL_LOG);
   const run = (args, env = {}) => spawnSync(process.execPath, [path.join(__dirname, "nightly-issue.js"), ...args], {
     encoding: "utf8",
     env: sealedEnv({ PARENTODO_GH: gh, ...env }),
@@ -42,43 +55,48 @@ function setup(t, { list = [], failOn = "", listRaw = null, hangOn = "" } = {}) 
 
 const LIST = ["issue", "list", "--repo", REPO, "--state", "open", "--label", "nightly-red", "--json", "number,title", "--limit", "100"];
 
+const FACTS = { suite: "harness-sweep", sha: SHA, summary: ["boom"], date: "2026-12-07T03:41:00.000Z" };
+
 test("plan: no open issue for the suite creates one with both labels and a body that names everything", () => {
-  const p = plan([{ number: 7, title: "nightly red: replays" }], { suite: "harness-sweep", sha: SHA, log: "/tmp/h.log", tail: "boom\n", host: "mac-1", date: "2026-12-07T03:41:00.000Z" });
+  const p = plan([{ number: 7, title: "nightly red: replays" }], FACTS);
   assert.equal(p.action, "create");
   assert.equal(p.title, "nightly red: harness-sweep");
   assert.deepEqual(p.labels, ["nightly-red", "needs-triage"]);
   assert.equal(p.body, [
     "Suite: harness-sweep",
     `Commit: ${SHA}`,
-    "Host: mac-1",
     "Date: 2026-12-07T03:41:00.000Z",
-    "Log: /tmp/h.log",
     "",
-    "Last 80 lines of the log:",
+    "Summary:",
     "",
     "```",
     "boom",
     "```",
     "",
-    "Fix: read the log and fix the suite. The next PASS of scripts/build/nightly-replays-job.sh clears NIGHTLY-RED.",
+    "The full log stays on the gate host as harness-sweep.log in the nightly folder. Fix: read it and fix the suite. The next PASS of scripts/build/nightly-replays-job.sh clears NIGHTLY-RED; this issue stays open until someone closes it.",
     "",
   ].join("\n"));
 });
 
+test("plan: a summary with no line says where to read the log", () => {
+  const p = plan([], { ...FACTS, summary: [] });
+  assert.ok(p.body.includes("```\n(no summary line found; read harness-sweep.log in the nightly folder on the gate host)\n```\n"));
+});
+
 test("plan: an open issue with the exact title gets a comment with the same body", () => {
-  const input = { suite: "harness-sweep", sha: SHA, log: "/tmp/h.log", tail: "boom\n", host: "mac-1", date: "2026-12-07T03:41:00.000Z" };
+  const input = FACTS;
   const created = plan([], input);
   const p = plan([{ number: 7, title: "nightly red: replays" }, { number: 12, title: "nightly red: harness-sweep" }], input);
   assert.deepEqual(p, { action: "comment", number: 12, body: created.body });
 });
 
 test("plan: a title that only starts with the key does not match", () => {
-  const p = plan([{ number: 3, title: "nightly red: harness-sweep (old)" }], { suite: "harness-sweep", sha: SHA, log: "/tmp/h.log", tail: "", host: "h", date: "d" });
+  const p = plan([{ number: 3, title: "nightly red: harness-sweep (old)" }], FACTS);
   assert.equal(p.action, "create");
 });
 
 test("plan: a log that holds backticks gets a longer fence", () => {
-  const p = plan([], { suite: "replays", sha: SHA, log: "/tmp/r.log", tail: "```\nx\n```\n", host: "h", date: "d" });
+  const p = plan([], { ...FACTS, suite: "replays", summary: ["```", "x", "```"] });
   assert.match(p.body, /\n````\n```\nx\n```\n````\n/);
 });
 
@@ -92,15 +110,86 @@ test("no open issue: lists, creates the label, then opens an issue with the last
     ["label", "create", "nightly-red", "--force", "--repo", REPO, "--color", "B60205", "--description", "A nightly suite is red"],
     ["issue", "create", "--repo", REPO, "--title", "nightly red: harness-sweep", "--label", "nightly-red", "--label", "needs-triage", "--body-file", "<body-file>"],
   ]);
-  const body = calls[2].body;
-  assert.ok(body.includes("Suite: harness-sweep\n"));
-  assert.ok(body.includes(`Commit: ${SHA}\n`));
-  assert.ok(body.includes(`Host: ${os.hostname()}\n`));
-  assert.ok(body.includes(`Log: ${log}\n`));
-  assert.match(body, /Date: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
-  assert.ok(body.includes("```\nline 21\nline 22\n"), "the tail starts at line 21");
-  assert.ok(body.includes("line 99\nline 100\n```\n"));
-  assert.ok(!body.includes("line 20\n"));
+  assert.match(calls[2].body, /\nDate: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z\n/);
+  assert.equal(calls[2].body.replace(/^Date: .*$/m, "Date: <date>"), [
+    "Suite: harness-sweep",
+    `Commit: ${SHA}`,
+    "Date: <date>",
+    "",
+    "Summary:",
+    "",
+    "```",
+    "[nightly-harness-sweep] 03:40:12 run-checks.sh --all: PASS (exit 0, 552s)",
+    "[nightly-harness-sweep] 03:52:40 preflight-doctor.sh --script-tests: FAIL (exit 2, 748s)",
+    "[preflight] REFUSE script tests failed: scripts/build/nightly-issue.test.js",
+    "✖ the job stops on a gate",
+    "```",
+    "",
+    "The full log stays on the gate host as harness-sweep.log in the nightly folder. Fix: read it and fix the suite. The next PASS of scripts/build/nightly-replays-job.sh clears NIGHTLY-RED; this issue stays open until someone closes it.",
+    "",
+  ].join("\n"));
+});
+
+// The fake tokens are built from parts, so no scanner takes this file for a leak.
+const FAKE = {
+  ghp: "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8",
+  gho: "gh" + "o_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8",
+  ghs: "gh" + "s_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8",
+  ghu: "gh" + "u_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8",
+  pat: "github_" + "pat_" + "11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz0123456789ABCDEFGHIJ",
+  remote: "x-access-" + "token:" + "s3cr3tvalue",
+  google: "AI" + "za" + "SyA-1234567890abcdefghijklmnopqrstu",
+  key: "-----BEGIN " + "RSA PRIVATE KEY-----",
+  bearer: "Bearer " + "abc123.def456-ghi789",
+  hex: "0123456789abcdef0123456789abcdef0123456789abcdef",
+  base64: "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoxMjM0NTY3ODkw",
+};
+
+test("the body of a public issue holds no token shape, absolute path or host name of the log", (t) => {
+  const { run, recorded, root } = setup(t);
+  const host = os.hostname();
+  const log = path.join(root, "leaky.log");
+  fs.writeFileSync(log, [
+    `✖ token ${FAKE.ghp} ${FAKE.gho} ${FAKE.ghs} ${FAKE.ghu}`,
+    `✖ fine-grained ${FAKE.pat}`,
+    `✖ clone https://${FAKE.remote}@github.com/parentodo/parentodoos.git`,
+    `✖ key ${FAKE.google}`,
+    `✖ ${FAKE.key}`,
+    `✖ header Authorization: ${FAKE.bearer}`,
+    `✖ env SECRET=${FAKE.hex} and token ${FAKE.base64}`,
+    `✖ ${host} failed in /Users/jpark/parentodoos/scripts/x.js and /Volumes/Build/Work/y.log and /private/var/folders/a/T/z and /tmp/q and /opt/homebrew/bin/node and /home/ci/w`,
+    "[nightly-harness-sweep] 03:40:12 run-checks.sh --all: FAIL (exit 1, 5s)",
+    "",
+  ].join("\n"));
+  const r = run(["--suite", "harness-sweep", "--sha", SHA, "--log", log]);
+  assert.equal(r.status, 0, r.stderr);
+  const body = recorded().at(-1).body;
+  for (const [name, secret] of Object.entries(FAKE)) assert.ok(!body.includes(secret.replace(/^(Bearer |x-access-token:)/, "")), `${name} is in the body`);
+  for (const prefix of ["/Users/", "/Volumes/", "/private/", "/tmp/", "/opt/", "/home/", host]) assert.ok(!body.includes(prefix), `${prefix} is in the body`);
+  assert.ok(body.includes("run-checks.sh --all: FAIL (exit 1, 5s)"), "the sweep FAIL line is kept");
+  assert.ok(body.includes("✖ <host> failed in <path> and <path> and <path> and <path> and <path> and <path>"), body);
+});
+
+test("the summary keeps at most 30 lines of at most 200 characters, each failing test name once", (t) => {
+  const { run, recorded, root } = setup(t);
+  const log = path.join(root, "long.log");
+  const names = Array.from({ length: 40 }, (_, i) => `✖ failing case ${i} (3ms)`);
+  fs.writeFileSync(log, [...names, ...names, "✖ " + "w".repeat(300), "[nightly-harness-sweep] 03:40:12 run-checks.sh --all: FAIL (exit 1, 5s)", ""].join("\n"));
+  const r = run(["--suite", "harness-sweep", "--sha", SHA, "--log", log]);
+  assert.equal(r.status, 0, r.stderr);
+  const shown = recorded().at(-1).body.split("```\n")[1].trimEnd().split("\n");
+  assert.equal(shown.length, 30);
+  assert.equal(shown[0], "[nightly-harness-sweep] 03:40:12 run-checks.sh --all: FAIL (exit 1, 5s)");
+  assert.deepEqual(shown.slice(1, 4), ["✖ failing case 0", "✖ failing case 1", "✖ failing case 2"]);
+});
+
+test("a log with no summary line says where to read it", (t) => {
+  const { run, recorded, root } = setup(t);
+  const log = path.join(root, "quiet.log");
+  fs.writeFileSync(log, "building\nall fine\n");
+  const r = run(["--suite", "replays", "--sha", SHA, "--log", log]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(recorded().at(-1).body.includes("```\n(no summary line found; read replays.log in the nightly folder on the gate host)\n```\n"));
 });
 
 test("an open issue for the suite gets a comment and no new issue", (t) => {
