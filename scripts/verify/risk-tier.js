@@ -12,6 +12,10 @@
 //   node risk-tier.js --tier <base> <head>    three lines: tier, sorted tokens, one reason sentence
 //   node risk-tier.js --plan <base> <head>    KEY=VALUE lines: TIER TOKENS TRACK REASON GATE ACCEPTS RECEIPT STEP* HIT* FLOOR*
 //   node risk-tier.js --paths <file>...       the plan lines for a path list, each path taken as modified at HEAD
+//   node lib/pin-walk-reach.js | node risk-tier.js --report
+//                                             read only: the class of every tracked path under CLASS_TABLE, what the pin
+//                                             walk reaches (the list on stdin), and the MOVE_PENDING draft (#202); no
+//                                             verdict reads it yet
 // --tier and --plan always exit 0; a range they cannot judge is T3 with the token unknown.
 const { execFileSync } = require("node:child_process");
 
@@ -226,18 +230,24 @@ function namers(rev, paths, pathspec, cwd) {
   return out;
 }
 
-/** Boundary. The changed paths that hold a file or folder name which another path of the head tree or of the range spells in another letter case. @returns {Set<string>} */
-function caseClashes(head, changes, cwd) {
+/** Pure. The paths that hold a file or folder name which a path of among spells in another letter case. among holds paths. @returns {Set<string>} */
+function clashing(paths, among) {
   const spellings = new Map();
   const parts = (file) => {
     const out = [];
     for (let at = file.length; at > 0; at = file.lastIndexOf("/", at - 1)) out.push(file.slice(0, at));
     return out;
   };
-  for (const file of [...git(cwd, ["ls-tree", "-r", "-z", "--name-only", head]).split("\0").filter(Boolean), ...changes.map((c) => c.path)]) {
+  for (const file of among) {
     for (const part of parts(file)) spellings.set(part.toLowerCase(), (spellings.get(part.toLowerCase()) || new Set()).add(part));
   }
-  return new Set(changes.map((c) => c.path).filter((file) => parts(file).some((part) => spellings.get(part.toLowerCase()).size > 1)));
+  return new Set(paths.filter((file) => parts(file).some((part) => spellings.get(part.toLowerCase()).size > 1)));
+}
+
+/** Boundary. The changed paths that clash in letter case with a path of the head tree or of the range. @returns {Set<string>} */
+function caseClashes(head, changes, cwd) {
+  const paths = changes.map((c) => c.path);
+  return clashing(paths, [...git(cwd, ["ls-tree", "-r", "-z", "--name-only", head]).split("\0").filter(Boolean), ...paths]);
 }
 
 /** Boundary. What judge() cannot see in a path: asked on the head tree. @returns {Facts} */
@@ -274,6 +284,64 @@ const planLines = (plan) => [
   ...plan.hits.map((hit) => [hit, RULES.find((rule) => rule.id === hit.rule)]).filter(([, rule]) => rule.receipt !== "self").map(([hit, rule]) => "FLOOR=" + rule.receipt + " " + oneLine(hit.path) + " (" + rule.why + ")"),
 ];
 
+// The classes of the merge gate simplification (#201, design section 1): a class is the set of gates a path needs, so
+// app = {app}, harness = {harness}, none = {} and unknown = {app, harness}. The first row that takes a path wins.
+// Only --report reads this table yet.
+/** @typedef {"app"|"harness"|"none"|"unknown"} PathClass */
+/** @typedef {{path:string, mode:string, clash:boolean}} TrackedPath */
+const classRow = (cls, test) => ({ cls, test: test instanceof RegExp ? (f) => test.test(f.path) : test });
+const CLASS_TABLE = [
+  classRow("unknown", (f) => f.mode === "160000" || f.mode === "120000" || f.clash),
+  classRow("none", /(^|\/)[^/]*(AGENTS|CLAUDE)[^/]*\.md$|^(README|GLOSSARY)\.md$/i),
+  // The formal row runs the model files, so the app gate observes them; their prose stays none.
+  classRow("app", /^\.agents\/skills\/formal-[^/]+\/(?!.*\.md$)/),
+  classRow("none", /^scripts\/dev\/|^tools\/|^package(-lock)?\.json$|^Makefile$/),
+  // git archive, which makes every base copy, follows .gitattributes.
+  classRow("harness", /^scripts\/(verify|review|build|autopilot)\/|^scripts\/[^/]+$|^\.gitattributes$|^\.gitmodules$/),
+  classRow("app", /^(parentodo-ios|parentodo-web|functions|tokens)\/|^firebase[^/]*\.json$|^firestore\.[^/]+$|^storage\.rules$|^\.firebaserc$/),
+  // One agent tool folder of the design's list is missing: check 55 (TOOL_WORDS) refuses its name in scripts/.
+  classRow("none", /^(docs|designs|\.agents|\.claude|\.github|\.vscode|\.serena)\/|^\.ouroboros|^\.gitignore$|^\.mcp\.json$/),
+  classRow("unknown", () => true),
+];
+const CLASSES = ["app", "harness", "none", "unknown"];
+/** Pure. @param {TrackedPath} f @returns {PathClass} */
+const classOf = (f) => CLASS_TABLE.find((row) => row.test(f)).cls;
+const RUNNABLE = /\.(?:sh|bash|zsh|js|cjs|mjs|py|rb|pl)$/;
+const TEST_SUPPORT = /\.(?:test|fixture)\.\w+$|\/fixtures\//;
+
+/**
+ * Pure. The --report lines. A move candidate is "in" when the walk reaches a file that is not harness, and "out" when
+ * a runnable file under scripts/ is harness or unknown and the walk does not reach it. Tests and their fixtures never are.
+ * @param {{path:string, mode:string}[]} files @param {Set<string>} reached
+ */
+function reportLines(files, reached) {
+  const clash = clashing(files.map((f) => f.path), files.map((f) => f.path));
+  const rows = files.map((f) => ({ ...f, cls: classOf({ ...f, clash: clash.has(f.path) }), reached: reached.has(f.path) }));
+  const count = (list) => CLASSES.map((cls) => cls + " " + list.filter((r) => r.cls === cls).length);
+  const runnable = (r) => RUNNABLE.test(r.path) || (!/\.[^/]*$/.test(r.path) && r.mode === "100755");
+  const moves = rows.filter((r) => !isTest(r.path) && !TEST_SUPPORT.test(r.path)).flatMap((r) => {
+    if (r.reached && (r.cls === "none" || r.cls === "unknown")) return ["in\t" + r.cls + "\t" + oneLine(r.path)];
+    if (!r.reached && (r.cls === "harness" || r.cls === "unknown") && r.path.startsWith("scripts/") && runnable(r)) return ["out\t" + r.cls + "\t" + oneLine(r.path)];
+    return [];
+  });
+  const walked = rows.filter((r) => r.reached);
+  return [
+    "FORMAT=report/1", "PATHS=" + rows.length, ...count(rows).map((c) => "CLASS=" + c),
+    "REACHED=" + walked.length, ...count(walked).map((c) => "REACHED_CLASS=" + c),
+    ...moves.sort().map((m) => "MOVE_PENDING=" + m), ...rows.map((r) => "PATH=" + r.cls + "\t" + oneLine(r.path)),
+  ];
+}
+
+/** Boundary. The --report lines for the index of the repo at cwd. reachText lists the walk's reach, one path per line. */
+function report(cwd, reachText) {
+  const top = git(cwd, ["rev-parse", "--show-toplevel"]).trim();
+  const files = [...new Map(git(top, ["ls-files", "-s", "-z"]).split("\0").filter(Boolean).map((entry) => {
+    const file = entry.slice(entry.indexOf("\t") + 1);
+    return [file, { path: file, mode: entry.slice(0, 6) }];
+  })).values()];
+  return reportLines(files, new Set(reachText.split("\n").filter(Boolean)));
+}
+
 module.exports = { RULES, COVERS, SHORT_ROWS, SCANNERS, accepts, judge, trackOf, changesOf, factsFor, planFor };
 
 if (require.main === module) {
@@ -292,8 +360,12 @@ if (require.main === module) {
     const changes = rest.map((file) => ({ path: file, status: "M", oldMode: "100644", newMode: "100644" }));
     const verdict = judge(changes, factsFor("HEAD", changes, cwd));
     console.log(planLines({ ...verdict, accepts: accepts(verdict.gate), rows: [] }).join("\n"));
+  } else if (mode === "--report" && !rest.length && !process.stdin.isTTY) {
+    // A stream read: readFileSync(0) fails with EAGAIN while the walk upstream is still running.
+    let reach = "";
+    process.stdin.setEncoding("utf8").on("data", (chunk) => { reach += chunk; }).on("end", () => console.log(report(cwd, reach).join("\n")));
   } else {
-    console.error("usage: risk-tier.js --tier <base> <head> | --plan <base> <head> | --paths <file>...");
+    console.error("usage: risk-tier.js --tier <base> <head> | --plan <base> <head> | --paths <file>... | --report");
     process.exit(2);
   }
 }
