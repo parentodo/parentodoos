@@ -1,57 +1,88 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { git, commitFiles, outputOf, integrationRepo, jsTests } = require("./review-receipt.fixture.js");
-const { ok, link, pickRefusedEverywhere, nohook, bashIn } = require("./review-receipt-chain.fixture.js");
+const { git, outputOf, integrationRepo, jsTests, gitEnv } = require("./review-receipt.fixture.js");
+const { ok, link, pickRefusedEverywhere } = require("./review-receipt-chain.fixture.js");
 
-// These four write a path whose name is not UTF-8, and APFS refuses such a name with EILSEQ, so they run only on a
-// filesystem that keeps git's bytes (ext4, tmpfs). scripts/verify/preflight/checks-scripts.sh leaves this file out of
-// its run and prints why while the checkout sits on APFS.
+// APFS refuses a name that is not UTF-8 with EILSEQ, so these names live only in git objects, the index and refs and
+// never on disk: commits are built with plumbing and the merge under test is started in the index. The checks read
+// names from git, never from the work tree, so they see the same bytes they would see in a checkout on ext4.
 
-// A file whose name is given as latin1, so it may hold bytes that are not UTF-8.
-const rawPath = (repo, latin1) => Buffer.concat([Buffer.from(`${repo}/`), Buffer.from(latin1, "latin1")]);
-function rawFile(repo, latin1, content) {
-  fs.mkdirSync(rawPath(repo, latin1.slice(0, latin1.lastIndexOf("/"))), { recursive: true });
-  fs.writeFileSync(rawPath(repo, latin1), content);
+function plumb(repo, args, { input, env = gitEnv() } = {}) {
+  const r = spawnSync("git", args, { cwd: repo, env, input });
+  assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  return r.stdout.toString().trim();
 }
+
+// A commit on branch that writes files, each name given as latin1 so it may hold bytes that are not UTF-8. With
+// merged, the commit is git's --no-ff merge of merged into branch.
+function commitOn(repo, branch, message, files = {}, merged) {
+  const env = gitEnv({ GIT_INDEX_FILE: path.join(repo, ".git", "plumbing-index") });
+  const tip = git(repo, "rev-parse", `refs/heads/${branch}`);
+  plumb(repo, ["read-tree", merged ? plumb(repo, ["merge-tree", "--write-tree", tip, merged]) : tip], { env });
+  for (const [name, content] of Object.entries(files)) {
+    const oid = plumb(repo, ["hash-object", "-w", "--stdin"], { input: content });
+    plumb(repo, ["update-index", "-z", "--index-info"], { env, input: Buffer.concat([Buffer.from(`100644 ${oid}\t${name}`, "latin1"), Buffer.alloc(1)]) });
+  }
+  const parents = merged ? ["-p", tip, "-p", merged] : ["-p", tip];
+  const commit = plumb(repo, ["commit-tree", plumb(repo, ["write-tree"], { env }), ...parents, "-m", message]);
+  plumb(repo, ["update-ref", `refs/heads/${branch}`, commit, tip]);
+  return commit;
+}
+
+// git merge --no-commit --no-ff branch into HEAD (dev/build), in the index only.
+function startMerge(repo, branch) {
+  const merged = git(repo, "rev-parse", branch);
+  plumb(repo, ["read-tree", plumb(repo, ["merge-tree", "--write-tree", "HEAD", merged])]);
+  fs.writeFileSync(path.join(repo, ".git", "MERGE_HEAD"), `${merged}\n`);
+  fs.writeFileSync(path.join(repo, ".git", "MERGE_MODE"), "no-ff");
+  fs.writeFileSync(path.join(repo, ".git", "MERGE_MSG"), `Merge branch '${branch}'\n`);
+}
+
+// git checkout <branch> -- <name>, in the index only; name is latin1.
+const pickInIndex = (branch, name) => (repo) => {
+  const want = Buffer.from(name, "latin1");
+  const listing = spawnSync("git", ["ls-tree", "-r", "-z", branch], { cwd: repo, env: gitEnv() }).stdout;
+  const records = [];
+  for (let at = 0; at < listing.length; ) {
+    const end = listing.indexOf(0, at);
+    records.push(listing.subarray(at, end));
+    at = end + 1;
+  }
+  const entry = records.find((rec) => rec.subarray(rec.indexOf(9) + 1).equals(want));
+  assert.ok(entry, `${branch} has no ${JSON.stringify(name)}`);
+  plumb(repo, ["update-index", "-z", "--index-info"], { input: Buffer.concat([entry, Buffer.alloc(1)]) });
+};
 
 // Review r2 F-B: names that are not UTF-8 are compared as git's bytes, so they cannot collide or slip past the self check.
 test("N19 a code file whose name is not UTF-8 is still judged (N16 shape)", (t) => {
   const repo = integrationRepo(t, "dev/build");
-  rawFile(repo, "functions/src/z\xff.js", "v0\n");
-  commitFiles(repo, "z", {});
-  const d0 = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "fix/lane");
-  rawFile(repo, "functions/src/z\xff.js", "v1\n");
-  const a = commitFiles(repo, "A code", {});
-  const a2 = commitFiles(repo, "A2 code", { "functions/src/a2.js": "1\n" });
+  const d0 = commitOn(repo, "dev/build", "z", { "functions/src/z\xff.js": "v0\n" });
+  git(repo, "branch", "fix/lane");
+  const a = commitOn(repo, "fix/lane", "A code", { "functions/src/z\xff.js": "v1\n" });
+  const a2 = commitOn(repo, "fix/lane", "A2 code", { "functions/src/a2.js": "1\n" });
   ok(link(repo, `${d0}..${a2}`));
-  commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
-  ok(link(repo, `${a2}..HEAD`, { self: true }));
-  git(repo, "checkout", "-q", "dev/build");
-  nohook(repo, "merge", "--no-ff", "-m", "merge a", a);
-  rawFile(repo, "functions/src/z\xff.js", "v2\n");
-  commitFiles(repo, "dev/build fixes z", {});
-  pickRefusedEverywhere(repo, "fix/lane", (r) => bashIn(r, `git checkout fix/lane -- "$(printf 'functions/src/z\\377.js')"`),
-    /not docs or tests:\n\s*functions\/src\/z/);
+  const c = commitOn(repo, "fix/lane", "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${a2}..${c}`, { self: true }));
+  commitOn(repo, "dev/build", "merge a", {}, a);
+  commitOn(repo, "dev/build", "dev/build fixes z", { "functions/src/z\xff.js": "v2\n" });
+  pickRefusedEverywhere(repo, "fix/lane", pickInIndex("fix/lane", "functions/src/z\xff.js"),
+    /not docs or tests:\n\s*functions\/src\/z/, startMerge);
 });
 
 test("N19b a stale pick whose name is not UTF-8 does not collide with another such name a link changed (N9 shape)", (t) => {
   const repo = integrationRepo(t, "dev/build");
-  rawFile(repo, "functions/src/\xff.js", "old\n");
-  commitFiles(repo, "ff", {});
-  const d0 = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "fix/lane");
-  rawFile(repo, "functions/src/\xfe.js", "harmless\n");
-  const a = commitFiles(repo, "A code", {});
+  const d0 = commitOn(repo, "dev/build", "ff", { "functions/src/\xff.js": "old\n" });
+  git(repo, "branch", "fix/lane");
+  const a = commitOn(repo, "fix/lane", "A code", { "functions/src/\xfe.js": "harmless\n" });
   ok(link(repo, `${d0}..${a}`));
-  commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
-  ok(link(repo, `${a}..HEAD`, { self: true }));
-  git(repo, "checkout", "-q", "dev/build");
-  rawFile(repo, "functions/src/\xff.js", "new\n");
-  commitFiles(repo, "dev/build fixes ff", {});
-  pickRefusedEverywhere(repo, "fix/lane", (r) => bashIn(r, `git checkout fix/lane -- "$(printf 'functions/src/\\377.js')"`),
-    /the merge lands paths no chain link changed \(a stale copy from the lane\):\n\s*.*functions\/src\//);
+  const c = commitOn(repo, "fix/lane", "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${a}..${c}`, { self: true }));
+  commitOn(repo, "dev/build", "dev/build fixes ff", { "functions/src/\xff.js": "new\n" });
+  pickRefusedEverywhere(repo, "fix/lane", pickInIndex("fix/lane", "functions/src/\xff.js"),
+    /the merge lands paths no chain link changed \(a stale copy from the lane\):\n\s*.*functions\/src\//, startMerge);
 });
 
 // Attack 4 F-D: in a UTF-8 locale bash's read -d '' swallows the NUL after a name that ends in a UTF-8 lead byte and
@@ -66,10 +97,12 @@ test("N20 a self receipt does not hide a code file behind names that end in a UT
   inUtf8Locale(t);
   const repo = integrationRepo(t, "dev/build");
   const d0 = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "fix/lane");
-  rawFile(repo, "docs/a\xc3", "# a\n");
-  rawFile(repo, "functions/src/evil\xc3", "module.exports = 'evil';\n");
-  const c = commitFiles(repo, "docs, a test and code", { "functions/test/w.test.js": jsTests("w") });
+  git(repo, "branch", "fix/lane");
+  const c = commitOn(repo, "fix/lane", "docs, a test and code", {
+    "docs/a\xc3": "# a\n",
+    "functions/src/evil\xc3": "module.exports = 'evil';\n",
+    "functions/test/w.test.js": jsTests("w"),
+  });
   const r = link(repo, `${d0}..${c}`, { self: true });
   assert.notEqual(r.status, 0, outputOf(r));
   assert.match(r.stderr, /not docs or tests:\n\s*functions\/src\/evil/);
@@ -79,22 +112,14 @@ test("N20b a chain does not land a hooks file revert behind names that end in a 
   inUtf8Locale(t);
   const repo = integrationRepo(t, "dev/build");
   const z = "docs/a\xc3z/hooks/h\xc3";
-  rawFile(repo, z, "v0\n");
-  commitFiles(repo, "z", {});
-  const d0 = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "fix/lane");
-  rawFile(repo, z, "v1\n");
-  const a = commitFiles(repo, "A hooks", {});
-  const a2 = commitFiles(repo, "A2 code", { "functions/src/a2.js": "1\n" });
+  const d0 = commitOn(repo, "dev/build", "z", { [z]: "v0\n" });
+  git(repo, "branch", "fix/lane");
+  const a = commitOn(repo, "fix/lane", "A hooks", { [z]: "v1\n" });
+  const a2 = commitOn(repo, "fix/lane", "A2 code", { "functions/src/a2.js": "1\n" });
   ok(link(repo, `${d0}..${a2}`));
-  rawFile(repo, "docs/a\xc3", "# a\n");
-  rawFile(repo, "docs/b\xc3", "# b\n");
-  commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
-  ok(link(repo, `${a2}..HEAD`, { self: true }));
-  git(repo, "checkout", "-q", "dev/build");
-  nohook(repo, "merge", "--no-ff", "-m", "merge a", a);
-  rawFile(repo, z, "v2\n");
-  commitFiles(repo, "dev/build fixes the hook", {});
-  pickRefusedEverywhere(repo, "fix/lane", (r) => bashIn(r, `git checkout fix/lane -- "$(printf 'docs/a\\303z/hooks/h\\303')"`),
-    /not docs or tests:\n\s*.*hooks/);
+  const c = commitOn(repo, "fix/lane", "C docs", { "docs/a\xc3": "# a\n", "docs/b\xc3": "# b\n", "docs/c.md": "# c\n" });
+  ok(link(repo, `${a2}..${c}`, { self: true }));
+  commitOn(repo, "dev/build", "merge a", {}, a);
+  commitOn(repo, "dev/build", "dev/build fixes the hook", { [z]: "v2\n" });
+  pickRefusedEverywhere(repo, "fix/lane", pickInIndex("fix/lane", z), /not docs or tests:\n\s*.*hooks/, startMerge);
 });
