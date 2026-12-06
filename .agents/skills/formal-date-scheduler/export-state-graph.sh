@@ -45,7 +45,7 @@ if [[ "$(constants "$CFG")" != "$(constants "$CORE_CFG")" ]]; then
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/fds-graph.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 mkdir -p "${work}/tmp"
 set +e
 "$JAVA" -XX:+UseParallelGC -Djava.io.tmpdir="${work}/tmp" -cp "$TLA2TOOLS" tlc2.TLC -workers "${TLC_WORKERS:-auto}" \
@@ -59,3 +59,4 @@ if [[ $code -ne 0 ]] || grep -q '^Error:' "${work}/tlc.log" || ! grep -q 'No err
 fi
 grep -E '^[0-9]+ states generated' "${work}/tlc.log"
 "$NODE" "${SCRIPT_DIR}/export-state-graph.js" "${work}/tlc.log" "$OUT" "$jar_sha"
+completed=true

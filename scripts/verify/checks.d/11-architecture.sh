@@ -67,7 +67,7 @@ else
   done
   find "$cache/scratch" -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf {} +
   scratch="$cache/scratch/$key.$$"
-  trap 'rm -rf "$scratch"' EXIT
+  completed=false; trap 'exit_status=$?; rm -rf "$scratch"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
   status=0
   build="$(SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" swift build -c release --package-path "$package" --scratch-path "$scratch" --product architecture-check 2>&1)" || status=$?
   if [ "$status" -ne 0 ]; then
@@ -81,7 +81,7 @@ else
   binary="$scratch/release/architecture-check"
 fi
 
-[ "${1:-}" != --warm ] || exit 0  # green-ok: --warm (make setup) only builds the cached checker; the runner never passes it
+[ "${1:-}" != --warm ] || { completed=true; exit 0; }  # green-ok: --warm (make setup) only builds the cached checker; the runner never passes it
 status=0
 output="$("$binary" parentodo-ios/Parentodo/Sources 2>&1)" || status=$?
 if [ "$status" -ne 0 ]; then
@@ -89,5 +89,6 @@ if [ "$status" -ne 0 ]; then
   echo "ARCH: the Swift sources break an architecture rule at the file:line of each [ARCH:...] error above. Fix: apply the Fix text of each error. Do not edit the rules to make it pass."
   exit 1
 fi
+completed=true
 # run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:33 swift -> none
 # run-checks: dynamic scripts/verify/checks.d/11-architecture.sh:86 "$binary" -> none

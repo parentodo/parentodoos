@@ -142,7 +142,7 @@ if ! mkdir "$dir/lock" 2>/dev/null; then
   mkdir "$dir/lock"
 fi
 echo "$$" > "$dir/lock/pid"
-trap 'rm -rf "$dir/lock" "$dir/claims"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$dir/lock" "$dir/claims"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 rm -rf "$dir/claims"
 mkdir "$dir/claims"
 
@@ -175,3 +175,4 @@ line="$(date '+%Y-%m-%dT%H:%M:%S') sync-replay-full: $done_count of $parts parts
 printf '%s\n' "$line" >> "$dir/summary.txt"
 echo "$line"
 [ -z "$failed" ]
+completed=true

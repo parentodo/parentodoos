@@ -76,7 +76,7 @@ cleanup() {
 }
 # log_run and finish_run, the EXIT trap, live in scripts/verify/lib/run-check.sh with run_check (rule scripts-sh budget).
 . "$(dirname "${BASH_SOURCE[0]}")/lib/run-check.sh"
-trap finish_run EXIT
+trap finish_run EXIT  # exit-trap-ok: finish_run in scripts/verify/lib/run-check.sh reads $? and checks_done (#139)
 
 usage() {
   echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>   [--only <id>[,<id>...]] [--except <id>[,<id>...]] [--track <A|B>] after any but --commit-msg" >&2

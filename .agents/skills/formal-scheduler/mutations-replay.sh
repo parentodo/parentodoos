@@ -54,7 +54,7 @@ failures=0
 current=""
 n=$(wc -l < "$OUT/blocks.txt" | tr -d ' ')
 mutation_runs_verdict "$n" "$n_total"
-trap '[[ -n "$current" ]] && git -C "$REPO_ROOT" checkout -- "$current"' EXIT
+completed=false; trap 'exit_status=$?; [[ -n "$current" ]] && git -C "$REPO_ROOT" checkout -- "$current"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 while IFS=$'\t' read -r id name file; do
   current="$file"
   cp "$OUT/$id.patched" "$REPO_ROOT/$file"
@@ -92,3 +92,4 @@ if [[ $failures -gt 0 ]]; then
   exit 1
 fi
 echo "SWIFT MUTANTS: all caught"
+completed=true

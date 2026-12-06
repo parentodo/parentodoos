@@ -40,7 +40,7 @@ CONFIG="$REPO_DIR/.firebase-emulators.functions-suite.$$.json"
 PORTS_FILE="$(mktemp /tmp/parentodo-functions-suite.XXXXXX)"
 # warm-emulator-triggers.js reads the emulator's "Finished" lines from this copy of firebase's output.
 EMULATOR_LOG="$(mktemp /tmp/parentodo-functions-suite-log.XXXXXX)"
-trap 'rm -f "$CONFIG" "$PORTS_FILE" "$EMULATOR_LOG"' EXIT
+completed=false; trap 'exit_status=$?; rm -f "$CONFIG" "$PORTS_FILE" "$EMULATOR_LOG"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 
 node - "$BASE_CONFIG" "$CONFIG" "$PORTS_FILE" "$OFFSET" <<'NODE'
 const fs = require("fs");
@@ -122,3 +122,4 @@ FUNCTIONS_DISCOVERY_TIMEOUT="$(emulator_functions_discovery_timeout)" firebase e
   --only auth,firestore,functions \
   --project "$PROJECT" \
   "cd functions && $EMULATOR_ENV node$WARM_ARGS && $EMULATOR_ENV node --test$TEST_ARGS$LATER_RUN" | tee "$EMULATOR_LOG"
+completed=true

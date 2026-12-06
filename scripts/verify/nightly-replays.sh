@@ -50,7 +50,7 @@ finish() {
   printf '%s\n' "$line" > "$OUT_DIR/last-result.txt.$$" && mv -f "$OUT_DIR/last-result.txt.$$" "$OUT_DIR/last-result.txt"
   printf '%s\n' "$line" >> "$OUT_DIR/results.txt"
   say "$line"
-  exit "$1"
+  completed=true; exit "$1"
 }
 
 # One nightly run at a time: a second one would move the worktree under the first.
@@ -64,7 +64,7 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   mkdir "$LOCK"
 fi
 echo "$$" > "$LOCK/pid"
-trap 'rm -rf "$LOCK"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$LOCK"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 
 git_common_dir() { (cd "$1" && cd "$(git rev-parse --git-common-dir)" && pwd -P); }
 

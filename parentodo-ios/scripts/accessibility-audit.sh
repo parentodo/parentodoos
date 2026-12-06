@@ -66,7 +66,7 @@ APP_PID="$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null \
 # --- Run AXe describe-ui ---
 echo "🔍 [A11y Audit] Scanning accessibility tree (UDID: ${UDID:0:8}...)"
 AXE_STDERR="$(mktemp "${TMPDIR:-/tmp}/parentodo-axe-stderr.XXXXXX")"
-trap 'rm -f "$AXE_STDERR"' EXIT
+completed=false; trap 'exit_status=$?; rm -f "$AXE_STDERR"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 AXE_STATUS=0
 UI_JSON=$(axe describe-ui --udid "$UDID" 2>"$AXE_STDERR") || AXE_STATUS=$?
 if [ -s "$AXE_STDERR" ]; then
@@ -193,3 +193,4 @@ else:
 PYEOF
 
 echo "📄 [A11y Audit] Report saved to $REPORT_FILE"
+completed=true

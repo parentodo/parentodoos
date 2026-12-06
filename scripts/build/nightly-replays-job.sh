@@ -27,7 +27,7 @@ LATEST_DIR="${PARENTODO_NIGHTLY_LATEST_DIR:-$(build_scratch_root Work/lanes/nigh
 OUT_DIR="${PARENTODO_NIGHTLY_DIR:-$(build_scratch_root Work/nightly-replays "$HOME/parentodo-nightly-replays")}"
 STARTED=$(date +%s)
 MARK="$(mktemp "${TMPDIR:-/tmp}/nightly-job.XXXXXX")"
-trap 'rm -f "$MARK"' EXIT
+completed=false; trap 'exit_status=$?; rm -f "$MARK"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 
 # record <PASS|FAIL|SKIPPED> <what> <log> [<commit>]: write latest.txt (atomically) and history.txt. The commit is the one
 # nightly-replays.sh tested; without it (no run), the branch head now.
@@ -65,7 +65,7 @@ while :; do
   [ "$rc" -ne 1 ] || break
   if [ $(($(date +%s) - STARTED)) -ge "$MAX_WAIT" ]; then
     record SKIPPED "a gate ran or its state was unknown (gate-running exit $rc) for the whole wait of ${MAX_WAIT}s" "$OUT_DIR"
-    exit 0
+    completed=true; exit 0
   fi
   sleep "$POLL"
 done
@@ -76,7 +76,7 @@ set -m
 "$NIGHTLY_CMD" >> "$OUT_DIR/job.log" 2>&1 &
 pid=$!
 set +m
-trap 'kill -TERM -- "-$pid" 2>/dev/null || true; rm -f "$MARK"' EXIT
+completed=false; trap 'exit_status=$?; kill -TERM -- "-$pid" 2>/dev/null || true; rm -f "$MARK"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 
 while kill -0 "$pid" 2>/dev/null; do
   sleep "$WATCH"
@@ -90,7 +90,7 @@ while kill -0 "$pid" 2>/dev/null; do
     kill -KILL -- "-$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
     record SKIPPED "gate started, so the nightly run was stopped" "$OUT_DIR/job.log"
-    exit 0
+    completed=true; exit 0
   fi
 done
 rc=0
@@ -112,7 +112,7 @@ if [ -f "$result" ] && [ ! "$MARK" -nt "$result" ]; then
 fi
 if [ "$rc" -eq 0 ]; then
   record PASS "$what" "$log" "$tested"
-  exit 0
+  completed=true; exit 0
 fi
 record FAIL "$what" "$log" "$tested"
 exit 1

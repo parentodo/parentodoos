@@ -3,7 +3,7 @@
 # AppTrackingTransparency, AdSupport or an IP-location service, so a test fails when the built-product check ignores that kind. The Swift ones need Xcode.
 set -euo pipefail
 cd "$(dirname "$0")"
-work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+work="$(mktemp -d)"; completed=false; trap 'exit_status=$?; rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 cc() { clang -mmacosx-version-min=12.0 -Os -Wl,-x "$@"; }
 printf 'int main(void) { return 0; }\n' > "$work/main.c"
 printf 'int fixture(void) { return 0; }\n' > "$work/lib.c"
@@ -30,3 +30,4 @@ printf 'import CoreLocation\nlet manager = CLLocationManager()\nprint(manager)\n
 swift() { xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios26.0-simulator -Osize "$@"; }
 swift -o swift-autolink "$work/autolink.swift"
 swift -o swift-cllocationmanager "$work/manager.swift"
+completed=true

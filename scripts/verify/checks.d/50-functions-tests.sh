@@ -54,7 +54,7 @@ selected=()
 if [ "$mode" = "--staged" ]; then
   source "$root/scripts/verify/lib/select.sh"
   work="$(mktemp -d)"
-  trap 'rm -rf "$work"' EXIT
+  completed=false; trap 'exit_status=$?; rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
   # Every staged path, deletions included: a deleted module changes the tests that load it. Through a file, because a
   # shell variable cannot hold the NUL separators and a git failure must stop the check.
   PARENTODO_CHECK_ROOT="$root" select_staged FUNCTIONS
@@ -71,7 +71,7 @@ if [ "$mode" = "--staged" ]; then
   if [ "$SELECT_SCOPE" = all ] && [ "$plan" != full ]; then plan=own; fi
   case "$plan" in
     own) say "FUNCTIONS: full set: the commit changes a script this check runs, sources or loads, or deletes the test beside one" ;;
-    none) say "$(cat "$work/why")"; exit 0 ;;  # green-ok: the selector read the staged paths and found no test that reads one; its line, printed here, says so
+    none) say "$(cat "$work/why")"; completed=true; exit 0 ;;  # green-ok: the selector read the staged paths and found no test that reads one; its line, printed here, says so
     full) say "$(cat "$work/why")" ;;
     some)
       rest=""
@@ -154,7 +154,7 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules" \
   functions_install_turn_end "$cache.lock"
   [ "$mode" = --warm ] || ln -sfn "$cache/node_modules" "$modules"
 fi
-case "$mode" in --warm|--link) exit 0 ;; esac  # green-ok: --warm and --link fill and link the dependency cache and run no test; the runner never passes them
+case "$mode" in --warm|--link) completed=true; exit 0 ;; esac  # green-ok: --warm and --link fill and link the dependency cache and run no test; the runner never passes them
 status=0
 case "$plan" in
   some) out="$(node "$deps" --run "${selected[@]}" 2>&1)" || status=$? ;;
@@ -168,3 +168,4 @@ if [ "$status" -ne 0 ]; then
   fi
   exit 1
 fi
+completed=true

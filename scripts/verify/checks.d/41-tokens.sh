@@ -14,7 +14,7 @@ if [ "$mode" = "--staged" ]; then
   source scripts/verify/lib/select.sh
   select_staged TOKENS -- tokens/ parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/ 'scripts/tools/generate-tokens*' 'scripts/tools/check-token-contrast*' 'scripts/tools/token-contrast*'
   root="$(mktemp -d)"
-  trap 'rm -rf "$root"' EXIT
+  completed=false; trap 'exit_status=$?; rm -rf "$root"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
   git checkout-index --prefix="$root/" -- tokens/tokens.json "$TOKEN_DIR/DSColor.swift" "$TOKEN_DIR/DSFont.swift" "$TOKEN_DIR/DSDimension.swift" \
     scripts/tools/token-contrast-pairs.json scripts/tools/token-contrast-baseline.json
 fi
@@ -43,4 +43,4 @@ if [ "$generated" -ne 0 ]; then
   rc=1
 fi
 node scripts/tools/check-token-contrast.js --root "$root" || rc=1
-exit $rc
+completed=true; exit $rc

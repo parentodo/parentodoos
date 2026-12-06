@@ -45,7 +45,7 @@ if [ "$EMULATORS_ONLY" = false ]; then
   SIM_ID="$(m4_simulator local-dev "${PARENTODO_SIMULATOR_ID:-}")" || exit 2
 fi
 
-trap cleanup_emulators EXIT SIGINT SIGTERM
+trap cleanup_emulators EXIT SIGINT SIGTERM  # exit-trap-ok: a developer launcher that judges nothing and runs until Ctrl-C; no verdict reads its exit status
 
 # ── Step 1: Start or reuse Firebase emulators ────────────────────────────────
 if ! start_or_reuse_emulators "$REPO_DIR"; then

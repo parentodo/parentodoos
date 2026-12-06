@@ -38,7 +38,7 @@ constants_but_fix() {
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/sync-graph.XXXXXX")"
 work="$(cd "$work" && pwd -P)"
-trap 'rm -rf "$work"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 cp "${SCRIPT_DIR}/SyncScheduler.tla" "${SCRIPT_DIR}/SyncGraph.tla" "$work/"
 for scenario in "${scenarios[@]}"; do
   landed="${SCRIPT_DIR}/landed/${scenario}.cfg"
@@ -67,3 +67,4 @@ for scenario in "${scenarios[@]}"; do
   "$NODE" --max-old-space-size="${NODE_XMX_MB:-8192}" "${SCRIPT_DIR}/export-sync-graph.js" "$log" "${OUT}/${scenario}" "$PINNED_JAR_SHA256" "landed/${scenario}.cfg"
   rm -f "$log"
 done
+completed=true

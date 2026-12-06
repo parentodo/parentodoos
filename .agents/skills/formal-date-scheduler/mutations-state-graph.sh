@@ -97,7 +97,7 @@ case "$MODE" in
     n_total=$(( ${#SWIFT_MUTANTS[@]} / 4 ))
     for ((i = 0; i < ${#SWIFT_MUTANTS[@]}; i += 4)); do
       name="${SWIFT_MUTANTS[i]}" file="${SWIFT_MUTANTS[i + 1]}" anchor="${SWIFT_MUTANTS[i + 2]}" replacement="${SWIFT_MUTANTS[i + 3]}"
-      trap 'git -C "$REPO_ROOT" checkout -- "$file"' EXIT
+      completed=false; trap 'exit_status=$?; git -C "$REPO_ROOT" checkout -- "$file"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
       mutate "${REPO_ROOT}/${file}" "$anchor" "$replacement" || exit 1
       log="$(mktemp "${TMPDIR:-/tmp}/fds-graph-mutant-swift.XXXXXX")"
       set +e
@@ -124,4 +124,5 @@ case "$MODE" in
     ;;
 esac
 mutation_runs_verdict "$judged" "$n_total"
+completed=true
 exit "$survived"

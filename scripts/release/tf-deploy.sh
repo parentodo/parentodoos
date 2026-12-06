@@ -121,9 +121,10 @@ log "Building and uploading the dev app to TestFlight..."
   cd "$IOS_DIR"
   # Bundler writes the running platform into the lockfile, and the dev lane refuses a dirty tree.
   BUNDLE_DIR="$(mktemp -d)"
-  trap 'rm -rf "$BUNDLE_DIR"' EXIT
+  completed=false; trap 'exit_status=$?; rm -rf "$BUNDLE_DIR"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
   cp Gemfile Gemfile.lock "$BUNDLE_DIR/"
   BUNDLE_GEMFILE="$BUNDLE_DIR/Gemfile" LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 bundle exec fastlane dev skip_tests:true
+  completed=true
 )
 fi
 

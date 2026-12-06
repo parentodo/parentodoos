@@ -12,7 +12,7 @@ COMMITTED="${REPO_ROOT}/parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerTr
 [[ -d "$COMMITTED" ]] || { echo "ERROR: no committed traces at $COMMITTED" >&2; exit 1; }
 
 fresh="$(mktemp -d "${TMPDIR:-/tmp}/fsched-traces-current.XXXXXX")"
-trap 'rm -rf "$fresh" "${fresh}.log"' EXIT
+completed=false; trap 'exit_status=$?; rm -rf "$fresh" "${fresh}.log"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 set +e
 bash "${SCRIPT_DIR}/export-traces.sh" "$fresh" > "${fresh}.log" 2>&1
 code=$?
@@ -31,3 +31,4 @@ if ! diff -r "$COMMITTED" "$fresh" > "${fresh}.diff" 2>&1; then
 fi
 rm -f "${fresh}.diff"
 echo "TRACES: current ($(ls "$COMMITTED" | wc -l | tr -d ' ') files match a fresh export)"
+completed=true
