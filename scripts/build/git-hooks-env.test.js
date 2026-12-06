@@ -354,6 +354,40 @@ test("check-review-receipts.sh run by hand refuses a landing with no receipt und
   noStartupRan(repo);
 });
 
+// Where a line's comment starts: the first # outside quotes that opens a word. A # inside a string or in ${x#y} is code.
+function commentStart(line) {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote === "'") { if (c === "'") quote = ""; continue; }
+    if (c === "\\") { i++; continue; }
+    if (quote === '"') { if (c === '"') quote = ""; continue; }
+    if (c === "'" || c === '"') quote = c;
+    else if (c === "#" && (i === 0 || /[\s;&|(]/.test(line[i - 1]))) return i;
+  }
+  return line.length;
+}
+// The lines whose code, not their comment, starts a bash without -p.
+function plainBashLines(text) {
+  return text.split("\n").flatMap((line, i) => {
+    const code = line.slice(0, commentStart(line));
+    return /(^|[\s;(&|`])(?:\/bin\/)?bash[ \t]+(?!-p\b)/.test(code) ? [{ number: i + 1, line: line.trim() }] : [];
+  });
+}
+
+test("a bash call is found whatever sits after it, and a comment or a # inside a string hides nothing", () => {
+  const text = [
+    "bash script.sh",
+    "bash -p script.sh",
+    "# bash 3.2 note",
+    "run # bash 3.2 note",
+    "echo \"a # b\"; bash script.sh",
+    "echo 'a # b' && bash script.sh # tail",
+    "x=${y#bash }; bash script.sh",
+  ].join("\n");
+  assert.deepEqual(plainBashLines(text).map(({ number }) => number), [1, 5, 6, 7]);
+});
+
 test("no script a git hook or the CLAUDE.md fallback runs starts a bash without -p", () => {
   assert.match(fs.readFileSync(path.join(scriptsRoot, "..", "CLAUDE.md"), "utf8"), /scripts\/review\/check-review-receipts\.sh/, "CLAUDE.md names another fallback");
   const files = [
@@ -362,18 +396,7 @@ test("no script a git hook or the CLAUDE.md fallback runs starts a bash without 
     "build/lib/check-inputs.sh",
     "verify/run-checks.sh",
   ].filter((f) => fs.statSync(path.join(scriptsRoot, f)).isFile() && !/\.(js|txt)$|README$/.test(f));
-  const plain = files.flatMap((f) => {
-    const text = fs.readFileSync(path.join(scriptsRoot, f), "utf8");
-    const found = [];
-    for (const m of text.matchAll(/(^|[\s;(&|`])(?:\/bin\/)?bash[ \t]+(?!-p\b)/g)) {
-      const lineStart = text.lastIndexOf("\n", m.index) + 1;
-      const lineEnd = text.indexOf("\n", m.index);
-      const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd);
-      if (/^\s*#/.test(line)) continue;
-      found.push(f + ":" + ((text.slice(0, lineStart).match(/\n/g) || []).length + 1) + ": " + line.trim());
-    }
-    return found;
-  });
+  const plain = files.flatMap((f) => plainBashLines(fs.readFileSync(path.join(scriptsRoot, f), "utf8")).map(({ number, line }) => f + ":" + number + ": " + line));
   assert.deepEqual(plain, []);
 });
 
