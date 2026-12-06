@@ -8,7 +8,7 @@
 #   verify [--base <sha> [--range-base <sha>]] [--report] [<rev>]  # default rev: HEAD; --range-base: the start of the range rev landed in; --report also runs verify-report
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
-#   verify-range [--explain] <base>..<head>  # every first-parent landing, as check-review-receipts.sh; --explain: past the first failure
+#   verify-range --report-since <sha> [--explain] <base>..<head>  # every first-parent landing, as check-review-receipts.sh; --explain: past the first failure
 #   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
 #   export <base>..<head> --out <file>   # the receipts of heads in the range, with their report copies, as a tar
 #   import <file> [--replace]       # checks an export like record would, then adds it to this clone's store
