@@ -137,45 +137,46 @@ const killPid = (pid) => {
 const readWords = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").split(/\s+/).filter(Boolean).map(Number) : []);
 const pauseSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-function reap(root, recorded) {
-  if (recorded) {
-    for (const pgid of readWords(path.join(root, "groups"))) killPid(-pgid);
-    for (const f of ["job-sleep.pid", "hc-bg.pids"]) for (const pid of readWords(path.join(root, "opti-home", f))) killPid(pid);
-  }
-  for (let round = 0; round < 20; round++) {
-    const named = execFileSync("ps", ["-axww", "-o", "pid=,pgid=,command="], { encoding: "utf8", maxBuffer: 1 << 28 })
-      .split("\n")
-      .map((l) => l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/))
-      .filter((m) => m && m[3].includes(`${root}/`));
-    if (named.length === 0) break;
-    for (const [, pid, pgid] of named) {
-      if (Number(pgid) > 1) killPid(-Number(pgid));
-      killPid(Number(pid));
-    }
-    pauseSync(100);
-  }
-  fs.rmSync(root, { recursive: true, force: true });
+function killRecorded(root) {
+  for (const pgid of readWords(path.join(root, "groups"))) killPid(-pgid);
+  for (const f of ["job-sleep.pid", "hc-bg.pids"]) for (const pid of readWords(path.join(root, "opti-home", f))) killPid(pid);
 }
 
-const cleanup = (fx) => reap(fx.root, true);
+function killNaming(root) {
+  for (let round = 0; round < 20; round++) {
+    const pids = execFileSync("ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 1 << 28 })
+      .split("\n")
+      .filter((l) => l.includes(`${root}/`))
+      .map((l) => Number(l.trim().split(/\s+/)[0]));
+    if (pids.length === 0) return;
+    pids.forEach(killPid);
+    pauseSync(100);
+  }
+}
+
+function cleanup(fx) {
+  killRecorded(fx.root);
+  fs.rmSync(fx.root, { recursive: true, force: true });
+}
 
 const runnerRoots = () => fs.readdirSync(os.tmpdir()).flatMap((n) => {
   const m = n.match(/^opti-test-(\d+)-/);
   return m ? [{ pid: Number(m[1]), root: path.join(os.tmpdir(), n) }] : [];
 });
 
-// recorded is false: a long-dead runner's pids and pgids may belong to unrelated processes by now.
 function sweepDeadRunners() {
   for (const { pid, root } of runnerRoots()) {
     try {
       process.kill(pid, 0);
     } catch (e) {
-      if (e.code === "ESRCH") reap(root, false);
+      if (e.code === "ESRCH") {
+        killNaming(root);
+        fs.rmSync(root, { recursive: true, force: true });
+      }
     }
   }
 }
 
-// The watchdog's stdin is a pipe the runner holds; it reaches EOF when the runner exits or is SIGKILLed.
 function startWatchdog() {
   const dog = spawn(process.execPath, [__filename, "--reap-after", String(process.pid)], { detached: true, stdio: ["pipe", "ignore", "ignore"] });
   dog.unref();
@@ -186,7 +187,12 @@ if (require.main === module && process.argv[2] === "--reap-after") {
   const pid = Number(process.argv[3]);
   process.stdin.resume();
   process.stdin.on("end", () => {
-    for (const r of runnerRoots()) if (r.pid === pid) reap(r.root, true);
+    for (const { pid: owner, root } of runnerRoots()) {
+      if (owner !== pid) continue;
+      killRecorded(root);
+      killNaming(root);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
     process.exit(0);
   });
 }
