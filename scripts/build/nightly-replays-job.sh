@@ -141,6 +141,11 @@ gate_stop() {
 }
 for i in "${!ids[@]}"; do
   id="${ids[$i]}" log="$OUT_DIR/${ids[$i]}.log"
+  if [ "$i" -gt 0 ]; then
+    rc=0
+    gate_code || rc=$?
+    [ "$rc" -eq 1 ] || gate_stop "$id" before
+  fi
   suite_started=$(date +%s)
   # Its own process group (set -m), so a stop reaches the build and its children.
   set -m
