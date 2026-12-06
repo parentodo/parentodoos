@@ -2193,6 +2193,11 @@ scripts/build/nightly-issue.test.js	scripts/build/nightly-issue.js
 scripts/build/nightly-issue.test.js	scripts/build/nightly-issue.test.js
 scripts/build/nightly-replays-job.test.js	*
 scripts/build/nightly-replays-job.test.js	scripts/build/build-paths.sh
+scripts/build/nightly-replays-job.test.js	scripts/build/gate-running.sh
+scripts/build/nightly-replays-job.test.js	scripts/build/lib/flock-unit.sh
+scripts/build/nightly-replays-job.test.js	scripts/build/lib/gate-hold-check.sh
+scripts/build/nightly-replays-job.test.js	scripts/build/lib/lock-fixture
+scripts/build/nightly-replays-job.test.js	scripts/build/lib/lock-fixture.js
 scripts/build/nightly-replays-job.test.js	scripts/build/lib/test-env
 scripts/build/nightly-replays-job.test.js	scripts/build/lib/test-env.js
 scripts/build/nightly-replays-job.test.js	scripts/build/nightly-replays-job.sh
