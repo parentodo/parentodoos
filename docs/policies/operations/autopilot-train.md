@@ -58,6 +58,8 @@
 
 `train.sh review`는 팁 리뷰의 kind와 scope를 기록한다(`interrogate` 또는 `independent`, scope는 `integration`). 트레인이 게이트·등급·base·훅·신뢰 경로에 닿는데 기록된 리뷰 kind가 `interrogate`가 아니면 `train.sh review`는 exit 3으로 거부한다. 기록은 게이트 스탬프와 base, 앵커가 모두 준비된 뒤에만 남는다.
 
+트레인은 배치 단위라 앱 레인과 하네스 레인(`scripts/**`, `.githooks/**`, `functions/tools/**`)이 한 트레인에 같이 타고, `train.sh gate`는 트레인 범위가 닿는 트랙에 따라 앱 게이트, 하네스 게이트 또는 둘 다를 기존 두 트랙 판정(`risk-tier.js`, `merge-gate.js`)으로 고르며, 게이트를 base의 도구로 판정하는 점은 단독 하네스 착지와 같다.
+
 ## 신뢰 집합
 
 base 커밋에서 읽는다.
