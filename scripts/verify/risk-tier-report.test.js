@@ -2,8 +2,18 @@
 // risk-tier.js --report: the class of every tracked path under CLASS_TABLE, which no verdict reads yet, what the pin
 // walk reaches, and the move candidates where the class and the walk disagree (issue #202).
 const assert = require("node:assert/strict");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { scratch, runTool, fields } = require("./risk-tier.fixture.js");
+const { TOOL, gitEnv, scratch, fields } = require("./risk-tier.fixture.js");
+
+const REACH = path.join(__dirname, "lib/pin-walk-reach.js");
+// The documented pipe: node scripts/verify/lib/pin-walk-reach.js | node scripts/verify/risk-tier.js --report
+function report(dir) {
+  const reach = spawnSync(process.execPath, [REACH], { cwd: dir, env: gitEnv(), encoding: "utf8" });
+  assert.equal(reach.status, 0, reach.stderr);
+  return spawnSync(process.execPath, [TOOL, "--report"], { cwd: dir, env: gitEnv(), encoding: "utf8", input: reach.stdout });
+}
 
 const FILES = {
   "scripts/verify/run-checks.sh": "#!/usr/bin/env bash\nnode scripts/verify/judge.js\nbash scripts/tools/helper.sh\nbash scripts/dev/emulator-x.sh\n",
@@ -34,7 +44,7 @@ const FILES = {
 test("--report gives each tracked path its class, the walk's reach and the move candidates", (t) => {
   const repo = scratch(t);
   repo.commit(FILES);
-  const run = runTool(repo.dir, ["--report"]);
+  const run = report(repo.dir);
   assert.equal(run.status, 0, run.stderr);
   const got = fields(run.stdout);
   assert.deepEqual(got.FORMAT, ["report/1"]);
@@ -62,7 +72,7 @@ test("--report puts a symlink and a letter-case clash in unknown before any fold
   const blob = repo.git("hash-object", "-w", "docs/a.md").trim();
   repo.git("update-index", "--add", "--cacheinfo", "100644," + blob + ",docs/A.md");
   repo.git("update-index", "--add", "--cacheinfo", "120000," + blob + ",docs/link.md");
-  const run = runTool(repo.dir, ["--report"]);
+  const run = report(repo.dir);
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(fields(run.stdout).PATH.sort(), ["harness\tscripts/verify/checks.d/README", "harness\tscripts/verify/run-checks.sh", "unknown\tdocs/A.md", "unknown\tdocs/a.md", "unknown\tdocs/link.md"]);
 });
