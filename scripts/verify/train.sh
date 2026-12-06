@@ -150,7 +150,7 @@ cmd_add() {
   require_clean
   local head d0 touched
   head="$(git rev-parse --verify --quiet "$rev^{commit}")" || { echo "train: cannot resolve $rev to a commit." >&2; exit 2; }
-  d0="$(node "$manifest_js" --json | json_field base.sha)"
+  d0="$(node "$manifest_js" --base)"
   local paths
   paths="$(node scripts/verify/lib/changed-paths.js --from "$d0" --to "$head")"
   touched="$(printf '%s\n' "$paths" | grep -E '^(scripts/|\.githooks/|functions/tools/)')" || touched=""
@@ -186,7 +186,7 @@ cmd_gate() {
   done
   require_clean
   local d0 tree gate rc=0
-  d0="$(node "$manifest_js" --json | json_field base.sha)"
+  d0="$(node "$manifest_js" --base)"
   tree="$(git rev-parse 'HEAD^{tree}')"
   if node "$manifest_js" --covered "$tree" "$d0" >/dev/null; then
     echo "train: the gate already passed for tree $tree and base $d0. Fix: change the tree and gate again, or run 'train.sh review'." >&2
@@ -218,15 +218,17 @@ cmd_review() {
     interrogate|independent) ;;
     *) echo "train: --kind is interrogate or independent, not '$kind'." >&2; exit 2 ;;
   esac
-  local state d0 tip path required tipkind rc=0
-  state="$(node "$manifest_js" --json | json_field state)"
+  local manifest state d0 tip path required tipkind rc=0
+  manifest="$(node "$manifest_js" --json)"
+  state="$(printf '%s' "$manifest" | json_field state)"
   case "$state" in
     gated|reviewed|landed) ;;
     *) echo "train: the train is $state, not gated. Fix: run the gate first ('train.sh gate'), then get the tip receipt." >&2; exit 3 ;;
   esac
-  d0="$(node "$manifest_js" --json | json_field base.sha)"
-  tip="$(git rev-parse HEAD)"
-  path="$(node "$manifest_js" --check-lane "$tip" "$d0" 2>/dev/null)" || rc=$?
+  d0="$(printf '%s' "$manifest" | json_field base.sha)"
+  tip="$(printf '%s' "$manifest" | json_field head.sha)"
+  # The manifest's receipt is the APPROVE receipt at the tip for base D, the same check --check-lane runs.
+  path="$(printf '%s' "$manifest" | json_field receipt.path 2>/dev/null)" || rc=$?
   if [ "$rc" -ne 0 ]; then
     {
       printf 'train: no APPROVE receipt at %s. Fix: record one with:\n' "$tip"
@@ -235,14 +237,14 @@ cmd_review() {
     exit 3
   fi
   # The train tip is an independent review of the integration; a lane self receipt cannot stand for it.
-  tipkind="$(node "$manifest_js" --json | json_field receipt.kind 2>/dev/null || true)"
+  tipkind="$(printf '%s' "$manifest" | json_field receipt.kind 2>/dev/null || true)"
   if [ "$tipkind" = "self" ]; then
     echo "train: the tip receipt is a self receipt, and the train tip needs an independent review. Fix: get an independent review receipt at the tip." >&2
     exit 3
   fi
   # A train that touches the gate, tier, base, hook or trust paths needs an interrogate-panel tip review, not one
   # reviewer; the manifest names which it is. The record ties the kind and scope to this head.
-  required="$(node "$manifest_js" --json | json_field review.required.kind)"
+  required="$(printf '%s' "$manifest" | json_field review.required.kind)"
   if [ "$required" = "interrogate" ] && [ "$kind" != "interrogate" ]; then
     echo "train: this train touches the gate, tier, base, hook or trust paths, so its tip review is an interrogate panel, not one reviewer. Fix: run the interrogate panel, then 'train.sh review --kind interrogate'." >&2
     exit 3
@@ -272,14 +274,15 @@ cmd_land() {
   done
   require_clean
   git fetch --quiet origin dev/build || { echo "train: cannot fetch origin/dev/build, so the base and the stale check cannot be trusted. Fix: check the network and the remote, then rerun." >&2; exit 1; }
-  local state
-  state="$(node "$manifest_js" --json | json_field state)"
+  local manifest state
+  manifest="$(node "$manifest_js" --json)"
+  state="$(printf '%s' "$manifest" | json_field state)"
   case "$state" in
     reviewed|landed) ;;
     *) echo "train: the train is $state. Fix: run the gate ('train.sh gate') and get the tip review ('train.sh review') before landing." >&2; exit 3 ;;
   esac
   local stale
-  stale="$(node "$manifest_js" --json | json_field stale)"
+  stale="$(printf '%s' "$manifest" | json_field stale)"
   if [ "$stale" != "false" ]; then
     echo "train: origin/dev/build $stale is not an ancestor of the train base D, so the card expired. Fix: rebuild the train on origin/dev/build, gate the new merge tree and review it again." >&2
     exit 2
@@ -287,31 +290,32 @@ cmd_land() {
   # The guard fixes D as origin/dev/build, and the policy makes it the only integration line. A base cut from a local
   # dev/build ahead of origin has not reached origin yet, so the card would name a D the guard does not see.
   local base origin
-  base="$(node "$manifest_js" --json | json_field base.sha)"
+  base="$(printf '%s' "$manifest" | json_field base.sha)"
   origin="$(git rev-parse --verify refs/remotes/origin/dev/build)"
   if [ "$origin" != "$base" ]; then
     echo "train: the train base D $base is not origin/dev/build ($origin). The base must reach origin/dev/build first. Fix: push D to origin/dev/build (owner, release only), then rerun land." >&2
     exit 2
   fi
-  local push gh branch id manifest card recommendation view created num issues issue stamp rc=0
+  local push gh branch id card recommendation view created num issues issue stamp rc=0
   push="${PARENTODO_TRAIN_PUSH:-scripts/build/push-std.sh}"
   gh="${PARENTODO_TRAIN_GH:-gh}"
   "$push" -u origin HEAD
+  # Read again after the push: the pushed train branch makes the PR body's state landed.
+  manifest="$(node "$manifest_js" --json)"
   # The gate sent its stamp with --push; land must never send one, because pre-push refuses a stamp without the gate lock.
-  for stamp in $(node "$manifest_js" --stamps); do
+  for stamp in $(printf '%s' "$manifest" | node "$manifest_js" --stamps --stdin); do
     [ -n "$stamp" ] || continue
     if [ -z "$(git ls-remote origin "$stamp")" ]; then
       echo "train: the gate stamp $stamp is not on origin, so the merging clone cannot fetch it. Fix: run 'train.sh gate' again (it sends the stamp with --push), then check scripts/verify/fetch-gate-stamps.sh on the merging clone." >&2
       exit 1
     fi
   done
-  branch="$(node "$manifest_js" --json | json_field branch)"
-  id="$(node "$manifest_js" --json | json_field id)"
-  manifest="$(node "$manifest_js" --json)"
+  branch="$(printf '%s' "$manifest" | json_field branch)"
+  id="$(printf '%s' "$manifest" | json_field id)"
   if [ -n "$attestation" ]; then
-    recommendation="$(node "$manifest_js" --recommendation "$attestation")"
+    recommendation="$(printf '%s' "$manifest" | node "$manifest_js" --recommendation --stdin "$attestation")"
   else
-    recommendation="$(node "$manifest_js" --recommendation)"
+    recommendation="$(printf '%s' "$manifest" | node "$manifest_js" --recommendation --stdin)"
   fi
   view="$("$gh" pr view "$branch" --json number,url 2>/dev/null)" || rc=$?
   num=""
@@ -334,12 +338,12 @@ cmd_land() {
     fi
   fi
   if [ -n "$attestation" ]; then
-    card="$(node "$manifest_js" --card "$attestation" --pr "$num")"
+    card="$(printf '%s' "$manifest" | node "$manifest_js" --card --stdin "$attestation" --pr "$num")"
   else
-    card="$(node "$manifest_js" --card --pr "$num")"
+    card="$(printf '%s' "$manifest" | node "$manifest_js" --card --stdin --pr "$num")"
   fi
   printf '%s\n' "$card" | "$gh" pr comment "$num" --body-file - || { echo "train: gh pr comment failed for PR $num." >&2; exit 1; }
-  issues="$(node "$manifest_js" --issues)"
+  issues="$(printf '%s' "$manifest" | node "$manifest_js" --issues --stdin)"
   while IFS= read -r issue; do
     [ -n "$issue" ] || continue
     printf '%s\n' "$card" | "$gh" issue comment "$issue" --body-file - || { echo "train: gh issue comment failed for #$issue." >&2; exit 1; }
@@ -442,7 +446,7 @@ cmd_close() {
     exit 1
   fi
   manifest="$(node "$manifest_js" --json)"
-  issues="$(node "$manifest_js" --issues)"
+  issues="$(printf '%s' "$manifest" | node "$manifest_js" --issues --stdin)"
   while IFS= read -r issue; do
     [ -n "$issue" ] || continue
     printf '%s\n' "$manifest" | "$gh" issue comment "$issue" --body-file - || { echo "train: gh issue comment failed for #$issue." >&2; exit 1; }
