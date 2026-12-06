@@ -1,6 +1,6 @@
-// 50-functions-tests.sh under macOS /bin/bash 3.2, in a copy of the scripts it runs, with a stub npm in place of npm ci.
-// Taking the install turn replaced the check's completion trap, so a set -u death after the install exited 0 and left
-// the run's temp folder behind (#189). The check's own trap now ends the turn, so its exits keep their status.
+// 50-functions-tests.sh --staged under macOS /bin/bash 3.2 keeps its exit status and cleans up after it takes the
+// install turn (#189). A stub npm stands in for npm ci; no functions-test-deps.js is copied, so the selector always
+// answers "full set".
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -21,8 +21,7 @@ echo '{"packages":{}}' > node_modules/.package-lock.json
 `;
 const FAIL = "#!/bin/bash\necho 'npm ERR! network' >&2\nexit 1\n";
 
-// A git repo with the check's scripts committed and the functions package staged. edit changes the copied check.
-function fixture(t, { npm = INSTALL, edit = (text) => text, stage = true } = {}) {
+function fixture(t, { npm = INSTALL, editCheck = (text) => text, stage = true } = {}) {
   const box = fs.mkdtempSync(path.join(os.tmpdir(), "functions-install-trap-"));
   t.after(() => fs.rmSync(box, { recursive: true, force: true }));
   const repo = path.join(box, "repo");
@@ -31,7 +30,7 @@ function fixture(t, { npm = INSTALL, edit = (text) => text, stage = true } = {})
     fs.copyFileSync(path.join(ROOT, file), path.join(repo, file));
   }
   const check = path.join(repo, CHECK);
-  fs.writeFileSync(check, edit(fs.readFileSync(check, "utf8")));
+  fs.writeFileSync(check, editCheck(fs.readFileSync(check, "utf8")));
   fs.mkdirSync(path.join(repo, "functions"));
   fs.writeFileSync(path.join(repo, "functions", "package.json"), '{"name":"functions"}\n');
   fs.writeFileSync(path.join(repo, "functions", "package-lock.json"), '{"lockfileVersion":3,"packages":{}}\n');
@@ -53,15 +52,15 @@ function fixture(t, { npm = INSTALL, edit = (text) => text, stage = true } = {})
 }
 
 test("a --staged run that dies of set -u after installing the functions dependencies fails and removes its temp folder", { timeout: 600000 }, (t) => {
-  const { run, tmp, caches, installed, left } = fixture(t, { edit: (text) => {
+  const { run, tmp, caches, installed, left } = fixture(t, { editCheck: (text) => {
     assert.ok(text.includes(RELEASE), "the check no longer ends the install turn with: " + RELEASE);
     return text.replace(RELEASE, RELEASE + ': "$PARENTODO_NEVER_SET"\n');
   } });
   assert.match(run.stderr, /PARENTODO_NEVER_SET: unbound variable/, "the run did not die on the unbound variable: " + run.stderr);
   assert.equal(installed.length, 1, "the run did not install the dependencies: " + run.stderr);
   assert.ok(fs.existsSync(path.join(caches, installed[0], "node_modules", "firebase-admin", "package.json")), "the stub npm did not run: " + run.stderr);
-  assert.equal(run.status, 1, run.stderr);
   assert.deepEqual(fs.readdirSync(tmp), [], "the run left its temp folder");
+  assert.equal(run.status, 1, run.stderr);
   assert.deepEqual(left, installed, "the run left its install lock");
 });
 
