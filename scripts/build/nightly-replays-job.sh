@@ -59,11 +59,25 @@ group_alive() {
   ps -axo pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ { found = 1 } END { exit !found }'  # early-exit-ok: awk exits in END, after it read all of ps
 }
 
-# 0 when a gate runs or the answer is unknown, 1 only when no gate runs.
+# in_suite <pid>: true when the process descends from the running suite. The harness sweep's script tests start fixture
+# merge gates (detached, so in a process group of their own) that gate-running.sh lists like a gate of this Mac.
+in_suite() {
+  local p="$1"
+  while [ -n "$p" ] && [ "$p" -gt 1 ]; do
+    [ "$p" != "$pid" ] || return 0
+    p="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
+  done
+  return 1
+}
+
+# 0 when a gate runs or the answer is unknown, 1 only when no gate runs. A gate whose every listed process is in the
+# running suite is that suite's own fixture, not a gate.
 gate_code() {
-  local rc=0
-  "$GATE_CMD" >/dev/null 2>&1 || rc=$?
-  return "$rc"
+  local rc=0 out gate
+  out="$("$GATE_CMD" 2>/dev/null)" || rc=$?
+  [ "$rc" -eq 0 ] && [ -n "$pid" ] && [ -n "$out" ] || return "$rc"
+  for gate in $out; do in_suite "$gate" || return 0; done
+  return 1
 }
 
 # The table: ids and commands, in run order. A bad row fails the night; no row is dropped.
