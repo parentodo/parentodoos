@@ -1515,7 +1515,7 @@
     "file": "scripts/review/risk-tier.test.js",
     "from": "js: self_eligible and receipt_floor take the receipt floor from the base copy of the tier tool",
     "to": "js: self_eligible takes the receipt floor from the base copy of the tier tool",
-    "reason": "#202 deletes receipt_floor from self-eligible.sh: nothing outside these tests called it. self_eligible reads the same base plan and its assertions stay.",
+    "reason": "receipt_floor has no caller outside these tests and #202 lists it for deletion; self_eligible reads the same base plan and its assertions stay. The function itself stays until the hook walk answers stop keying self-eligible.sh sites by line (the base pin changed-paths.test.js reads the base's line-keyed answers).",
     "commit": "7f2fafb8b3ab5f2731a6473158195a4f43bb1b89"
   }
 ]
