@@ -529,6 +529,6 @@ function main() {
   }
 }
 
-module.exports = { buildManifest, statusLine, card, approval, stampRefs, covers, requiredGate, kindOf };
+module.exports = { buildManifest, statusLine, card, approval, stampRefs, covers, requiredGate, kindOf, isTrustPath };
 
 if (require.main === module) process.exit(main());
