@@ -53,6 +53,8 @@ node -e 'process.exit(require(process.argv[1]).gatePassed(process.cwd(), process
   "$judge/scripts/verify/merge-gate.js" "$gate" "$tree" "$base" "$empty" ||
   refuse "GATE=$gate (dev/build ${base:0:12}..${head:0:12}) needs a passed $gate gate on the exact tree of ${head:0:12}, and no refs/gates/<a kind that covers $gate>/${tree:0:12} exists. Fix: in the lane worktree at ${head:0:12}, run scripts/verify/run-merge-gate.sh --base ${base:0:12} (or, if it ran on another Mac with --push, scripts/verify/fetch-gate-stamps.sh here), then rerun; when ${base:0:12} is the remote dev/build, pushing dev/build first narrows the range."
 
-git merge --ff-only --quiet "$head"
+# PARENTODO_LANDING=1 marks this as the landing: the reference-transaction hook refuses every other move of
+# refs/heads/dev/build, and the branch policy of pre-commit and pre-merge-commit reads the same marker.
+PARENTODO_LANDING=1 git merge --ff-only --quiet "$head"
 echo "land-ff: dev/build is now ${head:0:12} (GATE=$gate, tree ${tree:0:12})"
 completed=true

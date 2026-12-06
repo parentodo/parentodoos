@@ -6,7 +6,7 @@ const test = require("node:test");
 const { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, git, run, makeRepo, commit, commitFiles, record, receiptDir } = require("./review-receipt.fixture.js");
 
 // No agent marker in the environment: what a person's own terminal looks like.
-const TERMINAL = { AI_AGENT: "", CLAUDECODE: "", CLAUDE_CODE_SESSION_ID: "", CODEX_THREAD_ID: "", CODEX_SANDBOX: "", OPENCODE: "", CURSOR_AGENT: "", GEMINI_CLI: "" };
+const TERMINAL = { AI_AGENT: "", CLAUDECODE: "", CLAUDE_CODE_SESSION_ID: "", CODEX_THREAD_ID: "", CODEX_SANDBOX: "", OPENCODE: "", CURSOR_AGENT: "", GEMINI_CLI: "", RLM_SESSION_ID: "", PI_CODING_AGENT: "", PI_SESSION_ID: "" };
 const AGENT = { ...TERMINAL, AI_AGENT: "claude-code_test_agent", CLAUDE_CODE_SESSION_ID: "63028a29-4621-4b22-8e8f-7aa077e37fa9" };
 
 function lane(t) {
@@ -330,4 +330,45 @@ test("record accepts a Claude Code session id as the reviewer", (t) => {
 test("record still accepts a prime-agent reviewer id", (t) => {
   const { result } = claudeRecord(t, "agent:prime-agent:01a2257a-6b28-745e-bf4c-84bc2c1d0d15");
   assert.equal(result.status, 0, result.stderr);
+});
+
+const PI_SESSION = "01a1a261-c22f-7787-a864-840cc200c1b4";
+const PRIME_SESSION = "01a24973-095d-70c0-bd3b-6b0c5fd5b9c5";
+
+for (const reviewer of [`agent:pi:${PI_SESSION}`, `agent:prime-agent:${PRIME_SESSION}`]) {
+  test(`record accepts ${reviewer} as an independent reviewer`, (t) => {
+    const { result } = claudeRecord(t, reviewer);
+    assert.equal(result.status, 0, result.stderr);
+  });
+}
+
+test("record refuses a prime-agent subagent handle and says which id to use", (t) => {
+  const { result, repo } = claudeRecord(t, "agent:prime-agent:sub-3228d9d5");
+  refused(result, /REVIEWER-ID: .* is a prime-agent subagent handle.*Fix: .*RLM_SESSION_ID.*rlm\.list_subagents\(\)/, repo);
+});
+
+test("record refuses a pi or prime-agent id that is not a dashed UUID and names the env var to read", (t) => {
+  let { result, repo } = claudeRecord(t, "agent:pi:a0b1c2d3");
+  refused(result, /REVIEWER-ID: .* is not a pi session id.*Fix: .*PI_SESSION_ID/, repo);
+  ({ result, repo } = claudeRecord(t, "agent:prime-agent:not-a-session"));
+  refused(result, /REVIEWER-ID: .* is not a prime-agent session id.*Fix: .*RLM_SESSION_ID/, repo);
+});
+
+for (const [name, env] of [["RLM_SESSION_ID", { RLM_SESSION_ID: PRIME_SESSION }], ["PI_CODING_AGENT", { PI_CODING_AGENT: "true" }], ["PI_SESSION_ID", { PI_SESSION_ID: PI_SESSION }]]) {
+  test(`${name} in the environment blocks recording a human reviewer`, (t) => {
+    const { repo, range, head } = lane(t);
+    stampReport(repo, head);
+    refused(recordAs(repo, range, { reviewer: "human:owner", env: { ...TERMINAL, ...env } }), /REVIEWER-ID: an agent session cannot record a review by a person/, repo);
+  });
+}
+
+test("recordedBy names the pi and prime-agent session that recorded", (t) => {
+  for (const [env, want] of [[{ AI_AGENT: "pi", PI_CODING_AGENT: "true", PI_SESSION_ID: PI_SESSION }, `pi/${PI_SESSION}`], [{ RLM_SESSION_ID: PRIME_SESSION }, `prime-agent/${PRIME_SESSION}`]]) {
+    const { repo, range, head } = lane(t);
+    stampReport(repo, head);
+    const result = recordAs(repo, range, { env: { ...TERMINAL, ...env } });
+    assert.equal(result.status, 0, result.stderr);
+    const receipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8"));
+    assert.equal(receipt.recordedBy, want);
+  }
 });

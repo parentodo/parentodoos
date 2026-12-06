@@ -236,7 +236,8 @@ function prePushTree(t) {
   fs.mkdirSync(hooks, { recursive: true });
   fs.mkdirSync(path.join(dir, "build", "lib"), { recursive: true });
   fs.mkdirSync(path.join(dir, "verify", "lib"), { recursive: true });
-  for (const hook of ["pre-push", "post-merge"]) fs.copyFileSync(path.join(hooksPath, hook), path.join(hooks, hook));
+  const sourcedByHooks = fs.readdirSync(hooksPath).filter((name) => name.endsWith(".sh"));
+  for (const hook of ["pre-push", "post-merge", ...sourcedByHooks]) fs.copyFileSync(path.join(hooksPath, hook), path.join(hooks, hook));
   // pre-push sources the lock unit and asks gate-hold-check before it runs a check. Both are the tree's own, so no
   // push of this fixture reads the lock of this Mac or counts a merge gate that runs outside it. clean_env and its
   // table restarts each hook once with the caller environment dropped, and check-inputs is sourced after that.

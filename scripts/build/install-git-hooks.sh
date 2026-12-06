@@ -15,7 +15,7 @@ set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 want=scripts/build/git-hooks
-hooks="pre-commit commit-msg pre-merge-commit pre-push post-merge"
+hooks="pre-commit commit-msg pre-merge-commit pre-push post-merge reference-transaction"
 
 check() {
   have=$(git -C "$root" config --get core.hooksPath || true)
