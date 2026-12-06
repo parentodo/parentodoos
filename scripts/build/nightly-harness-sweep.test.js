@@ -140,3 +140,13 @@ test("a branch that does not exist gives exit 2 and runs nothing", (t) => {
   assert.match(out.stdout + out.stderr, /no commit no\/such in /);
   assert.deepEqual(r.calls(), []);
 });
+
+test("a worktree path that is gone from disk but still registered in git does not stop the run", (t) => {
+  const r = makeRepo(t);
+  r.git("worktree", "add", "--detach", r.worktree, "HEAD");
+  fs.rmSync(r.worktree, { recursive: true });
+  const out = r.run();
+  assert.equal(out.status, 0, out.stdout + out.stderr);
+  assert.equal(r.calls().length, 2);
+  assert.ok(!fs.existsSync(r.worktree));
+});
