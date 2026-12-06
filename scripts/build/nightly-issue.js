@@ -35,9 +35,8 @@ const SECRETS = [
   /\bAIza[\w-]{10,}/g,
   /\bBearer\s+[\w.~+\/=-]+/gi,
 ];
-// The lookahead capture keeps the run atomic, so a file path with an extension is skipped, not cut short and redacted.
-const LONG_RUN =
-  /((?:=|:|token)\s*)(?=([A-Za-z0-9+\/_-]{32,}={0,2}))\2(?!(?:\.[\w-]+)*\.(?:js|mjs|cjs|ts|sh|swift|json|txt|md|py|tla|cfg|log|ya?ml)\b)/gi;
+// A repo path after ": " (the failing test in "script tests failed: scripts/...") is kept; after = or token it is not.
+const LONG_RUN = /((?:=|token)\s*|:(?!\s+(?:scripts|docs|functions|parentodo-ios|parentodo-web)\/)\s*)[A-Za-z0-9+\/_-]{32,}={0,2}/gi;
 
 function redact(line, host) {
   let out = line.replace(ANSI, "");
