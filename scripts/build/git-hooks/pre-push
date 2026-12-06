@@ -74,7 +74,8 @@ export GIT_NO_REPLACE_OBJECTS=1
 # shellcheck source=scripts/build/lib/check-inputs.sh
 . "$hooks_dir/../lib/check-inputs.sh"
 remote="${1:-origin}"
-checker="$hooks_dir/../../review/check-review-receipts.sh"
+# The receipt check of the remote commit a push replaces judges it, never the checkout's copy (judge-tools.sh).
+. "$hooks_dir/judge-tools.sh"
 runner="$hooks_dir/../../verify/run-checks.sh"
 lister="$hooks_dir/../../verify/lib/changed-paths.js"
 [ -x "$runner" ] || {
@@ -341,7 +342,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   if [ "$branch" != dev/build ] && is_ancestor "$local_sha" "refs/remotes/$remote/dev/build"; then
     continue
   fi
-  if ! /bin/bash -p "$checker" "$base..$local_sha"; then
+  judge_tools "$base"
+  if ! /bin/bash -p "$JUDGE_SCRIPTS/review/check-review-receipts.sh" "$base..$local_sha"; then
     refuse "PUSH-RECEIPT: the changes listed above go to $branch without an APPROVE review receipt, and only reviewed work lands there, at $remote_ref." \
       "Fix: push your own branch and ask for a review: scripts/build/push-std.sh -u $remote HEAD:refs/heads/<type>/<name> && gh pr create --base dev/build" \
       "If a reviewer already approved this work, record the receipt (scripts/review-receipt.sh record ...) and push again." \

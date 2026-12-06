@@ -1,7 +1,8 @@
 #!/bin/bash -p
 # 1. Branch policy. main and dev/build take commits only from a landing tool that sets PARENTODO_LANDING=1; every other
 #    branch (but the long-lived prod/build) is named (feat|fix|docs|chore|design)/[a-z0-9-]+. A detached HEAD has no name.
-# 2. A merge in progress: MERGE-GATE and the review receipt gate (a plain "git commit" must not conclude a refused merge).
+# 2. A merge in progress: MERGE-GATE and the review receipt gate (a plain "git commit" must not conclude a refused merge),
+#    judged by the receipt tool of HEAD, not the merged checkout's (judge-tools.sh).
 # 3. The main copy of the repo and the protected branches take reviewed merges only. A direct commit there may
 #    touch docs or tests (the same rule as "review-receipt.sh direct-exempt"); other work goes to a worktree.
 # 4. Every check in scripts/verify/checks.d on the staged content (the index, not the files on disk).
@@ -33,8 +34,11 @@ merge_head="$(git rev-parse --path-format=absolute --git-path MERGE_HEAD)" || me
 if [ -n "$merge_head" ] && [ -e "$merge_head" ]; then
   command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }
   node "$hooks_dir/../../verify/merge-gate.js" --staged
-  /bin/bash -p "$receipt" verify-merge
-  exec /bin/bash -p "$receipt" verify-report
+  . "$hooks_dir/judge-tools.sh"
+  judge_tools HEAD
+  /bin/bash -p "$JUDGE_SCRIPTS/review/review-receipt.sh" verify-merge
+  /bin/bash -p "$JUDGE_SCRIPTS/review/review-receipt.sh" verify-report
+  exit 0
 fi
 
 if ! git diff --cached --quiet; then

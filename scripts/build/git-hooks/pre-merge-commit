@@ -18,5 +18,8 @@ branch_policy_check "$branch" "$(git rev-parse --show-toplevel)"
 # MERGE-GATE: a merge into dev/build needs a passing gate for its tree (scripts/verify/run-merge-gate.sh).
 command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }
 node "$hooks_dir/../../verify/merge-gate.js" --staged
-/bin/bash -p "$hooks_dir/../../review/review-receipt.sh" verify-merge
-exec /bin/bash -p "$hooks_dir/../../review/review-receipt.sh" verify-report
+# The receipt tool of HEAD, the commit this merge lands on, judges it: the checkout is the merged tree (judge-tools.sh).
+. "$hooks_dir/judge-tools.sh"
+judge_tools HEAD
+/bin/bash -p "$JUDGE_SCRIPTS/review/review-receipt.sh" verify-merge
+/bin/bash -p "$JUDGE_SCRIPTS/review/review-receipt.sh" verify-report
