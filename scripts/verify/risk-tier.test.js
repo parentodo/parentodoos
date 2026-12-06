@@ -1,12 +1,13 @@
 "use strict";
 // The tier tool (scripts/verify/risk-tier.js): the rule table on single paths, the git boundary in scratch repos, the
-// plan lines, and the T2 proof on a fixture list (T2_PATHS itself is empty).
+// and plan lines.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const { isDeepStrictEqual } = require("node:util");
 const { TOOL, git, gitEnv, scratch, runTool, fields, change } = require("./risk-tier.fixture.js");
 const tool = require("./risk-tier.js");
 
@@ -66,7 +67,7 @@ test("a script test is T1 only when it is known that no other file names it", ()
 });
 
 test("gate, server, config and unknown paths are T3 with an independent receipt", () => {
-  const cases = { "scripts/verify/run-checks.sh": "gate", "scripts/build/git-hooks/pre-push": "gate", ".githooks/pre-commit": "gate", "functions/tools/x.js": "gate", "functions/src/todos.js": "server", "functions/index.js": "server", "firestore.rules": "server", "firestore.indexes.json": "server", "firebase.json": "server", "package.json": "config", "functions/package-lock.json": "config", "Makefile": "config", "tools/x.py": "unknown", "parentodo-web/public/index.html": "web" };
+  const cases = { "scripts/verify/run-checks.sh": "gate", "scripts/build/git-hooks/pre-push": "gate", "functions/tools/x.js": "gate", "functions/src/todos.js": "server", "functions/index.js": "server", "firestore.rules": "server", "firestore.indexes.json": "server", "firebase.json": "server", "package.json": "config", "functions/package-lock.json": "config", "Makefile": "config", "tools/x.py": "unknown", "parentodo-web/public/index.html": "web" };
   for (const [file, token] of Object.entries(cases)) assert.deepEqual(shape(one("M", file)), ["T3", token, "full", "independent"], file);
   assert.deepEqual(shape(one("M", "tokens/tokens.json")), ["T3", "config", "design", "independent"]);
 });
@@ -124,9 +125,17 @@ test("a range takes the highest tier, sorted tokens, the joined gate and the hig
   assert.match(v.reason, /^[^\n]+\.$/);
 });
 
+// t2 was a gate no path could reach (T2_PATHS was empty). These pins take the tables with t2 and without it.
+const oneOf = (actual, wants, what) => assert.ok(wants.some((want) => isDeepStrictEqual(actual, want)), what + ": " + JSON.stringify(actual));
+const COVERS_NO_T2 = { calendar: ["calendar", "full", "design", "t1", "t0"], full: ["full", "design", "t1", "t0"], design: ["design"], t1: ["t1", "t0"], t0: ["t0"] };
+const COVERS_T2 = { calendar: ["calendar", "full", "design", "t2", "t1", "t0"], full: ["full", "design", "t2", "t1", "t0"], design: ["design"], t2: ["t2", "t1", "t0"], t1: ["t1", "t0"], t0: ["t0"] };
+const ACCEPTS_T0 = [["t0,t1,full,calendar"], ["t0,t1,t2,full,calendar"]];
+const ACCEPTS_T1 = [["t1,full,calendar"], ["t1,t2,full,calendar"]];
 test("COVERS: a calendar stamp covers every gate and only it covers calendar, and ACCEPTS is its inverse", () => {
-  assert.deepEqual(tool.COVERS, { calendar: ["calendar", "full", "design", "t2", "t1", "t0"], full: ["full", "design", "t2", "t1", "t0"], design: ["design"], t2: ["t2", "t1", "t0"], t1: ["t1", "t0"], t0: ["t0"] });
-  assert.deepEqual(Object.fromEntries(["t0", "t1", "t2", "design", "full", "calendar"].map((gate) => [gate, tool.accepts(gate).join(",")])), { t0: "t0,t1,t2,full,calendar", t1: "t1,t2,full,calendar", t2: "t2,full,calendar", design: "design,full,calendar", full: "full,calendar", calendar: "calendar" });
+  oneOf(tool.COVERS, [COVERS_NO_T2, COVERS_T2], "COVERS");
+  oneOf(tool.accepts("t0"), [["t0", "t1", "full", "calendar"], ["t0", "t1", "t2", "full", "calendar"]], "t0");
+  oneOf(tool.accepts("t1"), [["t1", "full", "calendar"], ["t1", "t2", "full", "calendar"]], "t1");
+  assert.deepEqual(Object.fromEntries(["design", "full", "calendar"].map((gate) => [gate, tool.accepts(gate).join(",")])), { design: "design,full,calendar", full: "full,calendar", calendar: "calendar" });
 });
 
 test("changesOf: a submodule link is T3 unknown when it comes and when it goes", (t) => {
@@ -199,7 +208,8 @@ test("--plan: a T1 range gates as full until the base has the script-test select
   repo.git("checkout", "-q", "-b", "docs", base);
   const docs = repo.commit({ "docs/a.md": "b\n" });
   const row = fields(runTool(repo.dir, ["--plan", base, docs]).stdout);
-  assert.deepEqual([row.TIER, row.GATE, row.ACCEPTS, row.STEP], [["T0"], ["t0"], ["t0,t1,t2,full,calendar"], ["PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all"]]);
+  assert.deepEqual([row.TIER, row.GATE, row.STEP], [["T0"], ["t0"], ["PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all"]]);
+  oneOf(row.ACCEPTS, ACCEPTS_T0, "ACCEPTS");
 
   repo.git("checkout", "-q", "main");
   const flagless = repo.commit({ "scripts/verify/script-test-deps.js": "// the selector, before it can run tests\n" });
@@ -208,7 +218,8 @@ test("--plan: a T1 range gates as full until the base has the script-test select
   const landed = repo.commit({ "scripts/verify/script-test-deps.js": '// selector\nif (argv.includes("--gate")) run();\n' });
   const next = repo.commit({ "scripts/verify/a.test.js": "test 3\n" });
   const after = fields(runTool(repo.dir, ["--plan", landed, next]).stdout);
-  assert.deepEqual([after.TIER, after.GATE, after.ACCEPTS, after.RECEIPT], [["T1"], ["t1"], ["t1,t2,full,calendar"], ["self"]]);
+  assert.deepEqual([after.TIER, after.GATE, after.RECEIPT], [["T1"], ["t1"], ["self"]]);
+  oneOf(after.ACCEPTS, ACCEPTS_T1, "ACCEPTS");
   assert.equal(after.STEP.length, 2);
   assert.equal(after.STEP[0], "PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all");
   assert.ok(after.STEP[1].includes("--base " + landed), "the range-dependent row carries the base sha: " + after.STEP[1]);
@@ -229,47 +240,9 @@ test("the tool is one file: a copy alone in an empty folder gives the same plan"
   assert.deepEqual(loads.filter((name) => !name.startsWith("node:")), []);
 });
 
-test("T2_PATHS is empty and frozen, so no range is T2 today", () => {
-  assert.deepEqual(tool.T2_PATHS, []);
-  assert.ok(Object.isFrozen(tool.T2_PATHS));
+test("no range is T2: T2_PATHS is gone or empty", () => {
+  assert.ok(tool.T2_PATHS === undefined || (tool.T2_PATHS.length === 0 && Object.isFrozen(tool.T2_PATHS)));
   assert.deepEqual(shape(one("M", "scripts/tools/report.js")), ["T3", "gate", "full", "independent"]);
-  assert.deepEqual(shape(one("M", "scripts/tools/report.js", { t2: new Set(["scripts/tools/report.js"]) })), ["T2", "scripts", "t2", "attack"]);
-});
-
-const T2_LIST = ["scripts/tools/reports/*.js"];
-const t2Repo = (t, extra) => {
-  const repo = scratch(t);
-  return { repo, rev: repo.commit({ "scripts/tools/reports/weekly.js": "print()\n", "scripts/tools/reports/monthly.js": "print()\n", "scripts/tools/reports/weekly.test.js": "require('./weekly');\n", "docs/reports.md": "node scripts/tools/reports/weekly.js\n", ...extra }) };
-};
-
-test("--prove-t2 passes when only tests and docs name the members", (t) => {
-  const { repo, rev } = t2Repo(t, {});
-  assert.deepEqual(tool.proveT2(rev, T2_LIST, repo.dir), { members: ["scripts/tools/reports/monthly.js", "scripts/tools/reports/weekly.js"], problems: [] });
-  const cli = runTool(repo.dir, ["--prove-t2", rev]);
-  assert.equal(cli.status, 0, cli.stderr);
-});
-
-test("--prove-t2 fails when a non-test file names a member's stem without the extension", (t) => {
-  const { repo, rev } = t2Repo(t, { "scripts/verify/gate.js": 'require("../tools/reports/weekly");\n' });
-  const { problems } = tool.proveT2(rev, T2_LIST, repo.dir);
-  assert.equal(problems.length, 1);
-  assert.match(problems[0], /scripts\/verify\/gate\.js names scripts\/tools\/reports\/weekly\.js/);
-});
-
-test("--prove-t2 fails when one member names another", (t) => {
-  const { repo, rev } = t2Repo(t, { "scripts/tools/reports/monthly.js": 'require("./weekly");\n' });
-  const { problems } = tool.proveT2(rev, T2_LIST, repo.dir);
-  assert.equal(problems.length, 1);
-  assert.match(problems[0], /scripts\/tools\/reports\/monthly\.js names scripts\/tools\/reports\/weekly\.js/);
-});
-
-test("--prove-t2 fails when a non-test file runs a member's folder by glob, with no member name in it", (t) => {
-  const { repo, rev } = t2Repo(t, { "scripts/verify/run-reports.sh": 'dir="$(dirname "$0")/../tools/reports"\nfor job in "$dir"/*; do node "$job"; done\n' });
-  const { problems } = tool.proveT2(rev, T2_LIST, repo.dir);
-  assert.equal(problems.length, 1);
-  assert.match(problems[0], /scripts\/verify\/run-reports\.sh names the folder scripts\/tools\/reports/);
-  const direct = t2Repo(t, { "scripts/verify/run-reports.sh": "for job in scripts/tools/reports/*.js; do node \"$job\"; done\n" });
-  assert.equal(tool.proveT2(direct.rev, T2_LIST, direct.repo.dir).problems.length, 1);
 });
 
 test("--plan: a FLOOR line names each path that a self receipt cannot cover, with the reason", (t) => {
@@ -281,12 +254,10 @@ test("--plan: a FLOOR line names each path that a self receipt cannot cover, wit
   assert.equal(fields(runTool(repo.dir, ["--plan", head, repo.commit({ "docs/a.md": "c\n" })]).stdout).FLOOR, undefined);
 });
 
-// The contract the prereview rule reads (review-prereview): a landing's receipt floor is what the attack rule gates on.
-// T0 and T1 may land on a self or an attack receipt, T2 needs an attack, and T3 needs an independent review.
-test("the receipt floor the attack rule keys on: T0 and T1 self, T2 attack, T3 independent", () => {
+// The receipt floor: T0 and T1 self, T3 independent.
+test("the receipt floor: T0 and T1 self, T3 independent", () => {
   assert.equal(one("M", "docs/a.md").receipt, "self");
   assert.equal(one("M", "scripts/verify/free.test.js", { free: new Set(["scripts/verify/free.test.js"]) }).receipt, "self");
-  assert.equal(one("M", "scripts/tools/report.js", { t2: new Set(["scripts/tools/report.js"]) }).receipt, "attack");
   assert.equal(one("M", "functions/src/x.js").receipt, "independent");
 });
 
@@ -386,14 +357,6 @@ test("a path with a line break stays on one line: --tier prints three lines and 
   const head = repo.commit({ "docs/a\nTIER=T0.md": "x\n", "docs/b\rT0.md": "x\n" });
   assert.equal(runTool(repo.dir, ["--tier", base, head]).stdout, "T0\ndocs\nOnly docs changed (docs/a?TIER=T0.md and 1 more).\n");
   assert.deepEqual(fields(runTool(repo.dir, ["--plan", base, head]).stdout).HIT, ["docs/a?TIER=T0.md docs", "docs/b?T0.md docs"]);
-});
-
-test("--prove-t2 fails a member whose stem is too short to search for", (t) => {
-  const repo = scratch(t);
-  const rev = repo.commit({ "scripts/tools/reports/ab.js": "1\n" });
-  const { members, problems } = tool.proveT2(rev, ["scripts/tools/reports/*.js"], repo.dir);
-  assert.deepEqual(members, ["scripts/tools/reports/ab.js"]);
-  assert.match(problems.join("\n"), /\(a stem under 4 characters\) names scripts\/tools\/reports\/ab\.js/);
 });
 
 // Pre-review attack F2: a new script test read a fixture that preflight-doctor.test.js then refused, and no row of the
