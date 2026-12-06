@@ -7,19 +7,18 @@ const test = require("node:test");
 const { fixture, lane, startTrain, approve, cardOf, git, commit, receiptsDir, gateStamp } = require("./train.fixture.js");
 const trainManifest = require(path.join(__dirname, "lib", "train-manifest.js"));
 
-// #169: git replace on the lane head showed a decoy tree equal to the base, so changed-paths listed nothing and
-// train.sh add let a scripts/ lane ride. The gate-row refusal must survive a replace ref.
-test("#169: a replace ref on the lane head does not let a scripts lane ride the train", (t) => {
+// #169: git replace on the lane head showed a decoy tree equal to the base, so changed-paths listed nothing and the
+// scripts/ lane escaped the harness gate. The gate plan must see the real lane through a replace ref.
+test("#169: a replace ref on the lane head does not hide a scripts lane from the harness gate", (t) => {
   const f = fixture(t);
   const one = lane(f, "tool", "scripts/tool.sh", "#!/bin/sh\n", { message: "chore: tool" });
   const wt = startTrain(f);
   const decoy = git(f.repo, "commit-tree", git(f.repo, "rev-parse", one.base + "^{tree}"), "-p", one.base, "-m", "decoy");
   git(f.repo, "replace", "-f", one.head, decoy);
-  const before = git(wt, "rev-parse", "HEAD");
   const r = f.train(wt, "add", one.ref, "--issue", "42");
-  assert.equal(r.status, 2, r.stderr);
-  assert.match(r.stderr, /scripts\//);
-  assert.equal(git(wt, "rev-parse", "HEAD"), before);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(git(wt, "cat-file", "-p", "HEAD:scripts/tool.sh"), "#!/bin/sh");
+  assert.deepEqual(JSON.parse(f.train(wt, "manifest").stdout).gate.required, ["harness"]);
   git(f.repo, "replace", "-d", one.head);
 });
 
