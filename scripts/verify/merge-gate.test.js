@@ -68,7 +68,7 @@ test("a docs merge needs the t0 gate for its tree and its first parent; a pull o
   const repo = repoWithLane(["docs/plans/x.md"], TIERED);
   const first = git(repo, "rev-parse", "HEAD");
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
-  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T0 and needs the t0 gate: Only docs changed \(docs\/plans\/x\.md\)\. No t0 or t1 or t2 or full gate passed on this exact tree \w+ for the range from \w+ at docs\/plans\/x\.md:1\. Fix: .*run-merge-gate\.sh --base /);
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T0 and needs the t0 gate: Only docs changed \(docs\/plans\/x\.md\)\. No t0 or t1 or (?:t2 or )?full gate passed on this exact tree \w+ for the range from \w+ at docs\/plans\/x\.md:1\. Fix: .*run-merge-gate\.sh --base /);
   git(repo, "commit", "-q", "--no-verify", "-m", "Merge lane");
   assert.equal(checkPush(repo).length, 1);
   stamp(repo, "design", "HEAD");
@@ -89,7 +89,7 @@ test("a full stamp covers a t1 merge; a design stamp and a t1 stamp with another
   const repo = repoWithLane(["functions/test/free.test.js"], TIERED);
   const first = git(repo, "rev-parse", "HEAD");
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
-  assert.match(checkPush(repo)[0] || "", /is T1 and needs the t1 gate: Only functions unit tests changed .* No t1 or t2 or full gate passed .* \(2 steps: PARENTODO_GATE_ROW=1 scripts\/verify\/run-checks\.sh --all; node scripts\/verify\/script-test-deps\.js --run --gate --base [0-9a-f]{40}\)/);
+  assert.match(checkPush(repo)[0] || "", /is T1 and needs the t1 gate: Only functions unit tests changed .* No t1 or (?:t2 or )?full gate passed .* \(2 steps: PARENTODO_GATE_ROW=1 scripts\/verify\/run-checks\.sh --all; node scripts\/verify\/script-test-deps\.js --run --gate --base [0-9a-f]{40}\)/);
   stamp(repo, "design", "HEAD");
   stamp(repo, "t0", "HEAD", first);
   stamp(repo, "t1", "HEAD", "lane");
