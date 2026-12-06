@@ -3,7 +3,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { gitEnv, git, run, commit, receiptDir, commitFiles, recordSelf, checkRange, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
+const { gitEnv, git, run, commit, receiptDir, commitFiles, recordSelf, checkRange, checkerPath, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
+
+const checkEveryLanding = (repo, range) => spawnSync("bash", [checkerPath, "--explain", range], { cwd: repo, encoding: "utf8", env: gitEnv() });
 
 // --- range mode follows the written rule: receipts for merges and pulled Docs Bot commits, not direct docs commits ---
 
@@ -46,7 +48,7 @@ test("range mode refuses a direct docs commit outside the self allow list", (t) 
   const policy = commitFiles(repo, "docs: direct AGENTS.md", { "docs/AGENTS.md": "# a\n" });
   commitFiles(repo, "test(x): add", { "scripts/review/x.test.js": 'test("x", () => {});\n' });
   const dropped = commitFiles(repo, "test(x): drop", { "scripts/review/x.test.js": "\n" });
-  const checked = checkRange(repo, `${start}..HEAD`);
+  const checked = checkEveryLanding(repo, `${start}..HEAD`);
   assert.notEqual(checked.status, 0);
   for (const sha of [agents, policy, dropped]) assert.ok(outputOf(checked).includes(short(sha)), `${short(sha)} missing from: ${outputOf(checked)}`);
 });

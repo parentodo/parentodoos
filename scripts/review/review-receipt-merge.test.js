@@ -17,7 +17,9 @@ childProcess.spawnSync = (command, args, options = {}) => {
 
 const { spawnSync } = childProcess;
 const test = require("node:test");
-const { REVIEWER, AUTHOR, stampReport, laneReport, receiptDir, hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, forgeSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo, run, prePushTree } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, laneReport, receiptDir, hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, forgeSelf, mergeThroughHook, sh, checkRange, checkerPath, outputOf, integrationRepo, run, prePushTree } = require("./review-receipt.fixture.js");
+
+const checkEveryLanding = (repo, range) => childProcess.spawnSync("bash", [checkerPath, "--explain", range], { cwd: repo, encoding: "utf8", env: gitEnv() });
 
 // --- a merge on the integration line may not add content of its own ---
 
@@ -250,7 +252,7 @@ test("range mode still refuses a self receipt for a lane that deletes a test", (
   git(repo, "checkout", "-q", "dev/build");
   forgeSelf(repo, laneBase, laneHead);
   mergeUnchecked(repo);
-  const checked = checkRange(repo, `${start}..HEAD`);
+  const checked = checkEveryLanding(repo, `${start}..HEAD`);
   assert.notEqual(checked.status, 0, "a self receipt cannot cover a removed test");
   assert.match(outputOf(checked), /removes or renames tests/);
 });
@@ -355,7 +357,7 @@ test("range mode reports every uncovered landing, not just the first", (t) => {
   git(repo, "commit", "-q", "--no-verify", "-m", "direct code commit");
   const direct = git(repo, "rev-parse", "HEAD");
   const m3 = landLane(repo, "lane-3", { "functions/src/c.js": "module.exports = 3;\n" }, "independent");
-  const checked = checkRange(repo, `${start}..${m3}`);
+  const checked = checkEveryLanding(repo, `${start}..${m3}`);
   assert.notEqual(checked.status, 0);
   for (const sha of [m1, direct]) assert.ok(outputOf(checked).includes(short(sha)), `${short(sha)} missing from: ${outputOf(checked)}`);
   assert.ok(!checked.stderr.includes(short(m2)), `covered ${short(m2)} reported as failing: ${checked.stderr}`);

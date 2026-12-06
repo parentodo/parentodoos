@@ -2636,6 +2636,13 @@ scripts/release/tf-deploy.test.js	scripts/release/tf-deploy.sh
 scripts/release/tf-deploy.test.js	scripts/release/tf-deploy.test.js
 scripts/release/tf-deploy.test.js	scripts/verify/fixtures/privacy-binaries/clean
 scripts/release/tf-deploy.test.js	scripts/verify/fixtures/privacy-binaries/loc-link.dylib
+scripts/review/review-receipt-ancestry.test.js	*
+scripts/review/review-receipt-ancestry.test.js	scripts/build/lib/lock-fixture
+scripts/review/review-receipt-ancestry.test.js	scripts/build/lib/lock-fixture.js
+scripts/review/review-receipt-ancestry.test.js	scripts/review/review-receipt-ancestry.test.js
+scripts/review/review-receipt-ancestry.test.js	scripts/review/review-receipt.fixture.js
+scripts/review/review-receipt-ancestry.test.js	scripts/verify/risk-tier.fixture.js
+scripts/review/review-receipt-ancestry.test.js	scripts/verify/risk-tier.js
 scripts/review/review-receipt-chain-landing-bytes.test.js	*
 scripts/review/review-receipt-chain-landing-bytes.test.js	scripts/build/lib/lock-fixture
 scripts/review/review-receipt-chain-landing-bytes.test.js	scripts/build/lib/lock-fixture.js
@@ -2790,6 +2797,13 @@ scripts/review/review-receipt-names.test.js	scripts/verify/risk-tier.fixture.js
 scripts/review/review-receipt-names.test.js	scripts/verify/risk-tier.js
 scripts/review/review-receipt-operands.test.js	scripts/review/
 scripts/review/review-receipt-operands.test.js	scripts/review/review-receipt-operands.test.js
+scripts/review/review-receipt-range-budget.test.js	*
+scripts/review/review-receipt-range-budget.test.js	scripts/build/lib/lock-fixture
+scripts/review/review-receipt-range-budget.test.js	scripts/build/lib/lock-fixture.js
+scripts/review/review-receipt-range-budget.test.js	scripts/review/review-receipt-range-budget.test.js
+scripts/review/review-receipt-range-budget.test.js	scripts/review/review-receipt.fixture.js
+scripts/review/review-receipt-range-budget.test.js	scripts/verify/risk-tier.fixture.js
+scripts/review/review-receipt-range-budget.test.js	scripts/verify/risk-tier.js
 scripts/review/review-receipt-range.test.js	*
 scripts/review/review-receipt-range.test.js	scripts/build/git-hooks.fixture.js
 scripts/review/review-receipt-range.test.js	scripts/build/lib/lock-fixture
