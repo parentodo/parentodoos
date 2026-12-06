@@ -20,8 +20,7 @@ function countedCheck(t, repo, args) {
 
 const HOOKLESS = ["-c", "core.hooksPath=/dev/null"];
 
-// dev/build with three receipted code lanes landed, then three code lanes landed with no receipt.
-function landings(t) {
+function coveredThenUnreceiptedLanes(t) {
   const repo = integrationRepo(t, "dev/build");
   const start = git(repo, "rev-parse", "HEAD");
   const lanes = [];
@@ -39,7 +38,6 @@ function landings(t) {
   return { repo, start, covered: `${start}..${merges[2]}`, missing: `${merges[2]}..${merges[5]}`, unreceipted: merges.slice(3) };
 }
 
-// Receipts of side commits no landing reaches: a larger store must not cost a git call per receipt.
 function unrelatedReceipts(repo, count) {
   const tip = git(repo, "rev-parse", "HEAD");
   git(repo, "checkout", "-q", "--orphan", "side");
@@ -59,7 +57,7 @@ function unrelatedReceipts(repo, count) {
 const short = (sha) => sha.slice(0, 12);
 
 test("a range whose landings all have receipts stays inside its git-call budget", (t) => {
-  const { repo, covered } = landings(t);
+  const { repo, covered } = coveredThenUnreceiptedLanes(t);
   const { result, calls } = countedCheck(t, repo, [covered]);
   assert.equal(result.status, 0, outputOf(result));
   assert.match(result.stdout, /all 3 landings in .* are covered/);
@@ -68,7 +66,7 @@ test("a range whose landings all have receipts stays inside its git-call budget"
 });
 
 test("a range of landings without receipts stays inside its git-call budget, by default and with --explain", (t) => {
-  const { repo, missing, unreceipted } = landings(t);
+  const { repo, missing, unreceipted } = coveredThenUnreceiptedLanes(t);
   const first = countedCheck(t, repo, [missing]);
   assert.equal(first.result.status, 1, outputOf(first.result));
   assert.ok(first.result.stderr.includes(`check-review-receipts: ${short(unreceipted[0])} merge lane-4`), first.result.stderr);
@@ -86,7 +84,7 @@ test("a range of landings without receipts stays inside its git-call budget, by 
 });
 
 test("forty more receipts in the store add no git call to either range", (t) => {
-  const { repo, covered, missing } = landings(t);
+  const { repo, covered, missing } = coveredThenUnreceiptedLanes(t);
   const before = [countedCheck(t, repo, [covered]), countedCheck(t, repo, [missing])];
   unrelatedReceipts(repo, 40);
   const after = [countedCheck(t, repo, [covered]), countedCheck(t, repo, [missing])];
