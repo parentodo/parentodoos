@@ -304,3 +304,14 @@ test("a red suite stays FAIL when a gate stops a later suite: the line names bot
   assert.equal(r.verdict, r.latest);
   assert.deepEqual(r.issueCalls, [`--suite replays --sha ${r.sha} --log ${path.join(r.out, "replays.log")}`]);
 });
+
+test("a gate process that already exited (a fixture gate the suite finished) is not a gate", (t) => {
+  const r = job(t, {
+    gates: [1],
+    gatePrints: 'cat "@ROOT@/done.pid" 2>/dev/null || true',
+    suites: [["harness-sweep", 'sleep 0 &\necho $! > "@ROOT@/done.pid"\nwait\nsleep 1\ntouch "@ROOT@/sweep.done"']],
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(field(r.latest)[3], /^harness-sweep PASS \d+s$/);
+  assert.ok(r.ran("sweep.done"));
+});
