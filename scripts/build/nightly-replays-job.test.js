@@ -373,3 +373,23 @@ test("an answer that is neither gate nor no gate (exit 127) stops the running su
   assert.match(r.latest, / SKIPPED .* stopped during replays log=/);
   assert.ok(!r.ran("replays.done"));
 });
+
+test("a TERM to the job stops the suite and every process it moved to a group of its own", (t) => {
+  const orphanPid = path.join(os.tmpdir(), `nightly-term-orphan-${process.pid}.pid`);
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  t.after(() => {
+    try { process.kill(Number(fs.readFileSync(orphanPid, "utf8")), "SIGKILL"); } catch {}
+    fs.rmSync(orphanPid, { force: true });
+  });
+  const suite = [
+    `perl -e 'setpgrp(0,0); exec "sleep", "300"' &`,
+    `echo $! > "${orphanPid}"`,
+    'while [ "$(ps -o pgid= -p $! | tr -d " ")" = "$(ps -o pgid= -p $$ | tr -d " ")" ]; do sleep 0.05; done',
+    "kill -TERM $PPID",
+    "sleep 30",
+  ].join("\n");
+  const r = job(t, { suites: [["replays", suite]], env: { PARENTODO_NIGHTLY_KILL_GRACE_SECONDS: "2" } });
+  const orphan = Number(fs.readFileSync(orphanPid, "utf8"));
+  for (let i = 0; i < 20 && alive(orphan); i++) spawnSync("sleep", ["0.1"]);
+  assert.ok(!alive(orphan), "the process in its own group is gone after the job ended: " + r.stderr);
+});
