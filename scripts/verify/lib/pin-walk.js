@@ -309,7 +309,7 @@ const SETTINGS = ".claude/settings.json";
 const REACH_SEEDS = [/^scripts\/build\/git-hooks\//, /^\.claude\/settings\.json$/];
 function settingsCommands(repo) {
   const hooks = JSON.parse(fs.readFileSync(path.join(repo, SETTINGS), "utf8")).hooks || {};
-  return Object.values(hooks).flat().flatMap((group) => group.hooks || []).map((h) => String(h.command || "").replace(/"?\$\{?CLAUDE_PROJECT_DIR\}?"?\//g, "")).join("\n") + "\n";
+  return Object.values(hooks).flat().flatMap((group) => group.hooks).filter((h) => h.command).map((h) => h.command.replace(/"?\$\{?CLAUDE_PROJECT_DIR\}?"?\//g, "")).join("\n") + "\n";
 }
 
 const quoteArg = (arg) => (/\s/.test(arg) ? "'" + arg + "'" : arg);
@@ -365,7 +365,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     const judged = judgedBy[seed] || [];
     const runSites = new Set(), testRuns = new Set(), judgedFiles = new Map();
     const effective = (by) => [...by].filter((b) => !(b.endsWith("#text") && [...by].some((k) => k !== b && k.startsWith(b.slice(0, -5)))));
-    const covered = (rel, by) => judged.some((j) => j.re.test(rel) && ((reachOnly && (j.via || []).includes(by)) || ((j.via || []).includes(by) && runSites.has(by)) || testRuns.has(by) || by === seed + "#text" || judgedFiles.get(by.replace(/(?::\d+|#\w+)$/, "")) === j));
+    const covered = (rel, by) => judged.some((j) => j.re.test(rel) && (((j.via || []).includes(by) && (reachOnly || runSites.has(by))) || testRuns.has(by) || by === seed + "#text" || judgedFiles.get(by.replace(/(?::\d+|#\w+)$/, "")) === j));
     const from = new Map([[seed, "a seed"]]);
     const namers = new Map([[seed, new Set()]]);
     const runs = new Set();
