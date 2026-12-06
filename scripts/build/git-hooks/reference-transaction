@@ -27,12 +27,18 @@ set -euo pipefail
 nl=$'\n'
 guarded=""
 tracking="$nl"
+# APFS ignores case, so refs/heads/Main is the file of refs/heads/main (or a loose file that shadows a packed main).
+# Every spelling counts as the guarded branch, under its canonical name.
+shopt -s nocasematch
 while IFS=' ' read -r old new ref || [ -n "$ref" ]; do
   case "$ref" in
-    refs/heads/dev/build|refs/heads/main) guarded="$guarded$old $new ${ref#refs/heads/}$nl" ;;
-    refs/remotes/origin/dev/build|refs/remotes/origin/main) tracking="$tracking$ref $new$nl" ;;
+    refs/heads/dev/build) guarded="$guarded$old $new dev/build$nl" ;;
+    refs/heads/main) guarded="$guarded$old $new main$nl" ;;
+    refs/remotes/origin/dev/build) tracking="${tracking}refs/remotes/origin/dev/build $new$nl" ;;
+    refs/remotes/origin/main) tracking="${tracking}refs/remotes/origin/main $new$nl" ;;
   esac
 done
+shopt -u nocasematch
 [ -n "$guarded" ] || exit 0
 
 # Status 0 allows the move, 1 refuses it.

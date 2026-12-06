@@ -80,6 +80,19 @@ test("a forward git update-ref of main is refused without the landing marker", (
   assert.equal(rev("main"), seed);
 });
 
+// APFS ignores case, so these spellings write the file of main and dev/build, or shadow a packed main.
+test("a spelling of main or dev/build in another case is refused as the branch itself", (t) => {
+  const { ok, bare, rev, seed, result: lane } = armed(t, (fx) => {
+    fx.ok("branch", "main");
+    return addLane(fx);
+  });
+  assertRefused(bare("update-ref", "refs/heads/Main", lane), "main", seed, lane);
+  assertRefused(bare("update-ref", "refs/heads/DEV/build", lane), "dev/build", seed, lane);
+  ok("pack-refs", "--all");
+  assertRefused(bare("branch", "-f", "Main", lane), "main", seed, lane);
+  assert.deepEqual([rev("main"), rev("dev/build")], [seed, seed]);
+});
+
 test("deleting main is refused without the landing marker and done with it", (t) => {
   const { git, bare, rev, seed } = armed(t, (fx) => fx.ok("branch", "main"));
   const refused = bare("update-ref", "-d", "refs/heads/main");
