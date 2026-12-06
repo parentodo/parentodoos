@@ -28,7 +28,7 @@ const titleOf = (suite) => `nightly red: ${suite}`;
 const ANSI = /\x1b\[[0-9;]*m/g;
 const LOCAL_PATH = /\/(?:Users|Volumes|private|var|tmp|opt|home)\/[^\s'"`<>)\]]*/g;
 const SECRETS = [
-  /-----BEGIN [A-Z ]*KEY-----.*?(?:-----END [A-Z ]*KEY-----|$)/g,
+  /-----BEGIN [A-Z ]*KEY-----[\s\S]*?(?:-----END [A-Z ]*KEY-----|$)/g,
   /x-access-token:\S*/gi,
   /\b(?:ghp|gho|ghs|ghu|ghr)_\w+/g,
   /\bgithub_pat_\w+/g,
@@ -45,15 +45,16 @@ function redact(line, host) {
   return out.replace(LONG_RUN, "$1<redacted>").slice(0, LINE_CHARS);
 }
 
-// The lines worth reading, by kind, in this order: the sweep steps, the run-checks refusals and failed checks, the
-// replays result, preflight refusals and warnings, the names of the failing node tests. Only the first SUMMARY_LINES
-// are kept.
+// The lines worth reading, by kind, in this order: the sweep steps, the checks run-checks failed, the replays result,
+// preflight refusals and warnings, the names of the failing node tests, the run-checks refusals (one per broken check,
+// so they come last and cannot push the others out). Only the first SUMMARY_LINES are kept.
 const KINDS = [
   (line) => /^\[nightly-harness-sweep\] .*: (?:PASS|FAIL) \(exit \d+, \d+s\)$/.test(line),
-  (line) => /^(?:RUN-CHECKS: |run-checks: FAILED )/.test(line),
+  (line) => /^run-checks: FAILED /.test(line),
   (line) => /^\[nightly-replays\] .*\b(?:PASS|FAIL)\b/.test(line),
   (line) => /^\[preflight\] .*(?:refuse|warn|fail)/i.test(line),
   (line) => /^\s*✖ /.test(line) && !/failing tests:/.test(line),
+  (line) => /^RUN-CHECKS: /.test(line),
 ];
 
 function summarize(logText, host) {
