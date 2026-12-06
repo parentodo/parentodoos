@@ -1,7 +1,5 @@
-#!/usr/bin/env node
 // Decides whether a Bash command an agent wants to run is allowed in this repo.
-// Used by .claude/hooks/bash-guard.sh (PreToolUse Bash). Pure logic in evaluate();
-// the CLI reads the hook payload on stdin and exits 2 with the reason on a refusal.
+// Pure logic in evaluate(); scripts/agent/guard.js is the entry point every runtime adapter calls.
 "use strict";
 
 const fs = require("node:fs");
@@ -382,38 +380,4 @@ function makeEvaluator(commitRefusal) {
 
 const evaluate = makeEvaluator(null);
 
-// world: as evaluate() takes it; without one the hook reads the live lock, git and files from the payload's cwd.
-function runHook(input, commitRefusal = null, world = null) {
-  let payload;
-  try {
-    payload = JSON.parse(input);
-  } catch (error) {
-    return { code: 2, stderr: "BASH-GUARD: Bash safety check could not run: the hook payload is not JSON (" + error.message + "). Fix: retry the command; if this repeats, tell the owner the Claude Code hook input changed.\n" };
-  }
-  if (payload.tool_name && payload.tool_name !== "Bash") return { code: 0, stderr: "" };
-  const command = payload.tool_input && payload.tool_input.command;
-  if (typeof command !== "string") {
-    return { code: 2, stderr: "BASH-GUARD: Bash safety check could not run: the payload has no tool_input.command. Fix: retry the command; if this repeats, tell the owner the Claude Code hook input changed.\n" };
-  }
-  const verdict = makeEvaluator(commitRefusal)(command, 0, false, world || liveWorld(typeof payload.cwd === "string" ? payload.cwd : process.cwd()));
-  return verdict.allowed ? { code: 0, stderr: "" } : { code: 2, stderr: verdict.message + "\n" };
-}
-
-module.exports = { evaluate, makeEvaluator, splitCommands, runHook, sessionHolder };
-
-if (require.main === module) {
-  const at = process.argv.indexOf("--commit-refusal");
-  if (at === -1 || process.argv[at + 1] === undefined) {
-    process.stderr.write("BASH-GUARD: Bash safety check could not run: bash-guard.sh passed no playbook verdict (--commit-refusal). Fix: run 'git checkout -- .claude/hooks/bash-guard.sh' in this checkout, then retry the command.\n");
-    process.exit(2);
-  }
-  const commitRefusal = process.argv[at + 1] || null;
-  let input = "";
-  process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (chunk) => { input += chunk; });
-  process.stdin.on("end", () => {
-    const { code, stderr } = runHook(input, commitRefusal);
-    if (stderr) process.stderr.write(stderr);
-    process.exit(code);
-  });
-}
+module.exports = { evaluate, makeEvaluator, splitCommands, sessionHolder, liveWorld };

@@ -4,12 +4,13 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { evaluate, makeEvaluator, runHook } = require("./agent-command-policy");
+const { evaluate, makeEvaluator } = require("./agent-command-policy");
+const { runHook } = require("../agent/claude-code");
 
 const repo = path.join(__dirname, "..", "..");
 const guard = path.join(repo, ".claude", "hooks", "bash-guard.sh");
 const gate = path.join(repo, ".claude", "hooks", "poteto-playbook-gate.sh");
-const policy = path.join(__dirname, "agent-command-policy.js");
+const adapter = path.join(__dirname, "..", "agent", "claude-code.js");
 
 const COMMITS = [
   "git commit -m x",
@@ -168,7 +169,7 @@ test("a playbook gate that cannot run blocks git commit and no other command", (
 });
 
 test("the policy CLI refuses to judge without a playbook verdict from bash-guard.sh", () => {
-  const cli = (args, command) => spawnSync(process.execPath, [policy, ...args], { input: bash(command), encoding: "utf8" });
+  const cli = (args, command) => spawnSync(process.execPath, [adapter, ...args], { input: bash(command), encoding: "utf8" });
   for (const args of [[], ["--commit-refusal"]]) {
     const result = cli(args, "ls");
     assert.equal(result.status, 2, args.join(" "));
