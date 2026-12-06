@@ -29,7 +29,7 @@ process.env.GIT_NO_REPLACE_OBJECTS = "1";
 const gateStamp = require("./gate-stamp.js");
 const { changedPaths } = require("./changed-paths.js");
 const { approval, fullShaAncestor } = require("./train-receipt.js");
-const { cardId: sharedCardId } = require("../../autopilot/lib/verdict-card");
+const { cardId: sharedCardId, encodeReceipt } = require("../../autopilot/lib/verdict-card");
 const { COVERS } = require("../risk-tier.js");
 
 const STAMP_KINDS = ["t0", "t1", "t2", "design", "full", "calendar", "harness"];
@@ -370,7 +370,7 @@ function card(manifest, attestation = null, pr = "") {
     "Gate: " + gate + " " + (stamp ? "pass" : "fail") + " stamp=" + (stamp || "none"),
     "Skip: " + (attestation && attestation.skip ? attestation.skip : "none recorded by the train"),
     "Independent test: " + (test ? "session=" + test.session + " cmd=" + test.cmd + " output=" + test.output : "UNKNOWN (no attestation)"),
-    "Independent review: reviewer=" + (receipt.reviewer || "none") + " receipt=" + (receipt.path || "none") + " range=" + manifest.base.sha + ".." + manifest.head.sha + " verdict=" + (receipt.verdict || "none"),
+    "Independent review: reviewer=" + (receipt.reviewer || "none") + " receipt=" + (receipt.path ? encodeReceipt(receipt.path) : "none") + " range=" + manifest.base.sha + ".." + manifest.head.sha + " verdict=" + (receipt.verdict || "none"),
     "Review kind: " + (review.recorded ? review.recorded.kind : "none") + " scope=" + (review.recorded ? review.recorded.scope : "none") + " required=" + review.required.kind,
     "Hold: none",
     "Live proof: " + (live ? attestation.liveProof : "UNKNOWN (no attestation)"),

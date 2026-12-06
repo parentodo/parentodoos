@@ -8,20 +8,20 @@
 //
 // The verdict card is the PR comment issue #146 criterion 10 describes, plus Card-Id and Stale. It counts only when the
 // lead (the owner token) wrote it, so a designer cannot author or override one. Its id binds one card to one patch:
-// Card-Id = sha256(pr|D|H|T2|gate|receipt), first 16 hex, where gate is the trimmed Gate: line value and receipt the
-// trimmed Independent review: line value, both taken verbatim from the card. A producer that writes a card calls
-// cardId() with the strings it writes, so the two cannot drift.
+// Card-Id = sha256(pr|D|H|T2|gate|receipt), first 16 hex, where gate is the stamp= value of the Gate: line and receipt
+// the decoded receipt= value of the Independent review: line. Every producer and this guard call the one cardId() and
+// the one receipt encoding in lib/verdict-card.js, so they cannot drift.
 //
 // D is the base sha (origin/dev/build), H the PR head sha, T2 the merge tree of D and H from
 // `git merge-tree --write-tree`. A base move or a head move expires the card; expiry() re-reads both. The gate stamp
 // must name T2 and the gate kind, the receipt must verify through review-receipt.sh, and the preflight comment must be
 // by the executor no earlier and no more than 30 minutes before the merge.
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const gateStamp = require("../verify/lib/gate-stamp.js");
 const { holdPath } = require("./lib/hold-path.js");
+const { cardId, decodeReceipt } = require("./lib/verdict-card.js");
 
 /** @typedef {{kind:string, result:string, stamp:string, raw:string}} Gate */
 /** @typedef {{reviewer:string, path:string, range:string, verdict:string, raw:string}} Receipt */
@@ -55,9 +55,9 @@ function assertGhAllowed(args) {
   if (args[0] !== "pr" || !GH_ALLOWED.has(args[1])) throw new Error("merge-guard refused gh " + args.join(" "));
 }
 
-/** Pure. sha256(pr|D|H|T2|gate|receipt), first 16 hex. @returns {string} */
-function cardId(pr, base, head, tree, gate, receipt) {
-  return crypto.createHash("sha256").update([pr, base, head, tree, gate, receipt].join("|")).digest("hex").slice(0, 16);
+/** Pure. The Card-Id the guard recomputes from the fields it read off the card. @returns {string} */
+function recomputedCardId(pr, card) {
+  return cardId({ pr, base: card.base, head: card.head, tree: card.tree, gate: card.gate.stamp, receipt: card.receipt.path });
 }
 
 const hasField = (text, key) => new RegExp("^" + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ":[ \\t]*", "m").test(text);
@@ -83,7 +83,7 @@ function parseCard(text) {
   if (!hasField(text, "Card time") || !hasField(text, "Stale")) return null;
   const gateTokens = gateRaw.split(/\s+/);
   const stamp = (gateRaw.match(/stamp=(\S+)/) || [])[1] || "";
-  const receiptPath = (receiptRaw.match(/receipt=(\S+)/) || [])[1] || "";
+  const receiptPath = decodeReceipt((receiptRaw.match(/receipt=(\S+)/) || [])[1] || "");
   return {
     recommendation,
     cardId: id,
@@ -152,7 +152,7 @@ function preflight(input) {
     return { verdict, exit: 3, reasons: ["card recommendation is " + card.recommendation + ", not MERGE-READY"] };
   }
   const reasons = [];
-  const expected = cardId(input.pr, card.base, card.head, card.tree, card.gate.stamp, card.receipt.path);
+  const expected = recomputedCardId(input.pr, card);
   if (expected !== card.cardId) reasons.push("card id mismatch: card says " + card.cardId + ", recomputed " + expected);
   const stale = expiry(card, input.current);
   if (stale.expired) for (const reason of stale.reasons) reasons.push("card expired: " + reason);
@@ -181,7 +181,7 @@ function audit(input) {
   if (!card) {
     mismatches.push("no verdict card on the PR");
   } else {
-    const expected = cardId(input.pr, card.base, card.head, card.tree, card.gate.stamp, card.receipt.path);
+    const expected = recomputedCardId(input.pr, card);
     if (expected !== card.cardId) mismatches.push("card id mismatch: card says " + card.cardId + ", recomputed " + expected);
     if (card.recommendation !== "MERGE-READY") mismatches.push("card recommendation is " + card.recommendation + ", not MERGE-READY (a non-ready card was merged)");
     if (card.stale && !/^no$/i.test(card.stale.trim())) mismatches.push("card was stale when merged: " + card.stale);
@@ -433,7 +433,7 @@ function main(argv = process.argv.slice(2), cwd = process.cwd()) {
 }
 
 module.exports = {
-  cardId, parseCard, latestCard, expiry, preflight, audit, parsePreflightComment, gateStampOk,
+  parseCard, latestCard, expiry, preflight, audit, parsePreflightComment, gateStampOk,
   mergeTree, mergeFacts, prFromMerge, assertGitRead, assertGhAllowed, gateStampState,
   allowedActorsFor, holdPath,
   OWNER, DESIGNERS, PREFLIGHT_TTL_MINUTES, GIT_ALLOWED, GH_ALLOWED,

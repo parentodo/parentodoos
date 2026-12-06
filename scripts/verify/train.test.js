@@ -435,14 +435,15 @@ test("the train card names the stamp's kind, so a raised docs gate passes the gu
 // does. Name the covering stamp, and derive the Card-Id from the same stamp the card writes.
 test("the card names the stamp that covers the required gate, not the first stamp", () => {
   const { card } = require("./lib/train-manifest.js");
-  const { parseCard, cardId } = require("../autopilot/merge-guard.js");
+  const { parseCard } = require("../autopilot/merge-guard.js");
+  const { cardId } = require("../autopilot/lib/verdict-card.js");
   const BASE = "1".repeat(40), HEAD = "2".repeat(40), TREE = "3".repeat(40);
   const covering = "refs/gates/full/" + TREE;
   const manifest = { branch: "integ/train-x", base: { sha: BASE }, head: { sha: HEAD, tree: TREE }, state: "reviewed", stale: false, lanes: [], gate: { required: "full", stamps: ["refs/gates/t0/" + TREE + "/" + BASE, covering] }, receipt: { path: "reviews/7.md", reviewer: "human:r", verdict: "APPROVE" } };
   const attestation = { angles: { "correctness/domain": "pass", "security/data": "pass", "tests/evidence": "pass", "ui/ux/a11y": "pass", "design/docs": "pass" }, independentTest: { session: "s", cmd: "c", output: "o" }, liveProof: "p" };
   const parsed = parseCard(card(manifest, attestation, 7));
   assert.equal(parsed.gate.stamp, covering);
-  assert.equal(parsed.cardId, cardId(7, BASE, HEAD, TREE, covering, "reviews/7.md"));
+  assert.equal(parsed.cardId, cardId({ pr: 7, base: BASE, head: HEAD, tree: TREE, gate: covering, receipt: "reviews/7.md" }));
 });
 
 // Issue #165: a receipt path with a space split the Card-Id between the train card and the guard.

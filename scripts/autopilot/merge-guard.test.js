@@ -8,8 +8,9 @@ const path = require("node:path");
 const test = require("node:test");
 const { spawnSync } = require("node:child_process");
 
+const { cardId } = require("./lib/verdict-card.js");
 const {
-  cardId, parseCard, latestCard, expiry, preflight, audit, parsePreflightComment, gateStampOk,
+  parseCard, latestCard, expiry, preflight, audit, parsePreflightComment, gateStampOk,
   mergeTree, mergeFacts, prFromMerge, assertGitRead, assertGhAllowed, holdPath,
   OWNER, PREFLIGHT_TTL_MINUTES,
 } = require("./merge-guard.js");
@@ -32,7 +33,7 @@ function cardText(over = {}) {
   const fields = { pr: PR, base: BASE, head: HEAD, tree: TREE, gate: GATE, receipt: RECEIPT, recommendation: "MERGE-READY", stale: "no", ...over };
   const stamp = (fields.gate.match(/stamp=(\S+)/) || [])[1] || "";
   const receipt = (fields.receipt.match(/receipt=(\S+)/) || [])[1] || "";
-  const id = over.cardId || cardId(fields.pr, fields.base, fields.head, fields.tree, stamp, receipt);
+  const id = over.cardId || cardId({ pr: fields.pr, base: fields.base, head: fields.head, tree: fields.tree, gate: stamp, receipt });
   return [
     "Autopilot verdict",
     "Recommendation: " + fields.recommendation,
@@ -154,7 +155,7 @@ function writeStamp(repo, ref, sha, meta = {}) {
 function verdictCard({ pr, base, head, tree, gate, receipt }) {
   const stamp = (gate.match(/stamp=(\S+)/) || [])[1] || "";
   const receiptPath = (receipt.match(/receipt=(\S+)/) || [])[1] || "";
-  const id = cardId(pr, base, head, tree, stamp, receiptPath);
+  const id = cardId({ pr, base, head, tree, gate: stamp, receipt: receiptPath });
   return [
     "Autopilot verdict",
     "Recommendation: MERGE-READY",
@@ -179,15 +180,15 @@ function runGuard(repo, bin, args) {
 const receiptLine = (repo, verdict = "APPROVE") => "reviewer=human:x receipt=reviews/7.md range=" + repo.base.slice(0, 7) + ".." + repo.head.slice(0, 7) + " verdict=" + verdict;
 
 test("cardId is 16 hex and changes when any input changes", () => {
-  const id = cardId(PR, BASE, HEAD, TREE, GATE, RECEIPT);
+  const id = cardId({ pr: PR, base: BASE, head: HEAD, tree: TREE, gate: GATE, receipt: RECEIPT });
   assert.match(id, /^[0-9a-f]{16}$/);
   const variants = [
-    cardId(PR + 1, BASE, HEAD, TREE, GATE, RECEIPT),
-    cardId(PR, BASE.replace(/1/g, "a"), HEAD, TREE, GATE, RECEIPT),
-    cardId(PR, BASE, HEAD.replace(/2/g, "b"), TREE, GATE, RECEIPT),
-    cardId(PR, BASE, HEAD, TREE.replace(/3/g, "c"), GATE, RECEIPT),
-    cardId(PR, BASE, HEAD, TREE, GATE.replace("pass", "fail"), RECEIPT),
-    cardId(PR, BASE, HEAD, TREE, GATE, RECEIPT.replace("APPROVE", "REQUEST_CHANGES")),
+    cardId({ pr: PR + 1, base: BASE, head: HEAD, tree: TREE, gate: GATE, receipt: RECEIPT }),
+    cardId({ pr: PR, base: BASE.replace(/1/g, "a"), head: HEAD, tree: TREE, gate: GATE, receipt: RECEIPT }),
+    cardId({ pr: PR, base: BASE, head: HEAD.replace(/2/g, "b"), tree: TREE, gate: GATE, receipt: RECEIPT }),
+    cardId({ pr: PR, base: BASE, head: HEAD, tree: TREE.replace(/3/g, "c"), gate: GATE, receipt: RECEIPT }),
+    cardId({ pr: PR, base: BASE, head: HEAD, tree: TREE, gate: GATE.replace("pass", "fail"), receipt: RECEIPT }),
+    cardId({ pr: PR, base: BASE, head: HEAD, tree: TREE, gate: GATE, receipt: RECEIPT.replace("APPROVE", "REQUEST_CHANGES") }),
   ];
   for (const other of variants) assert.notEqual(other, id);
 });
@@ -536,18 +537,20 @@ test("audit fails closed when origin/dev/build cannot be fetched, instead of rea
 test("a verdict-card producer card with a spaced receipt path passes the guard's card id check", () => {
   const { buildCard, renderCard } = require("./lib/verdict-card.js");
   const stamp = "refs/gates/t2/" + TREE;
-  const facts = {
-    pr: { number: PR }, range: { base: BASE, head: HEAD }, merge: { tree: TREE }, cardTime: PRE_AT,
-    gate: { kind: "t2", pass: true, stamp },
-    review: { reviewer: "human:reviewer", receipt: "reviews/a b.md", verdict: "APPROVE" },
-  };
-  const parsed = parseCard(renderCard(buildCard(facts)));
-  assert.ok(parsed, "the producer card parses");
-  assert.equal(parsed.receipt.path, "reviews/a b.md");
-  assert.equal(parsed.receipt.verdict, "APPROVE");
-  const result = preflight({
-    pr: PR, as: OWNER, card: { ...parsed, recommendation: "MERGE-READY" }, current: { base: BASE, head: HEAD },
-    tree: TREE, gateKnown: true, receiptVerified: true, hold: false, allowedActors: ALLOWED,
-  });
-  assert.deepEqual(result.reasons.filter((reason) => /card id mismatch/.test(reason)), []);
+  for (const receipt of ["reviews/a b.md", "reviews/50%.md", "reviews/a%20b.md", "reviews/tab\there.md"]) {
+    const facts = {
+      pr: { number: PR }, range: { base: BASE, head: HEAD }, merge: { tree: TREE }, cardTime: PRE_AT,
+      gate: { kind: "t2", pass: true, stamp },
+      review: { reviewer: "human:reviewer", receipt, verdict: "APPROVE" },
+    };
+    const parsed = parseCard(renderCard(buildCard(facts)));
+    assert.ok(parsed, "the producer card parses for " + receipt);
+    assert.equal(parsed.receipt.path, receipt);
+    assert.equal(parsed.receipt.verdict, "APPROVE");
+    const result = preflight({
+      pr: PR, as: OWNER, card: { ...parsed, recommendation: "MERGE-READY" }, current: { base: BASE, head: HEAD },
+      tree: TREE, gateKnown: true, receiptVerified: true, hold: false, allowedActors: ALLOWED,
+    });
+    assert.deepEqual(result.reasons.filter((reason) => /card id mismatch/.test(reason)), [], receipt);
+  }
 });
