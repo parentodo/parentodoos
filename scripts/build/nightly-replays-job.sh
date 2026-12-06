@@ -1,15 +1,20 @@
 #!/bin/bash
-# The scheduled nightly replay run (launchd: scripts/build/nightly-replays.plist, installed by install-nightly-replays.sh).
-# It waits while a merge gate runs, runs scripts/verify/nightly-replays.sh, and stops that run when a gate starts.
+# The scheduled nightly run (launchd: scripts/build/nightly-replays.plist, installed by install-nightly-replays.sh).
+# It waits while a merge gate runs, pins dev/build to one commit, runs each suite of scripts/build/nightly-suites.txt in
+# turn on that commit (one process group each, output in <out>/<id>.log), and stops the running suite when a gate starts.
+# A red suite gets a GitHub issue (scripts/build/nightly-issue.js), or a comment on its open one.
 # Writes one line to <build volume>/Work/lanes/nightly-replays/latest.txt (and appends it to history.txt):
-#   <ISO date> PASS|FAIL|SKIPPED <dev/build head> <seconds>s <what> log=<path>
-# FAIL is loud: scripts/verify/nightly-status.sh prints it in the next hook and the next gate.
+#   <ISO date> PASS|FAIL|SKIPPED <commit> <seconds>s <what> log=<path>
+# <what> is "<id> PASS|FAIL <seconds>s" per suite, joined by ", ". The night is PASS only when every suite passed.
+# log= is the log of the first red suite, else <out>. FAIL is loud: scripts/verify/nightly-status.sh prints it in the next
+# hook and the next gate. A failing issue command is reported (NIGHTLY-ISSUE on stderr) and changes no verdict.
 # A gate is only absent when scripts/build/gate-running.sh exits 1; any other code means a gate runs or is unknown.
 # Exit: 0 PASS or SKIPPED, 1 FAIL.
 #   PARENTODO_NIGHTLY_LATEST_DIR        where latest.txt goes
 #   PARENTODO_NIGHTLY_POLL_SECONDS      gate wait poll (120)         PARENTODO_NIGHTLY_MAX_WAIT_SECONDS  give up waiting (21600)
 #   PARENTODO_NIGHTLY_WATCH_SECONDS     gate poll during the run (30)  PARENTODO_NIGHTLY_KILL_GRACE_SECONDS  TERM to KILL (300)
-#   PARENTODO_NIGHTLY_GATE_CMD, PARENTODO_NIGHTLY_CMD, PARENTODO_NIGHTLY_BRANCH, PARENTODO_NIGHTLY_DIR  (tests)
+#   PARENTODO_NIGHTLY_SUITES, PARENTODO_NIGHTLY_ISSUE_CMD, PARENTODO_NIGHTLY_GATE_CMD, PARENTODO_NIGHTLY_BRANCH,
+#   PARENTODO_NIGHTLY_DIR  (tests)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -18,7 +23,8 @@ source "$SCRIPT_DIR/build-paths.sh"
 
 BRANCH="${PARENTODO_NIGHTLY_BRANCH:-dev/build}"
 GATE_CMD="${PARENTODO_NIGHTLY_GATE_CMD:-$SCRIPT_DIR/gate-running.sh}"
-NIGHTLY_CMD="${PARENTODO_NIGHTLY_CMD:-$REPO_DIR/scripts/verify/nightly-replays.sh}"
+SUITES_FILE="${PARENTODO_NIGHTLY_SUITES:-$SCRIPT_DIR/nightly-suites.txt}"
+if [ -n "${PARENTODO_NIGHTLY_ISSUE_CMD:-}" ]; then ISSUE_CMD=("$PARENTODO_NIGHTLY_ISSUE_CMD"); else ISSUE_CMD=(node "$SCRIPT_DIR/nightly-issue.js"); fi
 POLL="${PARENTODO_NIGHTLY_POLL_SECONDS:-120}"  # bound-ok: poll interval of the gate wait, not a limit
 MAX_WAIT="${PARENTODO_NIGHTLY_MAX_WAIT_SECONDS:-21600}"
 WATCH="${PARENTODO_NIGHTLY_WATCH_SECONDS:-30}"  # bound-ok: poll interval of the gate watch during the run, not a limit
@@ -26,14 +32,15 @@ GRACE="${PARENTODO_NIGHTLY_KILL_GRACE_SECONDS:-300}"
 LATEST_DIR="${PARENTODO_NIGHTLY_LATEST_DIR:-$(build_scratch_root Work/lanes/nightly-replays "$HOME/parentodo-nightly-replays/lanes")}"
 OUT_DIR="${PARENTODO_NIGHTLY_DIR:-$(build_scratch_root Work/nightly-replays "$HOME/parentodo-nightly-replays")}"
 STARTED=$(date +%s)
-MARK="$(mktemp "${TMPDIR:-/tmp}/nightly-job.XXXXXX")"
-completed=false; trap 'exit_status=$?; rm -f "$MARK"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
+pid=""
+completed=false; trap 'exit_status=$?; [ -z "$pid" ] || kill -TERM -- "-$pid" 2>/dev/null || true; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 
-# record <PASS|FAIL|SKIPPED> <what> <log> [<commit>]: write latest.txt (atomically) and history.txt. The commit is the one
-# nightly-replays.sh tested; without it (no run), the branch head now.
+SHA=""
+# record <PASS|FAIL|SKIPPED> <what> <log>: write latest.txt (atomically) and history.txt. The commit is the pinned one;
+# before it is pinned (no run), the branch head now.
 record() {
-  local head="${4:-}" line
-  [[ "$head" =~ ^[0-9a-f]{40}$ ]] || head="$(git -C "$REPO_DIR" rev-parse --verify --quiet "$BRANCH^{commit}" || true)"
+  local head="$SHA" line
+  [ -n "$head" ] || head="$(git -C "$REPO_DIR" rev-parse --verify --quiet "$BRANCH^{commit}" || true)"
   [ -n "$head" ] || head="0000000000000000000000000000000000000000"
   line="$(date '+%Y-%m-%dT%H:%M:%S') $1 $head $(($(date +%s) - STARTED))s $2 log=$3"
   mkdir -p "$LATEST_DIR"
@@ -59,6 +66,22 @@ gate_code() {
   return "$rc"
 }
 
+# The table: ids and commands, in run order. A bad row fails the night; no row is dropped.
+ids=() cmds=()
+bad_table() {
+  record FAIL "nightly suites table $SUITES_FILE: $1" "$OUT_DIR"
+  exit 1
+}
+[ -f "$SUITES_FILE" ] || bad_table "no such file"
+while read -r id cmd extra || [ -n "$id" ]; do
+  case "$id" in ""|"#"*) continue ;; esac
+  [ -n "$cmd" ] && [ -z "$extra" ] || bad_table "the row '$id${cmd:+ $cmd}${extra:+ $extra}' is not '<id> <command>'"
+  [[ "$id" =~ ^[a-z0-9-]+$ ]] || bad_table "the id '$id' is not [a-z0-9-]+"
+  case " ${ids[*]:-} " in *" $id "*) bad_table "the id '$id' appears twice" ;; esac
+  ids+=("$id") cmds+=("$cmd")
+done < "$SUITES_FILE"
+[ "${#ids[@]}" -gt 0 ] || bad_table "no suite row"
+
 while :; do
   rc=0
   gate_code || rc=$?
@@ -70,49 +93,54 @@ while :; do
   sleep "$POLL"
 done
 
-# Its own process group (set -m), so a stop reaches the build and its children.
+SHA="$(git -C "$REPO_DIR" rev-parse --verify --quiet "$BRANCH^{commit}")" || {
+  record FAIL "no branch $BRANCH in $REPO_DIR" "$OUT_DIR"
+  exit 1
+}
+
 mkdir -p "$OUT_DIR"
-set -m
-"$NIGHTLY_CMD" >> "$OUT_DIR/job.log" 2>&1 &
-pid=$!
-set +m
-completed=false; trap 'exit_status=$?; kill -TERM -- "-$pid" 2>/dev/null || true; rm -f "$MARK"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
-
-while kill -0 "$pid" 2>/dev/null; do
-  sleep "$WATCH"
+what="" first_red_log=""
+for i in "${!ids[@]}"; do
+  id="${ids[$i]}" log="$OUT_DIR/${ids[$i]}.log"
+  suite_started=$(date +%s)
+  # Its own process group (set -m), so a stop reaches the build and its children.
+  set -m
+  PARENTODO_NIGHTLY_BRANCH="$SHA" "$REPO_DIR/${cmds[$i]}" > "$log" 2>&1 &
+  pid=$!
+  set +m
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep "$WATCH"
+    rc=0
+    gate_code || rc=$?
+    if [ "$rc" -eq 0 ] && kill -0 "$pid" 2>/dev/null; then
+      kill -TERM -- "-$pid" 2>/dev/null || true
+      # The grace is for the whole group: nightly-replays.sh ends at once on TERM, while local-build.sh and buildslot still
+      # run their EXIT traps (slot, simulator and emulator release). KILL only what is left after it.
+      for _ in $(seq 1 $((GRACE * 10))); do group_alive "$pid" || break; sleep 0.1; done
+      kill -KILL -- "-$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      pid=""
+      record SKIPPED "gate started, so the nightly run was stopped during $id" "$OUT_DIR"
+      completed=true; exit 0
+    fi
+  done
   rc=0
-  gate_code || rc=$?
-  if [ "$rc" -eq 0 ] && kill -0 "$pid" 2>/dev/null; then
-    kill -TERM -- "-$pid" 2>/dev/null || true
-    # The grace is for the whole group: nightly-replays.sh ends at once on TERM, while local-build.sh and buildslot still
-    # run their EXIT traps (slot, simulator and emulator release). KILL only what is left after it.
-    for _ in $(seq 1 $((GRACE * 10))); do group_alive "$pid" || break; sleep 0.1; done
-    kill -KILL -- "-$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    record SKIPPED "gate started, so the nightly run was stopped" "$OUT_DIR/job.log"
-    completed=true; exit 0
+  wait "$pid" || rc=$?
+  pid=""
+  result=PASS
+  if [ "$rc" -ne 0 ]; then
+    result=FAIL
+    [ -n "$first_red_log" ] || first_red_log="$log"
+    issue_rc=0
+    "${ISSUE_CMD[@]}" --suite "$id" --sha "$SHA" --log "$log" || issue_rc=$?
+    [ "$issue_rc" -eq 0 ] || echo "NIGHTLY-ISSUE: the issue command for suite $id failed (exit $issue_rc) at scripts/build/nightly-replays-job.sh. Fix: run it by hand: ${ISSUE_CMD[*]} --suite $id --sha $SHA --log $log" >&2
   fi
+  what="${what:+$what, }$id $result $(($(date +%s) - suite_started))s"
 done
-rc=0
-wait "$pid" || rc=$?
 
-what="nightly-replays exit $rc"
-log="$OUT_DIR/job.log"
-tested=""
-result="$OUT_DIR/last-result.txt"
-if [ -f "$result" ] && [ ! "$MARK" -nt "$result" ]; then
-  line=""
-  read -r line < "$result" || true
-  rest="${line#* * * * }"
-  read -r _ _ tested _ <<< "$line" || true
-  if [ "$rest" != "$line" ] && [ "${rest##* log=}" != "$rest" ]; then
-    what="${rest% log=*}"
-    log="${rest##* log=}"
-  fi
-fi
-if [ "$rc" -eq 0 ]; then
-  record PASS "$what" "$log" "$tested"
+if [ -z "$first_red_log" ]; then
+  record PASS "$what" "$OUT_DIR"
   completed=true; exit 0
 fi
-record FAIL "$what" "$log" "$tested"
+record FAIL "$what" "$first_red_log"
 exit 1
