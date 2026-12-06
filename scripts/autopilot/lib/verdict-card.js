@@ -26,6 +26,20 @@ function cardId(parts = {}) {
   return createHash("sha256").update(text).digest("hex").slice(0, 16);
 }
 
+// The card writes the receipt path percent-encoded, so a space or a percent sign cannot end or alter the receipt= token
+// a reader takes up to the next space. The Card-Id hashes the decoded path.
+function encodeReceipt(path) {
+  return String(path).replace(/[%\s]/g, encodeURIComponent);
+}
+
+function decodeReceipt(token) {
+  try {
+    return decodeURIComponent(token);
+  } catch {
+    return token;
+  }
+}
+
 function missingFields(facts) {
   const missing = REQUIRED_FIELDS.filter(([, get]) => !get(facts)).map(([label]) => label);
   if (needsLiveProof(facts) && !facts.liveProof?.artifact) missing.push("live proof");
@@ -125,7 +139,7 @@ function renderCard(card) {
     `Gate: ${card.gate.kind ?? "none"} ${card.gate.pass ? "pass" : "fail"} stamp=${card.gate.stamp ?? "none"}`,
     `Skip: ${listing(card.skip)}`,
     `Independent test: session=${card.test.session ?? "none"} cmd=${card.test.cmd ?? "none"} output=${card.test.output ?? "none"}`,
-    `Independent review: reviewer=${card.review.reviewer ?? "none"} receipt=${card.review.receipt ?? "none"} range=${card.review.range ?? `${card.base}..${card.head}`} verdict=${card.review.verdict ?? "none"}`,
+    `Independent review: reviewer=${card.review.reviewer ?? "none"} receipt=${card.review.receipt == null ? "none" : encodeReceipt(card.review.receipt)} range=${card.review.range ?? `${card.base}..${card.head}`} verdict=${card.review.verdict ?? "none"}`,
     `Live proof: ${card.liveProof.kind ?? "none"} artifact=${card.liveProof.artifact ?? "none"}`,
     "Angles:",
     ...card.angles.map(renderAngle),
@@ -140,4 +154,4 @@ function renderCard(card) {
   ].join("\n");
 }
 
-module.exports = { cardId, buildCard, renderCard, renderDesignerBlock };
+module.exports = { cardId, encodeReceipt, decodeReceipt, buildCard, renderCard, renderDesignerBlock };
