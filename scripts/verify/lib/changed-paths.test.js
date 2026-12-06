@@ -140,7 +140,7 @@ const JUDGED = {
   "scripts/verify/checks.d/50-functions-tests.sh": [
     { re: /^functions\/(src|test)\//, why: "the functions code it tests; its --staged selects the tests that read a changed file (functions-test-deps.txt)", via: ["scripts/verify/functions-test-deps.js:157", "functions/tools/unit-tests.js:27"], opaque: "the read tracer records what each test reads, and functions-test-deps.js selects the full set when the tracer or the selector changes" },
   ],
-  ...Object.fromEntries(["pre-commit", "pre-merge-commit"].map((hook) => ["scripts/build/git-hooks/" + hook, [{ re: /^scripts\/tools\//, why: "merge-gate.js --staged loads diff-risk.js, whose text names scripts/tools as data (the TEST_SOURCES folder, the design gate row); diff-risk.js runs only git, and gate-runner.js runs the rows in the merge gate, not in the hook", via: ["scripts/verify/diff-risk.js#text"] }]])),
+  ...require("./pin-walk-hook-answers").judged,
 };
 const MUST_REACH = {
   "scripts/verify/checks.d/32-arch-baseline-sites.sh": ["scripts/verify/checks.d/11-architecture.sh", "scripts/build/build-paths.sh"],
@@ -150,7 +150,7 @@ const MUST_REACH = {
 };
 
 test("every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it", () => {
-  assert.deepEqual(pinProblems(REPO, { judged: JUDGED, mustReach: MUST_REACH }), []);
+  assert.deepEqual(pinProblems(REPO, { judged: JUDGED, mustReach: MUST_REACH, answers: require("./pin-walk-hook-answers").answers }), []);
 });
 
 // Review r3 of harness-scope: each form below loaded or ran a new file that was on no runner list, and the pin test
