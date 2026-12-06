@@ -4,7 +4,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { evaluate, runHook } = require("./agent-command-policy");
+const { evaluate } = require("./agent-command-policy");
+const { runHook } = require("../agent/claude-code");
 
 const refused = (command) => evaluate(command);
 const idOf = (command) => (evaluate(command).allowed ? "allowed" : evaluate(command).id);
