@@ -22,7 +22,7 @@ function parseShell(text) {
 const DIR = /\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$\{SCRIPT_DIR\}|\$SCRIPT_DIR\b/g;
 const DIR_ZERO = /\$\(dirname "\$0"\)/g;
 const FOLDER = /^"\$\(cd "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)" && pwd(?: -P)?\)"$/;
-const FOLDER_ZERO = /^"\$\(cd "\$\(dirname "\$0"\)" && pwd(?: -P)?\)"$/;
+const FOLDER_ZERO = /^"\$\((?:CDPATH= )?cd (?:-- )?"(?:\$\(dirname "\$0"\)|\$\{0%\/\*\})" && pwd(?: -P)?\)"$/;
 const TOP = /^"?\$(?:\{PARENTODO_CHECK_ROOT\b.*\}|PARENTODO_CHECK_ROOT|\(git rev-parse --show-toplevel\))"?$/s;
 function shellArg(word, folders) {
   const plain = word.replace(DIR_ZERO, "@DIR0@").replace(DIR, "@DIR@").replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (m, a, b) => (folders.has(a || b) ? (folders.get(a || b) ? "@DIR0@" : "@DIR@") : m)).replace(/["']/g, "");
@@ -302,6 +302,16 @@ function jsScan(text, moved = false) {
   return { sites, code };
 }
 
+// A git hook and an agent-settings hook command run on every commit, push or agent session, so a scripts/tools file
+// they reach must be on a list as one a check reaches is. Neither file can hold a "# run-checks:" line, so their walk
+// follows run and load sites, counts every scripts/tools name it reads, and judges only those names.
+const SETTINGS = ".claude/settings.json";
+const REACH_SEEDS = [/^scripts\/build\/git-hooks\//, /^\.claude\/settings\.json$/];
+function settingsCommands(repo) {
+  const hooks = JSON.parse(fs.readFileSync(path.join(repo, SETTINGS), "utf8")).hooks || {};
+  return Object.values(hooks).flat().flatMap((group) => group.hooks || []).map((h) => String(h.command || "").replace(/"?\$\{?CLAUDE_PROJECT_DIR\}?"?\//g, "")).join("\n") + "\n";
+}
+
 const quoteArg = (arg) => (/\s/.test(arg) ? "'" + arg + "'" : arg);
 
 function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
@@ -329,9 +339,13 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
   const checks = fs.readdirSync(path.join(repo, "scripts/verify/checks.d")).filter((n) => /^\d\d-.*\.sh$/.test(n)).map((n) => "scripts/verify/checks.d/" + n);
   const problems = [];
   for (const c of checks.filter((c) => head(c).slice(10).some((l) => l.startsWith("# run-checks: ") && !l.startsWith("# run-checks: dynamic ")))) problems.push(c + ": run-checks.sh reads the # run-checks: lines of a check in its first 10 lines only");
-  const seeds = [...checks.filter((c) => head(c).slice(0, 10).includes("# run-checks: push-range")), "scripts/verify/run-checks.sh"].map((seed) => [seed, new Set()]);
+  const pushRange = checks.filter((c) => head(c).slice(0, 10).includes("# run-checks: push-range"));
+  const pushRunners = new Set(pushRange.flatMap((c) => head(c).slice(0, 10).filter((l) => l.startsWith("# run-checks: runner ")).map((l) => l.slice("# run-checks: runner ".length))));
+  const seeds = [...pushRange, "scripts/verify/run-checks.sh", ...tracked.filter((rel) => REACH_SEEDS.some((re) => re.test(rel)))].map((seed) => [seed, new Set()]);
+  const seedFiles = new Set(seeds.map(([seed]) => seed));
   for (const [seed, pre] of seeds) {
     const mark = problems.length;
+    const reachOnly = REACH_SEEDS.some((re) => re.test(seed));
     const top = head(seed).slice(0, 10);
     const runners = top.filter((l) => l.startsWith("# run-checks: runner ")).map((l) => l.slice("# run-checks: runner ".length));
     for (const rel of runners.filter((r) => !trackedSet.has(r))) problems.push(seed + ": the runner line names " + rel + ", which git ls-files does not list with that exact case, so run-checks.sh never matches it");
@@ -351,7 +365,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     const judged = judgedBy[seed] || [];
     const runSites = new Set(), testRuns = new Set(), judgedFiles = new Map();
     const effective = (by) => [...by].filter((b) => !(b.endsWith("#text") && [...by].some((k) => k !== b && k.startsWith(b.slice(0, -5)))));
-    const covered = (rel, by) => judged.some((j) => j.re.test(rel) && (((j.via || []).includes(by) && runSites.has(by)) || testRuns.has(by) || by === seed + "#text" || judgedFiles.get(by.replace(/(?::\d+|#\w+)$/, "")) === j));
+    const covered = (rel, by) => judged.some((j) => j.re.test(rel) && ((reachOnly && (j.via || []).includes(by)) || ((j.via || []).includes(by) && runSites.has(by)) || testRuns.has(by) || by === seed + "#text" || judgedFiles.get(by.replace(/(?::\d+|#\w+)$/, "")) === j));
     const from = new Map([[seed, "a seed"]]);
     const namers = new Map([[seed, new Set()]]);
     const runs = new Set();
@@ -457,11 +471,12 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
       const file = queue.shift();
       const run = runs.has(file) && judged.some((j) => j.re.test(file) && !j.opaque && [...namers.get(file)].some((b) => (j.via || []).includes(b) || testRuns.has(b) || (/:\d+$/.test(b) && judgedFiles.get(b.replace(/:\d+$/, "")) === j)));
       const loader = !run && judged.find((j) => j.re.test(file) && loadEdges.some(([a, b]) => b === file && judgedFiles.get(a) === j));
+      if (reachOnly && file !== seed && (seedFiles.has(file) || /^scripts\/verify\/checks\.d\/\d\d-/.test(file))) continue;
       if (walked.has(file) || (file !== seed && !run && !loader && effective(namers.get(file)).every((by) => covered(file, by)))) continue;
       walked.add(file);
       if (run || loader) judgedFiles.set(file, loader || judged.find((j) => j.re.test(file)));
       if (!isFile(file)) { problems.push(seed + ": " + file + " (named by " + from.get(file) + ") is no file; fix the name or the walk"); continue; }
-      const text = fs.readFileSync(path.join(repo, file), "utf8");
+      const text = file === SETTINGS ? settingsCommands(repo) : fs.readFileSync(path.join(repo, file), "utf8");
       const claim = declaredLangs(file, text);
       const runLangs = languages.get(file);
       const runLang = runLangs && runLangs.size === 1 ? [...runLangs][0] : null;
@@ -481,8 +496,11 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
         if (first === "__dirname" && !joined.startsWith("..")) literals.push(joined);
         else for (const m of path.posix.normalize(joined).matchAll(LITERAL)) literals.push(m[1]);
       }
-      for (const rel of literals) if (!/node_modules|\.test\.js$/.test(rel)) nameText(rel, file + "#text");
-      if (!js) for (const m of words.matchAll(RELATIVE)) nameText(relative(file, m[1]), file + "#text");
+      // From a hook, a name in text that no site runs is mostly data (a gate row, a message), so only a scripts/tools
+      // name counts there.
+      const textName = (rel) => (!reachOnly || /^scripts\/tools(?:\/|$)/.test(rel)) && nameText(rel, file + "#text");
+      for (const rel of literals) if (!/node_modules|\.test\.js$/.test(rel)) textName(rel);
+      if (!js) for (const m of words.matchAll(RELATIVE)) textName(relative(file, m[1]));
       if (scan.defines) scan.defines.forEach((d) => defsOf(file).add(d));
       if (scan.leaves) leaving.add(file);
       for (const site of scan.sites) judge(file, site, js, text);
@@ -491,6 +509,16 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
     if ([...movedFiles].some((f) => walkedAs.get(f) === false)) {
       problems.length = mark;
       seeds.push([seed, movedFiles]);
+      continue;
+    }
+    if (reachOnly) {
+      problems.length = mark;
+      for (const [rel, by] of namers) {
+        if (!/^scripts\/tools\//.test(rel) || isHarness(rel) || pushRunners.has(rel) || !isFile(rel) || effective(by).every((b) => covered(rel, b))) continue;
+        problems.push(seed + ": " + rel + " (named by " + effective(by).find((b) => !covered(rel, b)).replace(/#\w+$/, "") + ") is on no list. Fix: add it to HARNESS in scripts/verify/lib/changed-paths.js, to the runner list of the push-range check it changes, or a JUDGED entry with the reason when the naming site does not run it");
+      }
+      for (const j of judged) for (const key of (j.via || []).filter((k) => ![...namers].some(([rel, by]) => j.re.test(rel) && by.has(k)))) problems.push(seed + ": the JUDGED entry " + j.re + " names via " + key + ", which names no file it matches in this walk");
+      for (const rel of (mustReach[seed] || []).filter((r) => !namers.has(r))) problems.push(seed + ": the walk no longer reaches " + rel);
       continue;
     }
     for (const p of new Set(loadEdges.filter(([, b]) => leaving.has(b)).map(([a, b]) => seed + ": " + b + " changes the folder outside a subshell and " + a + " sources it, so the walk would read the rest of " + a + " from the wrong folder. Fix: put the cd inside ( ... ) or $( ... ) in " + b))) problems.push(p);
