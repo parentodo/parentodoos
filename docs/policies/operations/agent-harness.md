@@ -66,7 +66,7 @@ prime-agent `shellCommandPrefix` 값(클론 경로는 이 Mac 기준):
 
 - 어느 어댑터든 에이전트가 끌 수 있다. prime-agent는 커널의 `os.environ`에서 prefix를 지우거나 Python `subprocess`로 셸을 돌리면 prefix를 거치지 않는다. pi는 `--no-extensions`로 띄우거나 설정에서 항목을 지우면 확장이 없다. 막음의 마지막 줄은 git 훅(`reference-transaction`, `pre-push`)과 리뷰다.
 - prime-agent prefix는 커널의 현재 폴더에서 돈다. 커널이 클론 밖에 있으면서 명령 안에서 `cd <클론>`하면 판정하지 않는다.
-- `reference-transaction` 훅은 같은 트랜잭션이 `refs/remotes/origin/<브랜치>`를 같은 값으로 바꾸면 원격 동기화로 본다. 그래서 `git update-ref --stdin`으로 원격 추적 ref와 브랜치를 함께 쓰면 통과한다. 에이전트 가드는 이 명령을 막는다(`CHECK-PASS-FORGED`). 원격으로 가는 막음은 `pre-push`다.
+- `reference-transaction` 훅은 새 tip이 `refs/remotes/origin/<브랜치>`이거나 그 조상이면 원격 동기화로 본다. 그래서 원격 추적 ref를 먼저 손으로 레인에 옮긴 뒤(`git update-ref refs/remotes/origin/dev/build <레인>`) 브랜치를 옮기면 훅은 통과시킨다. 원격으로 가는 막음은 `pre-push`다.
 - `git branch -m`·`-M`·`-c`·`-C`(이름 바꾸기·복사)의 대상 ref는 git이 트랜잭션 밖에서 쓴다. 그래서 `git branch -C <레인> main`이나 packed `main`에 대한 `git branch -M <레인> Main`은 훅이 돌지 않고 `main`을 옮긴다(git 2.54에서 확인). 에이전트 가드는 이 명령을 `LEAD-BRANCH-MOVE`로 막고, 원격으로 가는 것은 `pre-push`가 막는다.
 - 훅은 ref 이름의 대소문자를 무시하고 `dev/build`·`main`으로 읽는다. APFS는 대소문자를 구분하지 않아 `refs/heads/Main`이 `main`의 파일이기 때문이다.
 - pi는 `tool_call`의 `event.input`을 나중 확장이 고칠 수 있다. `scripts/agent/pi.js`보다 뒤에 로드된 확장이 bash 명령을 다시 쓰면 판정한 명령과 실행되는 명령이 다르다.
