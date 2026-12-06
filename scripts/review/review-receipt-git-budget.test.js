@@ -47,12 +47,41 @@ test("verify reads the metadata once and stays inside the call budget", (t) => {
   assert.ok(calls.length <= 12, `verify made ${calls.length} git calls, budget 12`);
 });
 
+const batchOf = (repo) => git(repo, "rev-parse", "--path-format=absolute", ...META_BATCH);
+
 test("a child handed the batch (PARENTODO_GIT_META) reads no metadata from git", (t) => {
   const f = scenario(t, null, { "scripts/review/x.js": "// x\n" });
   assert.equal(record(f.repo, `${f.base}..${f.head}`).status, 0);
-  const meta = git(f.repo, "rev-parse", "--path-format=absolute", ...META_BATCH);
   const counter = countingGit(t);
-  const verified = run(f.repo, ["verify", "--base", f.base, f.head], counter.env({ PARENTODO_GIT_META: meta }));
+  const verified = run(f.repo, ["verify", "--base", f.base, f.head], counter.env({ PARENTODO_GIT_META: batchOf(f.repo) }));
   assert.equal(verified.status, 0, verified.stderr);
   assert.equal(counter.calls().filter(isMeta).length, 0, "the parent's metadata is reused, not read again");
+});
+
+test("a batch that hides the grafts file or the shallow file is ignored, so verify still refuses", (t) => {
+  for (const [file, reason] of [["info/grafts", /GRAFTS/], ["shallow", /SHALLOW/]]) {
+    const f = scenario(t, null, { "scripts/review/x.js": "// x\n" });
+    assert.equal(record(f.repo, `${f.base}..${f.head}`).status, 0);
+    const [gitDir, commonDir] = batchOf(f.repo).split("\n");
+    fs.writeFileSync(path.join(f.repo, ".git", file), `${f.base}\n`);
+    const forged = [gitDir, commonDir, "/nonexistent/grafts", "false"].join("\n");
+    const counter = countingGit(t);
+    const verified = run(f.repo, ["verify", "--base", f.base, f.head], counter.env({ PARENTODO_GIT_META: forged }));
+    assert.notEqual(verified.status, 0, `a forged batch hid ${file}`);
+    assert.match(verified.stderr, reason);
+    assert.equal(counter.calls().filter(isMeta).length, 1, "the forged batch is ignored and git is asked");
+  }
+});
+
+test("the batch of another clone is ignored, so that clone's receipt store never approves this one", (t) => {
+  const f = scenario(t, null, { "scripts/review/x.js": "// x\n" });
+  assert.equal(record(f.repo, `${f.base}..${f.head}`).status, 0);
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-other-clone-"));
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  git(other, "clone", "-q", f.repo, ".");
+  git(other, "checkout", "-q", f.head);
+  assert.match(run(other, ["verify", "--base", f.base, f.head]).stderr, /no receipt/, "the clone has no receipt of its own");
+  const verified = run(other, ["verify", "--base", f.base, f.head], { PARENTODO_GIT_META: batchOf(f.repo) });
+  assert.notEqual(verified.status, 0, "the other clone's receipt store approved this clone");
+  assert.match(verified.stderr, /no receipt/);
 });
