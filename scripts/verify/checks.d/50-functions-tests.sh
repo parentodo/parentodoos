@@ -46,8 +46,7 @@ deps="$root/scripts/verify/functions-test-deps.js"
 source "$root/scripts/build/lib/functions-deps.sh"
 if [ "$mode" = "--staged" ]; then
   source "$root/scripts/verify/lib/select.sh"
-  # Every staged path, deletions included: a deleted module changes the tests that load it. Before the EXIT trap,
-  # because select_staged ends the check with exit 0 when nothing is staged.
+  # Every staged path, deletions included: a deleted module changes the tests that load it.
   PARENTODO_CHECK_ROOT="$root" select_staged FUNCTIONS
 fi
 # Set by an outer node --test (a script test that commits): with it, the node --test below runs no test and exits 0.
@@ -60,8 +59,9 @@ selected=()
 work=""; turn_dir=""; completed=false
 trap 'exit_status=$?; [ -z "$turn_dir" ] || functions_install_turn_end "$turn_dir"; [ -z "$work" ] || rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 if [ "$mode" = "--staged" ]; then
-  # Through a file, because a shell variable cannot hold the NUL separators and a git failure must stop the check.
-  work="$(mktemp -d)"
+  # Through a file, because a shell variable cannot hold the NUL separators. macOS mktemp -d without a template
+  # ignores TMPDIR.
+  work="$(mktemp -d "${TMPDIR:-/tmp}/functions-tests.XXXXXX")"
   printf '%s\0' "${SELECTED[@]}" > "$work/changed"
 fi
 if [ "$mode" != --warm ] && ! command -v node >/dev/null 2>&1; then
