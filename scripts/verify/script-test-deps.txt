@@ -1735,6 +1735,7 @@ scripts/build/lib/test-env.test.js	scripts/AGENTS.md
 scripts/build/lib/test-env.test.js	scripts/agent/claude-code.js
 scripts/build/lib/test-env.test.js	scripts/agent/guard.js
 scripts/build/lib/test-env.test.js	scripts/agent/link-skills.sh
+scripts/build/lib/test-env.test.js	scripts/agent/pi.js
 scripts/build/lib/test-env.test.js	scripts/agent/prime-agent.js
 scripts/build/lib/test-env.test.js	scripts/agent/prime-agent.sh
 scripts/build/lib/test-env.test.js	scripts/autopilot/autopilot.js
@@ -2255,6 +2256,7 @@ scripts/build/push-std.test.js	scripts/build/cloud-credentials.fixture.js
 scripts/build/push-std.test.js	scripts/build/gate-hold.test.js
 scripts/build/push-std.test.js	scripts/build/gate-running.test.js
 scripts/build/push-std.test.js	scripts/build/git-hooks-env.test.js
+scripts/build/push-std.test.js	scripts/build/git-hooks-judge-done.test.js
 scripts/build/push-std.test.js	scripts/build/git-hooks-judge.test.js
 scripts/build/push-std.test.js	scripts/build/git-hooks.fixture.js
 scripts/build/push-std.test.js	scripts/build/git-hooks.test.js
@@ -2361,6 +2363,7 @@ scripts/build/push-std.test.js	scripts/tools/export-sync-graph.test.js
 scripts/build/push-std.test.js	scripts/tools/generate-shift-parity-vectors.test.js
 scripts/build/push-std.test.js	scripts/tools/generate-tokens.test.js
 scripts/build/push-std.test.js	scripts/tools/migrate-inclusive-window-end.test.js
+scripts/build/push-std.test.js	scripts/tools/opti/opti-reap.test.js
 scripts/build/push-std.test.js	scripts/tools/opti/opti-result.test.js
 scripts/build/push-std.test.js	scripts/tools/opti/opti.test.js
 scripts/build/push-std.test.js	scripts/tools/record-environment-blocked-waiver.test.js
@@ -2434,6 +2437,8 @@ scripts/build/push-std.test.js	scripts/verify/formal-sync-mutations.test.js
 scripts/build/push-std.test.js	scripts/verify/formal-sync-verdict.test.js
 scripts/build/push-std.test.js	scripts/verify/functions-emulator-gate.test.js
 scripts/build/push-std.test.js	scripts/verify/functions-test-deps.test.js
+scripts/build/push-std.test.js	scripts/verify/functions-tests-exit-trap.test.js
+scripts/build/push-std.test.js	scripts/verify/functions-tests-staged.test.js
 scripts/build/push-std.test.js	scripts/verify/gate-coverage.test.js
 scripts/build/push-std.test.js	scripts/verify/gate-quarantine-record.test.js
 scripts/build/push-std.test.js	scripts/verify/gate-runner-plan.test.js
@@ -4021,6 +4026,7 @@ scripts/verify/check-lock-hermeticity.test.js	scripts/build/clean-env.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/build/gate-hold.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/build/gate-running.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/build/git-hooks-env.test.js
+scripts/verify/check-lock-hermeticity.test.js	scripts/build/git-hooks-judge-done.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/build/git-hooks-judge.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/build/git-hooks.fixture.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/build/git-hooks.test.js
@@ -4108,6 +4114,7 @@ scripts/verify/check-lock-hermeticity.test.js	scripts/tools/export-sync-graph.te
 scripts/verify/check-lock-hermeticity.test.js	scripts/tools/generate-shift-parity-vectors.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/tools/generate-tokens.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/tools/migrate-inclusive-window-end.test.js
+scripts/verify/check-lock-hermeticity.test.js	scripts/tools/opti/opti-reap.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/tools/opti/opti-result.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/tools/opti/opti.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/tools/record-environment-blocked-waiver.test.js
@@ -4194,6 +4201,8 @@ scripts/verify/check-lock-hermeticity.test.js	scripts/verify/formal-sync-mutatio
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/formal-sync-verdict.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/functions-emulator-gate.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/functions-test-deps.test.js
+scripts/verify/check-lock-hermeticity.test.js	scripts/verify/functions-tests-exit-trap.test.js
+scripts/verify/check-lock-hermeticity.test.js	scripts/verify/functions-tests-staged.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/gate-coverage.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/gate-quarantine-record.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/gate-runner-plan.test.js
@@ -4364,7 +4373,6 @@ scripts/verify/check-raw-xcodebuild.test.js	.agents/skills/verify-todo-lifecycle
 scripts/verify/check-raw-xcodebuild.test.js	.claude/hooks/axiom-routing-gate.sh
 scripts/verify/check-raw-xcodebuild.test.js	.claude/hooks/bash-guard.sh
 scripts/verify/check-raw-xcodebuild.test.js	.claude/hooks/poteto-playbook-gate.sh
-scripts/verify/check-raw-xcodebuild.test.js	.pi/extensions/parentodo-guard.js
 scripts/verify/check-raw-xcodebuild.test.js	.vscode/tasks.json
 scripts/verify/check-raw-xcodebuild.test.js	Makefile
 scripts/verify/check-raw-xcodebuild.test.js	functions/index.js
@@ -4435,6 +4443,7 @@ scripts/verify/check-raw-xcodebuild.test.js	parentodo-ios/scripts/test.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/agent/claude-code.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/agent/guard.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/agent/link-skills.sh
+scripts/verify/check-raw-xcodebuild.test.js	scripts/agent/pi.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/agent/prime-agent.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/agent/prime-agent.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/autopilot/autopilot.js
@@ -5530,7 +5539,6 @@ scripts/verify/check-shell-pipefail.test.js	.ouroboros/validation-evidence/runti
 scripts/verify/check-shell-pipefail.test.js	.ouroboros/validation-waivers/firebase-emulator-waiver.json
 scripts/verify/check-shell-pipefail.test.js	.ouroboros/validation-waivers/ios-simulator-waiver.json
 scripts/verify/check-shell-pipefail.test.js	.ouroboros_eval_artifact.md
-scripts/verify/check-shell-pipefail.test.js	.pi/extensions/parentodo-guard.js
 scripts/verify/check-shell-pipefail.test.js	.serena/.gitignore
 scripts/verify/check-shell-pipefail.test.js	.serena/project.local.yml
 scripts/verify/check-shell-pipefail.test.js	.serena/project.yml
@@ -7603,6 +7611,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/agent/guard.js
 scripts/verify/check-shell-pipefail.test.js	scripts/agent/guard.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/agent/link-skills.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/agent/link-skills.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/agent/pi.js
 scripts/verify/check-shell-pipefail.test.js	scripts/agent/prime-agent.js
 scripts/verify/check-shell-pipefail.test.js	scripts/agent/prime-agent.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/autopilot/autopilot.js
@@ -7637,6 +7646,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/build/gate-hold.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/gate-running.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/build/gate-running.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/git-hooks-env.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/build/git-hooks-judge-done.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/git-hooks-judge.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/git-hooks.fixture.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/git-hooks.test.js
@@ -7865,6 +7875,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/tools/migrate-inclusive-wind
 scripts/verify/check-shell-pipefail.test.js	scripts/tools/opti/opti-fixture.js
 scripts/verify/check-shell-pipefail.test.js	scripts/tools/opti/opti-job
 scripts/verify/check-shell-pipefail.test.js	scripts/tools/opti/opti-job-run
+scripts/verify/check-shell-pipefail.test.js	scripts/tools/opti/opti-reap.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/tools/opti/opti-result.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/tools/opti/opti-run
 scripts/verify/check-shell-pipefail.test.js	scripts/tools/opti/opti.test.js
@@ -8117,6 +8128,8 @@ scripts/verify/check-shell-pipefail.test.js	scripts/verify/functions-test-deps.j
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/functions-test-deps.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/functions-test-deps.txt
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/functions-test-trace.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/functions-tests-exit-trap.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/functions-tests-staged.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/gate-coverage.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/gate-quarantine-record.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/gate-runner-plan.test.js
@@ -8940,6 +8953,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/build/clean-env.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/gate-hold.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/gate-running.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/git-hooks-env.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/build/git-hooks-judge-done.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/git-hooks-judge.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/git-hooks.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/hook-slot.test.js
@@ -9025,6 +9039,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/tools/export-sync-graph.test.j
 scripts/verify/check-test-hygiene.test.js	scripts/tools/generate-shift-parity-vectors.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/tools/generate-tokens.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/tools/migrate-inclusive-window-end.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/tools/opti/opti-reap.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/tools/opti/opti-result.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/tools/opti/opti.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/tools/record-environment-blocked-waiver.test.js
@@ -9124,6 +9139,8 @@ scripts/verify/check-test-hygiene.test.js	scripts/verify/formal-sync-mutations.t
 scripts/verify/check-test-hygiene.test.js	scripts/verify/formal-sync-verdict.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/functions-emulator-gate.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/functions-test-deps.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/functions-tests-exit-trap.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/functions-tests-staged.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/gate-coverage.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/gate-quarantine-record.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/gate-runner-plan.test.js
@@ -9713,6 +9730,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/build/clean-env.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/gate-hold.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/gate-running.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/git-hooks-env.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/build/git-hooks-judge-done.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/git-hooks-judge.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/git-hooks.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/hook-slot.test.js
@@ -9798,6 +9816,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/tools/export-sync-graph.test.j
 scripts/verify/check-test-no-skip.test.js	scripts/tools/generate-shift-parity-vectors.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/tools/generate-tokens.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/tools/migrate-inclusive-window-end.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/tools/opti/opti-reap.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/tools/opti/opti-result.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/tools/opti/opti.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/tools/record-environment-blocked-waiver.test.js
@@ -9877,6 +9896,8 @@ scripts/verify/check-test-no-skip.test.js	scripts/verify/formal-sync-mutations.t
 scripts/verify/check-test-no-skip.test.js	scripts/verify/formal-sync-verdict.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/functions-emulator-gate.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/functions-test-deps.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/functions-tests-exit-trap.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/functions-tests-staged.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/gate-coverage.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/gate-quarantine-record.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/gate-runner-plan.test.js
@@ -10455,6 +10476,7 @@ scripts/verify/lib/changed-paths.test.js	scripts/build/git-hooks/post-merge
 scripts/verify/lib/changed-paths.test.js	scripts/build/git-hooks/pre-commit
 scripts/verify/lib/changed-paths.test.js	scripts/build/git-hooks/pre-merge-commit
 scripts/verify/lib/changed-paths.test.js	scripts/build/git-hooks/pre-push
+scripts/verify/lib/changed-paths.test.js	scripts/build/git-hooks/reference-transaction
 scripts/verify/lib/changed-paths.test.js	scripts/build/install-git-hooks.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/lib/check-inputs.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/lib/clean-env.allow
@@ -10525,6 +10547,7 @@ scripts/verify/lib/changed-paths.test.js	scripts/tools/migrate-inclusive-window-
 scripts/verify/lib/changed-paths.test.js	scripts/tools/opti/opti-fixture.js
 scripts/verify/lib/changed-paths.test.js	scripts/tools/opti/opti-job
 scripts/verify/lib/changed-paths.test.js	scripts/tools/opti/opti-job-run
+scripts/verify/lib/changed-paths.test.js	scripts/tools/opti/opti-reap.test.js
 scripts/verify/lib/changed-paths.test.js	scripts/tools/opti/opti-result.test.js
 scripts/verify/lib/changed-paths.test.js	scripts/tools/opti/opti-run
 scripts/verify/lib/changed-paths.test.js	scripts/tools/opti/opti.test.js
@@ -10614,7 +10637,6 @@ scripts/verify/lib/exit-trap-flag.test.js	scripts/verify/lib/shell-ast.js
 scripts/verify/lib/exit-trap-flag.test.js	scripts/verify/shell-parser/manifest.sha256
 scripts/verify/lib/exit-trap-flag.test.js	scripts/verify/shell-parser/package-lock.json
 scripts/verify/lib/exit-trap-flag.test.js	scripts/verify/shell-parser/package.json
-scripts/verify/lib/flaky-quarantine.test.js	*
 scripts/verify/lib/flaky-quarantine.test.js	scripts/verify/lib/flaky-quarantine
 scripts/verify/lib/flaky-quarantine.test.js	scripts/verify/lib/flaky-quarantine.js
 scripts/verify/lib/flaky-quarantine.test.js	scripts/verify/lib/flaky-quarantine.test.js
@@ -10677,7 +10699,6 @@ scripts/verify/lib/pin-walk-seeds.test.js	scripts/verify/lib/shell-ast.js
 scripts/verify/lib/pin-walk-seeds.test.js	scripts/verify/shell-parser/manifest.sha256
 scripts/verify/lib/pin-walk-seeds.test.js	scripts/verify/shell-parser/package-lock.json
 scripts/verify/lib/pin-walk-seeds.test.js	scripts/verify/shell-parser/package.json
-scripts/verify/lib/repo-files.test.js	*
 scripts/verify/lib/repo-files.test.js	scripts/verify/lib/changed-paths
 scripts/verify/lib/repo-files.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/lib/repo-files.test.js	scripts/verify/lib/repo-files
@@ -10908,6 +10929,7 @@ scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/build/clean-env.te
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/build/gate-hold.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/build/gate-running.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/build/git-hooks-env.test.js
+scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/build/git-hooks-judge-done.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/build/git-hooks-judge.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/build/git-hooks.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/build/hook-slot.test.js
@@ -10995,6 +11017,7 @@ scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/tools/export-sync-
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/tools/generate-shift-parity-vectors.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/tools/generate-tokens.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/tools/migrate-inclusive-window-end.test.js
+scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/tools/opti/opti-reap.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/tools/opti/opti-result.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/tools/opti/opti.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/tools/record-environment-blocked-waiver.test.js
@@ -11073,6 +11096,8 @@ scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/formal-sync
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/formal-sync-verdict.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/functions-emulator-gate.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/functions-test-deps.test.js
+scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/functions-tests-exit-trap.test.js
+scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/functions-tests-staged.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/gate-coverage.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/gate-quarantine-record.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/gate-runner-plan.test.js
@@ -11209,6 +11234,7 @@ scripts/verify/preflight-doctor-digest.test.js	scripts/build/clean-env.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/build/gate-hold.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/build/gate-running.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/build/git-hooks-env.test.js
+scripts/verify/preflight-doctor-digest.test.js	scripts/build/git-hooks-judge-done.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/build/git-hooks-judge.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/build/git-hooks.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/build/hook-slot.test.js
@@ -11296,6 +11322,7 @@ scripts/verify/preflight-doctor-digest.test.js	scripts/tools/export-sync-graph.t
 scripts/verify/preflight-doctor-digest.test.js	scripts/tools/generate-shift-parity-vectors.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/tools/generate-tokens.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/tools/migrate-inclusive-window-end.test.js
+scripts/verify/preflight-doctor-digest.test.js	scripts/tools/opti/opti-reap.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/tools/opti/opti-result.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/tools/opti/opti.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/tools/record-environment-blocked-waiver.test.js
@@ -11374,6 +11401,8 @@ scripts/verify/preflight-doctor-digest.test.js	scripts/verify/formal-sync-mutati
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/formal-sync-verdict.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/functions-emulator-gate.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/functions-test-deps.test.js
+scripts/verify/preflight-doctor-digest.test.js	scripts/verify/functions-tests-exit-trap.test.js
+scripts/verify/preflight-doctor-digest.test.js	scripts/verify/functions-tests-staged.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/gate-coverage.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/gate-quarantine-record.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/gate-runner-plan.test.js
@@ -11556,6 +11585,7 @@ scripts/verify/risk-tier.test.js	scripts/build/clean-env.test.js
 scripts/verify/risk-tier.test.js	scripts/build/gate-hold.test.js
 scripts/verify/risk-tier.test.js	scripts/build/gate-running.test.js
 scripts/verify/risk-tier.test.js	scripts/build/git-hooks-env.test.js
+scripts/verify/risk-tier.test.js	scripts/build/git-hooks-judge-done.test.js
 scripts/verify/risk-tier.test.js	scripts/build/git-hooks-judge.test.js
 scripts/verify/risk-tier.test.js	scripts/build/git-hooks.test.js
 scripts/verify/risk-tier.test.js	scripts/build/hook-slot.test.js
@@ -11641,6 +11671,7 @@ scripts/verify/risk-tier.test.js	scripts/tools/export-sync-graph.test.js
 scripts/verify/risk-tier.test.js	scripts/tools/generate-shift-parity-vectors.test.js
 scripts/verify/risk-tier.test.js	scripts/tools/generate-tokens.test.js
 scripts/verify/risk-tier.test.js	scripts/tools/migrate-inclusive-window-end.test.js
+scripts/verify/risk-tier.test.js	scripts/tools/opti/opti-reap.test.js
 scripts/verify/risk-tier.test.js	scripts/tools/opti/opti-result.test.js
 scripts/verify/risk-tier.test.js	scripts/tools/opti/opti.test.js
 scripts/verify/risk-tier.test.js	scripts/tools/record-environment-blocked-waiver.test.js
@@ -11721,6 +11752,8 @@ scripts/verify/risk-tier.test.js	scripts/verify/formal-sync-mutations.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/formal-sync-verdict.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/functions-emulator-gate.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/functions-test-deps.test.js
+scripts/verify/risk-tier.test.js	scripts/verify/functions-tests-exit-trap.test.js
+scripts/verify/risk-tier.test.js	scripts/verify/functions-tests-staged.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/gate-coverage.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/gate-quarantine-record.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/gate-runner-plan.test.js
