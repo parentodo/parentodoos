@@ -531,3 +531,23 @@ test("audit fails closed when origin/dev/build cannot be fetched, instead of rea
   assert.match(result.out, /Action: stop/);
 });
 
+
+// Issue #165: a receipt path with a space split the Card-Id between the producer and the guard.
+test("a verdict-card producer card with a spaced receipt path passes the guard's card id check", () => {
+  const { buildCard, renderCard } = require("./lib/verdict-card.js");
+  const stamp = "refs/gates/t2/" + TREE;
+  const facts = {
+    pr: { number: PR }, range: { base: BASE, head: HEAD }, merge: { tree: TREE }, cardTime: PRE_AT,
+    gate: { kind: "t2", pass: true, stamp },
+    review: { reviewer: "human:reviewer", receipt: "reviews/a b.md", verdict: "APPROVE" },
+  };
+  const parsed = parseCard(renderCard(buildCard(facts)));
+  assert.ok(parsed, "the producer card parses");
+  assert.equal(parsed.receipt.path, "reviews/a b.md");
+  assert.equal(parsed.receipt.verdict, "APPROVE");
+  const result = preflight({
+    pr: PR, as: OWNER, card: { ...parsed, recommendation: "MERGE-READY" }, current: { base: BASE, head: HEAD },
+    tree: TREE, gateKnown: true, receiptVerified: true, hold: false, allowedActors: ALLOWED,
+  });
+  assert.deepEqual(result.reasons.filter((reason) => /card id mismatch/.test(reason)), []);
+});

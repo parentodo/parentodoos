@@ -444,3 +444,21 @@ test("the card names the stamp that covers the required gate, not the first stam
   assert.equal(parsed.gate.stamp, covering);
   assert.equal(parsed.cardId, cardId(7, BASE, HEAD, TREE, covering, "reviews/7.md"));
 });
+
+// Issue #165: a receipt path with a space split the Card-Id between the train card and the guard.
+test("a train card with a spaced receipt path passes the guard's card id check", () => {
+  const { card } = require("./lib/train-manifest.js");
+  const { parseCard, preflight, OWNER } = require("../autopilot/merge-guard.js");
+  const BASE = "1".repeat(40), HEAD = "2".repeat(40), TREE = "3".repeat(40);
+  const manifest = { branch: "integ/train-x", base: { sha: BASE }, head: { sha: HEAD, tree: TREE }, state: "reviewed", stale: false, lanes: [], gate: { required: "full", stamps: ["refs/gates/full/" + TREE] }, receipt: { path: "reviews/a b.md", reviewer: "human:r", verdict: "APPROVE" } };
+  const attestation = { angles: { "correctness/domain": "pass", "security/data": "pass", "tests/evidence": "pass", "ui/ux/a11y": "pass", "design/docs": "pass" }, independentTest: { session: "s", cmd: "c", output: "o" }, liveProof: "p" };
+  const parsed = parseCard(card(manifest, attestation, 7));
+  assert.ok(parsed, "the train card parses");
+  assert.equal(parsed.receipt.path, "reviews/a b.md");
+  assert.equal(parsed.receipt.verdict, "APPROVE");
+  const result = preflight({
+    pr: 7, as: OWNER, card: parsed, current: { base: BASE, head: HEAD },
+    tree: TREE, gateKnown: true, receiptVerified: true, hold: false, allowedActors: [OWNER],
+  });
+  assert.equal(result.verdict, "MERGE-READY", result.reasons.join("; "));
+});
