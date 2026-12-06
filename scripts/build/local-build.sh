@@ -187,8 +187,15 @@ cleanup_preflight_handoff() {
   return "$exit_status"
 }
 
+# macOS /bin/bash 3.2 under set -e enters this trap with $? = 0 after a set -u death, and the trap's status becomes the
+# exit status (#139), so only a run that set LOCAL_BUILD_DONE may end 0.
+LOCAL_BUILD_DONE=false
 cleanup_local_build() {
   local exit_status=$?
+  if [ "$exit_status" -eq 0 ] && [ "$LOCAL_BUILD_DONE" != true ]; then
+    log "ERROR: local-build.sh stopped before its last step (the shell's error is above), so the run fails."
+    exit_status=1
+  fi
   bg_stop_all
   replay_release_simulators
   if [ "$EMULATOR_CLEANUP_ARMED" = true ]; then
@@ -300,6 +307,7 @@ if [ "$CLEAN_ONLY" = true ]; then
   log "Cleaning stale DerivedData..."
   "$SCRIPT_DIR/clean-derived-data.sh" --force
   log "Done."
+  LOCAL_BUILD_DONE=true
   exit 0
 fi
 if ! select_derived_data_path; then
@@ -353,6 +361,7 @@ phase_selected functions && bg_start "Cloud Functions tests" "$(pass_log functio
 finish_build() {
   bg_wait_all
   log "Done."
+  LOCAL_BUILD_DONE=true
   exit 0
 }
 
