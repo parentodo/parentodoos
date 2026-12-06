@@ -57,6 +57,8 @@ const pickInIndex = (branch, name) => (repo) => {
 };
 
 // Review r2 F-B: names that are not UTF-8 are compared as git's bytes, so they cannot collide or slip past the self check.
+// The keep-both rule judges a stale pick before any receipt or chain lookup (as in N16 and N9), so the refusal must
+// name the picked path.
 test("N19 a code file whose name is not UTF-8 is still judged (N16 shape)", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const d0 = commitOn(repo, "dev/build", "z", { "functions/src/z\xff.js": "v0\n" });
@@ -69,7 +71,7 @@ test("N19 a code file whose name is not UTF-8 is still judged (N16 shape)", (t) 
   commitOn(repo, "dev/build", "merge a", {}, a);
   commitOn(repo, "dev/build", "dev/build fixes z", { "functions/src/z\xff.js": "v2\n" });
   pickRefusedEverywhere(repo, "fix/lane", pickInIndex("fix/lane", "functions/src/z\xff.js"),
-    /not docs or tests:\n\s*functions\/src\/z/, startMerge);
+    /must keep both sides[^\n]*functions\/src\/z\uFFFD\.js/, startMerge);
 });
 
 test("N19b a stale pick whose name is not UTF-8 does not collide with another such name a link changed (N9 shape)", (t) => {
@@ -82,7 +84,7 @@ test("N19b a stale pick whose name is not UTF-8 does not collide with another su
   ok(link(repo, `${a}..${c}`, { self: true }));
   commitOn(repo, "dev/build", "dev/build fixes ff", { "functions/src/\xff.js": "new\n" });
   pickRefusedEverywhere(repo, "fix/lane", pickInIndex("fix/lane", "functions/src/\xff.js"),
-    /the merge lands paths no chain link changed \(a stale copy from the lane\):\n\s*.*functions\/src\//, startMerge);
+    /must keep both sides[^\n]*functions\/src\/\uFFFD\.js/, startMerge);
 });
 
 // Attack 4 F-D: in a UTF-8 locale bash's read -d '' swallows the NUL after a name that ends in a UTF-8 lead byte and
@@ -121,5 +123,5 @@ test("N20b a chain does not land a hooks file revert behind names that end in a 
   ok(link(repo, `${a2}..${c}`, { self: true }));
   commitOn(repo, "dev/build", "merge a", {}, a);
   commitOn(repo, "dev/build", "dev/build fixes the hook", { [z]: "v2\n" });
-  pickRefusedEverywhere(repo, "fix/lane", pickInIndex("fix/lane", z), /not docs or tests:\n\s*.*hooks/, startMerge);
+  pickRefusedEverywhere(repo, "fix/lane", pickInIndex("fix/lane", z), /must keep both sides[^\n]*docs\/a\uFFFDz\/hooks\/h\uFFFD/, startMerge);
 });
