@@ -53,11 +53,11 @@ plan=all
 selected=()
 if [ "$mode" = "--staged" ]; then
   source "$root/scripts/verify/lib/select.sh"
-  work="$(mktemp -d)"
-  completed=false; trap 'exit_status=$?; rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
   # Every staged path, deletions included: a deleted module changes the tests that load it. Through a file, because a
   # shell variable cannot hold the NUL separators and a git failure must stop the check.
   PARENTODO_CHECK_ROOT="$root" select_staged FUNCTIONS
+  work="$(mktemp -d)"
+  completed=false; trap 'exit_status=$?; rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
   printf '%s\0' "${SELECTED[@]}" > "$work/changed"
 fi
 if [ "$mode" != --warm ] && ! command -v node >/dev/null 2>&1; then

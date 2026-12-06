@@ -349,6 +349,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       "If a reviewer already approved this work, record the receipt (scripts/review-receipt.sh record ...) and push again." \
       "Receipts recorded in another clone: set PARENTODO_REVIEW_RECEIPTS_DIR to that clone's <git-common-dir>/parentodo-review-receipts."
   fi
+  judge_release
 done <<<"$push_input"
 
 slots=""

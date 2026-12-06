@@ -141,10 +141,9 @@ const EARLY_EXIT_PENDING = new Map([
 ]);
 
 // SHELL-EXIT-TRAP (scripts/verify/lib/exit-trap-flag.js): files whose hits stay, by count, as above. The fixtures are
-// copies read as data; scripts/review/rerecord-copies.sh is another lane's file (2026-12-05) and gets its flag there.
+// copies read as data.
 const EXIT_TRAP_PENDING = new Map([
   ["functions/test/fixtures/static-checks/run-functions-emulator-suite.f50b295a.sh.txt", 1],
-  ["scripts/review/rerecord-copies.sh", 1],
   ["scripts/verify/fixtures/green-paths/41-tokens-99c7fa85.sh.fixture", 1],
   ["scripts/verify/fixtures/simulator-guard/local-dev-c353ebbb.sh.fixture", 1],
 ]);

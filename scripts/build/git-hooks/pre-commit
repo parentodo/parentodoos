@@ -38,6 +38,7 @@ if [ -n "$merge_head" ] && [ -e "$merge_head" ]; then
   judge_tools HEAD
   /bin/bash -p "$JUDGE_SCRIPTS/review/review-receipt.sh" verify-merge
   /bin/bash -p "$JUDGE_SCRIPTS/review/review-receipt.sh" verify-report
+  judge_release
   exit 0
 fi
 

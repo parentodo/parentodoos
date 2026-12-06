@@ -17,11 +17,19 @@ judge_tools() {
   fi
   if [ -z "${judge_root:-}" ]; then
     judge_root="$(mktemp -d)"
-    trap 'rm -rf "$judge_root"' EXIT
+    trap 'judge_status=$?; [ -z "${judge_root:-}" ] || rm -rf "$judge_root"; [ "$judge_status" -ne 0 ] || [ "${judge_released:-}" = true ] || judge_status=1; exit "$judge_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a hook that released the copy after its verdict ends 0
   fi
+  judge_released=false
   JUDGE_SCRIPTS="$(mktemp -d "$judge_root/scripts.XXXXXX")"
   { git archive --format=tar -o "$JUDGE_SCRIPTS.tar" "$1:scripts" && tar -x -f "$JUDGE_SCRIPTS.tar" -C "$JUDGE_SCRIPTS"; } || {
     printf 'JUDGE-TOOL: the scripts folder of %s cannot be read from git history (git archive or tar failed, its error is above), so nothing can judge this landing, at %s. Fix: run the same git command again; if it fails again, git fsck --connectivity-only names the missing objects.\n' "$1" "$1" >&2
     exit 1
   }
+}
+
+# Removes the judge copy once its verdict is in; a hook that sourced judge_tools reaches exit 0 only after this.
+judge_release() {
+  [ -z "${judge_root:-}" ] || rm -rf "$judge_root"
+  judge_root=""
+  judge_released=true
 }

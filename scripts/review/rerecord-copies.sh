@@ -33,7 +33,7 @@ copy_ok() {
 }
 
 tmp=""
-trap '[ -z "$tmp" ] || rm -rf "$tmp"' EXIT
+completed=false; trap 'exit_status=$?; [ -z "$tmp" ] || rm -rf "$tmp"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 
 rerecord() {
   local receipt="$1" self="$2" kind owner key value old new
@@ -94,3 +94,4 @@ found=0
 if [ -f "$store/$head.json" ]; then found=1; rerecord "$store/$head.json" 0; fi
 if [ -f "$store/$head.self.json" ]; then found=1; rerecord "$store/$head.self.json" 1; fi
 [ "$found" -eq 1 ] || fail "no receipt of $head in $store"
+completed=true
