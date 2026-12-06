@@ -10,7 +10,6 @@ REPORT_SINCE=573bf71cd80d0986db6f51cf11491f57a2aa21c2
 # only touches docs or tests and is no Docs Bot commit needs no receipt, as the written rule and pre-commit have it.
 # Each landing runs in a subshell with errexit set, so fail and set -e end that landing as a process of its own would,
 # and the loop goes on. The subshell is a plain assignment: inside if, || or && bash ignores errexit in all of it.
-# The first failing landing stops the check; --explain checks every landing.
 cmd_verify_range() {
   local explain=0 range base base_sha landings sha parent second all=0 total=0 failed=0 exempted=0 exempt report
   local since since_known="" err rc
