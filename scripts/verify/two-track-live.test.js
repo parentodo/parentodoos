@@ -1,7 +1,7 @@
 "use strict";
 // The two-track gate is live: a product range keeps its product gate, a harness range takes the harness rows, a mixed
-// range runs both, and a track the base plan cannot name refuses. The harness record carries the landing track, and a
-// harness run never skips the script tests on a lane stamp.
+// range runs both (the product rows of the gate its product paths alone need), and a track the base plan cannot name
+// refuses. The harness record carries the landing track, and a harness run never skips the script tests on a lane stamp.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -76,6 +76,59 @@ test("a MIXED range runs the harness rows first, then the product rows, deduplic
   assert.equal(new Set(plan.steps).size, plan.steps.length, "the plan repeats a row");
   assert.ok(plan.steps.some((row) => /verify-arch\.sh/.test(row)), plan.steps.join("\n"));
   assert.ok(!plan.steps.some((row) => /check-formal-model\.js --gate/.test(row)), "a row the range cannot affect stayed");
+});
+
+// The base fixture: the gate tools plus one test of the given path that names docs/plans/x.md by its basename.
+function readerBase(t, rel) {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "track-live-reader-")), path.basename(rel));
+  t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true }));
+  fs.writeFileSync(file, "// reads x.md\n");
+  return { ...GATE, [rel]: file };
+}
+
+const mixedPlan = (files, base) => {
+  const repo = repoWithLane(files, base);
+  git(repo, "checkout", "-q", "lane");
+  const sha = baseSha(repo);
+  return { sha, plan: planOf(repo, sha, "HEAD") };
+};
+
+const harnessLiteral = (sha) => [
+  "node scripts/verify/two-track-base-check.js " + sha + " HEAD",
+  "PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all",
+  "PARENTODO_HARNESS_GATE=1 scripts/verify/preflight-doctor.sh --script-tests",
+];
+const FULL_PRODUCT = [
+  "scripts/verify/verify-arch.sh",
+  "scripts/verify/run-checks.sh --commit HEAD --except 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans,50-functions-tests",
+  "FSCHED_GRAPH_SHARDS=all ~/.local/bin/buildslot scripts/local-build.sh --gate --phase rules,functions,unit,integration,app --formal-checked-by-gate",
+];
+
+test("a MIXED range whose product side is one doc runs only the harness rows, even when a script test reads the doc", (t) => {
+  const { sha, plan } = mixedPlan(["scripts/verify/example.js", "docs/plans/x.md"], readerBase(t, "scripts/verify/reader.test.js"));
+  assert.equal(plan.track, "MIXED");
+  assert.equal(plan.gate, "harness");
+  assert.deepEqual(plan.accepts, ["harness"]);
+  assert.ok(plan.lines.includes("PRODUCT_GATE=t0"), plan.lines.join("\n"));
+  assert.deepEqual(plan.steps, harnessLiteral(sha));
+});
+
+test("a MIXED range whose doc an app test reads runs the full product rows after the harness rows", (t) => {
+  const { sha, plan } = mixedPlan(["scripts/verify/example.js", "docs/plans/x.md"], readerBase(t, "parentodo-ios/ParentodoTests/ReaderTests.swift"));
+  assert.equal(plan.track, "MIXED");
+  assert.deepEqual(plan.steps, [...harnessLiteral(sha), ...FULL_PRODUCT]);
+});
+
+test("a MIXED range with app source runs the harness rows, then the full product rows", () => {
+  const { sha, plan } = mixedPlan(["scripts/verify/example.js", "parentodo-ios/Parentodo/Sources/App/X.swift"]);
+  assert.equal(plan.track, "MIXED");
+  assert.ok(plan.lines.includes("PRODUCT_GATE=full"), plan.lines.join("\n"));
+  assert.deepEqual(plan.steps, [...harnessLiteral(sha), ...FULL_PRODUCT]);
+});
+
+test("a MIXED plan from a base tool that prints no PRODUCT_GATE keeps the whole range's product rows", (t) => {
+  const { sha, plan } = mixedPlan(["scripts/verify/example.js", "docs/plans/x.md"], { ...GATE, "scripts/verify/risk-tier.js": stubRiskTier(t, "MIXED") });
+  assert.deepEqual(plan.steps, [...harnessLiteral(sha), ...FULL_PRODUCT]);
 });
 
 test("a malformed or unknown TRACK line sets plan.invalid, and merge-gate.js --plan exits 2", (t) => {

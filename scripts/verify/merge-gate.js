@@ -3,8 +3,8 @@
 // landing range: t0, t1 or t2 for docs, free tests and listed scripts, design or full for everything else, and
 // calendar (the full gate plus calendar oracle tier B) for calendar code, its oracle or its fixtures.
 // The base plan's TRACK then picks the gate live: a product range (A) keeps that gate, a harness range (B) runs the
-// harness rows, and a mixed range runs the harness rows plus its product rows. A base before TRACK is A; a TRACK value
-// that is empty or not A, B or MIXED refuses.
+// harness rows, and a mixed range runs the harness rows plus the rows of the gate its product paths alone need. A base
+// before TRACK is A; a TRACK value that is empty or not A, B or MIXED refuses.
 // What the base of the range decides: the tier, the gate kind, which stamps cover it and the rows of a short gate.
 // This file reads scripts/verify/risk-tier.js from the base commit with git and runs that copy; a base without the
 // tool is T3 with the full gate. No other file takes part in that answer, scripts/review/lib/risk-tier.sh included.
@@ -99,7 +99,7 @@ function basePlan(cwd, base, head) {
 function raiseForDocs(cwd, base, head, plan) {
   const docs = changedPaths({ root: cwd, from: base + ".." + head }).filter((file) => /^docs\//.test(file));
   if (!docs.length || plan.gate === "calendar") return;
-  const raised = classify(docs, symlinks(cwd, head), { cwd, tree: head });
+  const raised = classify(docs, symlinks(cwd, head), { cwd, tree: head, allScriptTests: plan.track === "MIXED" });
   const target = { design: "design", full: "full", calendar: "calendar" }[raised.tier];
   if (!target) return;
   // Raise only when the doc's tier outranks the tool's gate, joined as risk-tier.js joins gates: calendar wins; a design
@@ -121,8 +121,8 @@ const harnessRows = (baseSha, changed = []) => {
 };
 
 // The gate each track runs. A is the identity: the tier tool's product gate stands. B runs the harness rows and, when it
-// touches the build orchestration, the unit build. MIXED keeps the product rows it computed and runs the harness rows
-// before them.
+// touches the build orchestration, the unit build. MIXED keeps the product rows it computed (from the gate of its product
+// paths, see planOfUnchecked) and runs the harness rows before them.
 const TRACK_PLANS = {
   A: () => {},
   B: (plan, baseSha, changed) => {
@@ -170,6 +170,7 @@ function planOfUnchecked(cwd, base, head, { manifest = false } = {}) {
       plan.track = value;
       plan.trackLine = true;
     } else if (line.startsWith("GATE=") && KINDS.includes(value)) plan.gate = value;
+    else if (line.startsWith("PRODUCT_GATE=") && KINDS.includes(value)) plan.productGate = value;
     else if (line.startsWith("ACCEPTS=")) plan.accepts = value.split(",").filter((kind) => KINDS.includes(kind));
     else if (line.startsWith("REASON=")) plan.reason = value;
     else if (line === "TOKENS=") plan.empty = true;
@@ -181,6 +182,13 @@ function planOfUnchecked(cwd, base, head, { manifest = false } = {}) {
   if (plan.trackLine && !TRACKS.includes(plan.track)) {
     plan.invalid = invalidTrack(baseSha, plan.track);
     return plan;
+  }
+  // A MIXED range adds the rows of the gate its product paths alone need (PRODUCT_GATE). A short gate adds none: the
+  // harness rows run every check and every script test on the whole tree. A base tool that prints no PRODUCT_GATE
+  // keeps the whole range's gate.
+  if (plan.track === "MIXED" && plan.productGate) {
+    plan.gate = plan.productGate;
+    plan.steps = [];
   }
   if (!SHORT.includes(plan.gate)) plan.steps = GATES[plan.gate] || [];
   plan.empty = plan.empty && plan.tier === "T0";
