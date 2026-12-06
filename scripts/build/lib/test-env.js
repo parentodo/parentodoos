@@ -115,6 +115,9 @@ const SEALED = [
   // The train reads receipts from another checkout (train-manifest.js): a sealed child that inherited the caller's
   // store would read receipts the test did not record.
   "PARENTODO_REVIEW_RECEIPTS_DIR",
+  // A parent review script's git-dir, common-dir, grafts and shallow batch: review-receipt.sh ignores one that is not
+  // its own working directory's repository, and a test child runs in a fixture repository, never the caller's.
+  "PARENTODO_GIT_META",
   "PARENTODO_UI_RUN_TICKET",
   // firebase-tools reads it on every emulator start; a caller's value made the 450 s emulator-start cases see 900.
   "FUNCTIONS_DISCOVERY_TIMEOUT",

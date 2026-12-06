@@ -58,6 +58,19 @@ test("a child handed the batch (PARENTODO_GIT_META) reads no metadata from git",
   assert.equal(counter.calls().filter(isMeta).length, 0, "the parent's metadata is reused, not read again");
 });
 
+test("a linked worktree handed its own batch reads no metadata from git", (t) => {
+  const f = scenario(t, null, { "scripts/review/x.js": "// x\n" });
+  assert.equal(record(f.repo, `${f.base}..${f.head}`).status, 0);
+  const wt = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-linked-wt-"));
+  fs.rmSync(wt, { recursive: true });
+  t.after(() => fs.rmSync(wt, { recursive: true, force: true }));
+  git(f.repo, "worktree", "add", "-q", "--detach", wt, f.head);
+  const counter = countingGit(t);
+  const verified = run(wt, ["verify", "--base", f.base, f.head], counter.env({ PARENTODO_GIT_META: batchOf(wt) }));
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.equal(counter.calls().filter(isMeta).length, 0, "the worktree's own batch is reused, not read again");
+});
+
 test("a batch that hides the grafts file or the shallow file is ignored, so verify still refuses", (t) => {
   for (const [file, reason] of [["info/grafts", /GRAFTS/], ["shallow", /SHALLOW/]]) {
     const f = scenario(t, null, { "scripts/review/x.js": "// x\n" });
