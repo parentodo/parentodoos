@@ -18,6 +18,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { recordStamp } = require("./merge-gate.js");
+const { GATES } = require("./diff-risk.js");
+const { machineIsM4 } = require("../build/lib/m4-simulator.js");
 const impact = require("./lib/impact-manifest.js");
 const quarantine = require("./lib/flaky-quarantine.js");
 const { cleanEnv } = require("../build/lib/clean-env.js");
@@ -73,6 +75,17 @@ function planTrackProblem(plan) {
     return "run-merge-gate: the plan names track " + track + " with the " + plan.gate + " gate, and track B or MIXED runs only the harness gate, at scripts/verify/merge-gate.js:1. Fix: plan the harness gate for this range.";
   }
   return null;
+}
+
+// Off the M4 only the rows of GATES.harness run: the app gate, the unit build row and the product rows of a MIXED plan
+// need the M4's simulator and builds.
+function machineProblem(plan, onM4) {
+  if (onM4) return null;
+  const where = "at scripts/verify/gate-runner.js:1. Fix: run this gate on the M4, or take a plan of the harness rows only.";
+  if (plan.gate !== "harness") return "run-merge-gate: this Mac is not the M4, and the plan names the " + plan.gate + " gate, which only the M4 runs, " + where;
+  const allowed = GATES.harness.map((row) => row.replace("{base}", plan.base));
+  const row = plan.steps.find((step) => !allowed.includes(step));
+  return row === undefined ? null : "run-merge-gate: this Mac is not the M4, and the plan has the row '" + row + "', which only the M4 runs, " + where;
 }
 
 function parsePlan(text) {
@@ -283,6 +296,11 @@ async function main(argv) {
       console.error(trackProblem);
       return 2;
     }
+    const machineRefusal = machineProblem(plan, machineIsM4());
+    if (machineRefusal) {
+      console.error(machineRefusal);
+      return 2;
+    }
     if (plan.track === null) plan.track = "A";
     if (!plan.gate || !plan.base) throw new Error("merge-gate.js --plan printed no GATE or no BASE line, so the gate cannot be sized or recorded");
     checkOrder(plan.steps, plan.after);
@@ -364,6 +382,6 @@ async function main(argv) {
   return 0;
 }
 
-module.exports = { planTrackProblem, parsePlan, headTree, changedForGate, runRows };
+module.exports = { planTrackProblem, machineProblem, parsePlan, headTree, changedForGate, runRows };
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code));
