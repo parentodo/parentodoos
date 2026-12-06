@@ -44,6 +44,7 @@ deps="$root/scripts/verify/functions-test-deps.js"
 # Every "source" comes before the first EXIT trap: /bin/bash 3.2 ends a script whose "source" names a missing file
 # with the status of its EXIT trap, which is 0.
 source "$root/scripts/build/lib/functions-deps.sh"
+[ "$mode" != --staged ] || source "$root/scripts/verify/lib/select.sh"
 # Set by an outer node --test (a script test that commits): with it, the node --test below runs no test and exits 0.
 unset NODE_TEST_CONTEXT
 # One line for the person at the terminal: the runner shows a check's output only when it fails.
@@ -51,13 +52,13 @@ say() { { printf '%s\n' "$1" >&3; } 2>/dev/null || printf '%s\n' "$1" >&2; }
 
 plan=all
 selected=()
+work=""; turn_dir=""; completed=false
+trap 'exit_status=$?; [ -z "$turn_dir" ] || functions_install_turn_end "$turn_dir"; [ -z "$work" ] || rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 if [ "$mode" = "--staged" ]; then
-  source "$root/scripts/verify/lib/select.sh"
   # Every staged path, deletions included: a deleted module changes the tests that load it. Through a file, because a
   # shell variable cannot hold the NUL separators and a git failure must stop the check.
   PARENTODO_CHECK_ROOT="$root" select_staged FUNCTIONS
   work="$(mktemp -d)"
-  completed=false; trap 'exit_status=$?; rm -rf "$work"; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
   printf '%s\0' "${SELECTED[@]}" > "$work/changed"
 fi
 if [ "$mode" != --warm ] && ! command -v node >/dev/null 2>&1; then
@@ -94,6 +95,7 @@ if [ -f "$lock" ]; then
   # One hash per file, so no shift of bytes between the two files gives two trees one key.
   key="$({ shasum -a 256 <"$root/functions/package.json"; shasum -a 256 <"$lock"; } | shasum -a 256 | cut -c1-16)"
   cache="$("$root/scripts/build/build-paths.sh" derived-data-root)/functions-node-modules/$key"
+  turn_dir="$cache.lock"
 fi
 # A link counts only when it points at this package-lock.json's cached install. A link made for an older lock kept
 # the old dependencies after a lock change, and the gate passed on them (review of 7bb837d3). A real folder counts
