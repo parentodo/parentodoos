@@ -48,7 +48,8 @@ const { fixture, startJob, startOldJob, optiRun, until, hasSleepPid, sleepPid } 
   startJob(sleeper, "sleep-0a0b0c", "sleep");
   await until(() => hasSleepPid(straggler) && hasSleepPid(sleeper) && fs.existsSync(old.jobLog("oldlive-0a0b0c")), 300_000, "every job started");
   optiRun(sleeper, ["--wait", "sleep-0a0b0c"]);
-  await until(() => fs.existsSync(sleeper.jobLog("sleep-0a0b0c")) && fs.readFileSync(sleeper.opti + "/hc-argv", "utf8").includes("exec "), 300_000, "--wait polled once");
+  const argv = sleeper.opti + "/hc-argv";
+  await until(() => fs.existsSync(argv) && fs.readFileSync(argv, "utf8").includes("exec "), 300_000, "--wait polled once");
   console.log(JSON.stringify({ roots: [straggler.root, old.root, sleeper.root], pids: [sleepPid(straggler), sleepPid(sleeper)] }));
   setInterval(() => {}, 1 << 30);
 })();
@@ -62,9 +63,9 @@ it("fixture processes and folders are gone within 30 s after the test runner is 
     const runner = spawn(process.execPath, ["-e", RUNNER], { env: { ...process.env, TMPDIR: tmp }, stdio: ["ignore", "pipe", "inherit"] });
     let out = "";
     runner.stdout.on("data", (d) => { out += d; });
-    const died = new Promise((_, reject) => runner.on("exit", (code, signal) => reject(new Error(`the runner exited early: ${code ?? signal}`))));
-    died.catch(() => {});
-    await Promise.race([until(() => out.includes("\n"), 300_000, "the runner started its jobs"), died]);
+    const exited = () => runner.exitCode !== null || runner.signalCode !== null;
+    await until(() => out.includes("\n") || exited(), 300_000, "the runner started its jobs");
+    assert.equal(exited(), false, `the runner exited early: ${runner.exitCode ?? runner.signalCode}`);
     left = JSON.parse(out);
     groups = groupsStartedBy(runner.pid);
     assert.equal(holding(left.roots).length > 0, true, "fixture: processes run under the fixture roots");
