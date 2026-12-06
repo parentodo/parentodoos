@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-const { fixture, lane, startTrain, approve, run, git, cardOf } = require("./train.fixture.js");
+const { fixture, lane, startTrain, approve, run, git, commit, cardOf } = require("./train.fixture.js");
 
 // #200: a train is a batch. App and harness lanes ride one train, and the gate the train runs follows the tracks its
 // range touches: the app gate for track A, the harness gate for B, both for MIXED.
@@ -118,3 +118,34 @@ test("#200: a stamp covers a gate by the tier tool's COVERS, and the mixed harne
   assert.equal(covers({ track: "B", required: ["harness"] }, [full]), false);
   assert.equal(covers({ track: "A", required: ["full"] }, [harness]), false);
 });
+
+// Review round 1: a base tier tool that gives no plan, or a track merge-gate.js refuses, let any stamp gate the train.
+const NO_PLAN = [
+  ["the base tier tool exits 1", (f) => commit(f.repo, "scripts/verify/risk-tier.js", "process.exit(1);\n", "chore: broken tier tool")],
+  ["the base has no tier tool", (f) => {
+    git(f.repo, "rm", "-q", "scripts/verify/risk-tier.js");
+    git(f.repo, "commit", "-q", "-m", "chore: drop tier tool");
+  }],
+  ["the base tier tool names an unknown track", (f) => commit(f.repo, "scripts/verify/risk-tier.js", 'console.log("TIER=T0\\nTOKENS=docs\\nTRACK=Q\\nGATE=t0\\nACCEPTS=t0,full\\nRECEIPT=independent\\nREASON=probe");\n', "chore: odd tier tool")],
+];
+for (const [name, breakBase] of NO_PLAN) {
+  test("#200: no stamp gates a train when " + name, (t) => {
+    const f = fixture(t);
+    breakBase(f);
+    git(f.repo, "push", "-q", "origin", "dev/build");
+    const tool = lane(f, "tool", "scripts/tool.sh", "#!/bin/sh\n", { message: "chore: tool" });
+    const wt = startTrain(f);
+    assert.equal(f.train(wt, "add", tool.ref, "--issue", "42").status, 0);
+    const gate = f.train(wt, "gate");
+    assert.equal(gate.status, 1, gate.stderr);
+    const manifest = manifestOf(f, wt);
+    assert.deepEqual(manifest.gate.stamps, ["refs/gates/full/" + manifest.head.tree]);
+    assert.equal(manifest.gate.required, null);
+    assert.equal(manifest.state, "collecting");
+    approve(f.repo, manifest.base.sha, manifest.head.sha);
+    assert.match(cardOf(f, wt).stdout, new RegExp("^Gate: full fail stamp=refs/gates/full/" + manifest.head.tree + "$", "m"));
+    assert.equal(f.train(wt, "review", "--kind", "interrogate").status, 3);
+    assert.equal(f.train(wt, "land").status, 3);
+    assert.equal(git(wt, "ls-remote", "origin", "refs/heads/integ/train-T1"), "");
+  });
+}
