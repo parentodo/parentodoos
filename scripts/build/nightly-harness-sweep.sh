@@ -37,7 +37,14 @@ if [ -e "$WORKTREE" ]; then
   git -C "$REPO_DIR" worktree remove --force "$WORKTREE"
 fi
 git -C "$REPO_DIR" worktree add --quiet --detach "$WORKTREE" "$SHA"
-completed=false; trap 'exit_status=$?; git -C "$REPO_DIR" worktree remove --force "$WORKTREE" || exit_status=1; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
+# run-checks.sh keeps a snapshot worktree in the worktree's git dir; removing only the outer one leaves git a stale entry.
+remove_worktree() {
+  local snapshot
+  snapshot="$(git -C "$WORKTREE" rev-parse --absolute-git-dir)/parentodo-check-snapshot"
+  [ ! -e "$snapshot" ] || git -C "$REPO_DIR" worktree remove --force "$snapshot"
+  git -C "$REPO_DIR" worktree remove --force "$WORKTREE"
+}
+completed=false; trap 'exit_status=$?; remove_worktree || exit_status=1; [ "$exit_status" -ne 0 ] || [ "$completed" = true ] || exit_status=1; exit "$exit_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a run that set completed=true ends 0
 say "Testing $BRANCH ($SHA) in $WORKTREE"
 
 failed=0
