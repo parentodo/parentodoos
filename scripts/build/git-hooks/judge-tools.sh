@@ -19,7 +19,6 @@ judge_tools() {
     judge_root="$(mktemp -d)"
     trap 'judge_status=$?; [ -z "${judge_root:-}" ] || rm -rf "$judge_root"; [ "$judge_status" -ne 0 ] || [ "${judge_hook_done:-}" = true ] || judge_status=1; exit "$judge_status"' EXIT  # #139: bash 3.2 enters this trap with $? = 0 after a set -u death, so only a hook that ran judge_done ends 0
   fi
-  judge_hook_done=false
   JUDGE_SCRIPTS="$(mktemp -d "$judge_root/scripts.XXXXXX")"
   { git archive --format=tar -o "$JUDGE_SCRIPTS.tar" "$1:scripts" && tar -x -f "$JUDGE_SCRIPTS.tar" -C "$JUDGE_SCRIPTS"; } || {
     printf 'JUDGE-TOOL: the scripts folder of %s cannot be read from git history (git archive or tar failed, its error is above), so nothing can judge this landing, at %s. Fix: run the same git command again; if it fails again, git fsck --connectivity-only names the missing objects.\n' "$1" "$1" >&2
@@ -27,11 +26,10 @@ judge_tools() {
   }
 }
 
-# Removes the judge copy once its verdict is in; a hook that sourced judge_tools reaches exit 0 only after this.
+# Removes the judge copy once its verdict is in. pre-push judges one ref at a time and runs its checks after the last.
 judge_release() {
   [ -z "${judge_root:-}" ] || rm -rf "$judge_root"
   judge_root=""
-  judge_hook_done=true
 }
 
 # The last step of a hook that sourced this file: until it runs, the EXIT trap turns a 0 status into 1, so a death
