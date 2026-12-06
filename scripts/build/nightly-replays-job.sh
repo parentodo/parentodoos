@@ -127,6 +127,15 @@ SHA="$(git -C "$REPO_DIR" rev-parse --verify --quiet "$BRANCH^{commit}")" || {
 
 mkdir -p "$OUT_DIR"
 what="" first_red_log=""
+# gate_stop <id> <during|before>: a gate runs, so no further suite runs. A night that already has a red suite stays FAIL.
+gate_stop() {
+  if [ -n "$first_red_log" ]; then
+    record FAIL "$what, $1 stopped by a gate" "$first_red_log"
+    completed=true; exit 1
+  fi
+  record SKIPPED "gate started, so the nightly run was stopped $2 $1" "$OUT_DIR"
+  completed=true; exit 0
+}
 for i in "${!ids[@]}"; do
   id="${ids[$i]}" log="$OUT_DIR/${ids[$i]}.log"
   suite_started=$(date +%s)
@@ -148,8 +157,7 @@ for i in "${!ids[@]}"; do
       for g in $groups; do kill -KILL -- "-$g" 2>/dev/null || true; done
       wait "$pid" 2>/dev/null || true
       pid=""
-      record SKIPPED "gate started, so the nightly run was stopped during $id" "$OUT_DIR"
-      completed=true; exit 0
+      gate_stop "$id" during
     fi
   done
   rc=0
