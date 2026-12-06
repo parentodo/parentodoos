@@ -51,6 +51,13 @@ test("a scripts/tools file that a git hook or a settings hook command reaches fa
       ".claude/settings.json": settings('"$CLAUDE_PROJECT_DIR"/.claude/hooks/guard.sh'),
       ".claude/hooks/guard.sh": "#!/bin/bash\npython3 scripts/tools/peek.py>/dev/null\n",
     }, unlisted(".claude/settings.json", "scripts/tools/peek.py", ".claude/hooks/guard.sh")],
+    ["a settings hook command quotes the whole path", { ".claude/settings.json": settings('node "$CLAUDE_PROJECT_DIR/scripts/tools/peek.js"') }, unlisted(".claude/settings.json", "scripts/tools/peek.js", ".claude/settings.json:1")],
+    ["a settings statusLine command runs it", { ".claude/settings.json": JSON.stringify({ statusLine: { type: "command", command: "node scripts/tools/peek.js" } }) }, unlisted(".claude/settings.json", "scripts/tools/peek.js", ".claude/settings.json:1")],
+    ["a hook uses ${0%/*} in the path itself", { "scripts/build/git-hooks/commit-msg": '#!/bin/bash -p\nnode "${0%/*}/../../tools/peek.js"\n' }, unlisted("scripts/build/git-hooks/commit-msg", "scripts/tools/peek.js", "scripts/build/git-hooks/commit-msg:2")],
+    ["a hook folder set from dirname -- \"$0\" without outer quotes", {
+      "scripts/build/git-hooks/pre-push": '#!/bin/bash -p\nhere=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nnode "$here/../../tools/peek.js"\n',
+    }, unlisted("scripts/build/git-hooks/pre-push", "scripts/tools/peek.js", "scripts/build/git-hooks/pre-push:3")],
+    ["the shell parser refuses a hook", { [HOOK]: "#!/bin/bash -p\npython3 scripts/tools/peek.py\nif\n" }, HOOK + ": " + HOOK + ":1"],
   ];
   const missed = cases.filter(([, edits, expected]) => !pinProblems(pinRepo(t, edits)).some((p) => p.startsWith(expected))).map(([name]) => name);
   assert.deepEqual(missed, []);
@@ -60,6 +67,8 @@ test("a JUDGED entry of a hook must name a site that names a file it matches", (
   const repo = pinRepo(t, { [HOOK]: "#!/bin/bash -p\nnode scripts/tools/peek.js\n" });
   const judged = (via) => ({ judged: { [HOOK]: [{ re: /^scripts\/tools\//, why: "the probe", via: [via] }] } });
   assert.deepEqual(pinProblems(repo, judged(HOOK + ":2")), []);
+  const data = pinRepo(t, { [HOOK]: "#!/bin/bash -p\nnode scripts/verify/gate.js\npython3 scripts/tools/peek.py\n", "scripts/verify/gate.js": 'const TOOLS = "scripts/tools/";\n' });
+  assert.ok(pinProblems(data, judged("scripts/verify/gate.js#text")).some((p) => p.startsWith(unlisted(HOOK, "scripts/tools/peek.py", HOOK))), "an entry for another file's text covers a name in the hook's own text");
   assert.deepEqual(pinProblems(repo, judged(HOOK + ":9")), [
     unlisted(HOOK, "scripts/tools/peek.js", HOOK + ":2") + ". Fix: add it to HARNESS in scripts/verify/lib/changed-paths.js, to the runner list of the push-range check it changes, or a JUDGED entry with the reason when the naming site does not run it",
     HOOK + ": the JUDGED entry /^scripts\\/tools\\// names via " + HOOK + ":9, which names no file it matches in this walk",
