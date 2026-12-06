@@ -13,9 +13,11 @@ const { git, here, GATE, stamp, repoWithLane, put } = require("./lib/merge-gate-
 
 // The gate keeps its own ACCEPTS table so land-ff and raiseForDocs need no copy of the tier tool. Pin it to the tool's
 // COVERS so the two cannot drift: an edit to one alone must go red here.
+// t2 was a kind no path could reach; while #202 deletes it from both tables, one may still hold it.
 test("the gate's ACCEPTS table matches risk-tier.js COVERS for every kind", () => {
-  assert.deepEqual(Object.keys(ACCEPTS).filter((kind) => kind !== "harness").sort(), Object.keys(tool.COVERS).sort());
-  for (const kind of Object.keys(tool.COVERS)) assert.deepEqual(ACCEPTS[kind], tool.accepts(kind), kind);
+  const noT2 = (kinds) => kinds.filter((kind) => kind !== "t2");
+  assert.deepEqual(noT2(Object.keys(ACCEPTS).filter((kind) => kind !== "harness")).sort(), noT2(Object.keys(tool.COVERS)).sort());
+  for (const kind of noT2(Object.keys(tool.COVERS))) assert.deepEqual(noT2(ACCEPTS[kind]), noT2(tool.accepts(kind)), kind);
   assert.deepEqual(ACCEPTS.harness, ["harness"]);
 });
 
