@@ -57,7 +57,6 @@ anc_from_pivot() {
   if [ -n "${!v-}${!w-}" ]; then ANC_RC=1; return 0; fi
   v="ANQ_$1" w="ANQ_$2"
   if [ -n "${!v-}" ]; then
-    [ "$a" != "$b" ] || { ANC_RC=0; return 0; }
     v="ANP_$b"
     if [ "${!v-}" = 1 ]; then v="ANA_${b}_$a"; ANC_RC=1; [ -z "${!v-}" ] || ANC_RC=0; return 0; fi
   fi
