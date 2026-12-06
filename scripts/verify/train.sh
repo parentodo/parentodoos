@@ -152,7 +152,7 @@ cmd_add() {
   head="$(git rev-parse --verify --quiet "$rev^{commit}")" || { echo "train: cannot resolve $rev to a commit." >&2; exit 2; }
   d0="$(node "$manifest_js" --base)"
   local paths
-  paths="$(node scripts/verify/lib/changed-paths.js --from "$d0" --to "$head")"
+  paths="$(node scripts/verify/lib/changed-paths.js --from "$(git merge-base "$d0" "$head")" --to "$head")"
   touched="$(printf '%s\n' "$paths" | grep -E '^(scripts/|\.githooks/|functions/tools/)')" || touched=""
   if [ -n "$touched" ]; then
     echo "train: lane #$issue changes the gate row ($(printf '%s' "$touched" | tr '\n' ' ')), so it cannot ride the train as a lane. Fix: gate and review it as its own train." >&2
