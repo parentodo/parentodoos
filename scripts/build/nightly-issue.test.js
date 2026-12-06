@@ -143,6 +143,8 @@ const FAKE = {
   keyBody: Buffer.from("not a key, a fixture of nightly-issue.test.js").toString("base64"),
   keyTail: Buffer.from("the rest of a key cut off by the end of the line").toString("base64"),
   keyCr: Buffer.from("a key body between carriage returns").toString("base64"),
+  beforePath: Buffer.from("a secret that a file path follows").toString("hex"),
+  beforeExt: Buffer.from("a secret that an extension follows").toString("hex"),
   bearer: "Bearer " + "abc123.def456-ghi789",
   hex: "0123456789abcdef0123456789abcdef0123456789abcdef",
   base64: "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoxMjM0NTY3ODkw",
@@ -162,6 +164,8 @@ test("the body of a public issue holds no token shape, absolute path or host nam
     `✖ cut ${FAKE.key} ${FAKE.keyTail}`,
     `✖ cr ${FAKE.key}\r${FAKE.keyCr}\r-----END RSA PRIVATE KEY----- tail`,
     `✖ header Authorization: ${FAKE.bearer}`,
+    `✖ url=${FAKE.beforePath}/x.js`,
+    `✖ cache token=${FAKE.beforeExt}.json`,
     `✖ env SECRET=${FAKE.hex} and token ${FAKE.base64}`,
     `✖ ${host} failed in /Users/jpark/parentodoos/scripts/x.js and /Volumes/Build/Work/y.log and /private/var/folders/a/T/z and /tmp/q and /opt/homebrew/bin/node and /home/ci/w`,
     "[nightly-harness-sweep] 03:40:12 run-checks.sh --all: FAIL (exit 1, 5s)",
@@ -176,6 +180,8 @@ test("the body of a public issue holds no token shape, absolute path or host nam
   assert.ok(body.includes('✖ service account "private_key": "<redacted>\\n", "client_email": "x"'), body);
   assert.ok(body.includes("✖ cut <redacted>\n"), body);
   assert.ok(body.includes("✖ cr <redacted> tail\n"), body);
+  assert.ok(body.includes("✖ url=<redacted>.js\n"), body);
+  assert.ok(body.includes("✖ cache token=<redacted>.json\n"), body);
   assert.ok(body.includes("✖ <host> failed in <path> and <path> and <path> and <path> and <path> and <path>"), body);
 });
 
