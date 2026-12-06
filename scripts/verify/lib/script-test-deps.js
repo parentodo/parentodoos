@@ -131,7 +131,6 @@ function fullSet(tests, why, unselectable = tests.length) {
 // unselectable counts the selected tests any change would have selected too, so it is a subset of selected: selected
 // plus skipped is the total, and unselectable is not added again.
 const counts = (selected, unselectable, skipped) => "selected=" + selected + " unselectable=" + unselectable + " skipped=" + skipped;
-// A test any change selects: its entry is "*" (its reads cannot be traced) or it has no entry.
 const alwaysSelected = (tests, entries) => tests.filter((test) => { const paths = entries.get(test); return !paths || paths.has("*"); }).length;
 
 // Pure. { kind, tests, reason }. changed are repo paths; tests are the test files on disk.

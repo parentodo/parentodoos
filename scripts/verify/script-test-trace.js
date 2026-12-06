@@ -55,7 +55,6 @@
     return parts.join("/");
   }
 
-  // The real path of file, resolving its nearest existing ancestor when it does not exist yet.
   function realSpec(file) {
     let at = path.resolve(file);
     let rest = "";
@@ -83,7 +82,6 @@
     const options = optionsOf(args);
     return path.resolve(options && typeof options.cwd === "string" ? options.cwd : process.cwd());
   };
-  // The strings of a command line: the command, each string argument, and each string of an array argument.
   function commandStrings(command, args) {
     const out = [String(command)];
     for (const one of args) {
@@ -107,7 +105,6 @@
     return env;
   }
   const envNamesRepo = (env) => Object.values(env).some((value) => typeof value === "string" && value.includes(root));
-  // True when the text names the repo or a path under it, as an absolute path or relative to cwd.
   function mentionsRepo(text, cwd) {
     const value = String(text);
     if (value.includes(root)) return true;
@@ -313,8 +310,6 @@
         const env = childEnvironment(optionsOf(rest), cwd);
         if (!containment(command, rest)) {
           emit("blind", shell ? "sh -c (" + name + ")" : base);
-          // A command that runs inside the repo, one whose environment names it, or one handed a file that names it
-          // cannot be bounded by a declaration: its reads are not enumerable.
           if (strictlyInside(cwd) || envNamesRepo(env) || fileReadsRepo(rest, cwd)) emit("blindopen", "reads cannot be enumerated");
           for (const one of blindReads(command, rest, env)) emit("blindread", one);
         }

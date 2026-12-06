@@ -296,8 +296,6 @@ test("--run --gate --every runs every test and writes a full closure", (t) => {
   assert.equal(fs.existsSync(path.join(gitDir(root), STAMP)), false);
 });
 
-// A child that runs outside the repo and names no repo path cannot read it, so it leaves its test selectable. A child
-// that names a repo path, or a test that declares inputs for a child, is the evidence that decides the entry.
 const SPAWN = 'const { spawnSync } = require("node:child_process");\nconst test = require("node:test");\n';
 
 function outsideDir(t) {
