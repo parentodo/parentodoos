@@ -110,6 +110,11 @@ test("the fixture copies a lib module planted in the check's require list, and r
   assert.throws(() => copyWithRequires(path.join(src, "outside.js"), path.join(dir, "outside"), src), /leaves/);
 });
 
+test("a full gate on a Mac the base does not name as the M4 is refused before any row, with no stamp", (t) => {
+  const l = lane(t, ["touch ../ran"], {}, { m4: false }), r = gate(l);
+  assert.deepEqual([r.status, /this Mac is not the M4, and the plan names the full gate/.test(r.stderr), fs.existsSync(path.join(l.dir, "ran")), stamp(l.repo)], [2, true, false, ""], r.stdout + r.stderr);
+});
+
 test("a failing row writes no stamp and names the row and its log", (t) => {
   const l = lane(t, ["echo fine", "echo nope; exit 4"]);
   const r = gate(l);
