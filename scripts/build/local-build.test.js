@@ -1780,6 +1780,19 @@ const hasChild = (pid) => {
   try { execFileSync("pgrep", ["-P", String(pid)], { stdio: "ignore" }); return true; } catch { return false; }
 };
 
+// A TERMed process leaves the table only after it exits and its parent reaps it; an orphan waits for launchd, which
+// under the full suite's load took longer than the run's exit (#186). Polls ps for up to waitMs and returns the ps line
+// of the process while it still runs, or "" once it is gone or a zombie.
+async function stillRunning(pid, waitMs = 120000) {
+  const row = () => {
+    try { return execFileSync("/bin/ps", ["-o", "pid=,ppid=,stat=,command=", "-p", String(pid)], { encoding: "utf8" }).trim(); } catch { return ""; }
+  };
+  const running = (line) => line !== "" && !/^\d+\s+\d+\s+Z/.test(line);
+  let line = row();
+  for (const end = Date.now() + waitMs; running(line) && Date.now() < end; line = row()) await new Promise((r) => setTimeout(r, 100));
+  return running(line) ? line : "";
+}
+
 async function settledLeftovers(fixture) {
   for (let i = 0; i < 300 && leftovers(fixture) !== ""; i++) await new Promise((r) => setTimeout(r, 100));
   return leftovers(fixture);
@@ -1919,7 +1932,8 @@ test("a TERM while the emulators start stops the emulator suite the run spawned"
   assert.notEqual(result.status, 0, result.stdout + result.stderr);
   assert.equal(fs.existsSync(emulatorLog) ? fs.readFileSync(emulatorLog, "utf8") : "", "running\n", "the exit cleanup stopped the starting emulator suite");
   const pid = Number(fs.readFileSync(pidFile, "utf8").trim());
-  assert.throws(() => process.kill(pid, 0), "the emulator suite outlived the TERM");
+  const left = await stillRunning(pid);
+  assert.equal(left, "", `the emulator suite outlived the TERM; still running (pid ppid stat command): ${left}`);
 });
 
 test("a TERM in the real emulator-lib readiness wait stops the firebase it spawned", async (t) => {
@@ -1980,11 +1994,8 @@ test("a TERM in the real emulator-lib readiness wait stops the firebase it spawn
   const output = result.stdout + result.stderr;
   assert.notEqual(result.status, 0, output);
   assert.doesNotMatch(output, /Emulators ready|died before it was ready|start is stalled|Failed to start Firebase emulators/, "the TERM landed in the readiness wait");
-  let alive = true;
-  for (let waited = 0; alive && waited < 5000; waited += 50) {
-    try { process.kill(firebasePid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; }
-  }
-  assert.equal(alive, false, `the firebase the run spawned outlived the TERM:\n${output}`);
+  const left = await stillRunning(firebasePid);
+  assert.equal(left, "", `the firebase the run spawned outlived the TERM; still running (pid ppid stat command): ${left}\n${output}`);
   assert.match(output, /Stopping Firebase emulators/);
   assert.doesNotMatch(output, /Refusing to signal|Skipping emulator cleanup/);
 });
