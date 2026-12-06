@@ -21,8 +21,13 @@ const LANE_COPIES = {
   "scripts/build/lib/clean-env.js": path.join(__dirname, "../build/lib/clean-env.js"),
   "scripts/build/lib/clean-env.sh": path.join(__dirname, "../build/lib/clean-env.sh"),
   "scripts/build/lib/clean-env.allow": path.join(__dirname, "../build/lib/clean-env.allow"),
+  "scripts/build/lib/m4-simulator.js": path.join(__dirname, "../build/lib/m4-simulator.js"),
+  "scripts/build/lib/m4-simulator.sh": path.join(__dirname, "../build/lib/m4-simulator.sh"),
   ...Object.fromEntries(LANE_BUILD_FILES.map((file) => ["scripts/build/" + file, path.join(__dirname, "../build", file)])),
 };
+
+// The fixture gate plans full and design gates, which only the M4 runs; naming this Mac as the M4 lets them run anywhere.
+const thisMac = () => spawnSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" }).stdout.trim();
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -73,6 +78,8 @@ function lane(t, rows, after = {}, { functions, baseTool, extra = {} } = {}) {
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
   fs.mkdirSync(path.join(repo, "scripts/build/lib"), { recursive: true });
   for (const f of ["clean-env.js", "clean-env.sh"]) fs.copyFileSync(path.join(__dirname, "../build/lib", f), path.join(repo, "scripts/build/lib", f));
+  fs.copyFileSync(path.join(__dirname, "../build/lib/m4-simulator.js"), path.join(repo, "scripts/build/lib/m4-simulator.js"));
+  fs.writeFileSync(path.join(repo, "scripts/build/lib/m4-simulator.sh"), fs.readFileSync(path.join(__dirname, "../build/lib/m4-simulator.sh"), "utf8").replace(/^M4_LOCAL_HOSTNAME=\S+$/m, "M4_LOCAL_HOSTNAME=" + thisMac()));
   fs.writeFileSync(path.join(repo, "scripts/build/lib/clean-env.allow"), withFakeToolsFirstOnPath(fs.readFileSync(path.join(__dirname, "../build/lib/clean-env.allow"), "utf8"), bin));
   for (const f of LANE_BUILD_FILES) {
     fs.mkdirSync(path.dirname(path.join(repo, "scripts/build", f)), { recursive: true });
