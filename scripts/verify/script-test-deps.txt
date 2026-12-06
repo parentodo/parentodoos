@@ -2521,6 +2521,7 @@ scripts/build/push-std.test.js	scripts/verify/tests-checks-wiring.test.js
 scripts/build/push-std.test.js	scripts/verify/track-split.test.js
 scripts/build/push-std.test.js	scripts/verify/track.test.js
 scripts/build/push-std.test.js	scripts/verify/train-git-budget.test.js
+scripts/build/push-std.test.js	scripts/verify/train-tracks.test.js
 scripts/build/push-std.test.js	scripts/verify/train-trust.test.js
 scripts/build/push-std.test.js	scripts/verify/train.fixture.js
 scripts/build/push-std.test.js	scripts/verify/train.test.js
@@ -4278,6 +4279,7 @@ scripts/verify/check-lock-hermeticity.test.js	scripts/verify/tests-checks-wiring
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/track-split.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/track.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/train-git-budget.test.js
+scripts/verify/check-lock-hermeticity.test.js	scripts/verify/train-tracks.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/train-trust.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/train.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/verify/two-track-gate.test.js
@@ -8306,6 +8308,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/verify/tests-checks-wiring.t
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/track-split.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/track.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/train-git-budget.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/train-tracks.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/train-trust.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/train.fixture.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/train.sh
@@ -9232,6 +9235,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/verify/tests-checks-wiring.tes
 scripts/verify/check-test-hygiene.test.js	scripts/verify/track-split.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/track.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/train-git-budget.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/train-tracks.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/train-trust.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/train.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/two-track-gate.test.js
@@ -9987,6 +9991,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/verify/tests-checks-wiring.tes
 scripts/verify/check-test-no-skip.test.js	scripts/verify/track-split.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/track.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/train-git-budget.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/train-tracks.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/train-trust.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/train.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/two-track-gate.test.js
@@ -11170,6 +11175,7 @@ scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/tests-check
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/track-split.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/track.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/train-git-budget.test.js
+scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/train-tracks.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/train-trust.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/train.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/verify/two-track-gate.test.js
@@ -11479,6 +11485,7 @@ scripts/verify/preflight-doctor-digest.test.js	scripts/verify/tests-checks-wirin
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/track-split.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/track.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/train-git-budget.test.js
+scripts/verify/preflight-doctor-digest.test.js	scripts/verify/train-tracks.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/train-trust.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/train.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/verify/two-track-gate.test.js
@@ -11827,6 +11834,7 @@ scripts/verify/risk-tier.test.js	scripts/verify/tests-checks-wiring.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/track-split.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/track.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/train-git-budget.test.js
+scripts/verify/risk-tier.test.js	scripts/verify/train-tracks.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/train-trust.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/train.test.js
 scripts/verify/risk-tier.test.js	scripts/verify/two-track-gate.test.js
