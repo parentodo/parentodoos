@@ -15,6 +15,7 @@ const PROGRAM_FIRST = new Set(["grep", "awk", "sed"]);
 // The only variable file operands allowed, each with the guard that makes it safe.
 const ALLOWED = [
   { file: "scripts/review/lib/covering-candidates.sh", word: '"$@"', why: "awk needs FILENAME; covering_candidates returns 1 for any operand that is not an absolute path before awk runs" },
+  { file: "scripts/review/lib/receipt-field.sh", word: '"${files[@]}"', why: "awk needs FILENAME; receipt_index puts ./ before every path that is not absolute, so none starts with = or -" },
   { file: "scripts/review/lib/merge-shape.sh", word: '"$@"', why: "awk needs FILENAME; marker_lookalike is called only with mktemp paths, and mktemp names never start with = or -" },
   { file: "scripts/review/lib/merge-shape.sh", word: '"$f_merged"', why: "f_merged is a mktemp path, which never starts with = or -" },
   { file: "scripts/review/lib/merge-shape.sh", word: '"$f_res"', why: "f_res is a mktemp path, which never starts with = or -" },
