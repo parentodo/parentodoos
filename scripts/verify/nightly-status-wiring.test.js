@@ -21,8 +21,8 @@ function latest(t) {
 test("run-checks.sh prints NIGHTLY-RED before it looks for checks", (t) => {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nightly-runchecks-")));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
-  fs.mkdirSync(path.join(repo, "scripts", "verify"), { recursive: true });
-  for (const f of ["run-checks.sh", "nightly-status.sh"]) fs.copyFileSync(path.join(VERIFY, f), path.join(repo, "scripts", "verify", f));
+  fs.mkdirSync(path.join(repo, "scripts", "verify", "lib"), { recursive: true });
+  for (const f of ["run-checks.sh", "nightly-status.sh", "lib/run-check.sh"]) fs.copyFileSync(path.join(VERIFY, f), path.join(repo, "scripts", "verify", f));
   execFileSync("git", ["init", "-q", repo]);
   const r = spawnSync("bash", [path.join(repo, "scripts", "verify", "run-checks.sh"), "--all"], {
     cwd: repo, encoding: "utf8", env: sealedEnv({ PARENTODO_NIGHTLY_LATEST_DIR: latest(t) }),

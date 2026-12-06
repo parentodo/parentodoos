@@ -2474,8 +2474,7 @@ scripts/review/review-receipt-git-config.test.js	scripts/verify/check-pinned-tes
 scripts/review/review-receipt-git-config.test.js	scripts/verify/risk-tier.fixture.js
 scripts/review/review-receipt-git-config.test.js	scripts/verify/risk-tier.js
 scripts/review/review-receipt-history.test.js	*
-scripts/review/review-receipt-history.test.js	scripts/build/git-hooks/post-merge
-scripts/review/review-receipt-history.test.js	scripts/build/git-hooks/pre-push
+scripts/review/review-receipt-history.test.js	scripts/build/git-hooks/
 scripts/review/review-receipt-history.test.js	scripts/build/lib/check-inputs.sh
 scripts/review/review-receipt-history.test.js	scripts/build/lib/clean-env.allow
 scripts/review/review-receipt-history.test.js	scripts/build/lib/clean-env.sh
@@ -2541,8 +2540,7 @@ scripts/review/review-receipt-merge-only.test.js	scripts/review/review-receipt.f
 scripts/review/review-receipt-merge-only.test.js	scripts/verify/risk-tier.fixture.js
 scripts/review/review-receipt-merge-only.test.js	scripts/verify/risk-tier.js
 scripts/review/review-receipt-merge.test.js	*
-scripts/review/review-receipt-merge.test.js	scripts/build/git-hooks/post-merge
-scripts/review/review-receipt-merge.test.js	scripts/build/git-hooks/pre-push
+scripts/review/review-receipt-merge.test.js	scripts/build/git-hooks/
 scripts/review/review-receipt-merge.test.js	scripts/build/lib/check-inputs.sh
 scripts/review/review-receipt-merge.test.js	scripts/build/lib/clean-env.allow
 scripts/review/review-receipt-merge.test.js	scripts/build/lib/clean-env.sh
@@ -10330,9 +10328,7 @@ scripts/verify/merge-gate-track.test.js	scripts/verify/merge-gate-track.test.js
 scripts/verify/merge-gate-track.test.js	scripts/verify/merge-gate.js
 scripts/verify/merge-gate-track.test.js	scripts/verify/risk-tier.js
 scripts/verify/merge-gate.test.js	*
-scripts/verify/merge-gate.test.js	scripts/build/git-hooks/branch-policy.sh
-scripts/verify/merge-gate.test.js	scripts/build/git-hooks/pre-merge-commit
-scripts/verify/merge-gate.test.js	scripts/build/git-hooks/pre-push
+scripts/verify/merge-gate.test.js	scripts/build/git-hooks/
 scripts/verify/merge-gate.test.js	scripts/build/lib/check-inputs.sh
 scripts/verify/merge-gate.test.js	scripts/build/lib/clean-env.allow
 scripts/verify/merge-gate.test.js	scripts/build/lib/clean-env.sh
@@ -10382,6 +10378,7 @@ scripts/verify/nightly-status-wiring.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/nightly-status-wiring.test.js	scripts/verify/lib/flaky-quarantine.js
 scripts/verify/nightly-status-wiring.test.js	scripts/verify/lib/gate-stamp.js
 scripts/verify/nightly-status-wiring.test.js	scripts/verify/lib/impact-manifest.js
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/lib/run-check.sh
 scripts/verify/nightly-status-wiring.test.js	scripts/verify/lib/tree-bytes.js
 scripts/verify/nightly-status-wiring.test.js	scripts/verify/merge-gate.js
 scripts/verify/nightly-status-wiring.test.js	scripts/verify/nightly-status-wiring.test.js
