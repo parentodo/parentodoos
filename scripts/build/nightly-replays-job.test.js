@@ -348,8 +348,13 @@ test("a gate whose lock holder has exited but whose child still holds the lock s
   const perlPid = path.join(tree.dir, "holder.pid");
   t.after(() => { try { process.kill(Number(fs.readFileSync(perlPid, "utf8")), "SIGKILL"); } catch {} });
   const taker = `bash -c '. "$0"; lock_take gate fixture; perl -e "sleep 20" & echo $! > "$1"; kill -9 $$' "${tree.lib}" "${perlPid}" || true`;
+  // The process listing must not see a real gate of this Mac (this test runs inside the merge gate): ps lists only
+  // the gate-running.sh that called it, so only the lock can answer.
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "nightly-ps-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(bin, "ps"), '#!/bin/sh\necho "$PPID /bin/bash scripts/build/gate-running.sh --source"\n', { mode: 0o755 });
   const r = job(t, {
-    gateCmd: tree.gateRunning, env: { PARENTODO_DEV_LOCK_PATH: tree.thisMac, PARENTODO_NIGHTLY_KILL_GRACE_SECONDS: "2" },
+    gateCmd: tree.gateRunning, env: { PATH: `${bin}:${process.env.PATH}`, PARENTODO_DEV_LOCK_PATH: tree.thisMac, PARENTODO_NIGHTLY_KILL_GRACE_SECONDS: "2" },
     suites: [["harness-sweep", `${taker}\nsleep 8\ntouch "@ROOT@/sweep.done"`]],
   });
   assert.equal(r.status, 0, r.stderr);
