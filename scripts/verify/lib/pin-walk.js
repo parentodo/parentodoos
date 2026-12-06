@@ -353,7 +353,8 @@ function settingsCommands(repo) {
 
 const quoteArg = (arg) => (/\s/.test(arg) ? "'" + arg + "'" : arg);
 
-function pinProblems(repo, { judged: judgedBy = {}, mustReach = {}, answers = [] } = {}) {
+// reached, when given, maps each seed to the paths its walk names, for pin-walk-reach.js.
+function pinProblems(repo, { judged: judgedBy = {}, mustReach = {}, answers = [], reached = null } = {}) {
   const LITERAL = /(?<!(?:\$HOME|\.claude)\/)((?:scripts|functions|\.claude)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-])\/?(?![\w\/-])/g;
   const RELATIVE = /(?:\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$SCRIPT_DIR|\$\{SCRIPT_DIR\})\/([A-Za-z0-9_.\/-]*[A-Za-z0-9_-])/g;
   // path.join(__dirname, "..", "tools", "x.js") and path.resolve(root, "scripts/tools") name a file as plainly as one
@@ -554,6 +555,7 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {}, answers = []
       for (const site of scan.sites) judge(file, site, js, text);
       for (const site of shebangSites(text)) judge(file, site, js, text);
     }
+    if (reached) reached.set(seed, new Set(namers.keys()));
     if ([...movedFiles].some((f) => walkedAs.get(f) === false)) {
       problems.length = mark;
       seeds.push([seed, movedFiles]);
