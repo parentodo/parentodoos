@@ -15,7 +15,7 @@ const REPO = process.env.PARENTODO_PIN_ROOT ? path.resolve(process.env.PARENTODO
 // plans and policies; functions holds src and tools; parentodo-ios holds app code and its scripts).
 const EXPECTED = {
   ".agents": "B", ".claude": "B", ".firebaserc": "A", ".gitignore": "B", ".mcp.json": "B", [".o" + "mo"]: "B",
-  ".ouroboros": "B", ".ouroboros_eval_artifact.md": "B", ".pi": "B", ".serena": "B", ".vscode": "B", "AGENTS.md": "B",
+  ".ouroboros": "B", ".ouroboros_eval_artifact.md": "B", ".serena": "B", ".vscode": "B", "AGENTS.md": "B",
   "CLAUDE.md": "B", "GLOSSARY.md": "B", "Makefile": "B", "README.md": "B", "designs": "A", "docs": "A,B",
   "firebase.json": "A", "firebase.rules-test.json": "A", "firestore.indexes.json": "A", "functions": "A,B",
   "package-lock.json": "B", "package.json": "B", "parentodo-ios": "A,B", "parentodo-web": "A,B", "scripts": "A,B",

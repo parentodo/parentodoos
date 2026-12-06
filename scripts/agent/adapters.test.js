@@ -15,7 +15,7 @@ const { runPrefix, commandOf } = require("./prime-agent");
 const repo = path.join(__dirname, "..", "..");
 const guard = path.join(__dirname, "guard.js");
 const bashGuard = path.join(repo, ".claude", "hooks", "bash-guard.sh");
-const piExtension = path.join(repo, ".pi", "extensions", "parentodo-guard.js");
+const piExtension = path.join(__dirname, "pi.js");
 const primeAgent = path.join(__dirname, "prime-agent.sh");
 const rows = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "bash-guard-verdicts.json"), "utf8"));
 const commandRows = rows.filter((row) => row.command !== undefined && row.command !== "git commit -m x");
@@ -38,10 +38,8 @@ const viaClaudeCode = (command, cwd) => verdict(spawnSync("bash", [bashGuard], {
 }));
 
 async function viaPi(command, cwd) {
-  let handler;
-  const { default: register } = await import(piExtension);
-  register({ on: (name, fn) => { if (name === "tool_call") handler = fn; } });
-  const result = await handler({ toolName: "bash", toolCallId: "t1", input: { command } }, { cwd });
+  const { judgeBash } = await import(piExtension);
+  const result = judgeBash(command, cwd);
   if (result === undefined) return { code: 0, stderr: "" };
   assert.equal(result.block, true);
   return { code: 2, stderr: result.reason };
@@ -64,6 +62,19 @@ test("the prime-agent prefix refuses in bash before the command runs, with the g
   const expected = viaGuard(command, repo);
   assert.match(expected.stderr, /^RAW-GIT-PUSH: /);
   assert.deepEqual({ code: run.status, stderr: run.stderr, ran: run.stdout.includes("RAN") }, { code: 2, stderr: expected.stderr, ran: false });
+});
+
+test("the pi extension registers one tool_call handler that judges bash in this clone and nothing elsewhere", async (t) => {
+  let name;
+  let handler;
+  const { default: register } = await import(piExtension);
+  register({ on: (event, fn) => { name = event; handler = fn; } });
+  assert.equal(name, "tool_call");
+  const push = { toolName: "bash", toolCallId: "t1", input: { command: "false && git push origin HEAD" } };
+  const refused = handler(push, { cwd: repo });
+  assert.deepEqual({ block: refused.block, code: refused.reason.split(":")[0] }, { block: true, code: "RAW-GIT-PUSH" });
+  assert.equal(handler(push, { cwd: emptyDir(t) }), undefined);
+  assert.equal(handler({ toolName: "read", toolCallId: "t2", input: { path: "x" } }, { cwd: repo }), undefined);
 });
 
 test("the prime-agent prefix lets a command run outside this clone and when the guard allows it", (t) => {

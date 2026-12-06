@@ -15,8 +15,17 @@ Claude Code, pi, prime-agent 세 런타임이 같은 규칙으로 커밋·푸시
 | 런타임 | 어댑터 | 걸리는 곳 | 설정 |
 |---|---|---|---|
 | Claude Code | `.claude/hooks/bash-guard.sh` + `scripts/agent/claude-code.js` | `PreToolUse` Bash | `.claude/settings.json` (그대로 유지) |
-| pi | `.pi/extensions/parentodo-guard.js` | `tool_call` 이벤트, `{ block: true, reason }` | 프로젝트를 trust 하면 자동 로드 (`~/.pi/agent/trust.json`) |
+| pi | `scripts/agent/pi.js` | `tool_call` 이벤트, `{ block: true, reason }` | `~/.pi/agent/settings.json`의 `extensions` |
 | prime-agent | `scripts/agent/prime-agent.sh` + `scripts/agent/prime-agent.js` | 셸 명령 prefix (`bash()` 마다 같은 `bash -c` 안에서 명령보다 먼저 실행) | `~/.prime/agent/settings.json`의 `shellCommandPrefix` |
+
+pi `~/.pi/agent/settings.json`에 더할 항목(클론 경로는 이 Mac 기준):
+
+```
+"extensions": ["/Users/jpark/parentodoos/scripts/agent/pi.js"]
+```
+
+- 저장소에 `.pi/` 폴더를 두지 않는다. 새 최상위 폴더는 오너 전용이고 트랙 핀(`scripts/verify/track.test.js`)이 막는다.
+- 클론 밖(git common dir가 이 클론이 아님)에서는 아무것도 하지 않는다.
 
 prime-agent `shellCommandPrefix` 값(클론 경로는 이 Mac 기준):
 
@@ -55,7 +64,7 @@ prime-agent `shellCommandPrefix` 값(클론 경로는 이 Mac 기준):
 
 ## 한계
 
-- 어느 어댑터든 에이전트가 끌 수 있다. prime-agent는 커널의 `os.environ`에서 prefix를 지우거나 Python `subprocess`로 셸을 돌리면 prefix를 거치지 않는다. pi는 프로젝트 trust를 끄거나 `--no-extensions`로 띄우면 확장이 없다. 막음의 마지막 줄은 git 훅(`reference-transaction`, `pre-push`)과 리뷰다.
+- 어느 어댑터든 에이전트가 끌 수 있다. prime-agent는 커널의 `os.environ`에서 prefix를 지우거나 Python `subprocess`로 셸을 돌리면 prefix를 거치지 않는다. pi는 `--no-extensions`로 띄우거나 설정에서 항목을 지우면 확장이 없다. 막음의 마지막 줄은 git 훅(`reference-transaction`, `pre-push`)과 리뷰다.
 - prime-agent prefix는 커널의 현재 폴더에서 돈다. 커널이 클론 밖에 있으면서 명령 안에서 `cd <클론>`하면 판정하지 않는다.
 - `poteto-playbook-gate`의 "플레이북을 읽었는가" 상태는 Claude Code 훅만 안다. pi와 prime-agent의 이벤트에는 `commit_refusal`이 없고, 그 몫은 각 런타임의 브리프·스킬과 리뷰가 진다.
 - `axiom-routing-gate`(Read/Write 라우팅)는 Claude Code 전용으로 남는다.

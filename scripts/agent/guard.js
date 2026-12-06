@@ -11,7 +11,7 @@
 //
 // Adapter contract. A runtime adapter only turns its own hook payload into this event, runs this file (or judge()),
 // and turns exit 2 and stderr into its own refusal; it holds no rule. The adapters: .claude/hooks/bash-guard.sh with
-// scripts/agent/claude-code.js (Claude Code), .pi/extensions/parentodo-guard.js (pi), and scripts/agent/prime-agent.sh
+// scripts/agent/claude-code.js (Claude Code), scripts/agent/pi.js (pi), and scripts/agent/prime-agent.sh
 // with scripts/agent/prime-agent.js (prime-agent, through its shell command prefix). scripts/agent/adapters.test.js
 // holds all of them to this file's answer. docs/policies/operations/agent-harness.md lists what each one cannot see.
 "use strict";
