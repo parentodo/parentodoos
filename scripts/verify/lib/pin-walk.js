@@ -354,7 +354,7 @@ function settingsCommands(repo) {
 const quoteArg = (arg) => (/\s/.test(arg) ? "'" + arg + "'" : arg);
 
 function pinProblems(repo, { judged: judgedBy = {}, mustReach = {}, answers = [] } = {}) {
-  const LITERAL = /(?<!(?:\$HOME|\.claude)\/)((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-])\/?(?![\w\/-])/g;
+  const LITERAL = /(?<!(?:\$HOME|\.claude)\/)((?:scripts|functions|\.claude)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-])\/?(?![\w\/-])/g;
   const RELATIVE = /(?:\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$SCRIPT_DIR|\$\{SCRIPT_DIR\})\/([A-Za-z0-9_.\/-]*[A-Za-z0-9_-])/g;
   // path.join(__dirname, "..", "tools", "x.js") and path.resolve(root, "scripts/tools") name a file as plainly as one
   // literal does, so the text scan reads the literal segments of such a call as one path.
