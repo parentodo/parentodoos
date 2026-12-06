@@ -1,6 +1,7 @@
 #!/bin/bash
 # Is a merge gate running on this Mac? Exit 0 and print the pid of each gate process when one runs, exit 1 when none.
 #   scripts/build/gate-running.sh
+#   scripts/build/gate-running.sh --source   # each line is "lock <pid>" (the dev/build lock) or "ps <pid>" (the process listing)
 #   until scripts/build/gate-running.sh >/dev/null; [ $? -eq 1 ]; do sleep 120; done   # wait; only exit 1 ends it
 # The dev/build lock answers first (lib/flock-unit.sh): run-merge-gate.sh holds it with kind gate for as long as the
 # gate runs, so a held lock of that kind is a gate, and the pid printed is its holder's. A push holds the same lock and
@@ -16,7 +17,12 @@
 # Exit 1 ("no gate") comes only from a complete answer. When the answer is unknown (ps or awk fails, or the listing is
 # empty or lacks this script's own process) the script exits 0 like a running gate, with a "gate-running:" note on
 # stderr and no pid, so the wait loop above keeps waiting and says why.
+# --source: a caller that drops listed pids it knows to be harmless (the nightly job drops its own fixture gates) may drop
+# only a "ps" pid. The lock outlives its holder: a process that inherited the lock fd keeps it, and the record names the
+# holder that has exited. So a "lock" line is a gate whether or not its pid lives.
 set -euo pipefail
+lock_tag="" ps_tag=""
+[ "${1:-}" != "--source" ] || { lock_tag="lock " ps_tag="ps "; }
 
 unknown() {
   echo "gate-running: $1, so assume a gate runs, at scripts/build/gate-running.sh:${2}. Fix: check that ps and awk work here." >&2
@@ -26,7 +32,7 @@ unknown() {
 while read -r lock; do
   holder="$(lock_holder_at "$lock")" || holder=""
   if grep -qxE 'kind=gate(-session)?' <<<"$holder"; then
-    sed -n 's/^pid=//p' <<<"$holder"
+    sed -n "s/^pid=/$lock_tag/p" <<<"$holder"
     exit 0
   fi
 done < <(lock_checked)
@@ -60,4 +66,4 @@ gates="$(awk '
 
 trap - ERR
 [ -n "$gates" ] || exit 1
-printf '%s\n' "$gates"
+sed "s/^/$ps_tag/" <<<"$gates"
