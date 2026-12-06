@@ -154,3 +154,32 @@ test("a gate-path delta runs the full rows and its record names the path as the 
   assert.equal(manifest.delta.fallback, "the delta changes the gate's trust chain: scripts/verify/risk-tier.js");
   assert.deepEqual(manifest.delta.skipped, []);
 });
+
+const withoutMachineProblem = (l) => {
+  const file = path.join(l.repo, "scripts/verify/gate-runner.js");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("machineProblem(plan, machineIsM4())", "null").replaceAll("machineProblem", "machineGone"));
+  commitAll(l.repo, "parent from before the machine rule");
+  const parent = head(l);
+  const parentTree = git(l.repo, "rev-parse", parent + "^{tree}");
+  assert.ok(gateStamp.write(l.repo, "refs/gates/full/" + parentTree, "HEAD"), "no parent stamp written");
+  docsDelta(l);
+  return parent;
+};
+
+test("a parent copy without the machine rule is refused off the M4, before any row and any stamp", (t) => {
+  const l = lane(t, ["echo full-row"], {}, { baseTool: shortTier(), m4: false });
+  const parent = withoutMachineProblem(l);
+  const r = runGate(l, ["--delta", parent]);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /^run-merge-gate: .*machine rule.*Fix: /m);
+  assert.doesNotMatch(r.stdout, /docs-row|full-row/);
+  assert.equal(git(l.repo, "for-each-ref", "--format=%(refname)", "refs/gates/"), "refs/gates/full/" + git(l.repo, "rev-parse", parent + "^{tree}"));
+});
+
+test("a parent copy without the machine rule still runs on the M4", (t) => {
+  const l = lane(t, ["echo full-row"], {}, { baseTool: shortTier() });
+  const parent = withoutMachineProblem(l);
+  const r = runGate(l, ["--delta", parent]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /passed .* echo full-row/);
+});
