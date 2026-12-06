@@ -35,7 +35,9 @@ const SECRETS = [
   /\bAIza[\w-]{10,}/g,
   /\bBearer\s+[\w.~+\/=-]+/gi,
 ];
-const LONG_RUN = /((?:=|:|token)\s*)[A-Za-z0-9+\/_-]{32,}={0,2}/gi;
+// The lookahead capture keeps the run atomic, so a file path with an extension is skipped, not cut short and redacted.
+const LONG_RUN =
+  /((?:=|:|token)\s*)(?=([A-Za-z0-9+\/_-]{32,}={0,2}))\2(?!(?:\.[\w-]+)*\.(?:js|mjs|cjs|ts|sh|swift|json|txt|md|py|tla|cfg|log|ya?ml)\b)/gi;
 
 function redact(line, host) {
   let out = line.replace(ANSI, "");
@@ -57,12 +59,29 @@ const KINDS = [
   (line) => /^RUN-CHECKS: /.test(line),
 ];
 
+function checkLines(line) {
+  const names = line.slice("run-checks: FAILED ".length).replace(/ \(\d+ checks ran.*$/, "").split(" ").filter(Boolean);
+  const out = [];
+  let cur = "";
+  for (const name of names) {
+    const next = cur ? `${cur} ${name}` : `run-checks: FAILED ${name}`;
+    if (cur && next.length > LINE_CHARS) {
+      out.push(cur);
+      cur = `run-checks: FAILED ${name}`;
+    } else cur = next;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
 function summarize(logText, host) {
   const lines = logText.split("\n").map((line) => line.replace(ANSI, "").trimEnd());
   const picked = new Set();
   for (const kind of KINDS) {
     for (const line of lines) {
-      if (kind(line)) picked.add(redact(line.trim().replace(/ \(\d+(?:\.\d+)?ms\)$/, ""), host));
+      if (!kind(line)) continue;
+      const text = line.trim().replace(/ \(\d+(?:\.\d+)?ms\)$/, "");
+      for (const one of text.startsWith("run-checks: FAILED ") ? checkLines(text) : [text]) picked.add(redact(one, host));
     }
   }
   return [...picked].slice(0, SUMMARY_LINES);
