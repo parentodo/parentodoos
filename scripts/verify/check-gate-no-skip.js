@@ -95,6 +95,7 @@ const ALLOW = [
   { file: "scripts/verify/checks.d/50-functions-tests.sh", scope: "(top)", lines: [
     "|| { [ -L \"$modules\" ] && [ \"$(readlink \"$modules\")\" != \"$cache/node_modules\" ]; } \\",
     "if [ -z \"$cache\" ]; then",
+    "turn_dir=\"$cache.lock\"",
     "if ! functions_deps_installed \"$cache/node_modules\"; then functions_install_turn \"$cache.lock\"; fi",
     "if ! functions_deps_installed \"$cache/node_modules\"; then",
     "rm -rf \"$cache\"",

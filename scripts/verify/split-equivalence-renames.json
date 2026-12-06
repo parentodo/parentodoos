@@ -1447,5 +1447,19 @@
     "to": "js: B2: origin behind the recorded base is not stale, and land names the reach-origin action",
     "reason": "The pre-review attack proved land cannot post a card whose D is not origin/dev/build, because the guard expires it. The test still pins origin behind as not stale, and now pins the reach-origin action land prints instead of a false MERGE-READY.",
     "commit": "035379ebe08c07e5b9702833de5f5684c65a18a5"
+  },
+  {
+    "file": "scripts/verify/train.test.js",
+    "from": "js: add refuses a lane that touches the gate row",
+    "removed": true,
+    "reason": "#200 (owner decision 2026-12-06): a train is a batch, so add no longer refuses a gate-row lane; train-tracks.test.js proves harness and app lanes ride one train and the gate plan follows the tracks.",
+    "commit": "4b5db0d5439891b77bf35c720e78e20d1aa3dadb"
+  },
+  {
+    "file": "scripts/verify/train-trust.test.js",
+    "from": "js: #169: a replace ref on the lane head does not let a scripts lane ride the train",
+    "to": "js: #169: a replace ref on the lane head does not hide a scripts lane from the harness gate",
+    "reason": "#200: a scripts lane now rides the train, so the #169 guard moves from the add refusal to the gate plan: a replace ref must not hide the lane from the harness gate.",
+    "commit": "5c9e2dceeb0cf41c30077a65d574737a02a2aa06"
   }
 ]

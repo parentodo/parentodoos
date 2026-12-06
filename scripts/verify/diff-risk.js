@@ -219,7 +219,8 @@ function reached(paths, links) {
 const TEST_DEPS = "scripts/verify/functions-test-deps.txt";
 const SUITE_TABLES = ["scripts/build/replay-suites.txt", "scripts/build/render-suites.txt"];
 // Where a test names a fixture file: oracle.js and the python build the path from pieces, so only the basename shows.
-const TEST_SOURCES = ["functions/test/", "parentodo-ios/ParentodoTests/", "parentodo-ios/ParentodoUITests/", "scripts/tools/", ":(glob)scripts/**/*.test.js"];
+const SCRIPT_TESTS = ":(glob)scripts/**/*.test.js";
+const TEST_SOURCES = ["functions/test/", "parentodo-ios/ParentodoTests/", "parentodo-ios/ParentodoUITests/", "scripts/tools/", SCRIPT_TESTS];
 
 function gitOut(cwd, args, codes = [0]) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
@@ -274,7 +275,8 @@ function testReaders(docs, at) {
     const names = [...new Set(left.map(nameOf))];
     const grep = (patterns, paths) => gitOut(cwd, ["grep", "-l", "-z", "-a", "-F", ...patterns.flatMap((p) => ["-e", p]), tree, "--", ...paths], [0, 1])
       .split("\0").filter(Boolean).map((hit) => hit.slice(hit.indexOf(":") + 1));
-    const named = names.length ? grep(names, TEST_SOURCES) : [];
+    const sources = at.allScriptTests ? TEST_SOURCES.filter((source) => source !== SCRIPT_TESTS) : TEST_SOURCES;
+    const named = names.length ? grep(names, sources) : [];
     for (const name of named.length ? names : []) {
       const [reader] = grep([name], named);
       if (reader) for (const doc of left) if (nameOf(doc) === name) mark(doc, reader);
@@ -287,7 +289,8 @@ function testReaders(docs, at) {
 }
 
 // at: {cwd, tree} of the tree under judgment, whose tests decide which docs they read; without it (--paths) the
-// list is classified alone.
+// list is classified alone. at.allScriptTests: the gate runs every script test, so a script test reading a doc
+// raises nothing.
 function classify(paths, links = [], at = null) {
   const shown = reached(paths, links);
   if (!shown) {

@@ -10,7 +10,7 @@
 //   node lib/train-manifest.js --recommendation [attestation json]   MERGE-READY or BLOCKED
 //   node lib/train-manifest.js --issues
 //   node lib/train-manifest.js --check-lane <head> <base>     exit 0 with the receipt path, else 3 with why
-//   node lib/train-manifest.js --covered <tree> <base>        exit 0 printing the stamps that cover the gate, else 1
+//   node lib/train-manifest.js --covered <tree> <base>        exit 0 printing the stamps that cover the gate, else 1 printing the gate plan
 //   node lib/train-manifest.js --record-review <kind> <head>  record the tip review kind and scope for the head
 //   node lib/train-manifest.js --close <merged>               exit 0 when the merged tree is the gated, reviewed train tree
 //   node lib/train-manifest.js --stamps                       the stamp refs of this train, one per line
@@ -159,9 +159,11 @@ function baseSha(cwd, branch, head) {
   return base;
 }
 
-// The gate kind the base's tier tool asks of the range. The tool comes from the base commit, so a lane cannot lower
-// its own gate. A harness (or mixed) range asks for the harness gate. null when the base has no tier tool.
-function requiredGate(cwd, base, head) {
+// The gates the base's tier tool asks of the range, as merge-gate.js's TRACK_PLANS reads them: the product gate for
+// track A, the harness gate for B, both for MIXED. The tool comes from the base commit, so a lane cannot lower its own
+// gate. null, which no stamp covers, when the base has no tier tool, the tool gives no verdict, or it names a track
+// merge-gate.js refuses.
+function gatePlan(cwd, base, head) {
   const blob = run(cwd, "git", ["cat-file", "blob", base + ":scripts/verify/risk-tier.js"], { encoding: null });
   if (blob.status !== 0) return null;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-train-tier-"));
@@ -169,15 +171,17 @@ function requiredGate(cwd, base, head) {
     const tool = path.join(dir, "risk-tier.js");
     fs.writeFileSync(tool, blob.stdout);
     const result = run(cwd, process.execPath, [tool, "--plan", base, head]);
-    if (result.status !== 0) return null;
+    if (result.status !== 0 || !/^TIER=T[0-3]\nTOKENS=/.test(result.stdout)) return null;
     let gate = null;
     let track = null;
     for (const line of String(result.stdout).split("\n")) {
       if (line.startsWith("GATE=")) gate = line.slice("GATE=".length).trim();
       else if (line.startsWith("TRACK=")) track = line.slice("TRACK=".length).trim();
     }
-    if (!gate) return null;
-    return track === "B" || track === "MIXED" ? "harness" : gate;
+    if (!gate || ![null, "A", "B", "MIXED"].includes(track)) return null;
+    if (track === "B") return { track, required: ["harness"] };
+    if (track === "MIXED") return { track, required: [gate, "harness"] };
+    return { track: "A", required: [gate] };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -198,13 +202,18 @@ function stampRefs(cwd, tree, base) {
 
 const kindOf = (ref) => ref.split("/")[2];
 
-// A stamp covers a gate when the tier tool's COVERS says so. The harness gate is not in COVERS: it covers itself.
-function covers(required, stamps) {
-  if (required === null) return stamps.length > 0;
-  return stamps.some((ref) => {
-    const kind = kindOf(ref);
-    return (kind === "harness" ? ["harness"] : (COVERS[kind] || [])).includes(required);
-  });
+// A stamp covers a gate when the tier tool's COVERS says so. The harness gate is not in COVERS: it covers itself. A
+// MIXED run of merge-gate.js runs the product rows with the harness rows under the harness stamp, so in a MIXED plan
+// that stamp covers the product gate too. A plan is covered when every gate it requires is.
+function stampCovers(ref, gate, track) {
+  const kind = kindOf(ref);
+  if (kind === "harness") return gate === "harness" || track === "MIXED";
+  return (COVERS[kind] || []).includes(gate);
+}
+
+function covers(plan, stamps) {
+  if (plan === null) return false;
+  return plan.required.every((gate) => stamps.some((ref) => stampCovers(ref, gate, plan.track)));
 }
 
 function parentShas(cwd, commit) {
@@ -273,7 +282,7 @@ function buildManifest(cwd) {
   const base = baseSha(cwd, branch, head);
   const tree = git(cwd, ["rev-parse", "HEAD^{tree}"]);
   const lanes = lanesOf(cwd, base, head);
-  const required = requiredGate(cwd, base, head);
+  const plan = gatePlan(cwd, base, head);
   const stamps = stampRefs(cwd, tree, base);
   const tip = approval(cwd, head, base);
   const receipt = tip.ok ? { ...tip.data, path: tip.path } : null;
@@ -282,7 +291,7 @@ function buildManifest(cwd) {
   const recordedReview = recorded && recorded.head === head ? { kind: recorded.kind, scope: recorded.scope } : null;
 
   let state = "collecting";
-  if (lanes.length > 0 && covers(required, stamps)) {
+  if (lanes.length > 0 && covers(plan, stamps)) {
     state = "gated";
     if (receipt && receipt.verdict === "APPROVE" && tip.kind !== "self" && reviewSatisfied(requiredReview.kind, recordedReview)) {
       state = "reviewed";
@@ -302,7 +311,7 @@ function buildManifest(cwd) {
     head: { sha: head, tree },
     state,
     lanes,
-    gate: { required, stamps },
+    gate: { track: plan ? plan.track : null, required: plan ? plan.required : null, stamps },
     receipt,
     review: { required: requiredReview, recorded: recordedReview },
     stale,
@@ -310,7 +319,7 @@ function buildManifest(cwd) {
 }
 
 function statusLine(manifest) {
-  const gate = manifest.gate.required === null ? "unknown" : manifest.gate.required;
+  const gate = manifest.gate.required === null ? "unknown" : manifest.gate.required.join("+");
   const stamps = manifest.gate.stamps.length ? manifest.gate.stamps.join(",") : "none";
   const receipt = manifest.receipt ? manifest.receipt.kind || "independent" : "none";
   const reviewInfo = manifest.review || { required: { kind: "independent" }, recorded: null };
@@ -327,10 +336,12 @@ function statusLine(manifest) {
   ].join(" ");
 }
 
-// The card names and hashes the stamp that covers the required gate, not merely the first kind in order.
+const planOf = (manifest) => (manifest.gate.required === null ? null : { track: manifest.gate.track, required: manifest.gate.required });
+
+// The card names and hashes a stamp that covers the whole plan when one does, not merely the first kind in order.
 function coveringStamp(manifest) {
   const stamps = manifest.gate.stamps || [];
-  return stamps.find((ref) => covers(manifest.gate.required, [ref])) || stamps[0] || "";
+  return stamps.find((ref) => covers(planOf(manifest), [ref])) || stamps[0] || "";
 }
 
 function cardId(manifest, pr) {
@@ -362,7 +373,7 @@ function card(manifest, attestation = null, pr = "") {
   const live = attestation && typeof attestation.liveProof === "string" && attestation.liveProof.trim();
   const verdict = readiness(manifest, attestation) ? "MERGE-READY" : "BLOCKED";
   const stamp = coveringStamp(manifest);
-  const gate = (stamp.match(/^refs\/gates\/([^/]+)\//) || [])[1] || (manifest.gate.required === null ? "unknown" : manifest.gate.required);
+  const gate = (stamp.match(/^refs\/gates\/([^/]+)\//) || [])[1] || (manifest.gate.required === null ? "unknown" : manifest.gate.required.join("+"));
   const text = (value, absent) => (value ? value : "UNKNOWN (" + absent + ")");
   const receipt = manifest.receipt || {};
   const review = manifest.review || { required: { kind: "independent" }, recorded: null };
@@ -375,7 +386,7 @@ function card(manifest, attestation = null, pr = "") {
     "Head H: " + manifest.head.sha,
     "Merge tree T2: " + manifest.head.tree,
     "Card time: " + new Date().toISOString(),
-    "Gate: " + gate + " " + (stamp ? "pass" : "fail") + " stamp=" + (stamp || "none"),
+    "Gate: " + gate + " " + (covers(planOf(manifest), manifest.gate.stamps || []) ? "pass" : "fail") + " stamp=" + (stamp || "none"),
     "Skip: " + (attestation && attestation.skip ? attestation.skip : "none recorded by the train"),
     "Independent test: " + (test ? "session=" + test.session + " cmd=" + test.cmd + " output=" + test.output : "UNKNOWN (no attestation)"),
     "Independent review: reviewer=" + (receipt.reviewer || "none") + " receipt=" + (receipt.path ? encodeReceipt(receipt.path) : "none") + " range=" + manifest.base.sha + ".." + manifest.head.sha + " verdict=" + (receipt.verdict || "none"),
@@ -457,7 +468,11 @@ function main() {
         if (!tree || !base) fail("usage: --covered <tree> <base>", 2);
         const head = git(cwd, ["rev-parse", "HEAD"]);
         const stamps = stampRefs(cwd, tree, base);
-        if (!covers(requiredGate(cwd, base, head), stamps)) return 1;
+        const plan = gatePlan(cwd, base, head);
+        if (!covers(plan, stamps)) {
+          process.stdout.write(plan ? plan.required.join("+") + " (track " + plan.track + ")" : "none (the base tier tool gives no plan, so no stamp gates this train)");
+          return 1;
+        }
         process.stdout.write(stamps.join("\n"));
         return 0;
       }
@@ -493,7 +508,7 @@ function main() {
           fail("the merged commit " + merged + " has tree " + mergedTree + ", not the train tree T2 " + t2 + ", so the merge changed the tree", 1);
         }
         const stamps = stampRefs(cwd, t2, base);
-        if (!covers(requiredGate(cwd, base, trainTip), stamps)) {
+        if (!covers(gatePlan(cwd, base, trainTip), stamps)) {
           fail("no gate stamp covers the merged tree " + t2 + " for base " + base + ", so an ungated tree landed", 1);
         }
         const receipt = approval(cwd, trainTip, base);
@@ -550,6 +565,6 @@ function main() {
   }
 }
 
-module.exports = { buildManifest, statusLine, card, approval, stampRefs, covers, requiredGate, kindOf, isTrustPath };
+module.exports = { buildManifest, statusLine, card, approval, stampRefs, covers, gatePlan, kindOf, isTrustPath };
 
 if (require.main === module) process.exit(main());

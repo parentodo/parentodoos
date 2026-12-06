@@ -18,7 +18,7 @@ const { git, commitFiles, record, recordSelf, sh, checkerPath, gitEnv, outputOf,
 // Range mode on a lane cut at the range start that merges a local dev/build ahead of origin and resolves the conflict.
 const HOOKLESS = ["-c", "core.hooksPath=/dev/null"];
 const short = (sha) => sha.slice(0, 12);
-const checkRange = (repo, range, env = {}) => childProcess.spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv(env) });
+const checkRange = (repo, range, env = {}, flags = []) => childProcess.spawnSync("bash", [checkerPath, ...flags, range], { cwd: repo, encoding: "utf8", env: gitEnv(env) });
 
 // code-lane changes one file (a, b and c by default) and lands on local dev/build by a fast-forward; the lane, cut at
 // the range start, changes a too (or deletes the file), merges dev/build and resolves the conflict by hand, or merges it
@@ -211,7 +211,7 @@ test("range mode refuses a lane merge that keeps dev/build's copy of a file the 
   const merge = git(repo, "rev-parse", "HEAD");
   for (const devBuild of [reviewed, start, merge]) {
     git(repo, "update-ref", "refs/heads/dev/build", devBuild);
-    const checked = checkRange(repo, `${start}..fix/lane`);
+    const checked = checkRange(repo, `${start}..fix/lane`, {}, ["--explain"]);
     assert.notEqual(checked.status, 0, outputOf(checked));
     assert.ok(outputOf(checked).includes(short(merge)), outputOf(checked));
   }

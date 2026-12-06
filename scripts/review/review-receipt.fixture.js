@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { setLockOfThisMac, anchorEntryPoint } = require("../build/lib/lock-fixture");
+const { linkHooks } = require("../build/git-hooks.fixture.js");
 
 const scriptPath = path.join(__dirname, "review-receipt.sh");
 const checkerPath = path.join(__dirname, "check-review-receipts.sh");
@@ -232,22 +232,14 @@ function integrationRepo(t, integration) {
 function prePushTree(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-hooks-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const hooks = path.join(dir, "build", "git-hooks");
-  fs.mkdirSync(hooks, { recursive: true });
-  fs.mkdirSync(path.join(dir, "build", "lib"), { recursive: true });
-  fs.mkdirSync(path.join(dir, "verify", "lib"), { recursive: true });
-  const sourcedByHooks = fs.readdirSync(hooksPath).filter((name) => name.endsWith(".sh"));
-  for (const hook of ["pre-push", "post-merge", ...sourcedByHooks]) fs.copyFileSync(path.join(hooksPath, hook), path.join(hooks, hook));
-  // pre-push sources the lock unit and asks gate-hold-check before it runs a check. Both are the tree's own, so no
-  // push of this fixture reads the lock of this Mac or counts a merge gate that runs outside it. clean_env and its
-  // table restarts each hook once with the caller environment dropped, and check-inputs is sourced after that.
-  for (const lib of ["flock-unit.sh", "gate-hold-check.sh", "clean-env.sh", "clean-env.allow", "check-inputs.sh"]) fs.copyFileSync(path.join(hooksPath, "..", "lib", lib), path.join(dir, "build", "lib", lib));
-  setLockOfThisMac(path.join(dir, "build", "lib", "flock-unit.sh"), path.join(dir, "this-mac.lock"));
-  anchorEntryPoint(path.join(dir, "build", "lib", "gate-hold-check.sh"), dir);
-  fs.copyFileSync(path.join(__dirname, "..", "verify", "lib", "gate-stamp.js"), path.join(dir, "verify", "lib", "gate-stamp.js"));
-  fs.writeFileSync(path.join(dir, "verify", "run-checks.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  fs.writeFileSync(path.join(dir, "verify", "lib", "changed-paths.js"), "\n");
-  fs.symlinkSync(__dirname, path.join(dir, "review"));
+  const scripts = path.join(dir, "scripts");
+  const hooks = path.join(scripts, "build", "git-hooks");
+  linkHooks(hooks);
+  fs.mkdirSync(path.join(scripts, "verify", "lib"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "..", "verify", "lib", "gate-stamp.js"), path.join(scripts, "verify", "lib", "gate-stamp.js"));
+  fs.writeFileSync(path.join(scripts, "verify", "run-checks.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(scripts, "verify", "lib", "changed-paths.js"), "\n");
+  fs.symlinkSync(__dirname, path.join(scripts, "review"));
   return hooks;
 }
 

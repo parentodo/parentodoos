@@ -154,6 +154,8 @@ function judge(changes, facts = {}) {
   // A range's track is the one track every path names; A and B together, or any MIXED or unknown path, is MIXED.
   const tracks = judged.map(({ change, rule }) => (typeof rule.track === "function" ? rule.track(change) : rule.track));
   const track = tracks.length === 0 ? "A" : tracks.includes("MIXED") || new Set(tracks).size > 1 ? "MIXED" : tracks[0];
+  // The gate of the paths that are not harness paths: a MIXED range runs the harness rows plus this gate's rows.
+  const productGate = hits.filter((_, i) => tracks[i] !== "B").reduce((top, hit) => joinGate(top, hit.rule.gate), "t0");
   let reason = "No file changed.";
   if (hits.length) {
     const top = hits.filter((hit) => hit.rule.tier === tier);
@@ -162,7 +164,7 @@ function judge(changes, facts = {}) {
     reason = what + " changed (" + first.path + (hits.length > 1 ? " and " + (hits.length - 1) + " more" : "") + ").";
   }
   return {
-    tier, tokens: [...tokens].sort(), track, reason, gate,
+    tier, tokens: [...tokens].sort(), track, reason, gate, productGate,
     receipt: hits.reduce((top, hit) => higher(RECEIPTS, top, hit.rule.receipt), "self"),
     hits: hits.map((hit) => ({ path: hit.path, rule: hit.rule.id })),
   };
@@ -303,6 +305,7 @@ const oneLine = (text) => String(text).replace(/[\x00-\x1f\x7f]/g, "?");
 const tierLines = (plan) => [plan.tier, plan.tokens.join(","), oneLine(plan.reason)];
 const planLines = (plan) => [
   "TIER=" + plan.tier, "TOKENS=" + plan.tokens.join(","), "TRACK=" + plan.track, "REASON=" + oneLine(plan.reason), "GATE=" + plan.gate, "ACCEPTS=" + plan.accepts.join(","), "RECEIPT=" + plan.receipt,
+  ...(plan.track === "MIXED" ? ["PRODUCT_GATE=" + plan.productGate] : []),
   ...plan.rows.map((step) => "STEP=" + step), ...plan.hits.map((hit) => "HIT=" + oneLine(hit.path) + " " + hit.rule),
   ...plan.hits.map((hit) => [hit, RULES.find((rule) => rule.id === hit.rule)]).filter(([, rule]) => rule.receipt !== "self").map(([hit, rule]) => "FLOOR=" + rule.receipt + " " + oneLine(hit.path) + " (" + rule.why + ")"),
 ];

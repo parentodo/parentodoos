@@ -4,7 +4,9 @@ const path = require("node:path");
 const test = require("node:test");
 const { spawnSync } = require("node:child_process");
 
-const { hooksPath, scriptPath, gitEnv, git, sh, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, checkRange, outputOf, landCopiesRule } = require("./review-receipt.fixture.js");
+const { hooksPath, scriptPath, checkerPath, gitEnv, git, sh, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, checkRange, outputOf, landCopiesRule } = require("./review-receipt.fixture.js");
+
+const checkEveryLanding = (repo, range) => spawnSync("bash", [checkerPath, "--explain", range], { cwd: repo, encoding: "utf8", env: gitEnv() });
 
 const readReceipt = (repo, head) => JSON.parse(fs.readFileSync(path.join(receiptDir(repo), head + ".json"), "utf8"));
 const writeReceipt = (repo, head, receipt) => fs.writeFileSync(path.join(receiptDir(repo), head + ".json"), JSON.stringify(receipt, null, 2));
@@ -346,7 +348,7 @@ test("check-review-receipts refuses a fast-forwarded lane whose middle commit ha
   const verified = run(repo, ["verify", "--report", "--base", base, rejected]);
   assert.notEqual(verified.status, 0, outputOf(verified));
   assert.ok(verified.stderr.includes("no APPROVE receipt names " + rejected), verified.stderr);
-  const checked = checkRange(repo, base + ".." + head);
+  const checked = checkEveryLanding(repo, base + ".." + head);
   assert.notEqual(checked.status, 0, outputOf(checked));
   assert.match(outputOf(checked), /1 of 2 landings have no covering APPROVE receipt/);
 });

@@ -39,14 +39,14 @@ function land(repo, name) {
   return git(repo, "rev-parse", "HEAD");
 }
 
-const checkRange = (repo, range, env = {}, cwd = repo) => childProcess.spawnSync("bash", [checkerPath, range], { cwd, encoding: "utf8", env: gitEnv(env) });
+const checkRange = (repo, range, env = {}, cwd = repo, flags = []) => childProcess.spawnSync("bash", [checkerPath, ...flags, range], { cwd, encoding: "utf8", env: gitEnv(env) });
 
 // The verdict on base..tip must not depend on whether dev/build has fast-forwarded to tip yet.
-function checkBeforeAndAfterFastForward(repo, base, tip = "fix/train", env = {}) {
+function checkBeforeAndAfterFastForward(repo, base, tip = "fix/train", env = {}, flags = []) {
   const range = `${base}..${tip}`;
-  const before = checkRange(repo, range, env);
+  const before = checkRange(repo, range, env, repo, flags);
   git(repo, "update-ref", "refs/heads/dev/build", git(repo, "rev-parse", tip));
-  const after = checkRange(repo, range, env);
+  const after = checkRange(repo, range, env, repo, flags);
   git(repo, "update-ref", "refs/heads/dev/build", base);
   return { before, after };
 }
@@ -221,10 +221,10 @@ function pullMerge(repo, ...args) {
 }
 
 // pre-push judges tip..merge: local dev/build is still at tip, or already at the pull merge.
-function checkPull(repo, tip, merge, env = {}) {
+function checkPull(repo, tip, merge, env = {}, flags = []) {
   git(repo, "checkout", "-q", "--detach");
   git(repo, "update-ref", "refs/heads/dev/build", tip);
-  return Object.entries(checkBeforeAndAfterFastForward(repo, tip, merge, env));
+  return Object.entries(checkBeforeAndAfterFastForward(repo, tip, merge, env, flags));
 }
 
 test("range mode accepts a pull of origin/dev/build that keeps both sides, with the puller's self receipt", (t) => {
@@ -424,7 +424,7 @@ test("range mode refuses a criss-cross pull with the clean-merge message", (t) =
   assert.equal(git(repo, "merge-base", "--all", "HEAD", tip).split("\n").length, 2, "the pull has two merge bases");
   const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
   const refusal = cleanMergeRefusal(merge);
-  for (const [when, checked] of checkPull(repo, tip, merge)) {
+  for (const [when, checked] of checkPull(repo, tip, merge, {}, ["--explain"])) {
     assert.notEqual(checked.status, 0, `${when}: ${outputOf(checked)}`);
     assert.match(outputOf(checked), refusal, when);
   }
