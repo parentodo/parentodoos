@@ -127,7 +127,7 @@ test("a gate process that the running suite started (a script test's fixture gat
 test("a gate process outside the running suite stops it, even when the suite runs a fixture gate too", (t) => {
   const r = job(t, {
     gates: [1],
-    gatePrints: 'p="$(cat "@ROOT@/fixture-gate.pid" 2>/dev/null)"; [ -z "$p" ] || printf "%s\\n%s\\n" "$p" "$PPID"',
+    gatePrints: `p="$(cat "@ROOT@/fixture-gate.pid" 2>/dev/null)"; [ -z "$p" ] || printf "%s\\n%s\\n" "$p" ${process.pid}`,
     suites: [["harness-sweep", 'set -m\nsleep 30 &\necho $! > "@ROOT@/fixture-gate.pid"\nsleep 5\nkill $!\ntouch "@ROOT@/sweep.done"']],
   });
   assert.equal(r.status, 0, r.stderr);
