@@ -33,7 +33,7 @@ set -euo pipefail
 # run-checks: dynamic scripts/build/lib/gate-hold-check.sh:50 lock_holder_at -> none
 # run-checks: dynamic scripts/build/lib/gate-hold-check.sh:53 lock_holder_at -> none
 # run-checks: dynamic scripts/build/lib/gate-hold-check.sh:63 lock_checked -> none
-# run-checks: dynamic scripts/build/gate-running.sh:25 '"$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/flock-unit.sh"' -> none
-# run-checks: dynamic scripts/build/gate-running.sh:27 lock_holder_at -> none
-# run-checks: dynamic scripts/build/gate-running.sh:32 lock_checked -> none
+# run-checks: dynamic scripts/build/gate-running.sh:31 '"$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/flock-unit.sh"' -> none
+# run-checks: dynamic scripts/build/gate-running.sh:33 lock_holder_at -> none
+# run-checks: dynamic scripts/build/gate-running.sh:38 lock_checked -> none
 exec node scripts/verify/check-formal-model.js "${@:---all}"
