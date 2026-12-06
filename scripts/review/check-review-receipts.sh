@@ -46,5 +46,4 @@ for rev in "$base" "$head"; do
 done
 verify="$here/review-receipt.sh"
 
-# One process checks every landing (review-receipt.sh verify-range).
 PARENTODO_GIT_META="$FULL_GIT_META" exec /bin/bash -p "$verify" verify-range ${explain:+"$explain"} "$range"
