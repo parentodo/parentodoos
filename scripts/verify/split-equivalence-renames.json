@@ -1510,5 +1510,12 @@
     "to": "js: the receipt floor: T0 and T1 self, T3 independent",
     "reason": "#202 deletes the attack floor, which only the t2-script row gave and nothing read; the self and independent cases stay.",
     "commit": "0000000"
+  },
+  {
+    "file": "scripts/review/risk-tier.test.js",
+    "from": "js: self_eligible and receipt_floor take the receipt floor from the base copy of the tier tool",
+    "to": "js: self_eligible takes the receipt floor from the base copy of the tier tool",
+    "reason": "#202 deletes receipt_floor from self-eligible.sh: nothing outside these tests called it. self_eligible reads the same base plan and its assertions stay.",
+    "commit": "0000000"
   }
 ]
