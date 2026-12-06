@@ -36,7 +36,8 @@ if [ -e "$WORKTREE" ]; then
   fi
   git -C "$REPO_DIR" worktree remove --force "$WORKTREE"
 fi
-git -C "$REPO_DIR" worktree add --quiet --detach "$WORKTREE" "$SHA"
+# --force: the path was just checked absent on disk, but git may still list it from a deleted run (a path gone with its volume).
+git -C "$REPO_DIR" worktree add --quiet --force --detach "$WORKTREE" "$SHA"
 # run-checks.sh keeps a snapshot worktree in the worktree's git dir; removing only the outer one leaves git a stale entry.
 remove_worktree() {
   local snapshot
