@@ -83,8 +83,15 @@ echo "exit=$rc"
 exit $rc
 `;
 
+let swept = false;
+
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "opti-test-"));
+  if (!swept) {
+    swept = true;
+    sweepDeadRunners();
+    startWatchdog();
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), `opti-test-${process.pid}-`));
   const bin = path.join(root, "bin");
   const opti = path.join(root, "opti-home");
   const optiBin = path.join(opti, ".local", "bin");
@@ -116,21 +123,72 @@ function fixture() {
     OPTI_RUN_START_POLL: "1",
     OPTI_JOB_SLOT_POLL: "1",
   };
-  return { root, opti, optiBin, logs, sha, env, groups: [], jobLog: (name) => path.join(opti, "opti-jobs", `${name}.log`) };
+  const groups = [];
+  groups.push = (...pgids) => {
+    for (const pgid of pgids) fs.appendFileSync(path.join(root, "groups"), `${pgid}\n`);
+    return Array.prototype.push.apply(groups, pgids);
+  };
+  return { root, opti, optiBin, logs, sha, env, groups, jobLog: (name) => path.join(opti, "opti-jobs", `${name}.log`) };
 }
 
-function cleanup(fx) {
-  for (const pgid of fx.groups) {
-    try { process.kill(-pgid, "SIGKILL"); } catch {}
+const killPid = (pid) => {
+  try { process.kill(pid, "SIGKILL"); } catch {}
+};
+const readWords = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").split(/\s+/).filter(Boolean).map(Number) : []);
+const pauseSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+function reap(root, recorded) {
+  if (recorded) {
+    for (const pgid of readWords(path.join(root, "groups"))) killPid(-pgid);
+    for (const f of ["job-sleep.pid", "hc-bg.pids"]) for (const pid of readWords(path.join(root, "opti-home", f))) killPid(pid);
   }
-  for (const f of ["job-sleep.pid", "hc-bg.pids"]) {
-    const p = path.join(fx.opti, f);
-    if (!fs.existsSync(p)) continue;
-    for (const pid of fs.readFileSync(p, "utf8").split(/\s+/).filter(Boolean)) {
-      try { process.kill(Number(pid), "SIGKILL"); } catch {}
+  for (let round = 0; round < 20; round++) {
+    const named = execFileSync("ps", ["-axww", "-o", "pid=,pgid=,command="], { encoding: "utf8", maxBuffer: 1 << 28 })
+      .split("\n")
+      .map((l) => l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/))
+      .filter((m) => m && m[3].includes(`${root}/`));
+    if (named.length === 0) break;
+    for (const [, pid, pgid] of named) {
+      if (Number(pgid) > 1) killPid(-Number(pgid));
+      killPid(Number(pid));
+    }
+    pauseSync(100);
+  }
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+const cleanup = (fx) => reap(fx.root, true);
+
+const runnerRoots = () => fs.readdirSync(os.tmpdir()).flatMap((n) => {
+  const m = n.match(/^opti-test-(\d+)-/);
+  return m ? [{ pid: Number(m[1]), root: path.join(os.tmpdir(), n) }] : [];
+});
+
+// recorded is false: a long-dead runner's pids and pgids may belong to unrelated processes by now.
+function sweepDeadRunners() {
+  for (const { pid, root } of runnerRoots()) {
+    try {
+      process.kill(pid, 0);
+    } catch (e) {
+      if (e.code === "ESRCH") reap(root, false);
     }
   }
-  fs.rmSync(fx.root, { recursive: true, force: true });
+}
+
+// The watchdog's stdin is a pipe the runner holds; it reaches EOF when the runner exits or is SIGKILLed.
+function startWatchdog() {
+  const dog = spawn(process.execPath, [__filename, "--reap-after", String(process.pid)], { detached: true, stdio: ["pipe", "ignore", "ignore"] });
+  dog.unref();
+  dog.stdin.unref();
+}
+
+if (require.main === module && process.argv[2] === "--reap-after") {
+  const pid = Number(process.argv[3]);
+  process.stdin.resume();
+  process.stdin.on("end", () => {
+    for (const r of runnerRoots()) if (r.pid === pid) reap(r.root, true);
+    process.exit(0);
+  });
 }
 
 // One process group: the test can kill everything the command started, and a signal sent to the child stays in the group.
