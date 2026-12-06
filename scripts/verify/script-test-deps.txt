@@ -458,6 +458,7 @@ scripts/build/clean-env.test.js	scripts/agent/claude-code.js
 scripts/build/clean-env.test.js	scripts/agent/fixtures/bash-guard-verdicts.json
 scripts/build/clean-env.test.js	scripts/agent/guard.js
 scripts/build/clean-env.test.js	scripts/agent/link-skills.sh
+scripts/build/clean-env.test.js	scripts/agent/pi.js
 scripts/build/clean-env.test.js	scripts/agent/prime-agent.js
 scripts/build/clean-env.test.js	scripts/agent/prime-agent.sh
 scripts/build/clean-env.test.js	scripts/autopilot/autopilot.js
@@ -574,6 +575,7 @@ scripts/build/clean-env.test.js	scripts/release/verify-testflight-dev-build.test
 scripts/build/clean-env.test.js	scripts/review-receipt.sh
 scripts/build/clean-env.test.js	scripts/review/check-review-receipts.sh
 scripts/build/clean-env.test.js	scripts/review/freeze-legacy-receipts.sh
+scripts/build/clean-env.test.js	scripts/review/lib/ancestry.sh
 scripts/build/clean-env.test.js	scripts/review/lib/chain-landing.js
 scripts/build/clean-env.test.js	scripts/review/lib/covering-candidates.sh
 scripts/build/clean-env.test.js	scripts/review/lib/direct-exempt.sh
@@ -593,6 +595,7 @@ scripts/build/clean-env.test.js	scripts/review/lib/scripts/review/lib/report-sto
 scripts/build/clean-env.test.js	scripts/review/lib/scripts/review/review-receipt.sh
 scripts/build/clean-env.test.js	scripts/review/lib/scripts/verify/risk-tier.js
 scripts/build/clean-env.test.js	scripts/review/lib/self-eligible.sh
+scripts/build/clean-env.test.js	scripts/review/lib/verify-range.sh
 scripts/build/clean-env.test.js	scripts/review/lib/verify-report.sh
 scripts/build/clean-env.test.js	scripts/review/rerecord-copies.sh
 scripts/build/clean-env.test.js	scripts/review/review-receipt.sh
@@ -1015,6 +1018,7 @@ scripts/build/clean-env.test.js	scripts/verify/lib/merge-gate-harness.js
 scripts/build/clean-env.test.js	scripts/verify/lib/mutation-runs.sh
 scripts/build/clean-env.test.js	scripts/verify/lib/pin-js.js
 scripts/build/clean-env.test.js	scripts/verify/lib/pin-rules.js
+scripts/build/clean-env.test.js	scripts/verify/lib/pin-walk-hook-answers.js
 scripts/build/clean-env.test.js	scripts/verify/lib/pin-walk.js
 scripts/build/clean-env.test.js	scripts/verify/lib/red-proof
 scripts/build/clean-env.test.js	scripts/verify/lib/red-proof.js
@@ -1842,6 +1846,7 @@ scripts/build/lib/test-env.test.js	scripts/review-receipt.sh
 scripts/build/lib/test-env.test.js	scripts/review/check-review-receipts.sh
 scripts/build/lib/test-env.test.js	scripts/review/freeze-legacy-receipts.sh
 scripts/build/lib/test-env.test.js	scripts/review/legacy-receipts.txt
+scripts/build/lib/test-env.test.js	scripts/review/lib/ancestry.sh
 scripts/build/lib/test-env.test.js	scripts/review/lib/chain-landing.js
 scripts/build/lib/test-env.test.js	scripts/review/lib/covering-candidates.sh
 scripts/build/lib/test-env.test.js	scripts/review/lib/direct-exempt.sh
@@ -1856,6 +1861,7 @@ scripts/build/lib/test-env.test.js	scripts/review/lib/report-rules.sh
 scripts/build/lib/test-env.test.js	scripts/review/lib/report-store.sh
 scripts/build/lib/test-env.test.js	scripts/review/lib/risk-tier.sh
 scripts/build/lib/test-env.test.js	scripts/review/lib/self-eligible.sh
+scripts/build/lib/test-env.test.js	scripts/review/lib/verify-range.sh
 scripts/build/lib/test-env.test.js	scripts/review/lib/verify-report.sh
 scripts/build/lib/test-env.test.js	scripts/review/rerecord-copies.sh
 scripts/build/lib/test-env.test.js	scripts/review/review-receipt.sh
@@ -2319,6 +2325,7 @@ scripts/build/push-std.test.js	scripts/release/tf-deploy.test.js
 scripts/build/push-std.test.js	scripts/review/check-review-receipts.sh
 scripts/build/push-std.test.js	scripts/review/legacy-receipts.txt
 scripts/build/push-std.test.js	scripts/review/lib/
+scripts/build/push-std.test.js	scripts/review/review-receipt-ancestry.test.js
 scripts/build/push-std.test.js	scripts/review/review-receipt-chain-landing-bytes.test.js
 scripts/build/push-std.test.js	scripts/review/review-receipt-chain-landing.test.js
 scripts/build/push-std.test.js	scripts/review/review-receipt-chain.fixture.js
@@ -2337,6 +2344,7 @@ scripts/build/push-std.test.js	scripts/review/review-receipt-merge-only.test.js
 scripts/build/push-std.test.js	scripts/review/review-receipt-merge.test.js
 scripts/build/push-std.test.js	scripts/review/review-receipt-names.test.js
 scripts/build/push-std.test.js	scripts/review/review-receipt-operands.test.js
+scripts/build/push-std.test.js	scripts/review/review-receipt-range-budget.test.js
 scripts/build/push-std.test.js	scripts/review/review-receipt-range.test.js
 scripts/build/push-std.test.js	scripts/review/review-receipt-report-choice.test.js
 scripts/build/push-std.test.js	scripts/review/review-receipt-rerecord.test.js
@@ -3473,6 +3481,7 @@ scripts/verify/check-formal-model.test.js	scripts/release/tf-deploy.sh
 scripts/verify/check-formal-model.test.js	scripts/review-receipt.sh
 scripts/verify/check-formal-model.test.js	scripts/review/check-review-receipts.sh
 scripts/verify/check-formal-model.test.js	scripts/review/freeze-legacy-receipts.sh
+scripts/verify/check-formal-model.test.js	scripts/review/lib/ancestry.sh
 scripts/verify/check-formal-model.test.js	scripts/review/lib/covering-candidates.sh
 scripts/verify/check-formal-model.test.js	scripts/review/lib/direct-exempt.sh
 scripts/verify/check-formal-model.test.js	scripts/review/lib/git-meta.sh
@@ -3486,6 +3495,7 @@ scripts/verify/check-formal-model.test.js	scripts/review/lib/report-rules.sh
 scripts/verify/check-formal-model.test.js	scripts/review/lib/report-store.sh
 scripts/verify/check-formal-model.test.js	scripts/review/lib/risk-tier.sh
 scripts/verify/check-formal-model.test.js	scripts/review/lib/self-eligible.sh
+scripts/verify/check-formal-model.test.js	scripts/review/lib/verify-range.sh
 scripts/verify/check-formal-model.test.js	scripts/review/lib/verify-report.sh
 scripts/verify/check-formal-model.test.js	scripts/review/rerecord-copies.sh
 scripts/verify/check-formal-model.test.js	scripts/review/review-receipt.sh
@@ -4089,6 +4099,7 @@ scripts/verify/check-lock-hermeticity.test.js	scripts/dev/emulator-start-stall.t
 scripts/verify/check-lock-hermeticity.test.js	scripts/dev/work.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/release/release-verify.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/release/tf-deploy.test.js
+scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-ancestry.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-chain-landing-bytes.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-chain-landing.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-chain.test.js
@@ -4105,6 +4116,7 @@ scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-merg
 scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-merge.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-names.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-operands.test.js
+scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-range-budget.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-range.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-report-choice.test.js
 scripts/verify/check-lock-hermeticity.test.js	scripts/review/review-receipt-rerecord.test.js
@@ -4496,6 +4508,7 @@ scripts/verify/check-raw-xcodebuild.test.js	scripts/release/verify-testflight-de
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review-receipt.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/check-review-receipts.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/freeze-legacy-receipts.sh
+scripts/verify/check-raw-xcodebuild.test.js	scripts/review/lib/ancestry.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/lib/chain-landing.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/lib/covering-candidates.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/lib/direct-exempt.sh
@@ -4510,6 +4523,7 @@ scripts/verify/check-raw-xcodebuild.test.js	scripts/review/lib/report-rules.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/lib/report-store.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/lib/risk-tier.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/lib/self-eligible.sh
+scripts/verify/check-raw-xcodebuild.test.js	scripts/review/lib/verify-range.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/lib/verify-report.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/rerecord-copies.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/review/review-receipt-chain.fixture.js
@@ -4776,6 +4790,7 @@ scripts/verify/check-repo-guards.test.js	scripts/build/git-hooks/pre-push
 scripts/verify/check-repo-guards.test.js	scripts/build/git-hooks/reference-transaction
 scripts/verify/check-repo-guards.test.js	scripts/review/check-review-receipts.sh
 scripts/verify/check-repo-guards.test.js	scripts/review/freeze-legacy-receipts.sh
+scripts/verify/check-repo-guards.test.js	scripts/review/lib/ancestry.sh
 scripts/verify/check-repo-guards.test.js	scripts/review/lib/chain-landing.js
 scripts/verify/check-repo-guards.test.js	scripts/review/lib/covering-candidates.sh
 scripts/verify/check-repo-guards.test.js	scripts/review/lib/direct-exempt.sh
@@ -4789,6 +4804,7 @@ scripts/verify/check-repo-guards.test.js	scripts/review/lib/report-rules.sh
 scripts/verify/check-repo-guards.test.js	scripts/review/lib/report-store.sh
 scripts/verify/check-repo-guards.test.js	scripts/review/lib/risk-tier.sh
 scripts/verify/check-repo-guards.test.js	scripts/review/lib/self-eligible.sh
+scripts/verify/check-repo-guards.test.js	scripts/review/lib/verify-range.sh
 scripts/verify/check-repo-guards.test.js	scripts/review/lib/verify-report.sh
 scripts/verify/check-repo-guards.test.js	scripts/review/rerecord-copies.sh
 scripts/verify/check-repo-guards.test.js	scripts/review/review-receipt-chain.fixture.js
@@ -7795,6 +7811,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/review-receipt.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/review/check-review-receipts.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/review/freeze-legacy-receipts.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/review/legacy-receipts.txt
+scripts/verify/check-shell-pipefail.test.js	scripts/review/lib/ancestry.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/review/lib/chain-landing.js
 scripts/verify/check-shell-pipefail.test.js	scripts/review/lib/covering-candidates.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/review/lib/direct-exempt.sh
@@ -7809,8 +7826,10 @@ scripts/verify/check-shell-pipefail.test.js	scripts/review/lib/report-rules.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/review/lib/report-store.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/review/lib/risk-tier.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/review/lib/self-eligible.sh
+scripts/verify/check-shell-pipefail.test.js	scripts/review/lib/verify-range.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/review/lib/verify-report.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/review/rerecord-copies.sh
+scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-ancestry.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-chain-landing-bytes.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-chain-landing.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-chain.fixture.js
@@ -7829,6 +7848,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-merge-
 scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-merge.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-names.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-operands.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-range-budget.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-range.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-report-choice.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/review/review-receipt-rerecord.test.js
@@ -9016,6 +9036,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/dev/emulator-start-stall.test.
 scripts/verify/check-test-hygiene.test.js	scripts/dev/work.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/release/release-verify.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/release/tf-deploy.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-ancestry.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-chain-landing-bytes.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-chain-landing.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-chain.test.js
@@ -9032,6 +9053,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-merge-on
 scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-merge.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-names.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-operands.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-range-budget.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-range.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-report-choice.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/review/review-receipt-rerecord.test.js
@@ -9794,6 +9816,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/dev/emulator-start-stall.test.
 scripts/verify/check-test-no-skip.test.js	scripts/dev/work.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/release/release-verify.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/release/tf-deploy.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-ancestry.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-chain-landing-bytes.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-chain-landing.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-chain.test.js
@@ -9810,6 +9833,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-merge-on
 scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-merge.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-names.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-operands.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-range-budget.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-range.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-report-choice.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/review/review-receipt-rerecord.test.js
@@ -10507,6 +10531,7 @@ scripts/verify/lib/changed-paths.test.js	scripts/build/lib/hook-slots.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/lib/proc-start.sh
 scripts/verify/lib/changed-paths.test.js	scripts/install-git-hooks.sh
 scripts/verify/lib/changed-paths.test.js	scripts/review/check-review-receipts.sh
+scripts/verify/lib/changed-paths.test.js	scripts/review/lib/ancestry.sh
 scripts/verify/lib/changed-paths.test.js	scripts/review/lib/chain-landing.js
 scripts/verify/lib/changed-paths.test.js	scripts/review/lib/covering-candidates.sh
 scripts/verify/lib/changed-paths.test.js	scripts/review/lib/direct-exempt.sh
@@ -10520,6 +10545,7 @@ scripts/verify/lib/changed-paths.test.js	scripts/review/lib/receipt-field.sh
 scripts/verify/lib/changed-paths.test.js	scripts/review/lib/report-rules.sh
 scripts/verify/lib/changed-paths.test.js	scripts/review/lib/report-store.sh
 scripts/verify/lib/changed-paths.test.js	scripts/review/lib/self-eligible.sh
+scripts/verify/lib/changed-paths.test.js	scripts/review/lib/verify-range.sh
 scripts/verify/lib/changed-paths.test.js	scripts/review/lib/verify-report.sh
 scripts/verify/lib/changed-paths.test.js	scripts/review/review-receipt.sh
 scripts/verify/lib/changed-paths.test.js	scripts/tools/backfill-family-tombstones.js
@@ -10996,6 +11022,7 @@ scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/dev/emulator-start
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/dev/work.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/release/release-verify.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/release/tf-deploy.test.js
+scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-ancestry.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-chain-landing-bytes.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-chain-landing.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-chain.test.js
@@ -11012,6 +11039,7 @@ scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-rece
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-merge.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-names.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-operands.test.js
+scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-range-budget.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-range.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-report-choice.test.js
 scripts/verify/preflight-doctor-digest-inputs.test.js	scripts/review/review-receipt-rerecord.test.js
@@ -11302,6 +11330,7 @@ scripts/verify/preflight-doctor-digest.test.js	scripts/dev/emulator-start-stall.
 scripts/verify/preflight-doctor-digest.test.js	scripts/dev/work.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/release/release-verify.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/release/tf-deploy.test.js
+scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-ancestry.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-chain-landing-bytes.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-chain-landing.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-chain.test.js
@@ -11318,6 +11347,7 @@ scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-mer
 scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-merge.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-names.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-operands.test.js
+scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-range-budget.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-range.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-report-choice.test.js
 scripts/verify/preflight-doctor-digest.test.js	scripts/review/review-receipt-rerecord.test.js
@@ -11652,6 +11682,7 @@ scripts/verify/risk-tier.test.js	scripts/dev/emulator-start-stall.test.js
 scripts/verify/risk-tier.test.js	scripts/dev/work.test.js
 scripts/verify/risk-tier.test.js	scripts/release/release-verify.test.js
 scripts/verify/risk-tier.test.js	scripts/release/tf-deploy.test.js
+scripts/verify/risk-tier.test.js	scripts/review/review-receipt-ancestry.test.js
 scripts/verify/risk-tier.test.js	scripts/review/review-receipt-chain-landing-bytes.test.js
 scripts/verify/risk-tier.test.js	scripts/review/review-receipt-chain-landing.test.js
 scripts/verify/risk-tier.test.js	scripts/review/review-receipt-chain.test.js
@@ -11668,6 +11699,7 @@ scripts/verify/risk-tier.test.js	scripts/review/review-receipt-merge-only.test.j
 scripts/verify/risk-tier.test.js	scripts/review/review-receipt-merge.test.js
 scripts/verify/risk-tier.test.js	scripts/review/review-receipt-names.test.js
 scripts/verify/risk-tier.test.js	scripts/review/review-receipt-operands.test.js
+scripts/verify/risk-tier.test.js	scripts/review/review-receipt-range-budget.test.js
 scripts/verify/risk-tier.test.js	scripts/review/review-receipt-range.test.js
 scripts/verify/risk-tier.test.js	scripts/review/review-receipt-report-choice.test.js
 scripts/verify/risk-tier.test.js	scripts/review/review-receipt-rerecord.test.js
