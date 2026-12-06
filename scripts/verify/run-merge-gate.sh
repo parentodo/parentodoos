@@ -67,6 +67,12 @@ if [ -n "$delta" ]; then
   parent_copy="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-delta-copy.XXXXXX")"
   if GIT_NO_REPLACE_OBJECTS=1 git archive --format=tar "$delta" -- scripts/verify scripts/build/lib 2>/dev/null | tar -xf - -C "$parent_copy" 2>/dev/null \
     && [ -f "$parent_copy/scripts/verify/merge-gate.js" ] && [ -f "$parent_copy/scripts/verify/gate-runner.js" ]; then
+    m4_rule="$parent_copy/scripts/build/lib/m4-simulator.sh"
+    [ -f "$m4_rule" ] || m4_rule="$root/scripts/build/lib/m4-simulator.sh"
+    if ! grep -q 'machineProblem' "$parent_copy/scripts/verify/gate-runner.js" && ! (. "$m4_rule" && machine_is_m4); then
+      echo "run-merge-gate: no row ran, because this Mac is not the M4 and the parent copy at ${delta:0:12} has no machine rule in gate-runner.js, so it would run app rows here. Fix: run this gate on the M4, or pass a --delta parent that holds the machine rule." >&2
+      exit 2
+    fi
     if grep -q -- '--delta-plan' "$parent_copy/scripts/verify/merge-gate.js" && grep -q -- '--delta' "$parent_copy/scripts/verify/gate-runner.js"; then
       gate_runner="$parent_copy/scripts/verify/gate-runner.js"
       runner_args=(--delta "$delta" --base "$base")
