@@ -54,9 +54,22 @@ record() {
   echo "[nightly-job] $line"
 }
 
-# group_alive <pgid>: true while a process of the group lives; a zombie (the reaped-later leader) does not count.
-group_alive() {
-  ps -axo pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ { found = 1 } END { exit !found }'  # early-exit-ok: awk exits in END, after it read all of ps
+# suite_groups: the process groups of the running suite and of every process that descends from it (by ppid, one ps
+# snapshot). A process that moved itself to a group of its own, as preflight's run_bounded does for node --test, is
+# out of reach of a kill of the suite's group alone.
+suite_groups() {
+  ps -axo pid=,ppid=,pgid= | awk -v root="$pid" '
+    { n++; id[n] = $1; parent[$1] = $2; group[$1] = $3 }
+    END {
+      mine[root] = 1
+      do { grew = 0; for (i = 1; i <= n; i++) if (!mine[id[i]] && mine[parent[id[i]]]) { mine[id[i]] = 1; grew = 1 } } while (grew)
+      for (i = 1; i <= n; i++) if (mine[id[i]] && group[id[i]] > 1 && !seen[group[id[i]]]++) print group[id[i]]
+    }'  # early-exit-ok: awk reads all of ps before END
+}
+
+# groups_alive <pgid...>: true while a process of any of the groups lives; a zombie (the reaped-later leader) does not count.
+groups_alive() {
+  ps -axo pgid=,stat= | awk -v list="$*" 'BEGIN { split(list, g, " "); for (i in g) want[g[i]] = 1 } ($1 in want) && $2 !~ /^Z/ { found = 1 } END { exit !found }'  # early-exit-ok: awk exits in END, after it read all of ps
 }
 
 # in_suite <pid>: true when the process descends from the running suite. The harness sweep's script tests start fixture
@@ -127,11 +140,12 @@ for i in "${!ids[@]}"; do
     rc=0
     gate_code || rc=$?
     if [ "$rc" -eq 0 ] && kill -0 "$pid" 2>/dev/null; then
-      kill -TERM -- "-$pid" 2>/dev/null || true
-      # The grace is for the whole group: nightly-replays.sh ends at once on TERM, while local-build.sh and buildslot still
+      groups="$(suite_groups)"
+      for g in $groups; do kill -TERM -- "-$g" 2>/dev/null || true; done
+      # The grace is for every group: nightly-replays.sh ends at once on TERM, while local-build.sh and buildslot still
       # run their EXIT traps (slot, simulator and emulator release). KILL only what is left after it.
-      for _ in $(seq 1 $((GRACE * 10))); do group_alive "$pid" || break; sleep 0.1; done
-      kill -KILL -- "-$pid" 2>/dev/null || true
+      for _ in $(seq 1 $((GRACE * 10))); do groups_alive $groups || break; sleep 0.1; done
+      for g in $groups; do kill -KILL -- "-$g" 2>/dev/null || true; done
       wait "$pid" 2>/dev/null || true
       pid=""
       record SKIPPED "gate started, so the nightly run was stopped during $id" "$OUT_DIR"
