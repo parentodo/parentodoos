@@ -350,6 +350,27 @@ test("a command whose environment names the repo keeps its test always selected"
   assert.deepEqual(kinds(select(root, ["scripts/fixtures/other.txt"])), ["some", "scripts/env.test.js"]);
 });
 
+test("a wrapper run as the command that names the repo keeps its test always selected", (t) => {
+  const root = fixture(t, { blind: false });
+  const outside = outsideDir(t);
+  const wrapper = path.join(outside, "run-repo.sh");
+  fs.writeFileSync(wrapper, "#!/bin/sh\ncat " + JSON.stringify(path.join(root, "scripts/fixtures/a.txt")) + "\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(root, "scripts/wrapper.test.js"),
+    SPAWN + 'test("wrapper", () => { spawnSync(' + JSON.stringify(wrapper) + ', [], { cwd: ' + JSON.stringify(outside) + ' }); });\n');
+  record(root);
+  assert.ok(manifestEntry(root, "scripts/wrapper.test.js").includes("*"), "a wrapper that names the repo keeps the *");
+  assert.deepEqual(kinds(select(root, ["scripts/fixtures/other.txt"])), ["some", "scripts/wrapper.test.js"]);
+});
+
+test("a test's explicit child environment is handed over unchanged", (t) => {
+  const root = fixture(t, { blind: false });
+  const outside = outsideDir(t);
+  fs.writeFileSync(path.join(root, "scripts/env-kept.test.js"),
+    SPAWN + 'test("env kept", () => { const run = spawnSync("/usr/bin/env", [], { cwd: ' + JSON.stringify(outside) + ', env: { PATH: process.env.PATH, CLAUDE_PROJECT_DIR: "/kept" } }); if (!String(run.stdout).includes("CLAUDE_PROJECT_DIR=/kept")) throw new Error("child saw " + run.stdout); });\n');
+  record(root);
+  assert.ok(!manifestEntry(root, "scripts/env-kept.test.js").includes("*"), "the child is contained and its env is its own");
+});
+
 test("a declared input makes a test selectable, and a change under it selects the test", (t) => {
   const root = fixture(t, { blind: false });
   const outside = outsideDir(t);
